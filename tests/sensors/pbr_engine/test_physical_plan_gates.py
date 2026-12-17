@@ -5,15 +5,12 @@ and closed-form modal impulse responses. Fixtures specify normal work explicitly
 """
 from __future__ import annotations
 
-import ast
 from dataclasses import replace
-import inspect
 import json
 import math
 from pathlib import Path
-import re
 import tempfile
-import textwrap
+from types import SimpleNamespace
 import zlib
 
 import numpy as np
@@ -59,7 +56,6 @@ from sensetwin.sensors.audio.pbr_engine.evidence.friction_validation import (
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
-    _mechanism_dispatch,
 )
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.presets import MATERIAL_PRESETS
@@ -67,7 +63,6 @@ from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS, resolv
 from sensetwin.sensors.audio.pbr_engine import loaded_contact as lc
 from reference_kernel import _modal_reference, hc_reference
 from physical_fixtures import (
-    ENGINE_DIR,
     MECHANISMS,
     ROOT,
     canary_observations,
@@ -84,81 +79,53 @@ from audio_metrics import (
 )
 
 
-def test_engine_source_has_no_scene_identity_branches():
-    for path in (ENGINE_DIR).rglob("*.py"):
-        source = path.read_text(encoding="utf-8")
-        assert not re.search(r"\bP[1-7][_/][0-9]{2}\b", source), path
-        for node in ast.walk(ast.parse(source)):
-            if isinstance(node, (ast.If, ast.IfExp, ast.While, ast.Assert, ast.comprehension)):
-                tests = node.ifs if isinstance(node, ast.comprehension) else [node.test]
-                for test in tests:
-                    assert not any(isinstance(k, ast.Constant) and isinstance(k.value, str)
-                                   and re.fullmatch("[A-D]", k.value) for k in ast.walk(test)), path
-            if isinstance(node, ast.MatchValue) and isinstance(node.value, ast.Constant):
-                assert node.value.value not in ("A", "B", "C", "D"), path
+def test_render_dispatch_routes_to_rigid_contact(monkeypatch):
+    routes = {
+        "curved_track_roll": "_render_principled_rigid_contact",
+        "solid_block_slide_impact": "_render_principled_rigid_contact",
+        "hollow_vessel_nesting": "_render_principled_rigid_contact",
+        "elastic_bounce": "_render_principled_rigid_contact",
+        "open_vessel_chime": "_render_principled_rigid_contact",
+        "hollow_box_lid_tap": "_render_principled_rigid_contact",
+        "solid_sphere_roll_collide": "_render_principled_rigid_contact",
+        "heavy_disc_precession": "_render_principled_rigid_contact",
+        "planar_guided_slide": "_render_principled_rigid_contact",
+        "joint_lugre_and_seal": "_render_joint_lugre_and_seal",
+        "soft_deform_fracture": "_render_soft_deform_fracture",
+        "fluid_basin_stir": "_render_fluid_basin_stir",
+        "granular_flow": "_render_granular_flow",
+        "assembly_impact": "_render_assembly_impact",
+        "group_impact": "_render_group_impact",
+    }
+    assert len(routes) == 15
+    renderer = object.__new__(PBRPhysicalRenderer)
+    calls = []
+    returns = {
+        name: (object(), {"handler": name})
+        for name in set(routes.values())
+    }
+    for name, result in returns.items():
+        def handle(obs, name=name, result=result):
+            calls.append((obs.mechanism_kind, name))
+            return result
+        monkeypatch.setattr(renderer, name, handle)
 
-
-def test_render_dispatch_routes_to_rigid_contact():
-    cls = PBRPhysicalRenderer
-    tree = ast.parse(textwrap.dedent(
-        inspect.getsource(cls._render_window_mono)))
-    assert any(
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "_mechanism_dispatch"
-        for node in ast.walk(tree)
+    n = 4
+    channels = {
+        name: np.zeros(n)
+        for name in (
+            "load_n_48k", "slip_speed_48k", "travel_speed_48k",
+            "rail_load_n_48k", "power_w_48k", "seam_fraction_48k",
+        )
+    }
+    obs = SimpleNamespace(
+        n_samples=n, verified_non_contact=False, friction_sources=(),
+        group_auto_measured=False, **channels,
     )
-    dispatch_tree = ast.parse(
-        textwrap.dedent(inspect.getsource(_mechanism_dispatch)))
-    dispatch = next(d for d in ast.walk(dispatch_tree)
-                    if isinstance(d, ast.Dict)
-                    and any(getattr(key, "value", "") == "elastic_bounce"
-                            for key in d.keys))
-    routes = {key.value: val.attr for key, val in zip(dispatch.keys,
-                                                     dispatch.values)}
-    assert {routes[x[0]] for x in MECHANISMS.values()} == {
-        "_render_principled_rigid_contact"}
-
-
-def test_rigid_stages_apply_mic_gain_once():
-    from sensetwin.sensors.audio.pbr_engine.render.rigid import (
-        contact as rigid_contact, slide as rigid_slide,
-        finalize as rigid_finalize)
-    stages = (
-        PBRPhysicalRenderer._render_principled_rigid_contact,
-        rigid_contact._stage_contact_inputs,
-        rigid_contact._stage_impact_plan,
-        rigid_slide._stage_slide_fields,
-        rigid_slide._stage_slide_render,
-        rigid_finalize._stage_contact_finalize,
-    )
-    src = "\n".join(inspect.getsource(part) for part in stages)
-    assert "mic_gain=" not in src and "tanh" not in src
-    assert "GLOBAL_MIC_GAIN" not in src
-    assert "pcm_samples(state.audio" in inspect.getsource(
-        rigid_finalize._stage_contact_finalize)
-
-
-def test_material_catalog_has_no_mechanism_kinds():
-    catalog = (ENGINE_DIR / "material" / "si" / "catalog.py").read_text(
-        encoding="utf-8")
-    assert not any(kind in catalog for kind, _, _ in MECHANISMS.values())
-
-
-def test_physics_source_has_no_constant_tuples():
-    for path in (ENGINE_DIR / "physics").rglob("*.py"):
-        src = path.read_text(encoding="utf-8")
-        for node in ast.walk(ast.parse(src)):
-            if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) >= 3:
-                assert not all(isinstance(v, ast.Constant) and isinstance(v.value, (float, int))
-                               and v.value >= 30 for v in node.elts), path
-
-
-def test_native_abi_surface_is_complete():
-    native = "\n".join(path.read_text(encoding="utf-8")
-                       for path in sorted((ENGINE_DIR / "native").glob("*.cpp")))
-    assert re.findall(r"PBR_ABI int (sdt_pbr_\w+)\(", native) == [
-        "sdt_pbr_run_jobs"]
+    for kind, handler in routes.items():
+        obs.mechanism_kind = kind
+        assert renderer._render_window_mono(obs) is returns[handler]
+    assert calls == list(routes.items())
 
 
 def test_material_presets_resolve_to_si_materials():

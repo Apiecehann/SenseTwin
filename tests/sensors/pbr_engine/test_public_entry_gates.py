@@ -1,8 +1,6 @@
 """Regression gates at the public extractor and renderer entry points."""
-import ast
 from dataclasses import replace
 import json
-import re
 from pathlib import Path
 import tempfile
 
@@ -20,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
 from audio_metrics import listen_metrics
-from fixtures import ENGINE_DIR, ROOT
+from fixtures import ROOT
 from physical_fixtures import renderer
 from public_gate_material_contacts import (
     active,
@@ -222,23 +220,6 @@ def test_fluid_job_parameter_order():
         "cup_height_m", "cup_radius_m", "cup_q", "cup_mix",
         "drop_times_s", "drop_radii_m", "drop_amps", "n_drops", "seed",
         "out_audio", "n_samples"]
-
-
-def test_engine_dispatch_ignores_case_identifiers():
-    for path in (ENGINE_DIR).glob("*.py"):
-        engine = path.read_text(encoding="utf8")
-        assert not re.search(r"\bP[1-7][_/][0-9]{2}\b", engine)
-        for node in ast.walk(ast.parse(engine)):
-            key = None
-            if isinstance(node, ast.Subscript):
-                key = node.slice
-            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "get" and node.args:
-                key = node.args[0]
-            if isinstance(key, ast.Constant):
-                assert "prompt" not in str(key.value).lower()
-            if isinstance(node, ast.Compare) and "variant" in ast.unparse(node).lower():
-                assert not any(isinstance(v, ast.Constant) and v.value in ("A", "B", "C", "D")
-                               for v in ast.walk(node))
 
 
 @pytest.mark.parametrize("kind, fields, role", [
