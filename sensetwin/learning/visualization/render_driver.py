@@ -45,7 +45,9 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
         _render_factory(renderer), pcm_path,
         sample_rate=_value(manifest, "sample_rate"),
         channels=_value(manifest, "channel_count"))
-    session.statistical_friction = bool(_value(manifest, "path"))
+    session.statistical_friction = False
+    session.friction_mode = ("bilateral_modal" if _value(manifest, "path")
+                             else "statistical")
     session.contact_event_count = 0
     session.push_onset_count = 0
     with session.begin() as writer:
@@ -141,6 +143,8 @@ def _render_one(session, writer, window) -> None:
     from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
         render_statistical, without_structural_friction,
     )
+    if session.friction_mode == "bilateral_modal":
+        _require_bilateral_evidence(session, window)
     observation = without_structural_friction(session, window.observation)
     count = window.stop_sample - window.start_sample
     if silent_leading_window(observation, session.modal_state):
@@ -183,6 +187,38 @@ def _add_friction_activity(session, window, audio) -> None:
     windows = activity[0] - previous[0]
     runs = activity[1] - previous[1]
     session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
+
+
+def _require_bilateral_evidence(session, window) -> None:
+    chunks = getattr(window, "friction_chunks", ())
+    power = _maximum_friction_power(chunks)
+    if (power > 1.0e-12
+            and not getattr(window.observation, "friction_sources", ())):
+        raise ValueError(
+            "bilateral modal friction lacks measured sources "
+            f"for maximum chunk power {power!r}")
+    batch = getattr(session.renderer, "native_batch", None)
+    if hasattr(session.renderer, "native_batch") and not callable(
+            getattr(batch, "run", None)):
+        raise ValueError("bilateral modal friction requires native batch ABI")
+
+
+def _maximum_friction_power(chunks) -> float:
+    maximum = 0.0
+    for chunk in chunks:
+        maximum = max(maximum, _chunk_power(chunk))
+    return maximum
+
+
+def _chunk_power(chunk) -> float:
+    return max((_row_power(row) for row in getattr(chunk, "rows", ())),
+               default=0.0)
+
+
+def _row_power(row) -> float:
+    if isinstance(row, dict):
+        return row.get("power_w", 0.0)
+    return getattr(row, "power_w", 0.0)
 
 
 def _check_length(session, expected) -> None:

@@ -12,6 +12,7 @@ from fixtures import make_renderer, observation
 from sensetwin.sensors.audio.pbr_engine.render.plan_cache import (
     clear_plan_cache,
 )
+from sensetwin.sensors.audio.pbr_engine.render.pcm import OrderedPCMWriter
 
 
 def _session(renderer, tmp_path):
@@ -106,6 +107,58 @@ def test_physical_render_core_matches_window_and_fresh_plan(tmp_path):
         first_actual, expected, rtol=1.0e-6, atol=1.0e-6)
 
 
+def test_delivery_clip_is_final_only_and_reports_overload(tmp_path):
+    path = tmp_path / "overload.wav"
+    audio = np.array([[2., .5], [-3., .25]])
+    with OrderedPCMWriter(path, 2) as writer:
+        writer.write_window(audio, 0)
+        stats = writer.delivery_statistics()
+        writer.commit()
+    assert stats["physical_pre_clip_peak"] == 3.
+    assert stats["delivery_peak"] <= 1.
+    assert stats["clipped_sample_fraction"] == .5
+    assert stats["clipped_energy_fraction"] == pytest.approx(
+        13. / 13.3125)
+
+
+def test_bilateral_modal_evidence_failure_is_explicit():
+    from sensetwin.learning.visualization.render_driver import (
+        _require_bilateral_evidence,
+    )
+    from types import SimpleNamespace
+
+    row = SimpleNamespace(power_w=1.0)
+    window = SimpleNamespace(friction_chunks=(SimpleNamespace(rows=(row,)),),
+                             observation=SimpleNamespace(friction_sources=()))
+    with pytest.raises(ValueError, match="lacks measured sources"):
+        _require_bilateral_evidence(SimpleNamespace(renderer=object()), window)
+
+
+def test_zero_power_friction_chunks_remain_silent_measured_evidence():
+    from types import SimpleNamespace
+    from sensetwin.learning.visualization.render_driver import (
+        _require_bilateral_evidence,
+    )
+
+    row = SimpleNamespace(power_w=0.0, tangential_force_world_n=(1., 0., 0.))
+    window = SimpleNamespace(friction_chunks=(SimpleNamespace(rows=(row,)),),
+        observation=SimpleNamespace(friction_sources=()))
+    _require_bilateral_evidence(SimpleNamespace(renderer=object()), window)
+
+
+@pytest.mark.parametrize("power", [0.0, 1.0e-15])
+def test_subthreshold_friction_power_matches_source_filter(power):
+    from types import SimpleNamespace
+    from sensetwin.learning.visualization.render_driver import (
+        _require_bilateral_evidence,
+    )
+
+    row = SimpleNamespace(power_w=power)
+    window = SimpleNamespace(friction_chunks=(SimpleNamespace(rows=(row,)),),
+        observation=SimpleNamespace(friction_sources=()))
+    _require_bilateral_evidence(SimpleNamespace(renderer=object()), window)
+
+
 def test_render_session_propagates_collision_cluster_evidence(tmp_path):
     cluster = {"count": 1, "allowance_j": 1., "modal_work_j": .2,
                "direct_self_energy_j": .1, "total_work_j": .3,
@@ -119,17 +172,3 @@ def test_render_session_propagates_collision_cluster_evidence(tmp_path):
     session = _session(ClusterRenderer(), tmp_path)
     session.render_window(_window(1600, 0, 1600, 0, 0), 0)
     assert session.metrics.as_dict()["impact_clusters"] == cluster
-
-
-def test_delivery_clip_is_final_only_and_reports_overload(tmp_path):
-    path = tmp_path / "overload.wav"
-    audio = np.array([[2., .5], [-3., .25]])
-    with OrderedPCMWriter(path, 2) as writer:
-        writer.write_window(audio, 0)
-        stats = writer.delivery_statistics()
-        writer.commit()
-    assert stats["physical_pre_clip_peak"] == 3.
-    assert stats["delivery_peak"] <= 1.
-    assert stats["clipped_sample_fraction"] == .5
-    assert stats["clipped_energy_fraction"] == pytest.approx(
-        13. / 13.3125)
