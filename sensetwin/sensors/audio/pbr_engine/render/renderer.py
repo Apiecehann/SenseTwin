@@ -165,15 +165,13 @@ class PBRPhysicalRenderer(
         _add_energy_values(self._stream_energy, row)
 
     def _render_spatial_window(self, obs):
-        from .native_batch_guard import locked_batch
         from .friction_batch import render_span
         token = render_span.set(getattr(obs, "_stream_span", None))
         with native_batch_scope(getattr(self, "native_batch", None)):
-            with locked_batch(self):
-                try:
-                    return render_spatial_48k(self, obs)
-                finally:
-                    render_span.reset(token)
+            try:
+                return render_spatial_48k(self, obs)
+            finally:
+                render_span.reset(token)
 
     def _accumulate_cache(self, meta) -> None:
         stats = meta.get("cache")

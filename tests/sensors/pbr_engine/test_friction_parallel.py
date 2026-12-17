@@ -24,6 +24,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_cache import (
     ComponentRadiationCache,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.radiation_moving_geometry_warp import (
+    native_batch_scope,
+)
 from sensetwin.sensors.audio.pbr_engine.render import friction, friction_batch
 from sensetwin.sensors.audio.pbr_engine.render.friction import (
     render_prepared_raw,
@@ -78,9 +81,10 @@ def test_legacy_workers_argument_matches_serial_moving_banks(native_lib,
     batched = _prepare(renderer, observations)
     token = active_listener.set(_moving_listener())
     try:
-        expected, _ = render_prepared_raw(
-            renderer, serial, False, workers=1)
-        actual, _ = render_prepared_raw(renderer, batched, False)
+        with native_batch_scope(renderer.native_batch):
+            expected, _ = render_prepared_raw(
+                renderer, serial, False, workers=1)
+            actual, _ = render_prepared_raw(renderer, batched, False)
     finally:
         active_listener.reset(token)
     np.testing.assert_allclose(actual, expected, rtol=1.0e-12, atol=1.0e-14)
