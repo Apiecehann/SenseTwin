@@ -155,11 +155,11 @@ class RenderSession:
 
     def stop(self) -> None:
         self.stopped = True
-        self._clear_compilation_cache()
+        self._clear_radiation_cache()
 
     def restart(self) -> None:
         self.seek(0)
-        self._clear_compilation_cache()
+        self._clear_radiation_cache()
         if hasattr(self.renderer, "modal_state"):
             self.renderer.modal_state = {}
         self.stopped = False
@@ -171,7 +171,10 @@ class RenderSession:
         self.metadata = {}
         self._activity_cursor = (0, 0)
 
-    def _clear_compilation_cache(self) -> None:
+    def _clear_radiation_cache(self) -> None:
+        from ..physics.radiation_batch_cache import clear_cache
+
+        clear_cache()
         clear = getattr(self.renderer, "_clear_compilation_cache", None)
         if clear is not None:
             clear()
