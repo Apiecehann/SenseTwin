@@ -19,7 +19,7 @@ from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
 )
-from test_spatial_action_fixture import (
+from spatial_action_fixtures import (
     A_MASS_KG, A_WEIGHT_MOMENT_NM, CONTACT_HALF_SPAN_M, ECCENTRIC_M,
     GRIP_MU, GRIP_NORMAL_N, LIFT_M, TOTAL_WEIGHT_N, _hold_and_supports,
     _internal_preloads, _objects_at, _support_preloads, expected_contact_loads,

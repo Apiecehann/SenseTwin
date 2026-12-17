@@ -27,7 +27,7 @@ from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.spatial import (
     render_spatial_48k,
 )
-from test_spatial_action_fixture import (
+from spatial_action_fixtures import (
     A_DIMS_M, A_ON_B_Z_M, B_DIMS_M, DURATION_S, ENERGY_J, EVENT_TIMES_S,
     LIFT_M, WINDOW_S, scenario,
 )
