@@ -123,8 +123,10 @@ _TEXTURE_IDS = ["fabric-fold", "yarn-creak", "polymer-crinkle", "rope-snap",
 
 def _textured_pair(mode, material):
     """The authored deformation and the same one under a coarse texture."""
+    geometry = ({"specimen_dims_m": (.20, .10, .00008)}
+                if mode == "adhesive_peel" else {})
     obs = observation(mode, material,
-                      events=[DiscreteStrikeEvent(.55, .001)])
+                      events=[DiscreteStrikeEvent(.55, .001)], **geometry)
     coarse = replace(obs, scene_bodies={"deforming_surface": {
         "texture_scale": 1.6, "stock_scale": 1.7}})
     return obs, coarse

@@ -17,6 +17,31 @@ from .phases import event_phases
 from ..pressure_budget import pcm_samples
 
 
+def _sheet_radiation_scales(obs, material, gauge):
+    """Actual sheet area and its mechanical/acoustic corner frequency."""
+    dims = (obs.specimen_dims_m
+            or obs.scene_bodies.get("deforming_surface", {}).get("dims_m"))
+    sizes = sorted(float(value) for value in (dims or ())
+                   if math.isfinite(value) and value > 0.0)
+    if len(sizes) < 2 or not math.isfinite(gauge) or gauge <= 0.0:
+        return 0.0, 0.0
+    area = sizes[-1] * sizes[-2]
+    if not math.isfinite(area) or area <= 0.0:
+        return 0.0, 0.0
+    length = math.sqrt(area)
+    bending_speed = math.sqrt(
+        material.youngs_pa / (material.density_kg_m3
+                              * (1.0 - material.poisson ** 2)))
+    # Square simply-supported plate fundamental, in series with the
+    # airborne transit across the sheet. Both times are seconds.
+    mechanical_time = length ** 2 / (
+        math.pi ** 2 * bending_speed * gauge)
+    acoustic_time = length / C_AIR
+    frequency = 1.0 / (2.0 * math.pi
+                       * (mechanical_time + acoustic_time))
+    return area, frequency
+
+
 def render_avalanche(obs, sr, mic_gain):
     """Compound Poisson release of local deformation work at moving creases or filaments."""
     n = obs.n_samples
@@ -79,8 +104,9 @@ def render_avalanche(obs, sr, mic_gain):
         bend_work = rigidity/(2*crease_radius**2)
         efficiency = bend_work/(bend_work+mat.fracture_energy_j_m2)
     else:
+        area, frequency = _sheet_radiation_scales(obs, mat, gauge)
         efficiency = surface_radiation_efficiency(
-            mat, gauge**2, gauge, 1 / (2 * math.pi * gauge_ratio))
+            mat, area, gauge, frequency)
     gain = mic_gain*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
     y = np.where(active, gain*(response + .316*bed*np.sqrt(power)), 0.)
     # Recorded fracture work is separate from the continuous deformation
