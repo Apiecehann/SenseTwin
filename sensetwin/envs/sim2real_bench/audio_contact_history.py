@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-APPROACH_WINDOW_S = 0.12
+APPROACH_WINDOW_S = 0.25
 
 
 @dataclass(frozen=True)

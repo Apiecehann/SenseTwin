@@ -141,7 +141,7 @@ def test_history_older_than_window_is_expired() -> None:
     observer = _observer()
     _sample(observer, 0.0, closing=0.20)
 
-    _sample(observer, 0.13, load=1.0)
+    _sample(observer, 0.27, load=1.0)
 
     assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.0)
 

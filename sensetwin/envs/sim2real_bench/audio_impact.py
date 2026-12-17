@@ -11,6 +11,7 @@ from typing import Literal
 HIT_CLOSING_M_S = 0.05
 REARM_CLOSING_M_S = 0.02
 REARM_QUIET_S = 0.08
+APPROACH_QUIET_S = 0.25
 CONTACT_FORCE_N = 0.25
 SLIP_ACTIVITY_M_S = 0.025
 
@@ -48,6 +49,7 @@ class ContactImpactThresholds:
     hit_closing_m_s: float = HIT_CLOSING_M_S
     rearm_closing_m_s: float = REARM_CLOSING_M_S
     rearm_quiet_s: float = REARM_QUIET_S
+    approach_quiet_s: float = APPROACH_QUIET_S
     contact_force_n: float = CONTACT_FORCE_N
     slip_activity_m_s: float = SLIP_ACTIVITY_M_S
 
@@ -204,7 +206,8 @@ class ContactImpactDetector:
             state.quiet_since = sample.time_s
             return
         elapsed = sample.time_s - state.quiet_since
-        if elapsed < self.thresholds.rearm_quiet_s:
+        quiet_limit = _quiet_limit(state, self.thresholds)
+        if elapsed < quiet_limit:
             return
         state.phase = "ARMED"
         state.candidate_peak = 0.0
@@ -236,6 +239,14 @@ def _valid_sample(sample: ContactPairSample) -> bool:
     if not isinstance(sample, ContactPairSample):
         return False
     return _enabled_sample(sample)
+
+
+def _quiet_limit(
+    state: _PairState, thresholds: ContactImpactThresholds
+) -> float:
+    if state.phase == "APPROACH":
+        return thresholds.approach_quiet_s
+    return thresholds.rearm_quiet_s
 
 
 def _enabled_sample(sample: ContactPairSample) -> bool:

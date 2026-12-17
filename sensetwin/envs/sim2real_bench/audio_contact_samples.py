@@ -106,8 +106,9 @@ class ContactAudioObserver:
                 rows, first, second, self.body, poses, twists, self.com,
                 contacts, self.history, world, name, time_s,
             )
-            if aggregate is not None:
-                self._observe_pair(world, name, aggregate, time_s)
+            self._observe_pair(
+                world, name, aggregate or (0.0, 0.0, 0.0), time_s,
+            )
 
     def _observe_pair(self, world, name, aggregate, time_s) -> None:
         load, closing, slip = aggregate
@@ -129,6 +130,7 @@ class ContactAudioObserver:
             detector = self.detector_type()
             self.detectors[key] = detector
         return detector
+
 
 def _aggregate_pair(rows, first, second, body, poses, twists, com, contacts,
                     history, world, name, time_s):

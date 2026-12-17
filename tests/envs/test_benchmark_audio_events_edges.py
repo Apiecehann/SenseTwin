@@ -95,12 +95,12 @@ def test_first_weak_low_speed_contact_stays_latched_on_later_spike():
 def test_stopped_approach_expires_before_low_speed_contact():
     detector = ContactImpactDetector()
     assert detector.observe(sample(0.0, closing_speed_m_s=0.3)) is None
-    for index in range(1, 5):
+    for index in range(1, 14):
         assert detector.observe(sample(index * DT)) is None
-    low_contact = sample(5 * DT, force_n=9.0, occupied=True)
+    low_contact = sample(14 * DT, force_n=9.0, occupied=True)
     assert detector.observe(low_contact) is None
     held_spike = sample(
-        6 * DT,
+        15 * DT,
         force_n=20.0,
         closing_speed_m_s=0.3,
         occupied=True,
