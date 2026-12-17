@@ -47,6 +47,7 @@ def compile_authored_timeline(obs):
         object_frames=frames, supports=supports,
         support_preloads=support_preloads,
         auto_measured=obs.group_auto_measured,
+        validate_geometry=not obs.group_auto_measured,
     )
 
 

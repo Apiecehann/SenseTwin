@@ -4,7 +4,11 @@ import math
 
 from .automatic_contact_geometry import unit
 from .automatic_contact_impact_macro import (
-    aggregate_macro_evidence, impact_speed, single_macro_impulse)
+    aggregate_macro_evidence, contribution_index, impact_speed,
+    measured_closing_speed,
+    normal_cosine, normal_impulse_total,
+    qualification_impulse_ns, qualification_peak_force_n, reduced_mass,
+    single_macro_impulse)
 from .pbr_engine.core.observation import (
     DiscreteStrikeEvent as _DiscreteStrikeEvent)
 
@@ -64,6 +68,8 @@ class ImpactCandidate:
     macro_release_s: float | None = None
     relative_normal_speed_m_s: float = 0.0
     momentum_impulse_ns: float | None = None
+    qualification_impulse_ns: float | None = None
+    qualification_peak_force_n: float | None = None
 
     @property
     def impulse_ns(self):
@@ -83,7 +89,7 @@ def impact_contribution(run, shapes, normal, port_a, port_b, dt,
         midpoint_world_m=tuple(run.midpoint_world_m),
         normal_world=unit(run.normal_a_to_b), normal=normal,
         normal_a_to_b=unit(run.normal_a_to_b),
-        normal_cosine=_normal_cosine(run),
+        normal_cosine=normal_cosine(run),
         normal_impulse_ns=normal_impulse_ns,
         relative_normal_speed_m_s=getattr(
             run, "first_positive_relative_normal_speed_m_s", 0.0),
@@ -99,39 +105,29 @@ def impact_candidates(occupancy, contributions, start_s, separation_s):
     """Union occupancy before grouping positive witnesses into macro-runs."""
     groups = _macro_groups(occupancy, separation_s)
     macros = _macro_indices(occupancy, groups)
-    by_substep = {}
-    for item in contributions:
-        by_substep.setdefault(item.first_substep, []).append(item)
+    by_substep, ambiguous = contribution_index(contributions)
     candidates = _scan_candidates(
-        occupancy, start_s, separation_s, groups, macros, by_substep)
+        occupancy, start_s, separation_s, groups, macros, by_substep,
+        ambiguous)
     representative = candidates[0].first_substep if candidates else None
     impulse = single_macro_impulse(contributions, len(groups), representative)
     return aggregate_macro_evidence(candidates, impulse)
 
 
-def _normal_cosine(run):
-    velocity = getattr(run, "post_peak_relative_velocity_m_s", (0.0, 0.0, 0.0))
-    speed = math.sqrt(sum(value * value for value in velocity))
-    if speed <= 1.0e-12:
-        return 0.0
-    return abs(sum(a * b for a, b in zip(
-        velocity, run.normal_a_to_b))) / speed
-
-
 def _scan_candidates(occupancy, start_s, separation_s, groups, macros,
-                     by_substep):
+                     by_substep, ambiguous):
     candidates = []
     for index in range(occupancy.substep_count):
         candidate = _candidate_at(
             occupancy, start_s, separation_s, groups, macros, by_substep,
-            index)
+            index, ambiguous)
         if candidate is not None:
             candidates.append(candidate)
     return tuple(candidates)
 
 
 def _candidate_at(occupancy, start_s, separation_s, groups, macros,
-                  by_substep, index):
+                   by_substep, index, ambiguous):
     items = by_substep.get(index)
     macro = macros[index]
     if items is None or macro is None:
@@ -141,7 +137,7 @@ def _candidate_at(occupancy, start_s, separation_s, groups, macros,
         occupancy, start_s, index, items,
         _release_time(start_s, previous, separation_s, occupancy.substep_dt),
         _macro_release(start_s, groups[macro], separation_s,
-                       occupancy.substep_dt))
+                        occupancy.substep_dt), ambiguous)
 
 
 def _macro_indices(occupancy, groups):
@@ -211,7 +207,8 @@ def _occupied(occupancy, index):
         occupancy.mask & (1 << index))
 
 
-def _candidate(occupancy, start_s, index, items, release, macro_release):
+def _candidate(occupancy, start_s, index, items, release, macro_release,
+               ambiguous):
     _same_geometry(items)
     _require_measures(items)
     representative = min(items, key=lambda item: (
@@ -231,7 +228,9 @@ def _candidate(occupancy, start_s, index, items, release, macro_release):
         max(item.peak_force_n for item in items),
         representative.normal_a_to_b,
         min(item.normal_cosine for item in items), macro_release,
-        min(item.relative_normal_speed_m_s for item in items))
+        min(item.relative_normal_speed_m_s for item in items),
+        qualification_impulse_ns=normal_impulse_total(items, ambiguous),
+        qualification_peak_force_n=max(item.peak_force_n for item in items))
 
 
 def _require_measures(items):
@@ -254,16 +253,17 @@ def _same_geometry(items):
 
 def qualifies(candidate, row, policy):
     """Require accumulated contact strength; motion owns directionality."""
-    return not (row.static_a and row.static_b) and _rise_strength(candidate)
+    return (not (row.static_a and row.static_b)
+            and _rise_strength(candidate, policy))
 
 
-def _rise_strength(candidate):
-    return candidate.rise_impulse_ns >= 1.0e-5
-
-
-def censored_peak_force(candidate, policy, entry_proven):
-    """Legacy diagnostic hook; v5 never promotes force without motion."""
-    return False
+def _rise_strength(candidate, policy):
+    speed = measured_closing_speed(candidate)
+    return (qualification_impulse_ns(candidate)
+            >= policy.impact_normal_impulse_ns
+            and speed >= policy.impact_closing_speed_m_s
+            and qualification_peak_force_n(candidate)
+            >= policy.impact_peak_force_n)
 
 
 def strike_event(candidate, row):
@@ -276,7 +276,8 @@ def _contact(candidate):
     from .pbr_engine.core.contact_record import ContactRecord
     return ContactRecord(
         candidate.first_contact_s, candidate.port_a, candidate.port_b,
-        candidate.normal, impulse_ns=candidate.impulse_ns,
+        candidate.normal,
+        impulse_ns=candidate.impulse_ns,
         duration_s=max(candidate.duration_s, 1.0e-12),
         peak_force_n=candidate.peak_force_n, source="automatic")
 
@@ -289,11 +290,3 @@ def _measured_strike(candidate, contact, mass):
         v_impact_m_s=speed, tau_c_s=contact.duration_s,
         position_m=candidate.midpoint_world_m, contact=contact,
         v_impact_source=source)
-
-
-def reduced_mass(row):
-    if row.static_a:
-        return row.mass_b
-    if row.static_b:
-        return row.mass_a
-    return row.mass_a * row.mass_b / (row.mass_a + row.mass_b)

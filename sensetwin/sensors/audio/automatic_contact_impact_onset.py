@@ -1,10 +1,16 @@
 """Bounded per-pair onset and one-capture motion-lookahead state."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
-from .automatic_contact_impact_macro import measured_closing_speed
+from .automatic_contact_impact_macro import (
+    measured_closing_speed, qualification_impulse_ns,
+    qualification_peak_force_n,
+)
+from .automatic_contact_impact_motion import (
+    measured_passive_momentum, momentum_matches,
+)
 
 
 @dataclass
@@ -48,18 +54,33 @@ class ImpactPending:
     release_s: float
 
 
-def awaiting_closing_evidence(candidate, policy):
-    """Identify strength that only lacks same-macro directed closing."""
-    return (candidate.rise_impulse_ns >= policy.impact_normal_impulse_ns
-            and candidate.peak_force_n >= policy.impact_peak_force_n
-            and measured_closing_speed(candidate)
+def awaiting_macro_evidence(candidate, policy):
+    """Identify a positive onset that may gain same-macro evidence."""
+    return (candidate.first_impulse_ns > 0.0
+            and _missing_macro_evidence(candidate, policy))
+
+
+def awaiting_capture_candidate(row, candidate, policy):
+    """Defer only the last candidate; later same-capture runs stay ordered."""
+    last = row.impact_candidates[-1]
+    return (candidate.first_substep == last.first_substep
+            and candidate.shape_pair == last.shape_pair
+            and awaiting_macro_evidence(candidate, policy))
+
+
+def _missing_macro_evidence(candidate, policy):
+    return (qualification_impulse_ns(candidate)
+            < policy.impact_normal_impulse_ns
+            or qualification_peak_force_n(candidate)
+            < policy.impact_peak_force_n
+            or measured_closing_speed(candidate)
             < policy.impact_closing_speed_m_s)
 
 
 def pending_macro_candidate(row, candidates, policy):
     """Complete one retained onset from a later same-macro shape-pair run."""
     first = next((item for item in row.impact_candidates
-                  if awaiting_closing_evidence(item, policy)), None)
+                  if awaiting_macro_evidence(item, policy)), None)
     if first is None or first.macro_release_s is None:
         return None
     later = next((item for item in candidates
@@ -70,8 +91,6 @@ def pending_macro_candidate(row, candidates, policy):
 
 
 def _merge_macro_evidence(first, later):
-    from dataclasses import replace
-
     impulses = (first.momentum_impulse_ns, later.momentum_impulse_ns)
     momentum = (None if any(item is None for item in impulses)
                 else sum(impulses))
@@ -81,7 +100,52 @@ def _merge_macro_evidence(first, later):
         first,
         closing_speed_m_s=max(measured_closing_speed(first),
                               measured_closing_speed(later)),
+        qualification_impulse_ns=(qualification_impulse_ns(first)
+                                  + qualification_impulse_ns(later)),
+        qualification_peak_force_n=max(qualification_peak_force_n(first),
+                                       qualification_peak_force_n(later)),
         momentum_impulse_ns=momentum, macro_release_s=release)
+
+
+def pending_motion(pending, row, motion, window_s):
+    """Combine passive momentum only for a consecutive same-macro run."""
+    later = _later_candidate(pending, row)
+    if later is None:
+        return pending.motion
+    first = measured_passive_momentum(pending.row, pending.motion)
+    second = measured_passive_momentum(row, motion)
+    if first is None or not momentum_matches(later, row, motion, window_s):
+        return pending.motion
+    return pending.motion.with_measured_impulse(first + second)
+
+
+def retained_row(row, candidate):
+    """Retain completed closing evidence with the deferred original row."""
+    if candidate is None or not getattr(row, "impact_candidates", ()):
+        return row
+    return replace(row, impact_candidates=tuple(
+        candidate if _same_candidate(item, candidate) else item
+        for item in row.impact_candidates))
+
+
+def _same_candidate(item, candidate):
+    return (item.first_substep == candidate.first_substep
+            and item.shape_pair == candidate.shape_pair
+            and item.port_a == candidate.port_a
+            and item.port_b == candidate.port_b)
+
+
+def row_release(row, separation_s):
+    end = row.start_s + (row.last_offset + 1) * row.occupancy.substep_dt
+    return end + separation_s
+
+
+def _later_candidate(pending, row):
+    shapes = {item.shape_pair for item in pending.row.impact_candidates}
+    return next((item for item in row.impact_candidates
+                 if item.shape_pair in shapes
+                 and item.first_contact_s <= pending.release_s + 1.0e-12),
+                None)
 
 
 def flush_pending(detector):

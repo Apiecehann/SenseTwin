@@ -72,7 +72,7 @@ def _macro_closing_capture(*, later_speed=0.2771, later_relative=None,
                    member_motion=motion_record(delta))
 
 
-def test_later_same_macro_closing_does_not_replace_first_strength():
+def test_first_positive_strength_uses_later_same_macro_closing():
     events, _ = impact_events(_macro_closing_capture())
     assert [event.payload["kind"] for event in events] == ["impact"]
     event = events[0].payload["event"]
@@ -93,23 +93,17 @@ def test_macro_momentum_impulse_does_not_replace_event_rise():
     assert event.v_impact_m_s == pytest.approx(0.2771)
 
 
-def test_later_separation_velocity_is_not_macro_closing_evidence():
+def test_first_positive_strength_cannot_use_later_separation_speed():
     events, _ = impact_events(_macro_closing_capture(
         later_speed=0.0, later_post=(0.0, 0.0, 100.0)))
-    assert [event.payload["kind"] for event in events] == ["impact"]
-    event = events[0].payload["event"]
-    assert event.v_impact_m_s == pytest.approx(0.2)
-    assert event.v_impact_source == "rise_impulse_reduced_mass"
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
 def test_negative_relative_speed_is_not_directed_closing_evidence():
     events, _ = impact_events(_macro_closing_capture(
         later_speed=0.0, later_relative=-0.2771,
         later_post=(0.0, 0.0, 100.0)))
-    assert [event.payload["kind"] for event in events] == ["impact"]
-    event = events[0].payload["event"]
-    assert event.v_impact_m_s == pytest.approx(0.2)
-    assert event.v_impact_source == "rise_impulse_reduced_mass"
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
 def test_censored_normal_speed_does_not_reject_valid_closing():
@@ -121,14 +115,10 @@ def test_censored_normal_speed_does_not_reject_valid_closing():
 
 
 def test_closing_evidence_does_not_cross_macro_boundary():
-    item = _macro_closing_capture(cross_macro=True)
-    settings = policy(macro_separation_s=0.005)
-    mapped = map_summary_batch(
-        item, (member("A"), member("B")), registry(), settings).rows[0]
-    assert [candidate.closing_speed_m_s
-            for candidate in mapped.impact_candidates] == [0.0, 0.2771]
-    assert [candidate.momentum_impulse_ns
-            for candidate in mapped.impact_candidates] == [None, None]
+    events, _ = impact_events(
+        _macro_closing_capture(cross_macro=True),
+        settings=policy(macro_separation_s=0.005))
+    assert all(event.payload["kind"] != "impact" for event in events)
 
 
 def test_multi_macro_capture_does_not_share_summary_momentum_impulse():
@@ -140,6 +130,14 @@ def test_multi_macro_capture_does_not_share_summary_momentum_impulse():
         policy(macro_separation_s=0.003)).rows[0]
     assert [candidate.momentum_impulse_ns
             for candidate in mapped.impact_candidates] == [None, None]
+
+
+@pytest.mark.parametrize("speed,expected", ((0.05, "impact"),
+                                            (0.049999, "push_onset")))
+def test_same_macro_closing_threshold_is_inclusive(speed, expected):
+    events, _ = impact_events(_macro_closing_capture(
+        later_speed=speed, delta=0.1, rise=0.01, peak_force=10.0))
+    assert [event.payload["kind"] for event in events] == [expected]
 
 
 def test_same_macro_closing_still_requires_passive_motion():
@@ -154,11 +152,32 @@ def test_same_macro_closing_still_requires_passive_momentum():
     assert value.diagnostics.rejection_counts["momentum_residual"] == 1
 
 
-def test_insufficient_macro_momentum_impulse_rejects_impact():
-    events, value = impact_events(_macro_closing_capture(
-        momentum_impulse=0.005, delta=0.2))
+def test_insufficient_macro_normal_impulse_rejects_impact():
+    item = moving(delta=0.2)
+    item.pair_summaries = (replace(
+        item.pair_summaries[0], normal_impulse_ns=0.005),)
+    events, value = impact_events(item)
     assert [event.payload["kind"] for event in events] == ["push_onset"]
-    assert value.diagnostics.rejection_counts["momentum_residual"] == 1
+    assert value.diagnostics.rejection_counts["contact_strength"] == 1
+
+
+def test_missing_measured_speed_is_rejected_despite_rise_momentum():
+    item = _rise_candidate(moving(delta=0.2))
+    run = item.pair_impact_runs[0]
+    run.first_positive_closing_speed_m_s = 0.0
+    run.first_positive_relative_normal_speed_m_s = 0.0
+    run.post_peak_relative_velocity_m_s = (1.0, 0.0, 0.0)
+    events, _ = impact_events(item)
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
+
+
+def test_missing_measured_speed_cannot_promote_peak_force():
+    item = _rise_candidate(moving(delta=0.2))
+    run = item.pair_impact_runs[0]
+    run.first_positive_closing_speed_m_s = 0.0
+    run.first_positive_relative_normal_speed_m_s = 0.0
+    events, _ = impact_events(item)
+    assert [event.payload["kind"] for event in events] == ["push_onset"]
 
 
 def test_measured_relative_speed_takes_priority_over_fallback():
@@ -262,7 +281,7 @@ def test_real_v8_artifact_aggregates_only_target_macro_impact(monkeypatch):
               if record.payload["kind"] == "impact"
               and record.payload["source_id"] == "automatic:specimen:support"]
     assert len(events) == 1
-    assert result.diagnostics["generated_strikes"] == 1
+    assert result.diagnostics["generated_strikes"] == 2
     assert len(candidates) == 2
     first, later = candidates
     assert first.first_contact_s == pytest.approx(15.1031666667)
@@ -277,3 +296,10 @@ def test_real_v8_artifact_aggregates_only_target_macro_impact(monkeypatch):
     assert event.position_m == pytest.approx(first.midpoint_world_m)
     assert event.contact.impulse_ns == pytest.approx(first.rise_impulse_ns)
     assert event.v_impact_m_s == pytest.approx(first.closing_speed_m_s)
+    assert event.v_impact_source == "measured_relative_speed"
+    first_contact = next(record.payload["event"] for record in sink.events
+                         if record.payload["kind"] == "impact"
+                         and record.payload["source_id"]
+                         == "automatic:left_finger:specimen")
+    assert first_contact.time_s == pytest.approx(14.913166666666667)
+    assert first_contact.v_impact_m_s == pytest.approx(0.324883402514559)

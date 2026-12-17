@@ -1,4 +1,6 @@
 """Pure motion gates and impulse/momentum confirmation for impacts."""
+from copy import copy
+
 from .automatic_contact_geometry import dot, sub, unit
 
 MIN_DELTA_V = 1.0e-3
@@ -37,6 +39,12 @@ class MotionView:
         self.actuated = frozenset(actuated)
         self.capture_end_s = motion.time_s if capture_end_s is None else (
             capture_end_s)
+        self.measured_impulse_ns = None
+
+    def with_measured_impulse(self, value):
+        view = copy(self)
+        view.measured_impulse_ns = value
+        return view
 
 
 def member_roles(objects):
@@ -75,12 +83,18 @@ def changed(motion):
 def momentum_matches(candidate, row, view, window_s):
     if not event_motion_window(candidate, view, window_s):
         return False
-    measured = measured_passive_momentum(row, view)
+    measured = _measured_momentum(row, view)
     if measured is None:
         return False
     scale = expected_scale(candidate, row, view)
     return abs(measured - scale) <= residual_limit(row, view) * max(
         abs(scale), MIN_IMPULSE_NS) + 1.0e-12
+
+
+def _measured_momentum(row, view):
+    measured = getattr(view, "measured_impulse_ns", None)
+    return measured_passive_momentum(row, view) if measured is None else (
+        measured)
 
 
 def measured_passive_momentum(row, view):
