@@ -120,7 +120,7 @@ STATISTICAL_SOURCES = {
     },
     "granular_bed": {
         "file": "render/kernels/grain_render.py",
-        "token": "grain_loss",
+        "token": "grain_rate_scale",
         "reason": "the bed is a contact-rate statistic, not a resolved "
                   "particle field",
     },
