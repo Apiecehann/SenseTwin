@@ -1,9 +1,9 @@
 """Exact PCM regression gates for the physical canary set.
 
-Every canary must match ``golden_v10`` sample-for-sample. The baseline follows
-the approved radiation repairs, including H3 live aperture wrappers, and the
-reviewed modal-inertia corrections. The debt ledger must stay empty; a listed
-canary fails directly and never becomes an expected failure.
+Every canary must match ``golden_v11`` sample-for-sample. The baseline follows
+the current branch's approved piston-impedance and authored-sheet radiation
+repairs. The debt ledger must stay empty; a listed canary fails directly and
+never becomes an expected failure.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def test_canary_waveforms_match_golden(name, python_canaries, expected):
     assert python_canaries[name].dtype == np.dtype("float32"), name
     np.testing.assert_array_equal(
         python_canaries[name], expected[name],
-        err_msg=f"{name}: golden_v10 drift")
+        err_msg=f"{name}: {GOLDEN_PATH.name} drift")
 
 
 def _pytest_import_names(tree, imported):

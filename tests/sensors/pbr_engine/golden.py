@@ -13,9 +13,10 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "10"
-GOLDEN_SUPERSEDES = "9"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v10.npz"
+GOLDEN_VERSION = "11"
+GOLDEN_SUPERSEDES = "10"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v11.npz"
+GOLDEN_V10_PATH = Path(__file__).resolve().parent / "data" / "golden_v10.npz"
 GOLDEN_V9_PATH = Path(__file__).resolve().parent / "data" / "golden_v9.npz"
 GOLDEN_V8_VERSION = "8"
 GOLDEN_V8_PATH = Path(__file__).resolve().parent / "data" / "golden_v8.npz"
