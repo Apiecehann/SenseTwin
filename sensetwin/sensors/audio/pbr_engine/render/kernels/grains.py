@@ -17,6 +17,13 @@ from .phases import event_phases
 from ..pressure_budget import pcm_samples
 
 
+# Unit-second-moment snap marks already carry the continuous-work integral.
+# Assign 90% to snaps and the remainder to the independent bed. Keeping the
+# bed amplitude at .316 leaves 0.000144 of relative headroom below unity.
+_SNAP_WORK_SHARE = .9
+_BED_AMPLITUDE = .316
+
+
 def _sheet_radiation_scales(obs, material, gauge):
     """Actual sheet area and its mechanical/acoustic corner frequency."""
     dims = (obs.specimen_dims_m
@@ -108,7 +115,9 @@ def render_avalanche(obs, sr, mic_gain):
         efficiency = surface_radiation_efficiency(
             mat, area, gauge, frequency)
     gain = mic_gain*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
-    y = np.where(active, gain*(response + .316*bed*np.sqrt(power)), 0.)
+    y = np.where(active, gain*(
+        math.sqrt(_SNAP_WORK_SHARE)*response
+        + _BED_AMPLITUDE*bed*np.sqrt(power)), 0.)
     # Recorded fracture work is separate from the continuous deformation
     # meter. Release it at the measured time, even when the meter is absent.
     if first < n:

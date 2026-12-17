@@ -92,7 +92,7 @@ def test_tape_macro_events_conserve_joules_and_split_invariant():
     np.testing.assert_array_equal(pcm, split_pcm)
 
 
-def test_tape_micro_snaps_conserve_continuous_work_within_sampling(monkeypatch):
+def test_tape_snaps_receive_ninety_percent_of_continuous_work(monkeypatch):
     obs = _tape(np.full(96000, .008))
     _, _, efficiency = _scales(obs)
     original_rng = np.random.default_rng
@@ -110,5 +110,77 @@ def test_tape_micro_snaps_conserve_continuous_work_within_sampling(monkeypatch):
     work_j = float(np.sum(obs.power_w_48k)) / 48000.
     radiated = _radiated_joules(pcm)
     assert meta["micro_snaps"] > 700
-    assert radiated == pytest.approx(efficiency * work_j, rel=.10)
-    assert radiated <= 1.10 * efficiency * work_j
+    assert radiated == pytest.approx(.9 * efficiency * work_j, rel=.10)
+
+
+def test_tape_fixed_seed_continuous_energy_stays_within_work_budget():
+    obs = _tape(np.full(96000, .008))
+    _, _, efficiency = _scales(obs)
+    pcm, _ = grains.render_avalanche(obs, 48000., 1.0)
+    work_j = float(np.sum(obs.power_w_48k)) / 48000.
+    assert _radiated_joules(pcm) <= efficiency * work_j
+
+
+def test_tape_continuous_work_split_matches_analytic_budget(monkeypatch):
+    material = resolve_si_material("adhesive_tape")
+    gauge = .080 / material.density_kg_m3
+    obs = _tape(np.full(48000, .02), dims=(.20, .10, gauge))
+    work_j = float(np.sum(obs.power_w_48k)) / 48000.
+    mic_gain = 1.e-3
+
+    def component_joules(component):
+        calls = 0
+
+        def fixed_rng(seed):
+            nonlocal calls
+            calls += 1
+            if component == "snap" and calls % 4 == 0:
+                return SimpleNamespace(standard_normal=lambda n: np.zeros(n))
+            if component == "bed" and calls % 4 == 1:
+                return SimpleNamespace(
+                    poisson=lambda mean: np.zeros_like(mean, dtype=int))
+            return SimpleNamespace(
+                poisson=lambda mean: (
+                    np.arange(len(mean)) % 100 == 0).astype(int),
+                lognormal=lambda mean, sigma, size: np.ones(size),
+                choice=lambda values, size: np.ones(size),
+                standard_normal=lambda n: np.ones(n))
+
+        monkeypatch.setattr(grains.np.random, "default_rng", fixed_rng)
+        monkeypatch.setattr(grains, "band_filter",
+                            lambda signal, band, sr: signal)
+        monkeypatch.setattr(grains, "surface_radiation_efficiency",
+                            lambda *args: 1.0)
+        pcm, _ = grains.render_avalanche(obs, 48000., mic_gain)
+        return _radiated_joules(pcm) / mic_gain ** 2
+
+    snap_j = component_joules("snap")
+    bed_j = component_joules("bed")
+    assert snap_j == pytest.approx(.9 * work_j, rel=1.e-6)
+    assert bed_j == pytest.approx(.316 ** 2 * work_j, rel=1.e-6)
+    assert .9 + .316 ** 2 == pytest.approx(.999856)
+    assert 1.0 - (.9 + .316 ** 2) == pytest.approx(.000144)
+    assert .9 + .316 ** 2 <= 1.0
+
+
+def test_tape_macro_and_micro_work_coexist_and_event_split_is_invariant():
+    power = np.full(24000, .008)
+    event = DiscreteStrikeEvent(.02, .00002)
+    micro = _tape(power)
+    macro = _tape(np.zeros_like(power), [event])
+    both = _tape(power, [event])
+    micro_pcm, _ = grains.render_avalanche(micro, 48000., 1.0)
+    macro_pcm, _ = grains.render_avalanche(macro, 48000., 1.0)
+    both_pcm, _ = grains.render_avalanche(both, 48000., 1.0)
+    onset = round(event.time_s * 48000.)
+    np.testing.assert_array_equal(both_pcm[:onset], micro_pcm[:onset])
+    np.testing.assert_allclose(
+        both_pcm[onset:].astype(float) - micro_pcm[onset:],
+        macro_pcm[onset:], rtol=1.e-6, atol=2.e-7)
+    _, _, efficiency = _scales(both)
+    work_j = float(np.sum(power)) / 48000. + event.energy_j
+    assert _radiated_joules(both_pcm) <= efficiency * work_j
+    split = replace(both, events=[DiscreteStrikeEvent(.02, .00001),
+                                  DiscreteStrikeEvent(.02, .00001)])
+    split_pcm, _ = grains.render_avalanche(split, 48000., 1.0)
+    np.testing.assert_array_equal(both_pcm, split_pcm)
