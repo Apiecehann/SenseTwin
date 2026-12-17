@@ -9,6 +9,7 @@ from sensetwin.learning.visualization.render_driver_metrics import (
     active_friction,
 )
 from sensetwin.sensors.audio.pbr_engine.render.metrics import MetricsReducer
+from fixtures import observation
 from tests.sensors.pbr_engine.test_statistical_friction import _chunk, _row
 
 
@@ -19,7 +20,7 @@ def _window(*chunks):
 def _applied_window(start, count, *chunks):
     return SimpleNamespace(
         start_sample=start, stop_sample=start + count,
-        pre_roll_start_sample=0, observation=object(), events=(),
+        pre_roll_start_sample=0, observation=observation("wood"), events=(),
         friction_chunks=chunks,
     )
 
