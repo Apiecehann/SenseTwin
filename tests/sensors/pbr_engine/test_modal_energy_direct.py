@@ -19,7 +19,7 @@ _SCALE = 4.0 * np.pi / (AIR_IMPEDANCE * SR)
 
 
 class _Renderer:
-    def _add_radiation(self, audio, source, contact, start):
+    def _add_radiation(self, audio, source, contact, start, normal=None):
         audio[start:start + len(source)] += source
 
 
