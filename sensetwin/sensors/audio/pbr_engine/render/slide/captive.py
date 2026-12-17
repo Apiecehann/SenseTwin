@@ -5,7 +5,6 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.modes import listener_anchor
-from dataclasses import replace
 from .captive_parts import (
     _captive_drive,
     _captive_housing,
@@ -15,19 +14,24 @@ from .captive_parts import (
 )
 
 
+def _captive_radius(obs):
+    radius = obs.char_length_m/2
+    if obs.joint_radius_m is not None:
+        radius = obs.joint_radius_m
+    if not math.isfinite(radius) or radius <= 0:
+        raise ValueError("Invalid joint radius")
+    return radius
+
+
 class SlideCaptiveMixin:
     def _render_captive_slide(self, obs, journal, wall):
-        """Prescribed slip on a conforming guide excites the moving stock in bending."""
+        """Render bending excited by slip on a conforming guide."""
         listener_anchor(obs, "specimen", "support", "receiver")
         speed = abs(obs.slip_speed_48k)
         work = obs.contact_mu*obs.load_n_48k*speed
         if len(obs.power_w_48k):
             work = np.minimum(work, obs.power_w_48k)
-        radius = obs.char_length_m/2
-        if obs.joint_radius_m is not None:
-            radius = obs.joint_radius_m
-        if not math.isfinite(radius) or radius <= 0:
-            raise ValueError("Invalid joint radius")
+        radius = _captive_radius(obs)
         stock_parts = _captive_stock(obs, journal, radius)
         bank, lead, stock, length, width, gauge, radius = stock_parts
         pressure, drive, modes, release_transmission, bank = _captive_drive(
@@ -47,9 +51,7 @@ class SlideCaptiveMixin:
         tail_energy = local_share*efficiency*SR*AIR_IMPEDANCE
         tail_gain = math.sqrt(tail_energy/(2*math.pi))
         y = math.sqrt(1-local_share)*y + GLOBAL_MIC_GAIN*texture*tail_gain
-        credit = self._contact_credit(replace(obs, power_w_48k=work))
-        y = self._budget_pressure(y, GLOBAL_MIC_GAIN**2*credit)
-        return (.84*np.tanh(y/.84)).astype(np.float32), {
+        return y.astype(np.float32), {
             "mechanism": "joint_"+obs.joint_submode,
             "events_count": len(obs.events),
             "modes_hz": modes.tolist(),

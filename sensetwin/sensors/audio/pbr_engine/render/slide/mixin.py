@@ -6,8 +6,6 @@ from scipy.signal import butter
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ..kernels.patches import asperity_excitation
-from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
-from ..spatial import listener_distance_scale
 from scipy.signal import lfilter, sosfilt
 from ..kernels.modes import (
     current_listener, listener_anchor, project_source,
@@ -86,10 +84,6 @@ class SlideMixin(SlideCaptiveMixin):
             slide = statistical_power_sum((
                 project_source(texture, obs, "specimen", "support"), modal))
         if normal_share is None:
-            if plan.pressure_credit_per_w is not None:
-                credit = plan.pressure_credit_per_w*power
-                credit = credit*listener_distance_scale(len(power))
-                return self._budget_pressure(slide, credit)
             return slide
         # A coherent rolling patch drives normal tabletop motion directly.
         accel = butter(1, min(plan.cutoff_hz, 0.45 * SR), btype="highpass", fs=SR, output="sos")
@@ -108,9 +102,7 @@ class SlideMixin(SlideCaptiveMixin):
             normal_pressure = math.sqrt(1-overlap**2)*normal_pressure + overlap*ring
         pressure = (np.sqrt(1-normal_share)*slide
                     + np.sqrt(normal_share)*plan.normal_pressure_per_sqrt_w*normal_pressure)
-        credit = power * (FULL_FIELD_CREDIT_SCALE / SR)
-        credit = credit*listener_distance_scale(len(power))
-        return self._budget_pressure(pressure, credit)
+        return pressure
 
     @staticmethod
     def _mount_pressure(velocity, obs, radius):

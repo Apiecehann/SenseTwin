@@ -1,9 +1,8 @@
-"""Cap radiated pressure at the work the observation credits.
+"""Report contact energy credit without limiting synthesized pressure.
 
-A rendered pressure may not carry more acoustic energy than the contact
-credited it, so it is limited to the work available at each sample. This is
-what keeps a voice passive: the same contact can sound quieter than the work
-allows, but never louder.
+Physical synthesis remains linear until final microphone delivery. Credit is
+retained as a diagnostic so callers can compare rendered energy with the work
+reported by the observation without modifying the source pressure.
 
 Listener credit uses the conservative minimum geometry factor among registered
 source anchors. A modal-only path with no anchor keeps the one-metre credit;
@@ -39,7 +38,7 @@ def pcm_samples(pressure, *, apply_gain: bool = True,
 
 
 class PressureBudgetMixin:
-    """Limit rendered pressure to the contact work credited at each sample."""
+    """Finalize linear pressure and retain contact-credit diagnostics."""
 
     @staticmethod
     def _budget_pressure(pressure, credit):
@@ -77,14 +76,10 @@ class PressureBudgetMixin:
         return _event_credit(obs, credit)
 
     def _finalize_listener_pcm(self, pcm, obs):
-        """Budget a rendered channel using its own energy and geometry."""
-        pressure = np.asarray(pcm, dtype=float) / GLOBAL_MIC_GAIN
+        """Convert listener PCM and report its geometry-corrected credit."""
         credit = self._contact_credit(obs)
-        limited = self._budget_pressure(pressure, credit)
-        finalized = (GLOBAL_MIC_GAIN * limited).astype(np.float32)
-        _require_finite(finalized)
+        finalized = pcm_samples(pcm, apply_gain=False)
         clipped = bool(np.any(np.abs(finalized) >= 1.0))
-        finalized = np.clip(finalized, -1.0, 1.0)
         budget = _listener_budget_metadata(obs, finalized, credit)
         budget["pressure_budget"]["clipped"] = clipped
         return finalized, budget
@@ -96,13 +91,9 @@ class PressureBudgetMixin:
         return pcm, {"pressure_budget": {"clipped": clipped}}
 
     def _finalize_pressure(self, pressure, obs):
-        """Apply the shared public budget, gain and PCM finalization."""
-        credit = self._contact_credit(obs)
-        limited = self._budget_pressure(pressure, credit)
-        pcm = (GLOBAL_MIC_GAIN*limited).astype(np.float32)
-        _require_finite(pcm)
+        """Apply microphone gain and clip only at final PCM delivery."""
+        pcm = pcm_samples(pressure)
         clipped = bool(np.any(np.abs(pcm) >= 1.0))
-        pcm = np.clip(pcm, -1.0, 1.0)
         budget = _budget_metadata(obs, pcm)
         budget["pressure_budget"]["clipped"] = clipped
         return pcm, budget

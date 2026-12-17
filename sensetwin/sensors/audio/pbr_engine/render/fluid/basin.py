@@ -8,6 +8,7 @@ from scipy.signal import butter, sosfilt
 from ...core.constants import SR
 from ...core.observation import CausalSceneObservation
 from ..constants import GLOBAL_MIC_GAIN
+from ..pressure_budget import pcm_samples
 from ..kernels.fluid import film_drain
 from ..kernels.modes import (
     current_listener, listener_anchor, project_source,
@@ -61,5 +62,5 @@ class FluidBasinMixin:
         if spatial:
             out = GLOBAL_MIC_GAIN*statistical_power_sum((
                 out/GLOBAL_MIC_GAIN, discrete/GLOBAL_MIC_GAIN))
-        shaped = (0.89 * np.tanh(out / 0.89)).astype(np.float32)
+        shaped = pcm_samples(out)
         return shaped, _basin_meta(obs, s, film_count)

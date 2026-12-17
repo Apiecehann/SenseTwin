@@ -15,6 +15,7 @@ from ..kernels.modes import (
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
+from ..pressure_budget import pcm_samples
 
 from ...core.flow import StageFinished
 
@@ -46,9 +47,7 @@ def _stage_joint_setup(self, state):
                 combined = signal.astype(np.float64) + panel
             else:
                 combined = statistical_power_sum((signal, panel))
-            if len(state.obs.power_w_48k)==state.n:
-                combined = self._budget_pressure(combined, GLOBAL_MIC_GAIN**2*self._contact_credit(state.obs))
-            signal = (0.95 * np.tanh(combined / 0.95)).astype(np.float32)
+            signal = pcm_samples(combined)
         else:
             signal, meta = self._render_principled_rigid_contact(guide)
         meta["mechanism"] = "joint_" + state.sub
@@ -83,11 +82,13 @@ def _stage_joint_beams(self, state):
                 damping = float(accel_damp) * blade_mass if accel_damp is not None else 0.0
             beam = cantilever_bank(state.moving,dimensions,state.length,blade_mass,damping)
             state.y = self._pluck_pressure(state.obs,beam,state.moving,state.length,state.width,state.gauge)
-            raise StageFinished(((.95*np.tanh(GLOBAL_MIC_GAIN*state.y/.95)).astype(np.float32), {
+            raise StageFinished((pcm_samples(state.y), {
                 "mechanism":state.sub,"modes_hz":beam.frequency_hz.tolist(),"free_span_m":state.length}))
         beam = cantilever_bank(state.moving,None,state.obs.support_length_m,state.obs.mass_kg,state.obs.contact_kd)
         tip = self._render_modal_impacts(beam,state.obs.events,state.n,state.obs.mass_kg,state.moving,state.wall)
-        raise StageFinished(((.95*np.tanh(.5*tip/.95)).astype(np.float32), {"mechanism":state.sub,"modes_hz":beam.frequency_hz.tolist()}))
+        raise StageFinished((pcm_samples(.5*tip), {
+            "mechanism": state.sub,
+            "modes_hz": beam.frequency_hz.tolist()}))
     state.bank = self._fixture_bank(state.obs, state.wall)
     if state.obs.specimen_dims_m:
         dims = state.obs.specimen_dims_m

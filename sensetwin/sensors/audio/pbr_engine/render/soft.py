@@ -11,11 +11,12 @@ from .kernels.modes import (
     band_filter, current_listener, listener_anchor, project_source,
 )
 from ..physics.body import compile_body_resonator
-from .kernels.soft import compliant_rubbing, limit_deformation_work
+from .kernels.soft import compliant_rubbing
 from .kernels.soft_deform import deforming_pressure
 from .kernels.deform import flexural_release, shell_buckling
 from .kernels.patches import patch_excitation
 from .kernels.grains import render_avalanche
+from .pressure_budget import pcm_samples
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
 
@@ -24,7 +25,7 @@ class SoftMixin:
     def _render_soft_deform_fracture(self, obs):
         listener_anchor(obs, "deforming_surface", "board", "support")
         pcm, meta = self._deformation_sources(obs)
-        return limit_deformation_work(pcm, obs, SR, GLOBAL_MIC_GAIN), meta
+        return pcm, meta
 
     def _deformation_sources(self, obs):
         sub = obs.soft_submode
@@ -35,7 +36,8 @@ class SoftMixin:
             y = project_source(
                 shell_buckling(obs, SR), obs, "deforming_surface")
             y = GLOBAL_MIC_GAIN*y
-            return (.88*np.tanh(y/.88)).astype(np.float32), {"mechanism":sub, "events_count":len(obs.events)}
+            return pcm_samples(y), {
+                "mechanism": sub, "events_count": len(obs.events)}
         default = {"fabric_rub":"fabric","fabric_drape":"fabric","fabric_fold":"fabric",
                    "open_cell_foam":"open_cell_foam","yarn_creak":"braided_rope"}
         name = obs.primary_material
@@ -49,7 +51,8 @@ class SoftMixin:
             bank = self._fixture_bank(obs,wall)
             y = GLOBAL_MIC_GAIN*compliant_rubbing(obs,moving,obs.power_w_48k,SR,obs.seed,bank,wall)
             y += self._fracture_cascade(obs,moving,wall,bank)
-            return (.95*np.tanh(y/.95)).astype(np.float32), {"mechanism":sub,"events_count":len(obs.events)}
+            return pcm_samples(y), {
+                "mechanism": sub, "events_count": len(obs.events)}
         y = project_source(
             deforming_pressure(obs, moving, SR), obs, "deforming_surface")
         if sub in {"slice_board_sweep","crisp_fruit_slice"}:
@@ -76,7 +79,8 @@ class SoftMixin:
         elif sub == "wood_cleave":
             y *= GLOBAL_MIC_GAIN
             y += self._fracture_cascade(obs,moving,wall,self._fixture_bank(obs,wall))
-            return (.88*np.tanh(y/.88)).astype(np.float32), {"mechanism":sub,"events_count":len(obs.events)}
+            return pcm_samples(y), {
+                "mechanism": sub, "events_count": len(obs.events)}
         elif sub == "wood_fan_snap":
             y += project_source(
                 flexural_release(obs.events, obs.n_samples, SR, moving,
@@ -96,7 +100,7 @@ class SoftMixin:
             y += self._render_modal_impacts(self._fixture_bank(obs,wall),obs.events,obs.n_samples,
                                             obs.mass_kg,moving,wall)/GLOBAL_MIC_GAIN
         y *= GLOBAL_MIC_GAIN
-        return (.88*np.tanh(y/.88)).astype(np.float32), {"mechanism":sub,"events_count":len(obs.events)}
+        return pcm_samples(y), {"mechanism":sub,"events_count":len(obs.events)}
 
     def _fracture_cascade(self, obs, moving, wall, bank):
         if obs.soft_submode == "wood_cleave":

@@ -43,3 +43,20 @@ def test_unresolved_soft_radiation_is_explicitly_disabled():
     pressure = deforming_pressure(
         obs, resolve_si_material("wood_medium"), SR)
     assert np.all(pressure == 0.0)
+
+
+def test_soft_finalize_does_not_apply_a_second_pressure_limiter():
+    source = np.array([0.25, -2.0, 0.5])
+    metadata = {"mechanism": "test"}
+
+    class _Renderer(SoftMixin):
+        def _deformation_sources(self, obs):
+            return source, metadata
+
+    obs = CausalSceneObservation(
+        "soft_deform_fracture", 0.01, len(source), 1,
+        soft_submode="wood_fan_snap", primary_material="wood_medium",
+        power_w_48k=np.zeros(len(source)))
+    pcm, meta = _Renderer()._render_soft_deform_fracture(obs)
+    np.testing.assert_array_equal(pcm, source)
+    assert meta is metadata

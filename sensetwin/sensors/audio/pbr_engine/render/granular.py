@@ -6,10 +6,9 @@ import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
 from typing import Any
 from ..core.observation import CausalSceneObservation
-from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from .constants import GLOBAL_MIC_GAIN
 from .kernels.tracks import grain_impacts
 from .kernels.phases import event_phases
-from .kernels.soft import limit_deformation_work
 from .kernels.modes import (
     current_listener, listener_anchor, project_source,
     statistical_power_sum,
@@ -37,6 +36,12 @@ def _plunge_geometry(obs):
     span = dims[0] if dims else 2 * obs.vessel_radius_m
     aspect = dims[1] / dims[0] if dims else 1.0
     return span, aspect
+
+
+def _first_position(events):
+    if not events:
+        return None
+    return events[0] if events[0].position_m else None
 
 
 class GranularMixin:
@@ -71,12 +76,11 @@ class GranularMixin:
             fluid = project_source(fluid, obs, "liquid", "vessel", "cup")
             dry_track = project_source(
                 dry_track, obs, "specimen", "grain_contacts",
-                event=dry[0] if dry and dry[0].position_m else None)
+                event=_first_position(dry))
             slap = project_source(
                 slap, obs, "liquid", "vessel",
-                event=wet[0] if wet and wet[0].position_m else None)
-        pressure = np.tanh(_statistical_power_sum(
-            (fluid, dry_track, slap)) / 0.95) * 0.95
+                event=_first_position(wet))
+        pressure = _statistical_power_sum((fluid, dry_track, slap))
         return pressure.astype(np.float32), {
             "mechanism": "granular_water_plunge",
             "dry_cup_grains": len(dry),
@@ -123,9 +127,7 @@ class GranularMixin:
                 event=next((ev for ev in obs.events
                             if ev.event_role == "grain"
                             and ev.position_m is not None), None))
-        pressure = np.tanh(_statistical_power_sum(
-            (bed, grains, setdown)) / 0.95) * 0.95
-        pressure = self._limit_granular_pressure(pressure, obs)
+        pressure = _statistical_power_sum((bed, grains, setdown))
         return pressure.astype(np.float32), {
             "mechanism": f"granular_{obs.granular_submode}",
             **grain_meta,
@@ -142,19 +144,3 @@ class GranularMixin:
         track = self._container_contact(
             obs, events, "table", phase_seed=obs.seed + 13)
         return track, len(events)
-
-    def _limit_granular_pressure(self, pressure, obs):
-        if "grain_contacts" in obs.scene_bodies:
-            pressure = limit_deformation_work(
-                pressure, obs, SR, GLOBAL_MIC_GAIN)
-        return _headroom(pressure)
-
-
-def _headroom(pressure):
-    """Causal smooth knee, bit-exact below the 0.653 ceiling."""
-    amplitude = np.abs(pressure)
-    over = amplitude > 0.653
-    if not np.any(over):
-        return pressure
-    limited = 0.653 + 0.100 * np.tanh((amplitude - 0.653) / 0.100)
-    return np.where(over, np.sign(pressure) * limited, pressure)

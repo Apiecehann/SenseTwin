@@ -105,18 +105,29 @@ def test_spatial_channels_follow_declared_order_with_analytic_energy():
     assert _energy(audio[0]) == pytest.approx(_energy(audio[1]) / 4.0)
 
 
-def test_each_channel_has_an_independent_conservative_pressure_budget():
+def test_listener_channels_preserve_geometry_without_credit_limiting():
+    unit_distance = C_AIR * 200.0 / SR
+    obs = _observation((2.0 * unit_distance, unit_distance))
+    strength = 1.0
+    audio, meta = render_spatial_48k(_ImpulseRenderer(strength), obs)
+    distances = (2.0 * unit_distance, unit_distance)
+    expected = np.stack([_expected_impulse(
+        distance, obs.n_samples, strength) for distance in distances])
+    np.testing.assert_allclose(audio, expected, rtol=0.0, atol=1.0e-15)
+    for pcm, channel in zip(audio, meta["channels"]):
+        budget = channel["pressure_budget"]
+        assert not budget["clipped"]
+        assert _energy(pcm) > 0.0
+    assert _energy(audio[0]) < _energy(audio[1])
+
+
+def test_listener_overload_clips_only_final_delivery():
     unit_distance = C_AIR * 200.0 / SR
     obs = _observation((2.0 * unit_distance, unit_distance))
     audio, meta = render_spatial_48k(_ImpulseRenderer(1.0e6), obs)
-    assert np.all(np.isfinite(audio)) and np.max(np.abs(audio)) <= 1.0
-    unbudgeted = GLOBAL_MIC_GAIN * 1.0e6 / unit_distance
-    assert np.max(np.abs(audio)) < unbudgeted
-    for pcm, channel in zip(audio, meta["channels"]):
-        budget = channel["pressure_budget"]
-        assert _energy(pcm) <= budget["listener_credit_work_j"] * (
-            1.0 + 1.0e-7)
-    assert _energy(audio[0]) < _energy(audio[1])
+    assert np.all(np.isfinite(audio)) and np.max(np.abs(audio)) == 1.0
+    for channel in meta["channels"]:
+        assert channel["pressure_budget"]["clipped"]
 
 
 class _LocalAnchorRenderer(PressureBudgetMixin):

@@ -261,7 +261,7 @@ def test_event_credit_requires_arrival_inside_clip(arrival, credited):
         np.testing.assert_array_equal(credit, np.zeros(48))
 
 
-def test_late_event_credit_cannot_amplify_clip_tail():
+def test_late_event_credit_does_not_silence_pressure_before_clip():
     context = _track([_pose(2.0), _pose(2.0)])
     event = SimpleNamespace(time_s=0.0, energy_j=1.0,
                             position_m=(0.0, 0.0, 0.0))
@@ -275,22 +275,22 @@ def test_late_event_credit_cannot_amplify_clip_tail():
     finally:
         _registered_sources.reset(sources_token)
         active_listener.reset(token)
-    np.testing.assert_array_equal(pcm, np.zeros(48, dtype=np.float32))
+    np.testing.assert_array_equal(pcm, np.ones(48, dtype=np.float32))
     assert meta["pressure_budget"]["listener_credit_work_j"] == 0.0
+    assert meta["pressure_budget"]["clipped"]
 
 
-def test_listener_budget_is_finite_and_clipped_with_extreme_pressure():
+def test_listener_extreme_pressure_reports_float32_conversion_overflow():
     context = _track([_pose(10.0), _pose(10.0)], duration=0.1)
     obs = SimpleNamespace(n_samples=round(0.1 * SR), events=[],
                           power_w_48k=np.zeros(round(0.1 * SR)))
     token = active_listener.set(context)
     sources_token = _registered_sources.set(())
     try:
-        pcm, meta = PressureBudgetMixin()._finalize_listener_pcm(
-            np.full(obs.n_samples, 1.0e100), obs)
-        assert np.all(np.isfinite(pcm))
-        assert np.max(np.abs(pcm)) <= 1.0
-        assert np.isfinite(meta["pressure_budget"]["listener_energy_j"])
+        with np.errstate(over="ignore"), pytest.raises(
+                ValueError, match="finite"):
+            PressureBudgetMixin()._finalize_listener_pcm(
+                np.full(obs.n_samples, 1.0e100), obs)
     finally:
         _registered_sources.reset(sources_token)
         active_listener.reset(token)

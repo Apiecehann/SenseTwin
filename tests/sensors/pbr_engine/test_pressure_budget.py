@@ -1,4 +1,4 @@
-"""Contact credit combines continuous power with discrete event energy."""
+"""Contact credit diagnostics never limit linear PCM finalization."""
 from __future__ import annotations
 
 import math
@@ -80,31 +80,36 @@ def test_credit_scales_separate_continuous_power_and_event_energy():
     assert FULL_FIELD_CREDIT_SCALE == pytest.approx(scale * SR, rel=1e-15)
 
 
-def test_continuous_credit_never_amplifies_input_work_by_sample_rate():
+def test_continuous_credit_does_not_limit_or_scale_pressure():
     renderer = PressureBudgetMixin()
     n_samples = SR
     power = np.full(n_samples, 1.0e-7)
     obs = _observation(power=power, n_samples=n_samples)
-    pressure = np.full(n_samples, 1.0 / GLOBAL_MIC_GAIN)
+    pressure = np.full(n_samples, 0.5 / GLOBAL_MIC_GAIN)
+    original = pressure.copy()
     pcm, meta = renderer._finalize_pressure(pressure, obs)
+    np.testing.assert_array_equal(
+        pcm, np.full(n_samples, 0.5, dtype=np.float32))
+    np.testing.assert_array_equal(pressure, original)
     budget = meta["pressure_budget"]
-    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
-        1.0 + 1.0e-6)
-    assert budget["source_reference_energy_j"] == pytest.approx(
-        budget["credited_work_j"], rel=1.0e-6)
+    assert budget["source_reference_energy_j"] > budget["credited_work_j"]
     assert not budget["clipped"]
 
 
-def test_discrete_credit_uses_one_event_joule_budget():
+def test_discrete_credit_does_not_limit_or_scale_pressure():
     renderer = PressureBudgetMixin()
     event = DiscreteStrikeEvent(0.0, 1.0e-7)
     obs = _observation(events=[event], n_samples=SR)
     pressure = np.zeros(SR)
-    pressure[0] = 1.0 / GLOBAL_MIC_GAIN
+    pressure[0] = 0.5 / GLOBAL_MIC_GAIN
+    original = pressure.copy()
     pcm, meta = renderer._finalize_pressure(pressure, obs)
     budget = meta["pressure_budget"]
-    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
-        1.0 + 1.0e-6)
+    np.testing.assert_array_equal(pressure, original)
+    assert pcm[0] == np.float32(0.5)
+    assert np.count_nonzero(pcm) == 1
+    assert budget["source_reference_energy_j"] > budget["credited_work_j"]
+    assert not budget["clipped"]
     assert pcm.dtype == np.float32
 
 
@@ -120,8 +125,7 @@ def test_finalizer_reports_independent_joules_from_final_pcm():
     assert budget["source_reference_energy_j"] == pytest.approx(expected, rel=1e-15)
     assert budget["credited_work_j"] == pytest.approx(
         np.sum(power) / SR + event.energy_j, rel=1e-15)
-    assert budget["source_reference_energy_j"] <= budget["credited_work_j"] * (
-        1.0 + 1.0e-6)
+    assert budget["source_reference_energy_j"] > 0.0
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
 
@@ -138,10 +142,16 @@ def test_finalizer_is_prefix_exact():
     np.testing.assert_array_equal(prefix, full[:3])
 
 
-def test_low_energy_pressure_is_finite_float32_without_clipping():
+def test_zero_credit_pressure_scales_linearly_without_clipping():
     renderer = PressureBudgetMixin()
-    obs = _observation(power=np.full(4, 1.0e-3))
-    pcm, meta = renderer._finalize_pressure(np.full(4, 1.0e-3), obs)
+    pressure = np.array([1.0e-5, -2.0e-5, 3.0e-5, -4.0e-5])
+    original = pressure.copy()
+    obs = _observation()
+    pcm, meta = renderer._finalize_pressure(pressure, obs)
+    expected = (GLOBAL_MIC_GAIN * pressure).astype(np.float32)
+    np.testing.assert_array_equal(pcm, expected)
+    np.testing.assert_array_equal(pressure, original)
+    assert meta["pressure_budget"]["credited_work_j"] == 0.0
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
     assert 0.0 < float(np.max(np.abs(pcm))) < 1.0
@@ -161,6 +171,5 @@ def test_hundredth_joule_event_clips_final_peak_to_one():
 
 def test_finalizer_rejects_float32_overflow():
     renderer = PressureBudgetMixin()
-    obs = _observation(power=np.full(4, 1.0e90))
     with np.errstate(over="ignore"), pytest.raises(ValueError, match="finite"):
-        renderer._finalize_pressure(np.full(4, 1.0e40), obs)
+        renderer._finalize_object_pressure(np.full(4, 1.0e300))

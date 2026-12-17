@@ -5,17 +5,17 @@ import numpy as np
 from ...core.constants import RHO_AIR, SR
 from ..constants import GLOBAL_MIC_GAIN
 from ...evidence.vessels import bearing_radius
-from ..kernels.soft import compliant_rubbing, limit_deformation_work
+from ..kernels.soft import compliant_rubbing
 from ..kernels.modes import (
     current_listener, project_gained_source, project_source,
     statistical_power_sum,
 )
 from ..kernels.patches import joint_panel_pressure, patch_excitation
-from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from scipy.signal import lfilter
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
+from ..pressure_budget import pcm_samples
 
 from ...core.flow import StageFinished
 from .mechanisms_special import (
@@ -35,11 +35,6 @@ def _stage_joint_families(self, state):
     elif len(state.obs.power_w_48k) == state.n:
         _render_joint_power(self, state)
     _render_panel_pressure(self, state)
-    if state.metered_joint:
-        # Reserve the discrete-event credit for the impact renderer.
-        credit = state.work * (FULL_FIELD_CREDIT_SCALE / SR)
-        state.y = self._budget_pressure(
-            state.y, GLOBAL_MIC_GAIN**2*credit)
     state.events = state.obs.events
     if state.sub == "cork_bottle":
         _render_cork_pop(self, state)
@@ -202,14 +197,15 @@ def _stage_joint_finalize(self, state):
         pawl_compliance = (1-pawl.poisson**2)/pawl.contact_modulus_pa
         seat_compliance = (1-state.moving.poisson**2)/state.moving.contact_modulus_pa
         seat_share = seat_compliance/(seat_compliance+pawl_compliance)
-        state.y = limit_deformation_work(state.y+math.sqrt(seat_share)*impacts, state.obs, SR, GLOBAL_MIC_GAIN)
+        state.y = state.y + math.sqrt(seat_share)*impacts
     else:
         state.y += impacts
     if state.sub in {"spring_latch", "interference_plug"} and len(state.obs.power_w_48k)==state.n:
-        state.y = self._budget_pressure(state.y, GLOBAL_MIC_GAIN**2*self._contact_credit(state.obs))
-        raise StageFinished((state.y.astype(np.float32), {"mechanism":"joint_"+state.sub, "events_count":len(state.obs.events),
-                                     "modes_hz":state.bank.frequency_hz.tolist()}))
-    if state.metered_joint:
-        state.y = self._budget_pressure(state.y, GLOBAL_MIC_GAIN**2*self._contact_credit(state.obs))
-    raise StageFinished(((.84*np.tanh(state.y/.84)).astype(np.float32), {"mechanism":"joint_"+state.sub,
+        signal = pcm_samples(
+            state.y, clip=current_listener() is None)
+        meta = {"mechanism": "joint_" + state.sub,
+                "events_count": len(state.obs.events),
+                "modes_hz": state.bank.frequency_hz.tolist()}
+        raise StageFinished((signal, meta))
+    raise StageFinished((pcm_samples(state.y), {"mechanism":"joint_"+state.sub,
             "events_count":len(state.events),"modes_hz":state.bank.frequency_hz.tolist()}))

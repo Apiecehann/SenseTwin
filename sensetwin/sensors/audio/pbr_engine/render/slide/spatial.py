@@ -14,8 +14,6 @@ from ..kernels.modes import (
     statistical_power_sum, traction_modes,
 )
 from ..kernels.patches import patch_traction, spatial_renewal
-from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
-from ..spatial import listener_distance_scale
 
 
 def _hertz_width(plan):
@@ -245,7 +243,4 @@ def spatial_slide(mix, obs, plan, speed, power, travel, seed):
             modal,
             project_source(pulse, obs, "specimen", "support"),
         ))
-    credit = min(
-        plan.pressure_per_sqrt_w ** 2, FULL_FIELD_CREDIT_SCALE / SR)
-    credit = credit * listener_distance_scale(obs.n_samples)
-    return mix._budget_pressure(pressure, credit * power)
+    return pressure

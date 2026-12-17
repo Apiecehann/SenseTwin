@@ -5,7 +5,8 @@ import math
 import numpy as np
 from ...physics.bodies import BodyGeometrySpec
 from ...core.constants import SR
-from ..constants import GLOBAL_MIC_GAIN
+from ..listener import active_listener
+from ..pressure_budget import pcm_samples
 from ...physics.slide import compile_two_body_slide_plan
 from ...physics.impact import compile_two_body_impact_plan
 from ...evidence.materials import material_name
@@ -28,11 +29,8 @@ def _stage_contact_finalize(self, state):
             _render_surface(self, state, surface_plan, work,
                             apply_pw_share, normal_share)
     _finalize_rail(self, state)
-    if state.guided and state.measured_power:
-        credit = self._contact_credit(state.obs)
-        state.audio = self._budget_pressure(state.audio, credit)
-    audio = (GLOBAL_MIC_GAIN*state.audio).astype(np.float32)
-    return audio, _contact_meta(state)
+    spatial = active_listener.get() is not None
+    return pcm_samples(state.audio, clip=not spatial), _contact_meta(state)
 
 
 def _recover_speed_from_power(state):
@@ -286,8 +284,6 @@ def _contact_meta(state):
         meta["strike_zones"] = [
             "inner_floor" if abs(g) > 1.0e-12 else "rim" for g in gains]
     return meta
-
-
 def _plan_meta(state) -> dict:
     """How the events were rendered, and why when they were not grouped."""
     if state.groups is None:
