@@ -25,7 +25,6 @@ from .render_validation import (
     validate_window_excitation as _validate_window_excitation,
 )
 
-
 def _render_factory(renderer=None):
     if renderer is not None:
         return renderer
@@ -137,9 +136,7 @@ def _bounded_window(window, expected):
         return None
     if window.stop_sample <= expected:
         return window
-    return replace(
-        window, stop_sample=expected,
-        tail_stop_sample=min(window.tail_stop_sample, expected))
+    return replace(window, stop_sample=expected)
 
 
 def _render_one(session, writer, window) -> None:
@@ -184,12 +181,12 @@ def _add_friction_activity(session, window, audio) -> None:
     session._activity_cursor = activity
     windows = activity[0] - previous[0]
     runs = activity[1] - previous[1]
+    session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
+
+
 def _check_length(session, expected) -> None:
     if session.position > expected:
         raise ValueError("streaming render exceeded episode length")
-
-
-    session.metrics.add_activity(windows, runs, audio if windows > 0 else None)
 
 
 def _require_bilateral_evidence(session, window) -> None:

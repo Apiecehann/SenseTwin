@@ -4,7 +4,6 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from dataclasses import fields
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 import numpy as np
 
@@ -56,8 +55,7 @@ def telemetry_context(manifest):
     if not manifest["path"]:
         yield manifest
         return
-    prefix = f"sensetwin-render-{uuid4().hex}-"
-    with TemporaryDirectory(prefix=prefix) as root:
+    with TemporaryDirectory(prefix="sensetwin-render-") as root:
         yield {**manifest, "telemetry_root": root}
 
 
