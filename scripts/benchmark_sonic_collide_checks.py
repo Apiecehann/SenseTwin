@@ -8,7 +8,7 @@ from scripts.benchmark_sonic_collide_levels import (
 )
 from scripts.benchmark_sonic_collide_events import audit_events
 from scripts.benchmark_sonic_collide_impacts import (
-    impact_checks, impact_summary,
+    impact_checks, impact_summary, physical_checks,
 )
 from scripts.benchmark_sonic_collide_memory import (
     ALLOCATOR_NOISE_BYTES, bounded_result,
@@ -247,13 +247,19 @@ def acceptance(result, friction_required=True, schema="v5"):
         "funding_state": state,
     }
     checks.update(impact_checks(metrics, events))
+    policy = "v5_engineering_not_calibration"
+    if schema == "v6":
+        from scripts.benchmark_sonic_collide_render import provenance_checks
+        checks.update(physical_checks(result, wav))
+        checks.update(provenance_checks(result))
+        policy = "v6_physical_acceptance_not_calibration"
     stateful = {"funding_state", "impact_radiation_state"}
     passed = all(value for key, value in checks.items()
                  if key not in stateful)
     return {"passed": passed, "checks": checks,
             "impact_radiation": impact_summary(metrics),
             "informational": informational_levels(wav, metrics),
-            "funding_state": state, "policy": "v5_engineering_not_calibration"}
+            "funding_state": state, "policy": policy}
 
 
 def _nonnegative(value):

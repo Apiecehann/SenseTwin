@@ -33,21 +33,55 @@ def test_failed_render_does_not_replace_existing_wav(tmp_path, monkeypatch):
 
 def test_successful_render_publishes_only_accepted_pcm(tmp_path, monkeypatch):
     args = _args(_artifacts(tmp_path), tmp_path)
+    from scripts import benchmark_sonic_collide_render as render
+
+    monkeypatch.setattr(render, "provenance_evidence", lambda: {
+        stage: {"sha256": "source", "working_tree_hash": "tree",
+                "files": {"build/native/Release/pbr_principled.dll": "dll"}}
+        for stage in ("capture", "apply", "render", "acceptance")})
 
     def execute(*values):
         Path(values[2]).write_bytes(b"complete")
-        return (1., False, [], {"ok": True, "result": _accepted_result()})
+        return (1., False, [], {"ok": True, "result": _bind_v6(
+            _accepted_result())})
 
     monkeypatch.setattr(benchmark, "_execute_worker", execute)
     report = benchmark.run_benchmark(args)
+    assert report["schema"] == "sensetwin.sonic_collide_benchmark.v6"
     assert report["acceptance"]["passed"], report["acceptance"]["checks"]
     assert args.wav_out.read_bytes() == b"complete"
 
 
+def test_report_time_dirty_code_mismatch_does_not_publish(tmp_path,
+                                                         monkeypatch):
+    from scripts import benchmark_sonic_collide_render as render
+
+    args = _args(_artifacts(tmp_path), tmp_path)
+    result = _bind_v6(_accepted_result())
+
+    def execute(*values):
+        Path(values[2]).write_bytes(b"complete")
+        return (1., False, [], {"ok": True, "result": result})
+
+    def changed():
+        identity = {stage: {"sha256": "changed", "working_tree_hash": "tree",
+            "files": {"build/native/Release/pbr_principled.dll": "dll"}}
+            for stage in ("capture", "apply", "render", "acceptance")}
+        return identity
+
+    monkeypatch.setattr(benchmark, "_execute_worker", execute)
+    monkeypatch.setattr(render, "provenance_evidence", changed)
+    report = benchmark.run_benchmark(args)
+    assert not report["acceptance"]["passed"]
+    assert not args.wav_out.exists()
+
+
 def test_successful_render_with_failed_acceptance_does_not_publish(
         tmp_path, monkeypatch):
+    from scripts import benchmark_sonic_collide_render as render
+
     args = _args(_artifacts(tmp_path), tmp_path)
-    result = _accepted_result()
+    result = _bind_v6(_accepted_result())
     result["wav"]["peak_dbfs"] = 0.0
 
     def execute(*values):
@@ -55,6 +89,10 @@ def test_successful_render_with_failed_acceptance_does_not_publish(
         return (1., False, [], {"ok": True, "result": result})
 
     monkeypatch.setattr(benchmark, "_execute_worker", execute)
+    monkeypatch.setattr(render, "provenance_evidence", lambda: {
+        stage: {"sha256": "source", "working_tree_hash": "tree",
+                "files": {"build/native/Release/pbr_principled.dll": "dll"}}
+        for stage in ("capture", "apply", "render", "acceptance")})
     report = benchmark.run_benchmark(args)
     assert report["ok"] is True
     assert report["acceptance"]["passed"] is False
@@ -95,3 +133,23 @@ def _accepted_result():
             "cache_entry_limit": 80, "cache_budget_count": 1,
             "cache_total_limit_bytes": 64 * 1024 * 1024},
         "repeat_pcm_sha256": ["a", "b"]}
+
+
+def _bind_v6(result):
+    identity = {"sha256": "source", "working_tree_hash": "tree",
+                "files": {"build/native/Release/pbr_principled.dll": "dll"}}
+    result["provenance"] = {stage: identity for stage in (
+        "capture", "apply", "render", "acceptance")}
+    result["expected_provenance"] = result["provenance"]
+    result["geometry_basis"] = "usd_collider_descriptors"
+    result["metrics"].update({
+        "input_work_j": 1., "radiated_energy_j": .4,
+        "loss_energy_j": .3, "unradiated_energy_j": .3,
+        "impact_clusters": {"count": 1, "allowance_j": 1.,
+            "modal_work_j": .04, "direct_self_energy_j": .06,
+            "total_work_j": .1, "max_utilization": .1, "cap_ok": True},
+        "physical_pre_clip_peak": .2, "clipped_sample_fraction": 0.,
+        "clipped_energy_fraction": 0.})
+    result["wav"].update(peak=.2, causality={"event_start_s": .1,
+        "pre_event_peak": 0., "response_latency_s": .001})
+    return result

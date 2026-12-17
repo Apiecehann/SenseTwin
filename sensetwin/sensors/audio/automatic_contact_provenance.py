@@ -9,6 +9,60 @@ import json
 from pathlib import Path
 import subprocess
 
+ROOT = Path(__file__).resolve().parents[3]
+STAGE_PATTERNS = {
+    "capture": ("sensetwin/sensors/audio/automatic_contact*.py",
+                "sensetwin/envs/audio_motion/*.py",
+                "sensetwin/envs/automatic_contact_cfg.py"),
+    "apply": ("sensetwin/sensors/audio/automatic_contact_apply*.py",
+              "sensetwin/sensors/audio/automatic_contact_stream*.py",
+              "sensetwin/sensors/audio/pbr_engine/core/friction_stream.py"),
+    "render": ("sensetwin/learning/visualization/render_driver.py",
+               "sensetwin/learning/visualization/render_validation.py",
+               "sensetwin/learning/visualization/render_driver_metrics.py",
+               "sensetwin/sensors/audio/pbr_engine/render/**/*.py"),
+    "acceptance": ("scripts/benchmark_sonic_collide*.py",),
+}
+
+
+def source_identity(stage: str) -> dict:
+    """Hash one stage's sources plus the complete working-tree identity."""
+    if stage not in STAGE_PATTERNS:
+        raise ValueError(f"unknown provenance stage: {stage}")
+    files = {}
+    for pattern in STAGE_PATTERNS[stage]:
+        for path in sorted(ROOT.glob(pattern)):
+            if path.is_file() and "__pycache__" not in path.parts:
+                files[path.relative_to(ROOT).as_posix()] = file_sha256(path)
+    if stage in ("render", "acceptance"):
+        native = ROOT / "build/native/Release/pbr_principled.dll"
+        if native.is_file():
+            files["build/native/Release/pbr_principled.dll"] = file_sha256(
+                native)
+    dirty, dirty_hash = _working_tree_identity()
+    identity = {"stage": stage, "files": files, "dirty": dirty,
+                "working_tree_hash": dirty_hash}
+    return {**identity, "sha256": _json_hash(identity)}
+
+
+def _working_tree_identity():
+    status = _git(["status", "--porcelain=v1", "-z",
+                   "--untracked-files=normal"])
+    diff = _git(["diff", "--binary", "HEAD", "--"])
+    staged = _git(["diff", "--cached", "--binary", "HEAD", "--"])
+    identity = {"status": status, "diff": diff, "staged": staged}
+    return bool(status), _json_hash(identity)
+
+
+def _git(arguments):
+    try:
+        result = subprocess.run(
+            ["git", *arguments], cwd=ROOT, capture_output=True, text=True,
+            errors="replace", check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout
+
 
 def file_sha256(path) -> str:
     """Hash a file in fixed-size sequential blocks."""
@@ -33,6 +87,7 @@ def code_hash(policy_hash: str) -> str:
         "contact_schema_version": SCHEMA_VERSION,
         "policy_hash": policy_hash,
         "git_commit": _git_commit(),
+        "capture_source": source_identity("capture")["sha256"],
     })
 
 

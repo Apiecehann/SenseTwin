@@ -6,7 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-
 import pytest
 
 from sensetwin.learning.visualization import observation_reader, replay_audio
@@ -136,3 +135,13 @@ def test_apply_skips_new_core_at_observation_end():
     assert not transformer._within_observation(window)
     window.start_sample = 5
     assert transformer._within_observation(window)
+
+
+def test_render_provenance_includes_shared_finalization_helpers():
+    from sensetwin.sensors.audio.automatic_contact_provenance import (
+        source_identity,
+    )
+    files = source_identity("render")["files"]
+    assert "sensetwin/learning/visualization/render_driver.py" in files
+    assert "sensetwin/learning/visualization/render_validation.py" in files
+    assert "sensetwin/learning/visualization/render_driver_metrics.py" in files

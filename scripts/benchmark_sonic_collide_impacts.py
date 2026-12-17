@@ -6,7 +6,64 @@ import sys
 
 ENERGY_TOLERANCE = 64.0 * sys.float_info.epsilon
 SUMMARY_FIELDS = ("modal_radiated_j", "modal_reserved_j",
-                  "direct_radiated_j", "event_energy_j", "impact_cap_j")
+                   "direct_radiated_j", "event_energy_j", "impact_cap_j")
+ENERGY_COMPONENTS = ("input_work_j", "radiated_energy_j", "loss_energy_j",
+                     "unradiated_energy_j")
+CLUSTER_FIELDS = ("count", "allowance_j", "modal_work_j",
+                  "direct_self_energy_j", "total_work_j", "max_utilization")
+
+
+def physical_checks(result, wav):
+    """Check conservation, causality, caps and final-only delivery overload."""
+    metrics = result.get("metrics", {})
+    events = result.get("events_summary", {})
+    components = [metrics.get(name) for name in ENERGY_COMPONENTS]
+    residual = _energy_residual(metrics)
+    cluster = metrics.get("impact_clusters")
+    causal = wav.get("causality", {})
+    delivery = _delivery_values(result, wav)
+    return {
+        "energy_components_nonnegative": all(map(_valid_energy, components)),
+        "energy_component_sum_consistent": _energy_sum_ok(
+            components, residual, metrics.get("energy_balance_residual_j")),
+        "impact_cluster_caps_ok": _cluster_cap_ok(cluster, events),
+        "causal_pcm_response": _causal_ok(events, causal),
+        "delivery_peak_bounded": _valid_energy(delivery[0])
+                                and delivery[0] <= 1.0,
+        "physical_pre_clip_peak_valid": _valid_energy(delivery[1]),
+        "delivery_statistics_valid": _delivery_sanity_ok(delivery),
+        "geometry_physical_realness": _geometry_ok(result),
+    }
+
+
+def _energy_residual(metrics):
+    values = [metrics.get(name) for name in ENERGY_COMPONENTS]
+    if not all(map(_valid_energy, values)):
+        return None
+    return values[0] - math.fsum(values[1:])
+
+
+def _energy_sum_ok(components, residual, recorded):
+    if residual is None or not _number(recorded):
+        return False
+    tolerance = ENERGY_TOLERANCE * max(1.0, *map(abs, components))
+    return abs(residual) <= tolerance and abs(residual - recorded) <= tolerance
+
+
+def _cluster_cap_ok(cluster, events):
+    if not isinstance(cluster, dict) or not all(
+            _valid_energy(cluster.get(name)) for name in CLUSTER_FIELDS):
+        return False
+    if cluster.get("cap_ok") is not True:
+        return False
+    count = cluster.get("count")
+    if type(count) is not int or count < 0:
+        return False
+    if events.get("impact", 0) > 0 and count < 1:
+        return False
+    total = cluster["total_work_j"]
+    return total <= cluster["allowance_j"] + ENERGY_TOLERANCE * max(
+        1.0, total, cluster["allowance_j"])
 
 
 def _causal_ok(events, causal):
@@ -18,6 +75,32 @@ def _causal_ok(events, causal):
             and causal["pre_event_peak"] <= 1.0e-12
             and _valid_energy(start) and _valid_energy(latency)
             and 0.0 <= latency <= 0.25)
+
+
+def _delivery_sanity_ok(delivery):
+    peak, pre_clip, fraction, energy = delivery
+    return (all(map(_valid_energy, delivery))
+           and 0.0 <= fraction <= 1.0 and 0.0 <= energy <= 1.0
+           and pre_clip + 1.0 / 32768.0 >= peak)
+
+
+def _delivery_values(result, wav):
+    metrics = result.get("metrics", {})
+    peak = wav.get("peak")
+    pre_clip = metrics.get("physical_pre_clip_peak")
+    if peak is None:
+        peak = 10.0 ** (wav.get("peak_dbfs", -math.inf) / 20.0)
+    return (peak, pre_clip, metrics.get("clipped_sample_fraction"),
+            metrics.get("clipped_energy_fraction"))
+
+
+def _geometry_ok(result):
+    basis = result.get("geometry_basis")
+    note = result.get("geometry_note", "")
+    if not isinstance(basis, str) or not basis or not isinstance(note, str):
+        return False
+    marker = "usd_collider_descriptors:approximated"
+    return marker not in basis and marker not in note
 
 
 def _number(value):

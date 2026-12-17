@@ -178,6 +178,7 @@ def test_apply_report_schema_contains_resource_and_acceptance_evidence(
         args, artifacts, 1., False, [], payload)
 
     assert report["ok"] is True
+    assert report["schema"] == "sensetwin.sonic_collide_benchmark.v6"
     assert report["render"] is False
     assert report["wav_out"] is None
     assert report["cap_s"] == 10.

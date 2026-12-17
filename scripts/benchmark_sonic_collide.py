@@ -1,4 +1,4 @@
-"""Streaming setup or full-render benchmark for SenseTwin-Sonic-Collide-v5.
+"""Streaming setup or full-render benchmark for SenseTwin-Sonic-Collide-v6.
 
 The worker consumes lazy artifact readers and ordered telemetry. It retains
 scalar metrics only, validates a temporary PCM product, then publishes it
@@ -25,9 +25,10 @@ from scripts.benchmark_sonic_collide_worker import (
 from scripts.benchmark_sonic_collide_checks import (
     allowance_utilization, cache_manifest,
 )
+from scripts.benchmark_sonic_collide_events import policy_thresholds
 from scripts.benchmark_sonic_collide_render import (
-    bounded_evidence, native_library_path, pcm_reference, render_and_validate,
-    observation_ports, telemetry_audit,
+    bounded_evidence, native_library_path, observation_ports, pcm_reference,
+    provenance_evidence, render_and_validate, telemetry_audit,
 )
 from scripts.benchmark_sonic_collide_reporting import (
     apply_metrics as _apply_metrics, build_report as _build_report,
@@ -119,9 +120,10 @@ def _measure(artifacts, render, wav_out, repeat, long_report,
 
 
 def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
-                      bounded_apply_seconds=None,
-                      bounded_render_seconds=None):
+                       bounded_apply_seconds=None,
+                       bounded_render_seconds=None):
     artifacts = Path(artifacts)
+    provenance = provenance_evidence()
     from sensetwin.learning.visualization import replay_audio
     from sensetwin.sensors.audio.automatic_contact_io import (
         open_automatic_contacts,
@@ -148,39 +150,61 @@ def _measure_in_root(root, artifacts, render, wav_out, repeat, long_report,
     _validate_apply(manifest)
     metrics = _apply_metrics(manifest)
     apply = asdict(manifest)
+    contact_manifest = getattr(contacts, "manifest", {})
+    policy = policy_thresholds(contact_manifest.get("policy"))
+    apply["impact_policy"] = policy
+    apply["friction_mode"] = "bilateral_modal"
     result = {"stages_s": stages, "apply_manifest": apply,
-              "metrics": metrics}
-    if bounded is not None:
-        result["bounded_apply"] = bounded
-        if bounded_render_seconds is not None:
-            result["bounded_render"] = bounded
+              "metrics": metrics, "provenance": provenance,
+              "geometry_basis": getattr(observation.scene,
+                                        "secondary_geometry_basis", ""),
+              "geometry_note": getattr(observation.scene,
+                                       "provenance_note", "")}
+    result.update(_bounded_metadata(bounded, bounded_render_seconds))
     if render:
-        reference_hashes = pcm_reference(long_report)
-        repeat = repeat and reference_hashes is None
-        wav, bindings, repeat_hash, rendered = _timed(
-            stages, "streaming_render_validate_s", lambda: render_and_validate(
-                root, manifest, apply, wav_out, artifacts, observation, repeat))
-        events, cache = telemetry_audit(
-            apply["telemetry_root"], apply,
-            observation_ports(observation.scene))
-        metrics = {**apply["metrics"], **rendered["metrics"]}
-        metrics.update(_render_metrics())
-        metrics["allowance_utilization"] = allowance_utilization(metrics)
-        # These are per-channel PCM digests, not identifiers of render runs.
-        result.update(wav=wav, bindings=bindings, events_summary=events,
-                       per_channel_sha256=wav["sha256"],
-                       repeat_run_sha256=repeat_hash,
-                       repeat_pcm_sha256=repeat_hash,
-                      reference_pcm_sha256=reference_hashes,
-                      cache_metrics=cache_manifest(rendered),
-                      telemetry_root=str(apply["telemetry_root"]),
-                      cache_checks=cache)
-        result["bounded"] = bounded_evidence(
-            {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
-            metrics, max(cache["bytes"], metrics.get("cache_bytes") or 0),
-            render_metrics=rendered["metrics"])
-        result["metrics"] = metrics
+        _measure_render(
+            result, stages, root, manifest, apply, observation, policy,
+            wav_out, artifacts, long_report, repeat)
+    result["expected_provenance"] = provenance_evidence()
     return result
+
+
+def _bounded_metadata(bounded, render_s):
+    if bounded is None:
+        return {}
+    result = {"bounded_apply": bounded}
+    if render_s is not None:
+        result["bounded_render"] = bounded
+    return result
+
+
+def _measure_render(result, stages, root, manifest, apply, observation,
+                    policy, wav_out, artifacts, long_report, repeat):
+    reference_hashes = pcm_reference(long_report)
+    repeat = repeat and reference_hashes is None
+    wav, bindings, repeat_hash, rendered = _timed(
+        stages, "streaming_render_validate_s", lambda: render_and_validate(
+            root, manifest, apply, wav_out, artifacts, observation, repeat))
+    events, cache = telemetry_audit(
+        apply["telemetry_root"], apply,
+        observation_ports(observation.scene), policy)
+    metrics = {**apply["metrics"], **rendered["metrics"]}
+    metrics.update(_render_metrics())
+    metrics["allowance_utilization"] = allowance_utilization(metrics)
+    # These are per-channel PCM digests, not identifiers of render runs.
+    result.update(wav=wav, bindings=bindings, events_summary=events,
+                   per_channel_sha256=wav["sha256"],
+                   repeat_run_sha256=repeat_hash,
+                   repeat_pcm_sha256=repeat_hash,
+                   reference_pcm_sha256=reference_hashes,
+                   cache_metrics=cache_manifest(rendered),
+                   telemetry_root=str(apply["telemetry_root"]),
+                   cache_checks=cache)
+    result["bounded"] = bounded_evidence(
+        {"peak_rss_bytes": _peak_rss_bytes()}, long_report,
+        metrics, max(cache["bytes"], metrics.get("cache_bytes") or 0),
+        render_metrics=rendered["metrics"])
+    result["metrics"] = metrics
 
 
 def _repeat_readers(contacts, observation, duration_s, stages):

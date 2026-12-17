@@ -86,7 +86,7 @@ def build_report(args, artifacts, elapsed, timed_out, samples, payload):
     environment_info = environment()
     logical = max(environment_info["logical_cpus"], 1)
     peak_rss = payload.pop("peak_rss_bytes", None)
-    report = {"schema": "sensetwin.sonic_collide_benchmark.v5",
+    report = {"schema": "sensetwin.sonic_collide_benchmark.v6",
               "timestamp_utc": datetime.now(timezone.utc).isoformat(),
               "artifacts": str(artifacts), "artifact_metadata": {
                   name: sha256_file(artifacts / name) for name in (
@@ -116,7 +116,9 @@ def _complete_report(report):
         "warmup_complete": metrics.get("warmup_complete") is True,
     })
     if report["render"]:
-        report["acceptance"] = acceptance(report["result"])
+        from scripts.benchmark_sonic_collide_render import provenance_evidence
+        report["result"]["expected_provenance"] = provenance_evidence()
+        report["acceptance"] = acceptance(report["result"], schema="v6")
         return
     report["acceptance"] = apply_acceptance(report["result"])
 
@@ -137,7 +139,7 @@ def apply_acceptance(result):
         "repetition_complete": _repetition_complete(bounded),
     }
     return {"passed": all(checks.values()), "checks": checks,
-            "policy": "v5_apply_only_bounded_evidence"}
+            "policy": "v6_apply_only_bounded_evidence"}
 
 
 def _repetition_complete(bounded):

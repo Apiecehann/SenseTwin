@@ -19,6 +19,41 @@ from scripts.benchmark_sonic_collide_repeat_render import (
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def provenance_evidence():
+    """Bind capture, apply, render and acceptance sources independently."""
+    from sensetwin.sensors.audio.automatic_contact_provenance import (
+        source_identity,
+    )
+    return {stage: source_identity(stage)
+            for stage in ("capture", "apply", "render", "acceptance")}
+
+
+def provenance_checks(result):
+    actual = result.get("provenance", {})
+    expected = result.get("expected_provenance", {})
+    stages = ("capture", "apply", "render", "acceptance")
+    checks = {f"{stage}_code_bound": _identity_matches(
+        actual.get(stage), expected.get(stage)) for stage in stages}
+    checks["dirty_working_tree_identity_bound"] = all(
+        isinstance(actual.get(stage), dict)
+        and actual[stage].get("working_tree_hash")
+        == expected.get(stage, {}).get("working_tree_hash")
+        for stage in stages)
+    native = actual.get("render", {}).get("files", {}).get(
+        "build/native/Release/pbr_principled.dll")
+    checks["native_library_bound"] = bool(native) and native == (
+        expected.get("render", {}).get("files", {}).get(
+            "build/native/Release/pbr_principled.dll"))
+    return checks
+
+
+def _identity_matches(actual, expected):
+    return (isinstance(actual, dict) and isinstance(expected, dict)
+            and bool(actual.get("sha256"))
+            and actual.get("sha256") == expected.get("sha256")
+            and actual.get("files") == expected.get("files"))
+
+
 def native_library_path(root):
     """Require the current Release ABI instead of a stale build directory."""
     path = root / "build/native/Release/pbr_principled.dll"
@@ -50,8 +85,8 @@ def observation_ports(scene):
             for element in obj.spec.elements for port in element.ports}
 
 
-def render_and_validate(root, manifest, mapping, wav_out, artifacts, observation,
-                        repeat):
+def render_and_validate(root, manifest, mapping, wav_out, artifacts,
+                        observation, repeat):
     from sensetwin.learning.visualization.render_driver import (
         finalize_observation_render,
     )
