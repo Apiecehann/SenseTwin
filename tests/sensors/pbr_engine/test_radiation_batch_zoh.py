@@ -1,4 +1,4 @@
-"""Held-pose brackets retain physical checks and exact CPU fallbacks."""
+"""Held-pose brackets retain physical checks and explicit native routing."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -61,8 +61,7 @@ def test_zoh_step_is_not_a_physical_supersonic_rejection():
     assert geometry.bracket_bound[0] > 1.0
 
 
-@pytest.mark.parametrize("backend", ["numpy", "auto"])
-def test_zoh_batch_uses_exact_cpu_reference(monkeypatch, backend):
+def test_zoh_batch_uses_explicit_cpu_reference(monkeypatch):
     task = _zoh_task()
     expected = _reference(task)
 
@@ -73,10 +72,25 @@ def test_zoh_batch_uses_exact_cpu_reference(monkeypatch, backend):
         "sensetwin.sensors.audio.pbr_engine.physics."
         "radiation_warp_batch._run_window", forbidden)
     actual, metrics = radiation_batch.execute_window(
-        [task], backend=backend, return_metrics=True)
+        [task], backend="numpy", return_metrics=True)
     assert metrics["backend"] == "numpy"
     assert metrics["launch_count"] == metrics["h2d_count"] == 0
     np.testing.assert_array_equal(actual[0], expected)
+
+
+def test_zoh_auto_uses_native_without_warp(native_batch, monkeypatch):
+    task = _zoh_task()
+    expected = _reference(task)
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.physics."
+        "radiation_warp_batch._run_window",
+        lambda _tasks: pytest.fail("all-native batch reached Warp"))
+    with moving.native_batch_scope(native_batch):
+        actual, metrics = radiation_batch.execute_window(
+            [task], backend="auto", return_metrics=True)
+    assert metrics["backend"] == "native"
+    assert metrics["native_tasks"] == 1
+    np.testing.assert_allclose(actual[0], expected, rtol=3e-13, atol=3e-14)
 
 
 def test_explicit_warp_backend_reports_unsupported_bracket():
@@ -87,12 +101,12 @@ def test_explicit_warp_backend_reports_unsupported_bracket():
 @pytest.mark.parametrize("backend", ["numpy", "auto"])
 def test_real_supersonic_motion_is_still_rejected(backend):
     task = _zoh_task(step=12.0, hold=1)
-    with pytest.raises(ValueError, match="subsonic posed geometry"):
+    with pytest.raises(ValueError, match="real supersonic source"):
         radiation_batch.execute_window([task], backend=backend)
 
 
 def test_zoh_fallback_accumulates_output_once_without_mutating_inputs(
-        monkeypatch):
+        native_batch, monkeypatch):
     task = _zoh_task()
     expected = _reference(task)
     output = np.full(expected.shape, 1.0 - 2.0j)
@@ -103,7 +117,8 @@ def test_zoh_fallback_accumulates_output_once_without_mutating_inputs(
         "sensetwin.sensors.audio.pbr_engine.physics."
         "radiation_warp_batch._run_window",
         lambda _tasks: pytest.fail("unsupported bracket reached Warp"))
-    radiation_batch.execute_window([task], backend="auto")
+    with moving.native_batch_scope(native_batch):
+        radiation_batch.execute_window([task], backend="auto")
     np.testing.assert_array_equal(output, 1.0 - 2.0j + expected)
     for name, before in arrays.items():
         np.testing.assert_array_equal(task[name], before)
@@ -151,7 +166,8 @@ def test_zoh_gain_fallback_preserves_native_audio_energy_and_state(
         renderer = SimpleNamespace(
             native_batch=NativeBatch(native_lib), modal_state={})
         audio = np.zeros(count)
-        friction_batch.render_prepared(renderer, prepared, audio)
+        with moving.native_batch_scope(renderer.native_batch):
+            friction_batch.render_prepared(renderer, prepared, audio)
         return audio, renderer.modal_state
 
     token = active_listener.set(_listener(count))

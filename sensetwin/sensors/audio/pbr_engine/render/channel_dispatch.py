@@ -13,6 +13,9 @@ _MAX_CHANNELS = 2
 def render_channels(renderer, obs, track, reference_meta, source_plan,
                     parallel, listener_var, sources_var):
     """Render declared channels serially or with isolated prepared plans."""
+    packed = _render_packed(renderer, source_plan, track, parallel)
+    if packed is not None:
+        return _assemble(obs, track, reference_meta, packed)
     if parallel:
         results = _render_parallel(
             renderer, obs, track.contexts, source_plan, listener_var,
@@ -21,6 +24,17 @@ def render_channels(renderer, obs, track, reference_meta, source_plan,
         results = _render_serial(renderer, obs, track.contexts, source_plan,
                                  listener_var, sources_var)
     return _assemble(obs, track, reference_meta, results)
+
+
+def _render_packed(renderer, source_plan, track, parallel):
+    if not parallel or source_plan is None:
+        return None
+    render = getattr(source_plan, "render_channels", None)
+    if render is None:
+        return None
+    results = render(track.contexts)
+    return None if results is None else [
+        (pcm, meta, None, None) for pcm, meta in results]
 
 
 def _render_serial(renderer, obs, contexts, source_plan, listener_var,

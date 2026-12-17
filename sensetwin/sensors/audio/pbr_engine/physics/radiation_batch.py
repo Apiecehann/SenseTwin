@@ -1,4 +1,4 @@
-"""Window-level ragged radiation gain batches with a NumPy fallback."""
+"""Window-level ragged radiation gain batches with explicit backends."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,13 +7,6 @@ from time import perf_counter
 import numpy as np
 
 from .radiation_kernel import ABSOLUTE_PHASE, propagation_kernel
-
-_CAPABILITY_ERRORS = (
-    "requires cuda", "cuda unavailable", "cuda is not available",
-    "cuda driver", "no kernel image", "warp cuda", "cuda initialization",
-    "budget exceeded", "subsonic root bracket",
-)
-
 
 @dataclass
 class BatchTask:
@@ -35,6 +28,7 @@ class BatchTask:
     source_geometry: object = None
     output: object = None
     name: object = None
+    physical_receivers: np.ndarray | None = None
 
     @property
     def nodes(self):
@@ -136,7 +130,8 @@ def _geometry_task(task, frequency, weight, modes, kind):
         raise ValueError("minimum_distance must be finite and nonnegative")
     common = dict(points=points, receivers=receiver, times=times,
                   sample_rate=sample_rate, minimum_distance=minimum,
-                  output=task.get("output"), name=task.get("name"))
+                  output=task.get("output"), name=task.get("name"),
+                  physical_receivers=receiver)
     if task.get("track_geometry") is None:
         return BatchTask(frequency, weight, modes, kind, geometry_kind=1,
                          **common)
@@ -157,15 +152,13 @@ def _receiver(task, times):
 
 
 def _moving_task(task, frequency, weight, modes, kind, common):
-    from .radiation_moving_geometry_warp import (
-        _local_inputs, _subsonic_bound,
-    )
+    from .radiation_moving_geometry_warp import _local_inputs
 
     callback = task.get("receiver_at") or (lambda values: common["receivers"])
     local = _local_inputs(
         common["points"], common["receivers"], common["times"], callback,
         common["sample_rate"], task["track_geometry"])
-    if local is None or not _subsonic_bound(common["points"], local[4]):
+    if local is None:
         raise ValueError("moving batch requires subsonic posed geometry")
     ratio = _bracket_ratio(local[4])
     values = dict(common, receivers=local[1],
@@ -196,21 +189,9 @@ def _normalize(task):
     return result
 
 
-def _reference(task):
-    if task.distances is not None:
-        distance = task.distances
-    elif task.geometry_kind == 1:
-        distance = np.linalg.norm(
-            task.points[:, None, :] - task.receivers[None, :, :], axis=-1).T
-        distance = np.maximum(distance, task.minimum_distance)
-    else:
-        from .radiation_geometry_warp import cpu_tracked_distance
-
-        distance = cpu_tracked_distance(
-            task.points, task.receivers, task.times,
-            lambda values: task.receivers, task.sample_rate,
-            task.source_geometry,
-            minimum_distance=task.minimum_distance).T
+def _reference(task, distance=None):
+    if distance is None:
+        distance = _reference_distance(task)
     kernel = propagation_kernel(
         distance[None], task.frequencies[:, None, None], ABSOLUTE_PHASE)
     weighted = kernel * task.weights[None, None, :]
@@ -219,9 +200,20 @@ def _reference(task):
     return np.einsum("rn,ftn->ftr", task.modes, weighted)
 
 
-def _can_fallback(error):
-    return isinstance(error, RuntimeError) and any(
-        marker in str(error).lower() for marker in _CAPABILITY_ERRORS)
+def _reference_distance(task):
+    if task.distances is not None:
+        return task.distances
+    if task.geometry_kind == 1:
+        distance = np.linalg.norm(
+            task.points[:, None, :] - task.receivers[None, :, :], axis=-1).T
+        return np.maximum(distance, task.minimum_distance)
+    from .radiation_geometry_warp import cpu_tracked_distance
+
+    return cpu_tracked_distance(
+        task.points, task.receivers, task.times,
+        lambda values: task.receivers, task.sample_rate,
+        task.source_geometry,
+        minimum_distance=task.minimum_distance).T
 
 
 def _require_native_brackets(tasks):
@@ -255,31 +247,40 @@ def execute_window(tasks, *, backend="auto", timings=None,
     ``output`` receives the returned delta added in place; ``name`` is echoed
     in metrics. All arithmetic is FP64 with absolute phase.
 
-    ``backend`` is ``auto``, ``warp`` or ``numpy``. Auto retains a correct
-    NumPy fallback for unavailable/over-budget CUDA. With ``return_metrics``,
-    return ``(values, metrics)``; otherwise return only ``values``.
+    ``backend`` is ``auto``, ``warp`` or ``numpy``. Auto uses Warp plus the
+    existing native travel-bracket solver and raises on backend failure;
+    NumPy is available only when explicitly requested. With
+    ``return_metrics``, return ``(values, metrics)``; otherwise values only.
     """
     if backend not in ("auto", "warp", "numpy"):
         raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
     started = perf_counter()
     normalized = [_normalize(task) for task in tasks]
+    from .radiation_physical_speed import validate_physical_speeds
+
+    speed_metrics = validate_physical_speeds(normalized)
     if backend == "numpy":
         values = [_reference(task) for task in normalized]
         metrics = _metrics(normalized, values, "numpy", started,
-                           dict(launch_count=0, h2d_count=0, d2h_count=0))
+                            dict(launch_count=0, h2d_count=0, d2h_count=0))
     else:
-        from .radiation_warp_batch import _run_window
+        if backend == "warp":
+            from .radiation_warp_batch import _run_window
+            from .radiation_batch_execute import _failure
 
-        try:
             _require_native_brackets(normalized)
-            values, device = _run_window(normalized)
-        except (ImportError, RuntimeError) as error:
-            if backend == "warp" or not _can_fallback(error):
-                raise
-            values = [_reference(task) for task in normalized]
-            device = dict(launch_count=0, h2d_count=0, d2h_count=0)
-        metrics = _metrics(normalized, values, "warp" if device.get(
-            "launch_count") else "numpy", started, device)
+            try:
+                values, device = _run_window(normalized)
+            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                raise _failure(normalized, "warp", error) from error
+        else:
+            from .radiation_batch_execute import run_auto
+
+            values, device = run_auto(normalized)
+        backend_name = "warp" if device.get("launch_count") else (
+            "native" if device.get("native_tasks") else "numpy")
+        metrics = _metrics(normalized, values, backend_name, started, device)
+    metrics.update(speed_metrics)
     for task, value in zip(normalized, values):
         if task.output is not None:
             task.output += value

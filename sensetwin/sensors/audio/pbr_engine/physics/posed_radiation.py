@@ -17,6 +17,9 @@ from .posed_static_track import (
 )
 from .posed_track import constant_pose, pose_tracks
 from .radiation_cache import ComponentRadiationCache
+from .radiation_track_wrappers import (
+    batch_gain_component, execute_component_tasks,
+)
 from .radiation_track_device import (
     _UnsupportedDevice, require_device, supported_track_geometry,
 )
@@ -90,19 +93,38 @@ class PosedRadiationSource:
             return out
         _track_sampler(receiver_at, sample_rate)
         fixed = _fixed_receiver(positions)
-        parts = [
-            self._gain_component(
+        parts, tasks, copies = [], [], []
+        components = zip(
+            self.base.apertures, self.base.blocks,
+            self.base.fallback_amplitudes, self.base.anchors, self.poses)
+        for index, (aperture, block, amplitude, anchor, pose) in enumerate(
+                components):
+            batched = self._batch_gain_component(
                 index, aperture, block, amplitude, anchor, positions,
                 receiver_at, sample_rate, pose, fixed)
-            for index, (aperture, block, amplitude, anchor, pose) in enumerate(
-                zip(self.base.apertures, self.base.blocks,
-                    self.base.fallback_amplitudes, self.base.anchors,
-                    self.poses))
-        ]
+            if batched is None:
+                batched = (self._gain_component(
+                    index, aperture, block, amplitude, anchor, positions,
+                    receiver_at, sample_rate, pose, fixed), [], [])
+            part, local_tasks, local_copies = batched
+            parts.append(part)
+            tasks.extend(local_tasks)
+            copies.extend(local_copies)
+        if tasks:
+            execute_component_tasks(tasks)
+        for source, target in copies:
+            target[...] = source
         flush_nodes()
         for part in parts:
             out += part
         return out * self.base.scale[:, None]
+
+    def _batch_gain_component(self, index, aperture, block, amplitude, anchor,
+                              positions, receiver_at, sample_rate, pose,
+                              fixed):
+        return batch_gain_component(
+            self, index, aperture, block, amplitude, anchor, positions,
+            receiver_at, sample_rate, pose, fixed)
 
     def _gain_component(self, index, aperture, block, amplitude, anchor,
                         positions, receiver_at, sample_rate, pose, fixed):

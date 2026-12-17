@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from contextvars import ContextVar
 import hashlib
 from itertools import islice
@@ -10,7 +10,9 @@ from itertools import islice
 import numpy as np
 
 from ..core.constants import SR
-from .friction_gains import local_gains
+from .friction_gains import (
+    local_gains, materialize_window_gains, prepare_window_gains,
+)
 from .friction_prepared import FrictionRenderError
 from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
@@ -83,6 +85,8 @@ def _render_native(renderer, plans, audio, n_samples):
     remaining = iter(plans)
     while chunk := tuple(islice(remaining, _NATIVE_BANKS_PER_BATCH)):
         windows = _windows(chunk, n_samples)
+        windows = replace_gains(windows, materialize_window_gains(
+            tuple(window.gains for window in windows)))
         _accumulate(staged, windows, staging)
         del windows
     audio[...] = staging
@@ -116,16 +120,29 @@ def _windows(plans, n_samples):
     windows = []
     for plan in plans:
         bank, drive, offset, key = _plan_parts(plan)
+        if not len(bank.frequency_hz):
+            continue
         window = _bank_window(bank, drive, offset, n_samples)
         span = render_span.get()
         bounds = _window_bounds(window, span, n_samples)
         if bounds is None:
             continue
         start, stop, margin = bounds
-        gains = local_gains(bank, start, stop, offset, margin)
-        windows.append(_ForcedWindow(
         gains = _window_gains(bank, start, stop, offset, margin)
+        windows.append(_ForcedWindow(
+            bank, drive, offset, start, stop, gains, key))
     return windows
+
+
+def replace_gains(windows, gains):
+    return [replace(window, gains=gain)
+            for window, gain in zip(windows, gains)]
+
+
+def _window_gains(bank, start, stop, offset, margin):
+    if hasattr(active_listener.get(), "positions"):
+        return prepare_window_gains(bank, start, stop, offset, margin)
+    return local_gains(bank, start, stop, offset, margin)
 
 
 def _plan_parts(plan):

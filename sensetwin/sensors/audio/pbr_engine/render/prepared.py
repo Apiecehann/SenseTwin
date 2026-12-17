@@ -27,6 +27,13 @@ class SourceRenderPlan:
         """Render the reference or active listener into fresh output arrays."""
         return self.prepared.render(self.renderer, self.obs)
 
+    def render_channels(self, contexts) -> list | None:
+        """Render packed channels when the prepared mechanism supports it."""
+        render = getattr(self.prepared, "render_channels", None)
+        if render is None:
+            return None
+        return render(self.renderer, self.obs, contexts)
+
     def close(self) -> None:
         """Release compiled source state at the observation boundary."""
         self.prepared = None

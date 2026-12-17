@@ -259,6 +259,71 @@ def test_forced_listener_gains_match_reference(native_lib, stride):
     np.testing.assert_allclose(audio, expected, rtol=2e-11, atol=2e-12)
 
 
+def test_forced_silent_modes_preserve_order_and_active_state(native_lib):
+    modes = _mode().repeat(19, axis=0)
+    modes[:, 0] = np.linspace(200.0, 4000.0, len(modes))
+    modes[:, 3] = np.linspace(0.2, 2.0, len(modes))
+    quad = np.linspace(-0.02, 0.03, len(modes))
+    forcing = np.zeros((len(modes), N))
+    active = np.array([2, 4, 5, 9, 11, 12, 13, 14, 17, 18])
+    forcing[active] = np.sin(np.arange(N) * 0.17 + active[:, None])
+    audio = np.zeros(N)
+    final_q, final_v = np.zeros(len(modes)), np.zeros(len(modes))
+    expected, _ = _reference(modes, quad, np.zeros(len(modes)),
+                             np.zeros(len(modes)),
+                             np.zeros(len(modes)), forcing)
+    assert run_job(
+        native_lib, PbrJobKind.FORCED_AUDIO, sample_rate=SR,
+        modes=modes, n_modes=len(modes), quad=quad,
+        initial_q=None, initial_v=None, listener_real=None,
+        listener_imag=None, listener_stride=0, forcing_tracks=forcing,
+        out_audio=audio, final_q=final_q, final_v=final_v,
+        n_samples=N) == 0
+    np.testing.assert_allclose(audio, expected, rtol=2e-11, atol=2e-12)
+    silent = np.setdiff1d(np.arange(len(modes)), active)
+    np.testing.assert_array_equal(final_q[silent], 0.0)
+    np.testing.assert_array_equal(final_v[silent], 0.0)
+    assert not np.any(np.signbit(final_q[silent]))
+    assert not np.any(np.signbit(final_v[silent]))
+    assert np.all(final_q[active] != 0.0)
+    assert np.all(final_v[active] != 0.0)
+
+
+def test_forced_zero_sign_inputs_match_positive_zero(native_lib):
+    modes = _mode().repeat(3, axis=0)
+    results = []
+    for sign in (0.0, -0.0):
+        forcing = np.full((3, 8), sign)
+        audio = np.zeros(8)
+        final_q, final_v = np.zeros(3), np.zeros(3)
+        assert run_job(
+            native_lib, PbrJobKind.FORCED_AUDIO, sample_rate=SR,
+            modes=modes, n_modes=3, quad=None,
+            initial_q=np.full(3, sign), initial_v=np.full(3, sign),
+            listener_real=None, listener_imag=None, listener_stride=0,
+            forcing_tracks=forcing, out_audio=audio, final_q=final_q,
+            final_v=final_v, n_samples=8) == 0
+        results.append((audio, final_q, final_v))
+    for actual, expected in zip(results[1], results[0]):
+        np.testing.assert_array_equal(actual, expected)
+
+
+def test_forced_audio_overflow_has_no_writes(native_lib):
+    modes, quad, iq, iv, _, forcing = _case()
+    forcing.fill(1.0e308)
+    audio = np.full(N, 0.25)
+    final_q, final_v = np.full(1, 0.5), np.full(1, -0.5)
+    assert run_job(
+        native_lib, PbrJobKind.FORCED_AUDIO, sample_rate=SR,
+        modes=modes, n_modes=1, quad=quad, initial_q=iq, initial_v=iv,
+        listener_real=None, listener_imag=None, listener_stride=0,
+        forcing_tracks=forcing, out_audio=audio, final_q=final_q,
+        final_v=final_v, n_samples=N) == -2
+    np.testing.assert_array_equal(audio, 0.25)
+    np.testing.assert_array_equal(final_q, 0.5)
+    np.testing.assert_array_equal(final_v, -0.5)
+
+
 def test_forced_nonfinite_inputs_and_rendering_have_no_writes(native_lib):
     modes, quad, iq, iv, radiation, forcing = _case()
     outputs = _outputs(N, fill=0.25)

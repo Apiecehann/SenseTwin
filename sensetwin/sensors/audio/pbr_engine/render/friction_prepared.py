@@ -57,6 +57,27 @@ class PreparedFrictionRender:
         return PreparedFrictionRender(
             sources, self.n_samples, dict(self.meta), self.impacts, cache)
 
+    def render_channels(self, renderer, obs, contexts) -> list:
+        """Render ordered microphones with one shared friction state pass."""
+        from .friction_channels import render_prepared_channels
+        from .friction_impacts import render_friction_impacts
+
+        audio = render_prepared_channels(renderer, self, contexts)
+        results = []
+        for context, channel in zip(contexts, audio):
+            token = active_listener.set(context)
+            try:
+                render_friction_impacts(
+                    renderer, self.impacts, self.n_samples, channel)
+                pcm, budget = renderer._finalize_object_pressure(
+                    channel, apply_gain=False)
+                meta = {**self.meta, "radiation_cache": self.cache.stats,
+                        **budget}
+                results.append((pcm, meta))
+            finally:
+                active_listener.reset(token)
+        return results
+
 
 def _clone_source(source, cache) -> FrictionSourcePlan:
     banks = tuple(_clone_bank(bank, cache) for bank in source.banks)
