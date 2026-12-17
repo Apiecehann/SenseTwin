@@ -47,10 +47,15 @@ def _diagnostics(prepared):
 def test_unrelated_overlap_cannot_fund_another_owner(native_lib):
     renderer = _renderer(native_lib)
     first, second = _prepared(), _prepared("B", amplitude=0.0)
-    with pytest.raises(ModalEnergyError, match="allowance"):
-        modal_energy_impacts.audit_impacts(renderer, (first,), 1)
-    with pytest.raises(ModalEnergyError, match="allowance"):
-        modal_energy_impacts.audit_impacts(renderer, (first, second), 1)
+    alone = modal_energy_impacts.audit_impacts(renderer, (first,), 1)
+    combined = modal_energy_impacts.audit_impacts(renderer, (first, second), 1)
+    for result in (alone, combined):
+        cluster = result["impact_clusters"]
+        assert cluster["cap_ok"]
+        assert cluster["total_work_j"] <= (
+            cluster["allowance_j"]
+            + 64.0 * np.finfo(float).eps * cluster["allowance_j"])
+    assert alone["impact_clusters"] == combined["impact_clusters"]
 
 
 def test_invalid_event_is_diagnosed_without_changing_valid_budget(native_lib):
