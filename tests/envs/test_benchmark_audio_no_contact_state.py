@@ -98,6 +98,7 @@ def test_no_row_feeds_an_unoccupied_zero_sample() -> None:
 
 def test_diagnostic_quiet_gap_keeps_approach_until_first_contact() -> None:
     observer = _observer()
+    _without_rows(observer, (0.0,))
     _with_row(observer)
     _sample(observer, 0.08, closing=0.082111)
     _without_rows(observer, np.arange(0.10, 0.21, 0.02))
@@ -113,28 +114,31 @@ def test_diagnostic_quiet_gap_keeps_approach_until_first_contact() -> None:
 
 def test_recent_no_row_recontact_still_emits() -> None:
     observer = _observer()
+    _without_rows(observer, (0.0,))
     _with_row(observer)
-    _sample(observer, 0.0, closing=0.08)
-    _without_rows(observer, (0.02, 0.04))
+    _sample(observer, 0.02, closing=0.08)
+    _without_rows(observer, (0.04, 0.06))
 
     _with_row(observer)
-    _sample(observer, 0.06, load=1.0, closing=0.08)
+    _sample(observer, 0.08, load=1.0, closing=0.08)
     events, _activity = observer.drain(0)
 
-    assert [event.time_s for event in events] == [0.06]
+    assert [event.time_s for event in events] == [0.08]
 
 
 def test_latched_no_row_quiet_rearms_after_point_zero_eight() -> None:
     observer = _observer()
+    _without_rows(observer, (0.0,))
     _with_row(observer)
-    _sample(observer, 0.0, load=1.0, closing=0.08)
-    _without_rows(observer, (0.02, 0.04, 0.06, 0.08, 0.10))
+    _sample(observer, 0.02, load=1.0, closing=0.08)
+    _without_rows(observer, (0.04, 0.06, 0.08, 0.10, 0.12))
+    _sample(observer, 0.13, closing=0.08)
 
     _with_row(observer)
-    _sample(observer, 0.12, load=1.0, closing=0.08)
+    _sample(observer, 0.14, load=1.0, closing=0.08)
     events, _activity = observer.drain(0)
 
-    assert [event.time_s for event in events] == [0.0, 0.12]
+    assert [event.time_s for event in events] == [0.02, 0.14]
 
 
 def test_no_row_quiet_longer_than_approach_window_expires() -> None:
@@ -152,7 +156,7 @@ def test_no_row_quiet_longer_than_approach_window_expires() -> None:
 
 def test_missing_arrays_do_not_feed_samples_or_history() -> None:
     observer = _observer(recorder=True)
-    _sample(observer, 0.0, closing=0.3)
+    _without_rows(observer, (0.0,))
     detector = observer.detectors[(0, PAIR[0])]
     get_contacts = observer.manager.get_contacts
     observer.manager.get_contacts = lambda: None
@@ -161,13 +165,14 @@ def test_missing_arrays_do_not_feed_samples_or_history() -> None:
     observer.sample(0.10)
 
     assert detector.sample.time_s == pytest.approx(0.0)
-    assert len(observer.history._states[0]) == 1
+    assert observer.history._states.get(0, []) == []
     observer.manager.get_contacts = get_contacts
 
 
 def test_history_window_includes_point_two_five_boundary() -> None:
     observer = _observer(recorder=True)
-    _sample(observer, 0.0, closing=0.20)
+    _without_rows(observer, (0.0,))
+    _sample(observer, 0.02, closing=0.20)
 
     _with_row(observer)
     _sample(observer, 0.25, load=1.0)

@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sensetwin.envs.sim2real_bench.audio_impact import ContactImpactDetector
 from sensetwin.envs.sim2real_bench.audio_contact_history import ApproachHistory
 from sensetwin.envs.sim2real_bench.audio_contact_samples import (
     ContactAudioObserver,
@@ -89,7 +88,7 @@ def _last_sample(observer, world: int = 0):
     return observer.detectors[(world, PAIR[0])].sample
 
 
-def test_first_positive_row_uses_recent_zero_load_approach() -> None:
+def test_initial_motion_only_row_is_not_approach_history() -> None:
     observer = _observer()
     observer.manager.contacts.rigid_contact_count = np.asarray((0,))
     _sample(observer, 0.0, closing=0.08)
@@ -98,13 +97,12 @@ def test_first_positive_row_uses_recent_zero_load_approach() -> None:
     _sample(observer, 0.02, load=1.0)
 
     sample = _last_sample(observer)
-    assert sample.closing_speed_m_s == pytest.approx(0.08)
+    assert sample.closing_speed_m_s == pytest.approx(0.0)
     assert sample.occupied is True
 
 
-def test_first_positive_contact_emits_from_motion_only_history() -> None:
+def test_initial_positive_contact_is_silent_without_motion_history() -> None:
     observer = _observer()
-    observer.detector_type = ContactImpactDetector
     observer.manager.contacts.rigid_contact_count = np.asarray((0,))
     _sample(observer, 0.0, closing=0.08)
 
@@ -112,9 +110,8 @@ def test_first_positive_contact_emits_from_motion_only_history() -> None:
     _sample(observer, 0.02, load=1.0)
     events, _activity = observer.drain(0)
 
-    assert len(events) == 1
-    assert events[0].time_s == pytest.approx(0.02)
-    assert events[0].closing_speed_m_s == pytest.approx(0.08)
+    assert events == []
+    assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.0)
 
 
 def test_history_uses_only_states_after_last_positive_contact() -> None:
@@ -153,9 +150,10 @@ def test_world_sampling_does_not_duplicate_history() -> None:
     _sample(observer, 0.0, world=1, closing=0.08)
 
     assert len(observer.history._states[0]) == 1
-    assert len(observer.history._states[1]) == 1
+    assert observer.history._states.get(1, []) == []
     _sample(observer, 0.02, world=0, load=1.0)
-    _sample(observer, 0.02, world=1, load=1.0)
+    _sample(observer, 0.02, world=1, closing=0.08)
+    _sample(observer, 0.04, world=1, load=1.0)
     assert _last_sample(observer, 0).closing_speed_m_s == pytest.approx(0.08)
     assert _last_sample(observer, 1).closing_speed_m_s == pytest.approx(0.08)
 
@@ -167,21 +165,22 @@ def test_partial_reset_clears_only_selected_world_history() -> None:
     observer.reset([0])
 
     _sample(observer, 0.02, world=0, load=1.0)
-    _sample(observer, 0.02, world=1, load=1.0)
+    _sample(observer, 0.02, world=1, closing=0.08)
+    _sample(observer, 0.04, world=1, load=1.0)
 
     assert _last_sample(observer, 0).closing_speed_m_s == pytest.approx(0.0)
     assert _last_sample(observer, 1).closing_speed_m_s == pytest.approx(0.08)
 
 
-def test_missing_history_keeps_current_closing() -> None:
+def test_initial_contact_without_history_has_zero_closing() -> None:
     observer = _observer()
 
     _sample(observer, 0.0, load=1.0, closing=0.03)
 
-    assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.03)
+    assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.0)
 
 
-def test_multiple_contact_rows_keep_load_weighted_history() -> None:
+def test_initial_multiple_rows_do_not_seed_approach_history() -> None:
     manager = _Manager()
     manager.model = SimpleNamespace(
         shape_label=("A0", "B0", "A1", "B1"),
@@ -211,7 +210,7 @@ def test_multiple_contact_rows_keep_load_weighted_history() -> None:
     observer.capture_pre_step()
     observer.sample(0.02)
 
-    assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.035)
+    assert _last_sample(observer).closing_speed_m_s == pytest.approx(0.0)
 
 
 def test_peak_query_never_reads_future_state() -> None:

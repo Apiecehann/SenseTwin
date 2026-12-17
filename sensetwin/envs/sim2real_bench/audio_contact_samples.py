@@ -44,6 +44,7 @@ class ContactAudioObserver:
         self.activities = np.zeros(self.num_envs, dtype=np.float64)
         self.pre_step: tuple[np.ndarray, np.ndarray] | None = None
         self.history = ApproachHistory()
+        self._baseline_times: dict[int, float] = {}
 
     def reset(self, env_ids: Iterable[int] | None = None) -> None:
         worlds = set(range(self.num_envs) if env_ids is None else env_ids)
@@ -59,6 +60,7 @@ class ContactAudioObserver:
         self.events[world].clear()
         self.activities[world] = 0.0
         self.history.reset(int(world))
+        self._baseline_times.pop(world, None)
 
     def capture_pre_step(self) -> None:
         """Freeze public body transforms and COM twists before physics."""
@@ -100,19 +102,22 @@ class ContactAudioObserver:
     def _sample_world(self, world: int, time_s: float, contacts: dict) -> None:
         rows = contact_world_rows(world, contacts, self.world)
         poses, twists = self.pre_step
-        self.history.record(world, time_s, poses, twists)
+        initial = world not in self._baseline_times
+        self._baseline_times.setdefault(world, time_s)
+        if not initial:
+            self.history.record(world, time_s, poses, twists)
         for name, (first, second) in self.specs.items():
             aggregate = _aggregate_pair(
                 rows, first, second, self.body, poses, twists, self.com,
                 contacts, self.history, world, name, time_s,
             )
             self._observe_pair(
-                world, name, aggregate or (0.0, 0.0, 0.0), time_s,
+                world, name, aggregate or (0.0, 0.0, 0.0), time_s, initial,
             )
 
-    def _observe_pair(self, world, name, aggregate, time_s) -> None:
-        load, closing, slip = aggregate
-        sample = _motion_sample(world, name, load, time_s, closing, slip)
+    def _observe_pair(self, world, name, values, time_s, first=False) -> None:
+        load, closing, slip = values
+        sample = _pair_sample(name, load, time_s, closing, slip, first)
         if sample is None:
             return
         key = (world, name)
@@ -201,13 +206,11 @@ def _weight_source(weighted, unweighted, count, load):
     return unweighted, float(count)
 
 
-def _canonical_contact(row, first, second, body, poses, twists, com,
-                       contacts):
-    bodies = _canonical_bodies(row, first, second, body, poses, twists,
-                               contacts)
-    if bodies is None:
+def _canonical_contact(row, first, second, body, poses, twists, com, contacts):
+    pair = _canonical_bodies(row, first, second, body, poses, twists, contacts)
+    if pair is None:
         return None
-    body_a, body_b, reverse = bodies
+    body_a, body_b, reverse = pair
     return _body_contact(
         row, body_a, body_b, reverse, poses, twists, com, contacts,
     )
@@ -226,8 +229,7 @@ def _canonical_bodies(row, first, second, body, poses, twists, contacts):
     return *bodies, endpoints[2]
 
 
-def _body_contact(row, body_a, body_b, reverse, poses, twists, com,
-                  contacts):
+def _body_contact(row, body_a, body_b, reverse, poses, twists, com, contacts):
     geometry = _contact_geometry(row, body_a, body_b, poses, contacts)
     if geometry is None:
         return None
@@ -286,7 +288,9 @@ def _world_point(body: int, local: np.ndarray, poses: np.ndarray):
     return poses[body, :3] + _rotate(quaternion, local)
 
 
-def _motion_sample(world, name, load, time_s, closing, slip):
+def _pair_sample(name, load, time_s, closing, slip, first=False):
+    if first:
+        closing = 0.0
     values = np.asarray((load, time_s, closing, slip))
     if not np.isfinite(values).all():
         return None
