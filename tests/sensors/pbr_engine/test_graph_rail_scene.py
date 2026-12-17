@@ -1,7 +1,6 @@
 """The rail scenes: a free slab, its baseplate and the bench beneath them."""
 from __future__ import annotations
 
-import math
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,7 +9,6 @@ import pytest
 import group_cases as cases
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE,
-    PI,
     STANDARD_GRAVITY,
 )
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
@@ -103,22 +101,19 @@ def test_the_slab_is_a_free_plate_with_two_interior_lines():
 
 
 def test_the_slab_publishes_line_stiffness_density():
+    from rail_reference import Plate, WOOD, hertz_stiffness
+
     spec = rail_scene()
     element = spec.elements[0]
-    mat = resolve_si_material(element.material)
-    width = element.dims_m[1]
-    thickness = element.dims_m[2]
-    mass = mat.density_kg_m3 * math.prod(element.dims_m)
-    preload = mass * STANDARD_GRAVITY / 2.0
-    radial = mat.youngs_pa * 0.092 / (1.0 - mat.poisson ** 2 * 0.092)
-    half_width = math.sqrt(
-        4.0 * preload * 0.005 / (PI * radial * width)
-    )
-    total = PI * width * radial / (
-        2.0 * math.log1p(4.0 * thickness / half_width)
-    )
     rail = next(port for port in element.ports if port.id == "rail_left")
-    assert rail.line_stiffness_n_m2 == pytest.approx(total / width)
+    slab = Plate(WOOD, element.dims_m)
+    total = hertz_stiffness(
+        WOOD, rail.length_m, element.dims_m[2], rail.radius_m,
+        slab.mass * STANDARD_GRAVITY / 2.0,
+    )
+    expected = total / rail.length_m
+    assert rail.line_stiffness_n_m2 == pytest.approx(expected, rel=1.e-12)
+    assert expected == pytest.approx(220773535.59265283, rel=1.e-12)
 
 
 def test_the_slab_names_four_free_edge_coordinates():

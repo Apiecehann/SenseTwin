@@ -106,7 +106,7 @@ def _uniform_line_block(kind, stiffness, samples):
 def test_uniform_line_motion_recovers_total_stiffness(kind, samples):
     density = 1000.0
     block = _uniform_line_block(kind, density, samples)
-    assert block.K[0, 0] == pytest.approx(density * 0.20)
+    assert block.K[0, 0] == pytest.approx(200.0)
 
 
 def test_a_line_port_needs_a_length():
