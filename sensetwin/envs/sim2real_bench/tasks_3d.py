@@ -700,7 +700,7 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             FrankaWaypoint("descend_mug", lambda c: obj_pos(c, "mug") + np.array([0, 0, 0.018]), rot_pick, 0.0425, tol=0.008, ori_tol=0.08, max_steps=38, speed=0.013, ori_weight=0.60),
             FrankaWaypoint(
                 "grasp_mug", lambda c: obj_pos(c, "mug") + np.array([0, 0, 0.018]), rot_pick, w_grip,
-                dwell=12, max_steps=20, speed=0.008, ori_weight=0.60, on_enter=lambda c: c.emit(0.007, "grip_ceramic"),
+                dwell=12, max_steps=20, speed=0.008, ori_weight=0.60,
             ),
             FrankaWaypoint(
                 "lift_mug", (mug_xy0[0] + 0.03, mug_xy0[1] + 0.02, 0.285), rot_hang, w_grip,
@@ -713,7 +713,6 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             FrankaWaypoint(
                 "thread_peg_tip", lambda c: p_tip + c.handle_off, rot_hang, w_grip,
                 tol=0.008, max_steps=34, speed=0.010, ori_weight=0.62,
-                on_enter=lambda c: c.emit(0.014, "mug_peg_clink"),
             ),
             FrankaWaypoint(
                 "thread_peg_mid", lambda c: p_mid + c.handle_off, rot_hang, w_grip,
@@ -722,7 +721,6 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             FrankaWaypoint(
                 "seat_on_peg", lambda c: p_seat + c.handle_off, rot_hang, w_grip,
                 tol=0.014, dwell=6, max_steps=26, speed=0.008, ori_weight=0.62,
-                on_enter=lambda c: c.emit(0.018, "mug_peg_seat"),
             ),
             FrankaWaypoint("release_mug", lambda c: p_seat + c.handle_off, rot_hang, 0.0425, dwell=10, max_steps=16, speed=0.008, ori_weight=0.60),
             FrankaWaypoint(
