@@ -104,3 +104,18 @@ def test_physical_render_core_matches_window_and_fresh_plan(tmp_path):
     np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
     np.testing.assert_allclose(
         first_actual, expected, rtol=1.0e-6, atol=1.0e-6)
+
+
+def test_render_session_propagates_collision_cluster_evidence(tmp_path):
+    cluster = {"count": 1, "allowance_j": 1., "modal_work_j": .2,
+               "direct_self_energy_j": .1, "total_work_j": .3,
+               "max_utilization": .3, "cap_ok": True}
+
+    class ClusterRenderer(ModalRenderer):
+        def render_stream_window(self, observation):
+            audio, meta = super().render_stream_window(observation)
+            return audio, {**meta, "impact_clusters": cluster}
+
+    session = _session(ClusterRenderer(), tmp_path)
+    session.render_window(_window(1600, 0, 1600, 0, 0), 0)
+    assert session.metrics.as_dict()["impact_clusters"] == cluster

@@ -123,6 +123,108 @@ def test_opposite_owner_work_cannot_cancel_allowance_use():
         _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
 
 
+def test_direct_self_energy_shares_global_positive_modal_allowance():
+    contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
+    prepared = SimpleNamespace(
+        plan=SimpleNamespace(events=(SimpleNamespace(energy_j=1.0),)),
+        impact=SimpleNamespace(contacts=(contact,)),
+        pulses=np.array([[1.0, 1.0]]), n=2,
+    )
+    modal = _ModalRecord(
+        prepared, work={"A": {0: 0.0, 2: 0.75}},
+        event_owners={0: {"A"}})
+    _require_global_cluster((modal,), ((0, 0),), 0, 2, {"A": 0.25})
+    with pytest.raises(ModalEnergyError, match="allowance"):
+        _require_global_cluster((modal,), ((0, 0),), 0, 2, {"A": 0.26})
+
+
+def test_modal_cap_factor_leaves_direct_energy_untouched():
+    contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
+    prepared = SimpleNamespace(
+        plan=SimpleNamespace(events=(SimpleNamespace(energy_j=1.0),)),
+        impact=SimpleNamespace(contacts=(contact,)),
+        pulses=np.array([[1.0, 1.0]]), n=2,
+    )
+    modal = _ModalRecord(
+        prepared, work={"A": {0: 0.0, 2: 0.8}},
+        event_owners={0: {"A"}})
+    cluster = (((0, 0),), 0, 2, {("event", 0, 0)})
+    factor = modal_energy_impacts._group_cap_factor(
+        SimpleNamespace(), [(0, {0: (0, 2)})], (modal,), (cluster,),
+        ({"A": 0.3},))
+    assert factor == pytest.approx(0.7 / 0.8)
+
+
+def test_audit_reduces_modal_drive_without_touching_direct_pressure():
+    from sensetwin.sensors.audio.pbr_engine.render.impact_transient import (
+        ImpactTransientInput, build_impact_transient,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.impact_transient import (
+        _FULL_FIELD_SCALE,
+    )
+
+    pressure = np.array([0.0, 1.0, 0.0])
+    pressure *= np.sqrt(0.3 / (_FULL_FIELD_SCALE*np.sum(pressure**2)))
+    transient = build_impact_transient((ImpactTransientInput(
+        1.0, ("steel",), (0., 0., 1.), (0., 0., 0.), 0., pressure),))
+    contact = SimpleNamespace(time_s=0.0, port_b="A.element.p",
+                              collision_id="shared")
+    bank = SimpleNamespace(
+        frequency_hz=np.array([100.0]), mass_kg=np.ones(1),
+        rt60_s=np.ones(1), radiation_gain=np.ones(1),
+        radiation_resistance=np.ones(1),
+        per_event_pickup_gains=np.ones((1, 1)))
+    compiled = SimpleNamespace(group=SimpleNamespace(
+        members=(SimpleNamespace(id="A"),)))
+    prepared = SimpleNamespace(
+        plan=SimpleNamespace(groups=(compiled,),
+                             events=(SimpleNamespace(energy_j=1.0,
+                                                     contact=contact),)),
+        banks=(bank,), direct_transient=transient, direct=True,
+        pulses=np.ones((1, 2)), n=2, seating=np.ones(2),
+        impact=SimpleNamespace(contacts=(contact,)))
+    direct_audit = replace(
+        empty_audit(), input_work=0.3, radiated=0.3,
+        max_work=0.3, max_radiated=0.3)
+    modal_audit = replace(
+        empty_audit(), input_work=0.8, radiated=0.8,
+        max_work=0.8, max_radiated=0.8)
+    direct = ((0, ((0, 0),), "A", direct_audit, 0.3),)
+    results = [(modal_audit, np.array([0.0, 0.8])),
+               (empty_audit(), np.array([0.0, 0.0]))]
+    owners = OwnerMap(())
+    records = modal_energy_impacts._prepare_records((prepared,), owners)
+    groups = modal_energy_impacts._impact_groups((prepared,), records, owners)
+    work, totals = {}, {}
+    with patch.object(modal_energy_impacts, "run_audits",
+                      return_value=results[:1]):
+        modal_energy_impacts._audit_modal_groups(
+            None, groups, records, work, totals, owners)
+    for record in records:
+        record.work = work
+    clusters = modal_energy_impacts._physical_clusters(records, 2, direct)
+    debits = [{} for _cluster in clusters]
+    for row in direct:
+        modal_energy_impacts._debit_direct(row, clusters, debits, records)
+    entries, start, stop, _pools = clusters[0]
+    assert records[0].event_owners == {0: {"A"}}
+    assert work == {"A": {0: 0.0, 2: 0.8}}
+    assert debits == [{"A": 0.3}]
+    assert modal_energy_impacts._positive_cluster_work(
+        records, entries, start, stop) == pytest.approx(0.8)
+    assert modal_energy_impacts._modal_cap_factors(
+        groups, records, direct, 2) == pytest.approx((0.875,))
+    with patch.object(modal_energy_impacts, "_direct_audits_many",
+        return_value=direct), patch.object(
+                              modal_energy_impacts, "run_audits",
+                              side_effect=[[item] for item in results]) as audit:
+        modal_energy_impacts.audit_impacts(None, (prepared,), 2)
+    assert audit.call_count == 2
+    np.testing.assert_array_equal(prepared.direct_transient.events[0].pressure,
+                                  pressure)
+    assert audit.call_args.args[1][0][1].max() < 1.0
+
+
 def test_shared_collision_allowance_is_checked_per_owner():
     contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
     prepared = SimpleNamespace(
@@ -133,7 +235,8 @@ def test_shared_collision_allowance_is_checked_per_owner():
     modal = _ModalRecord(
         prepared, work={"A": {0: 0.0, 2: 0.75}, "B": {0: 0.0, 2: 0.75}},
         event_owners={0: {"A", "B"}})
-    _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
+    with pytest.raises(ModalEnergyError, match="allowance"):
+        _require_global_cluster((modal,), ((0, 0),), 0, 2, {})
 
 
 def test_disjoint_impact_checkpoints_do_not_leak_across_spans():
@@ -172,8 +275,14 @@ def test_direct_row_merges_disjoint_forcing_allowances_and_debits_once():
         event_owners={0: {"A"}, 1: {"A"}})
     row = (0, ((0, 0), (0, 1)), "A", None, 5.0)
     with patch.object(modal_energy_impacts, "_require_cluster_work") as check:
-        modal_energy_impacts._require_global_clusters((record,), (row,), 20)
+        summary = modal_energy_impacts._require_global_clusters(
+            (record,), (row,), 20)
     check.assert_called_once_with(5.0, 6.0)
+    assert summary["count"] == 1
+    assert summary["allowance_j"] == 6.0
+    assert summary["direct_self_energy_j"] == 5.0
+    assert summary["total_work_j"] == 5.0
+    assert summary["cap_ok"] is True
 
 
 def test_none_seating_is_unit_but_nonunit_seating_is_rejected():

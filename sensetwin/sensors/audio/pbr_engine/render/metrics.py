@@ -123,6 +123,10 @@ class MetricsReducer:
             return
         rows = _impact_ledger_rows(ledger)
         self._require_owner_capacity(set(rows) | set(self.impact_direct))
+        clusters = energy.get("impact_clusters")
+        if clusters is not None:
+            self.impact_clusters = _merge_clusters(self.impact_clusters,
+                                                   clusters)
         _accumulate_impact_rows(self.impact_direct, rows)
 
     def _require_owner_capacity(self, owners: set) -> None:
@@ -146,6 +150,12 @@ class MetricsReducer:
     def as_dict(self) -> dict:
         result = {"sample_count": self.sample_count, "peak": self.peak,
                 "rms": self.rms, "pcm_sha256": self._hasher.hexdigest(),
+    def record_impact_clusters(self, clusters: dict | None) -> None:
+        """Aggregate bounded collision-cluster cap evidence per window."""
+        if clusters is not None:
+            self.impact_clusters = _merge_clusters(self.impact_clusters,
+                                                   clusters)
+
                 "peak_dbfs": _dbfs(self.peak), "rms_dbfs": _dbfs(self.rms),
                 "active_friction_rms_dbfs": _dbfs(self.active_rms),
                 "active_friction_peak_dbfs": _dbfs(self.active_peak),
@@ -177,14 +187,38 @@ def _impact_ledger_row(row) -> dict:
 
 
 def _require_owner_count(count) -> None:
+                "physical_pre_clip_peak": self.pre_clip_peak,
+                "pre_clip_peak": self.pre_clip_peak,
+                "clipped_sample_count": self.clipped_samples,
+                "clipped_sample_fraction": (
+                    self.clipped_samples / (self.sample_count * self.channels)
+                    if self.sample_count else 0.0),
+                "clipped_energy_fraction": (
+                    self.clipped_energy / self.sample_energy
+                    if self.sample_energy else 0.0),
     if type(count) is not int or count < 0:
         raise ValueError("impact owner limit must be a nonnegative integer")
 
 
 def _impact_ledger_rows(ledger) -> dict:
+        if self.impact_clusters is not None:
+            result["impact_clusters"] = dict(self.impact_clusters)
     if not isinstance(ledger, dict):
         raise ValueError("impact_direct must be an owner ledger")
     rows = {}
+def _merge_clusters(previous, current):
+    if previous is None:
+        return dict(current)
+    merged = dict(previous)
+    for name in ("count", "allowance_j", "modal_work_j",
+                 "direct_self_energy_j", "total_work_j"):
+        merged[name] += current[name]
+    merged["max_utilization"] = max(previous["max_utilization"],
+                                    current["max_utilization"])
+    merged["cap_ok"] = bool(previous["cap_ok"] and current["cap_ok"])
+    return merged
+
+
     for owner, row in ledger.items():
         _require_impact_owner(owner)
         rows[owner] = _impact_ledger_row(row)

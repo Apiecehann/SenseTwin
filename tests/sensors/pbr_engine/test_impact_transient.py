@@ -73,25 +73,25 @@ def test_compiled_source_waveform_and_energy_are_preserved():
     assert not hasattr(transient, "eta")
 
 
-def test_modal_reservation_reduces_only_unspent_event_energy():
+def test_modal_reservation_never_changes_measured_direct_waveform():
     pressure = _pressure(0.0008)
     transient = build_impact_transient((_input(pressure=pressure),))
     calibrated = transient.calibrate((0.0004,)).events[0]
     assert calibrated.reserved_j == pytest.approx(0.0004)
-    assert calibrated.radiated_j == pytest.approx(0.0006)
-    assert _energy(calibrated.pressure) <= 0.0006
+    assert calibrated.radiated_j == pytest.approx(0.0008)
+    np.testing.assert_array_equal(calibrated.pressure, pressure)
     quiet = transient.calibrate((0.001,)).events[0]
-    assert quiet.radiated_j == 0.0
-    assert np.all(quiet.pressure == 0.0)
+    assert quiet.radiated_j == pytest.approx(0.0008)
+    np.testing.assert_array_equal(quiet.pressure, pressure)
 
 
-def test_reserved_energy_at_or_above_event_energy_gives_silence():
+def test_reserved_energy_cannot_erase_direct_radiation():
     transient = build_impact_transient((_input(),))
     for reserved in (0.001, 0.002):
         quiet = transient.calibrate((reserved,))
-        assert quiet.events[0].radiated_j == 0.0
-        assert np.all(quiet.events[0].pressure == 0.0)
-        assert np.all(_render(quiet) == 0.0)
+        assert quiet.events[0].radiated_j == pytest.approx(0.0001)
+        assert np.any(quiet.events[0].pressure != 0.0)
+        assert np.any(_render(quiet) != 0.0)
 
 
 def test_compiled_source_length_is_not_resynthesized():
@@ -192,7 +192,7 @@ def test_modeless_prepared_render_uses_compiled_transient():
     assert np.all(np.isfinite(audio))
 
 
-def test_calibration_updates_the_shared_prepared_render_state():
+def test_calibration_preserves_the_shared_prepared_render_state():
     transient = build_impact_transient((_input(),))
     member = SimpleNamespace(id="A")
     compiled = SimpleNamespace(group=SimpleNamespace(members=(member,)))
@@ -207,15 +207,15 @@ def test_calibration_updates_the_shared_prepared_render_state():
     calibrated = calibrate_transients(
         (prepared,), {"A": SimpleNamespace(radiated=0.00002)}, owners)
     assert calibrated[0] is prepared
-    assert prepared.direct_transient is not transient
-    assert prepared.direct_transient.events[0].reserved_j == pytest.approx(
-        0.00002)
+    assert prepared.direct_transient is transient
+    assert prepared.direct_transient.events[0].reserved_j == 0.0
 
 
 def test_overlapping_same_owner_pulses_are_attenuated_coherently():
     items = []
-    for _index in range(2):
-        transient = build_impact_transient((_input(pressure=_pressure(
+    for index in range(2):
+        sign = 1.0 if index == 0 else -1.0
+        transient = build_impact_transient((_input(pressure=sign*_pressure(
             0.0008)),))
         contact = SimpleNamespace(port_b="A.element.p",
                                   collision_id="shared")

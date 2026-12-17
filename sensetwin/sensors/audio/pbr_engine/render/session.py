@@ -55,6 +55,7 @@ class RenderSession:
         observation = self._core_events(observation)
         audio, meta = self.renderer.render_stream_window(observation)
         self.metrics.record_impact_direct(meta.get("impact_direct"))
+        self.metrics.record_impact_clusters(meta.get("impact_clusters"))
         update_metadata(self, meta)
         self.modal_state = getattr(
             self.renderer, "modal_state", self.modal_state)

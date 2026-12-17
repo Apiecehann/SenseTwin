@@ -1,17 +1,16 @@
-"""Shared modal reservation budgets across same-owner impact events."""
+"""Direct impact transients remain independent of modal reservation."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 import numpy as np
-import pytest
 
 from test_impact_transient import _input
 from sensetwin.sensors.audio.pbr_engine.render.impact_transient import (
     build_impact_transient,
 )
 from sensetwin.sensors.audio.pbr_engine.render.impact_transient_audit import (
-    calibrate_transients, transient_ledger,
+    calibrate_transients,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy_objects import (
     OwnerMap,
@@ -37,45 +36,34 @@ def _owners():
     return owners
 
 
-def _reserved(items):
-    return [item.direct_transient.events[0].reserved_j for item in items]
+def _assert_unchanged(items, calibrated):
+    assert calibrated is items
+    for original, returned in zip(items, calibrated):
+        assert returned is original
+        event = returned.direct_transient.events[0]
+        assert event.reserved_j == 0.0
+        np.testing.assert_array_equal(
+            event.pressure, original.direct_transient.events[0].pressure)
 
 
-def test_same_owner_events_share_one_modal_reservation_budget():
-    owners = _owners()
+def test_modal_reservation_never_attenuates_direct_transients():
+    items = (_prepared(), _prepared())
     calibrated = calibrate_transients(
-        (_prepared(), _prepared()),
-        {"A": SimpleNamespace(radiated=0.0003)}, owners)
-    reserved = _reserved(calibrated)
-    assert reserved == pytest.approx([0.00015, 0.00015])
-    assert sum(reserved) == pytest.approx(0.0003)
-    direct = tuple(
-        (0, ((index, 0),), "A", SimpleNamespace(
-            radiated=item.direct_transient.events[0].radiated_j), 0.0)
-        for index, item in enumerate(calibrated))
-    row = transient_ledger(
-        calibrated, direct, {"A": SimpleNamespace(radiated=0.0003)},
-        owners)["A"]
-    assert row["modal_reserved_j"] == pytest.approx(0.0003)
-    assert row["modal_reserved_j"] + row["direct_radiated_j"] <= (
-        row["impact_cap_j"] + 64.0 * np.finfo(float).eps
-        * row["impact_cap_j"])
+        items, {"A": SimpleNamespace(radiated=0.0003)}, _owners())
+    _assert_unchanged(items, calibrated)
 
 
-def test_real_scale_events_share_tiny_modal_budget_without_double_counting():
+def test_real_scale_modal_budget_does_not_change_direct_pressure():
     energies = (0.006818554321985666, 0.00267826908933992)
-    modal = 3.0282622806854684e-39
+    items = tuple(_prepared(energy) for energy in energies)
     calibrated = calibrate_transients(
-        tuple(_prepared(energy) for energy in energies),
-        {"A": SimpleNamespace(radiated=modal)}, _owners())
-    reserved = _reserved(calibrated)
-    expected = [modal * energy / sum(energies) for energy in energies]
-    np.testing.assert_allclose(reserved, expected, rtol=1.0e-12, atol=0.0)
-    assert sum(reserved) <= modal
+        items, {"A": SimpleNamespace(radiated=3.0282622806854684e-39)},
+        _owners())
+    _assert_unchanged(items, calibrated)
 
 
-def test_nonmodal_event_does_not_share_modal_reservation():
+def test_nonmodal_event_uses_the_same_uncalibrated_direct_path():
+    items = (_prepared(pickup=1.0), _prepared(pickup=0.0))
     calibrated = calibrate_transients(
-        (_prepared(pickup=1.0), _prepared(pickup=0.0)),
-        {"A": SimpleNamespace(radiated=0.0003)}, _owners())
-    assert _reserved(calibrated) == pytest.approx([0.0003, 0.0])
+        items, {"A": SimpleNamespace(radiated=0.0003)}, _owners())
+    _assert_unchanged(items, calibrated)

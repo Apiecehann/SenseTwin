@@ -1,4 +1,4 @@
-"""Compiled direct-impact sources with modal energy reservation."""
+"""Measured direct-impact sources independent of modal decomposition."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -15,7 +15,7 @@ _FULL_FIELD_SCALE = 4.0 * np.pi / (AIR_IMPEDANCE * SR)
 
 @dataclass(frozen=True)
 class ImpactTransientInput:
-    """One compiled direct source before modal radiation is reserved."""
+    """One compiled direct source from measured contact physics."""
 
     energy_j: float
     material: tuple[str, ...]
@@ -52,12 +52,12 @@ class ImpactTransient:
     events: tuple[ImpactTransientEvent, ...]
 
     def calibrate(self, reserved_j) -> ImpactTransient:
-        """Allocate only the event energy left after modal reservation."""
+        """Record modal debit without changing measured direct radiation."""
         values = tuple(reserved_j)
         if len(values) != len(self.events):
             raise ValueError("reserved energy must align with transient events")
         return replace(self, events=tuple(
-            _calibrated(event, reserved)
+            _debited(event, reserved)
             for event, reserved in zip(self.events, values)))
 
     def render_into(self, audio, base: int = 0, indices=None) -> None:
@@ -134,19 +134,16 @@ def _nonnegative(value: float, name: str) -> float:
 
 def _calibrated(event: ImpactTransientEvent,
                 reserved: float) -> ImpactTransientEvent:
+    """Compatibility alias: modal accounting never edits direct pressure."""
+    return _debited(event, reserved)
+
+
+def _debited(event: ImpactTransientEvent,
+             reserved: float) -> ImpactTransientEvent:
     energy = event.source.energy_j
     reserve = min(energy, _nonnegative(reserved, "reserved energy"))
-    budget = max(0.0, energy - reserve)
-    measured = _source_energy(event.pressure)
-    if measured <= 0.0:
-        return replace(event, reserved_j=reserve, radiated_j=0.0)
-    factor = math.sqrt(min(1.0, budget / measured))
-    if factor < 1.0:
-        factor *= 1.0 - 8.0 * np.finfo(float).eps
-    pressure = event.pressure * factor
-    radiated = _source_energy(pressure)
-    return replace(event, reserved_j=reserve, pressure=pressure,
-                   radiated_j=radiated)
+    return replace(event, reserved_j=reserve,
+                   radiated_j=_source_energy(event.pressure))
 
 
 def _render_event(audio, event: ImpactTransientEvent, base: int) -> None:

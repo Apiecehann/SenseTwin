@@ -181,7 +181,8 @@ def _prepare_energy(renderer, obs, prepared):
     impact = modal_energy_totals(impact_metadata)
     energy = merge_energy_metadata(energy, impact_metadata)
     energy.update({name: impact_metadata[name]
-                   for name in ("impact_direct", "impact_diagnostics")
+                   for name in ("impact_direct", "impact_diagnostics",
+                                "impact_clusters")
                    if name in impact_metadata})
     energy.update(energy_contribution_totals("friction", friction))
     energy.update(energy_contribution_totals("impact", impact))

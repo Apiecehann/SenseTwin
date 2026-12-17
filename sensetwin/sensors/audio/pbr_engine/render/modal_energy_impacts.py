@@ -2,19 +2,28 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 
 import numpy as np
 
+from ..core.constants import SR
 from . import impact_transient_audit as transient_audit
 from .modal_energy import ModalEnergyError, _accumulate, _metadata
 from .modal_energy_batch import run_audits
 from .modal_energy_impact_direct import _direct_audits_many
 from .modal_energy_impact_drives import (
     _audit_group, _cluster_allowance, _entry_pool, _event_energy, _event_onset,
-    _forcing_clusters, _global_forcing_rows, _modal_cluster_work, _pulse_drive,
-    _pulse_extent, _pulse_span, _validate_events,
+    _forcing_clusters, _global_forcing_rows, _pulse_drive, _pulse_extent,
+    _pulse_span, _validate_events,
 )
 from .modal_energy_objects import OwnerMap, _segment_drive
+
+_apply_modal_cap = transient_audit._apply_modal_cap
+_modal_cap_factors = transient_audit._modal_cap_factors
+_group_cap_factor = transient_audit._group_cap_factor
+_positive_cluster_work = transient_audit._positive_cluster_work
+_modal_cluster_work = transient_audit._modal_cluster_work
+_event_checkpoints = transient_audit.event_checkpoints
 
 
 @dataclass
@@ -25,7 +34,6 @@ class _ModalRecord:
     owners: set = field(default_factory=set)
     valid: dict[int, float] = field(default_factory=dict)
     diagnostics: list = field(default_factory=list)
-
 
 def audit_impact(renderer, prepared, n_samples: int, owners=None) -> dict:
     """Compatibility wrapper for one prepared impact."""
@@ -41,19 +49,23 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
     work, totals = {}, {}
     groups = _impact_groups(prepared_items, records, owners)
     _audit_modal_groups(renderer, groups, records, work, totals, owners)
-    prepared_items = transient_audit.calibrate_transients(
-        prepared_items, totals, owners)
-    for record, prepared in zip(records, prepared_items):
+    for record in records:
         record.work = work
-        record.prepared = prepared
     direct = _direct_audits_many(
         renderer, prepared_items, n_samples, owners, records)
+    factors = _modal_cap_factors(groups, records, direct, n_samples)
+    if any(factor < 1.0 for factor in factors):
+        _apply_modal_cap(renderer, groups, records, work, totals, owners,
+                         factors)
+        direct = _direct_audits_many(
+            renderer, prepared_items, n_samples, owners, records)
     result = _metadata(totals, {})
     result["impact_direct"] = transient_audit.transient_ledger(
         prepared_items, direct, totals, owners)
     for _start, _entries, owner, audit, _energy in direct:
         _accumulate(totals, owners.stable_label(owner.split("|")), audit)
-    _require_physical_clusters(records, direct, n_samples)
+    clusters = _require_physical_clusters(records, direct, n_samples)
+    result["impact_clusters"] = clusters
     result["modal_energy"] = _metadata(totals, {})["modal_energy"]
     result["impact_diagnostics"] = transient_audit.impact_diagnostics(records)
     return result
@@ -146,8 +158,6 @@ def _legacy_checkpoints(records, totals):
         return True
     return not records or isinstance(records[0], int)
 
-
-
 def _store_group_result(owner, bank, segments, records, owners, work_by_owner,
                         totals, audit, work):
     key = owner if owners is None else owners.stable_label(owner.split("|"))
@@ -197,26 +207,21 @@ def _group_checkpoints(bank, segments, records):
     return tuple(sorted(points))
 
 
-def _event_checkpoints(bank, extents, start):
-    points = set()
-    for event, (first, stop) in extents.items():
-        if np.any(bank.per_event_pickup_gains[event] != 0.0):
-            points.update((first - start, stop - start))
-    return points
-
-
-def _require_global_clusters(records, direct, n_samples):
-    _require_physical_clusters(records, direct, n_samples)
-
-
 def _require_physical_clusters(records, direct, n_samples):
     clusters = _physical_clusters(records, n_samples, direct)
     debits = [{} for _cluster in clusters]
     for row in direct:
         _debit_direct(row, clusters, debits, records)
+    summary = transient_audit.cluster_summary()
     for cluster, debit in zip(clusters, debits):
         entries, start, stop, _pools = cluster
+        summary = transient_audit.accumulate_cluster_summary(
+            summary, records, entries, start, stop, debit)
         _require_global_cluster(records, entries, start, stop, debit)
+    return summary
+
+
+_require_global_clusters = _require_physical_clusters
 
 
 def _physical_clusters(records, n_samples, direct=()):
@@ -269,18 +274,13 @@ def _debit_direct(row, clusters, debits, records=None):
         debit = debits[matches[0]]
         debit[owner] = debit.get(owner, 0.0) + energy
 
-
 def _require_global_cluster(records, entries, start, stop, direct_energy):
-    owners = {owner for index, event in entries
-              for owner in records[index].event_owners.get(event, ())}
-    owners.update(direct_energy)
     allowance = _cluster_allowance(records, entries)
-    for owner in owners:
-        used = _modal_cluster_work(records, entries, start, stop, owner)
-        used += direct_energy.get(owner, 0.0)
-        _require_finite_cluster(used)
-        _require_cluster_work(max(used, 0.0), allowance)
-
+    used = _positive_cluster_work(records, entries, start, stop)
+    used += math.fsum(max(0.0, value)
+                      for value in direct_energy.values())
+    _require_finite_cluster(used)
+    _require_cluster_work(used, allowance)
 
 def _require_finite_cluster(used):
     if not np.isfinite(used):
@@ -294,4 +294,3 @@ def _require_cluster_work(used, allowance):
     if used > allowance + tolerance:
         raise ModalEnergyError(
             "Impact modal + direct cluster exceeds its work allowance")
-
