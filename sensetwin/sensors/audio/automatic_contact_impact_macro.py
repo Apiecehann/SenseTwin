@@ -9,6 +9,11 @@ def measured_closing_speed(candidate):
                candidate.relative_normal_speed_m_s)
 
 
+def closing_evidence(candidate):
+    return (measured_closing_speed(candidate),
+            getattr(candidate, "closing_speed_source", ""))
+
+
 def qualification_impulse_ns(candidate):
     """Return macro-qualification impulse without changing event impulse."""
     value = getattr(candidate, "qualification_impulse_ns", None)
@@ -77,11 +82,16 @@ def aggregate_macro_evidence(candidates, normal_impulse_ns=None):
     closing = {}
     for candidate in candidates:
         key = candidate.macro_release_s, candidate.shape_pair
-        closing[key] = max(closing.get(key, 0.0),
-                           candidate.closing_speed_m_s)
+        evidence = (candidate.closing_speed_m_s,
+                    getattr(candidate, "closing_speed_source", ""))
+        previous = closing.get(key)
+        if previous is None or evidence[0] > previous[0]:
+            closing[key] = evidence
     return tuple(replace(
         candidate, closing_speed_m_s=closing[
-            candidate.macro_release_s, candidate.shape_pair],
+            candidate.macro_release_s, candidate.shape_pair][0],
+        closing_speed_source=closing[
+            candidate.macro_release_s, candidate.shape_pair][1],
         momentum_impulse_ns=normal_impulse_ns)
         for candidate in candidates)
 

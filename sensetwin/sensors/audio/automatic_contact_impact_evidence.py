@@ -3,21 +3,13 @@ from dataclasses import dataclass
 import math
 
 from .automatic_contact_geometry import unit
+from .automatic_contact_impact_event import AutomaticStrikeEvent
 from .automatic_contact_impact_macro import (
     aggregate_macro_evidence, contribution_index, impact_speed,
     measured_closing_speed,
     normal_cosine, normal_impulse_total,
     qualification_impulse_ns, qualification_peak_force_n, reduced_mass,
     single_macro_impulse)
-from .pbr_engine.core.observation import (
-    DiscreteStrikeEvent as _DiscreteStrikeEvent)
-
-
-@dataclass
-class AutomaticStrikeEvent(_DiscreteStrikeEvent):
-    """Measured strike with durable impact-speed provenance."""
-
-    v_impact_source: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,6 +62,7 @@ class ImpactCandidate:
     momentum_impulse_ns: float | None = None
     qualification_impulse_ns: float | None = None
     qualification_peak_force_n: float | None = None
+    closing_speed_source: str = ""
 
     @property
     def impulse_ns(self):
@@ -230,7 +223,10 @@ def _candidate(occupancy, start_s, index, items, release, macro_release,
         min(item.normal_cosine for item in items), macro_release,
         min(item.relative_normal_speed_m_s for item in items),
         qualification_impulse_ns=normal_impulse_total(items, ambiguous),
-        qualification_peak_force_n=max(item.peak_force_n for item in items))
+        qualification_peak_force_n=max(item.peak_force_n for item in items),
+        closing_speed_source=(
+            "measured_contact_first_positive"
+            if measured_closing_speed(representative) > 0.0 else ""))
 
 
 def _require_measures(items):
@@ -289,4 +285,8 @@ def _measured_strike(candidate, contact, mass):
         candidate.first_contact_s, impulse * impulse / (2.0 * mass),
         v_impact_m_s=speed, tau_c_s=contact.duration_s,
         position_m=candidate.midpoint_world_m, contact=contact,
-        v_impact_source=source)
+        v_impact_source=source,
+        qualification_impulse_ns=qualification_impulse_ns(candidate),
+        qualification_peak_force_n=qualification_peak_force_n(candidate),
+        qualification_closing_speed_m_s=measured_closing_speed(candidate),
+        closing_speed_source=candidate.closing_speed_source)

@@ -6,6 +6,15 @@ import math
 ERROR_LIMIT = 32
 
 
+def policy_thresholds(policy):
+    """Read effective thresholds from serialized or reconstructed policy."""
+    if isinstance(policy, dict):
+        return policy.get("values", policy)
+    return {name: getattr(policy, name) for name in (
+        "impact_closing_speed_m_s", "impact_normal_impulse_ns",
+        "impact_peak_force_n") if hasattr(policy, name)}
+
+
 def _finite(value):
     return isinstance(value, (int, float)) and math.isfinite(value)
 
@@ -43,6 +52,23 @@ def _impact_speed_errors(speed):
     if _positive(speed):
         return []
     return ["impact motion-first closing speed"]
+
+
+def _impact_policy_errors(event, policy):
+    if not policy:
+        return []
+    contact = event.get("contact") or {}
+    speed = event.get("qualification_closing_speed_m_s")
+    impulse = event.get("qualification_impulse_ns")
+    force = event.get("qualification_peak_force_n")
+    speed = event.get("closing_speed_m_s") if speed is None else speed
+    impulse = contact.get("impulse_ns") if impulse is None else impulse
+    force = contact.get("peak_force_n") if force is None else force
+    checks = ((speed, policy.get("impact_closing_speed_m_s")),
+              (impulse, policy.get("impact_normal_impulse_ns")),
+              (force, policy.get("impact_peak_force_n")))
+    return ["impact policy threshold" for value, limit in checks
+            if limit is not None and (not _finite(value) or value < limit)]
 
 
 def _push_classified_as_impact(event):
@@ -83,11 +109,13 @@ def _event_errors(event, duration, ports, previous, counts):
     errors.extend(_event_port_errors(event, ports))
     if kind == "push_onset":
         counts["push_onset"] += 1
+        _first_time(counts, "first_event_s", time_s)
         return errors, time_s
     errors.extend(_impact_errors(event))
     counts["impact"] += 1
-    if counts["impact"] == 1 and _finite(time_s):
-        counts["first_radiating_event_s"] = time_s
+    _first_time(counts, "first_event_s", time_s)
+    _first_time(counts, "first_impact_s", time_s)
+    _first_time(counts, "first_radiating_event_s", time_s)
     return errors, time_s
 
 
@@ -103,6 +131,7 @@ def _event_payload(record):
             "ports": [contact.get("port_a", payload.get("port_a")),
                       contact.get("port_b", payload.get("port_b"))],
             "closing_speed_m_s": event.get("v_impact_m_s"),
+            "contact": event.get("contact", {}),
             "motion_evidence": motion,
             "motion_first": payload.get("kind") == "impact" and bool(motion)}
 
@@ -111,7 +140,8 @@ def audit_events(records, duration_s, ports, policy=None):
     """Consume ordered event telemetry, retaining only scalar counters."""
     counts = {"impact": 0, "push_onset": 0, "motion_unknown": 0,
               "source_energy_j": 0.0, "errors": [], "error_count": 0,
-              "first_radiating_event_s": None}
+              "first_event_s": None, "first_friction_s": None,
+              "first_radiating_event_s": None, "first_impact_s": None}
     previous = -math.inf
     for record in records:
         if _is_event(record):
@@ -119,7 +149,18 @@ def audit_events(records, duration_s, ports, policy=None):
                 record, duration_s, ports, previous, counts, policy)
         else:
             _audit_other(record, counts)
+    _finish_audit(counts)
     return counts
+
+
+def _finish_audit(counts):
+    starts = [counts[name] for name in ("first_event_s", "first_friction_s")
+              if counts[name] is not None]
+    if starts:
+        counts["first_event_s"] = min(starts)
+    if counts["first_impact_s"] is not None:
+        counts["first_radiating_event_s"] = counts["first_impact_s"]
+    counts.pop("first_impact_s")
 
 
 def _is_event(record):
@@ -135,6 +176,11 @@ def _audit_event(record, duration, ports, previous, counts, policy=None):
     return max(previous, time_s if _finite(time_s) else previous)
 
 
+def _first_time(counts, name, time_s):
+    if _finite(time_s) and counts[name] is None:
+        counts[name] = time_s
+
+
 def _audit_other(record, counts):
     kind = record.get("kind")
     if kind == "motion" and not record.get("known", True):
@@ -142,6 +188,13 @@ def _audit_other(record, counts):
     if kind == "friction" or record.get("name") == (
             "automatic_contact.friction_chunk"):
         _audit_friction(record, counts)
+
+
+def _audit_policy(record, counts, policy):
+    event = _event_payload(record)
+    kind = event.get("event_type", event.get("kind"))
+    if kind == "impact":
+        _add_errors(counts, _impact_policy_errors(event, policy))
 
 
 def _audit_friction(record, counts):
@@ -155,29 +208,14 @@ def _audit_friction(record, counts):
         counts["source_energy_j"] += energy
 
 
-def _audit_policy(record, counts, policy):
-    event = _event_payload(record)
-    kind = event.get("event_type", event.get("kind"))
-    if kind != "impact" or not policy:
-        return
-    contact = event.get("contact") or {}
-    values = (event.get("closing_speed_m_s"), contact.get("impulse_ns"),
-              contact.get("peak_force_n"))
-    limits = (policy.get("impact_closing_speed_m_s"),
-              policy.get("impact_normal_impulse_ns"),
-              policy.get("impact_peak_force_n"))
-    errors = ["impact policy threshold" for value, limit in zip(values, limits)
-              if limit is not None and (not _finite(value) or value < limit)]
-    _add_errors(counts, errors)
-
-
 def _record_friction_origin(rows, counts):
-    if counts["impact"] != 0:
-        return
+    starts = [row.get("start_s") for row in rows
+              if _finite(row.get("start_s"))]
+    if starts:
+        _first_time(counts, "first_friction_s", min(starts))
     radiating = _first_positive_start(rows)
-    current = counts["first_radiating_event_s"]
-    if radiating is not None and (current is None or radiating < current):
-        counts["first_radiating_event_s"] = radiating
+    if counts["impact"] == 0:
+        _first_time(counts, "first_radiating_event_s", radiating)
 
 
 def _first_positive_start(rows):

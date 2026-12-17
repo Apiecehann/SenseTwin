@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 from .automatic_contact_impact_macro import (
-    measured_closing_speed, qualification_impulse_ns,
+    closing_evidence, measured_closing_speed, qualification_impulse_ns,
     qualification_peak_force_n,
 )
 from .automatic_contact_impact_motion import (
@@ -96,10 +96,11 @@ def _merge_macro_evidence(first, later):
                 else sum(impulses))
     releases = (first.macro_release_s, later.macro_release_s)
     release = max(item for item in releases if item is not None)
+    closing = max((closing_evidence(first), closing_evidence(later)),
+                  key=lambda item: item[0])
     return replace(
         first,
-        closing_speed_m_s=max(measured_closing_speed(first),
-                              measured_closing_speed(later)),
+        closing_speed_m_s=closing[0], closing_speed_source=closing[1],
         qualification_impulse_ns=(qualification_impulse_ns(first)
                                   + qualification_impulse_ns(later)),
         qualification_peak_force_n=max(qualification_peak_force_n(first),

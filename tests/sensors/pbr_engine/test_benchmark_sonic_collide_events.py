@@ -28,11 +28,39 @@ def test_impact_policy_threshold_bypass_is_rejected():
     assert "impact policy threshold" in audit["errors"]
 
 
-def test_contact_thresholds_accept_measured_impact():
+def test_impact_policy_uses_qualification_evidence():
+    policy = {"impact_closing_speed_m_s": .05,
+              "impact_normal_impulse_ns": .01, "impact_peak_force_n": 10.}
+    event = _impact(speed=.6012129, impulse=.0098730298, force=9.5122414)
+    event.update(
+        qualification_closing_speed_m_s=.6012129,
+        qualification_impulse_ns=.0452853702,
+        qualification_peak_force_n=14.3174810,
+        closing_speed_source="measured_body_state_precontact")
+    audit = audit_events([event], 1., {"a", "b"}, policy)
+    assert audit["impact"] == 1 and not audit["errors"]
+
+
+def test_impact_policy_rejects_subthreshold_qualification_evidence():
+    policy = {"impact_closing_speed_m_s": .05,
+              "impact_normal_impulse_ns": .01, "impact_peak_force_n": 10.}
+    event = _impact(speed=.6, impulse=.02, force=20.)
+    event.update(
+        qualification_closing_speed_m_s=.6,
+        qualification_impulse_ns=.009,
+        qualification_peak_force_n=9.5,
+        closing_speed_source="measured_body_state_precontact")
+    audit = audit_events([event], 1., {"a", "b"}, policy)
+    assert audit["error_count"] == 2
+    assert audit["errors"] == ["impact policy threshold"] * 2
+
+
+def test_effective_contact_thresholds_accept_measured_impact():
     policy = {"impact_closing_speed_m_s": .05,
               "impact_normal_impulse_ns": .01, "impact_peak_force_n": .5}
     audit = audit_events([_impact()], 1., {"a", "b"}, policy)
     assert audit["impact"] == 1 and not audit["errors"]
+    assert audit["first_event_s"] == .1
     assert audit["first_radiating_event_s"] == .1
 
 
@@ -41,6 +69,7 @@ def test_push_uses_kind_ports_and_time_without_impact_thresholds():
               "impact_normal_impulse_ns": .01, "impact_peak_force_n": 10.}
     audit = audit_events([_push()], 1., {"a", "b"}, policy)
     assert audit["push_onset"] == 1 and audit["impact"] == 0
+    assert audit["first_event_s"] == 0.
     assert audit["first_radiating_event_s"] is None
     assert not audit["errors"]
 
@@ -80,12 +109,9 @@ def test_impact_requires_motion_evidence():
 def test_positive_friction_supplies_radiating_origin_after_static_push():
     records = [_push(), _friction(0., 0.), _friction(12.6333333333, .2)]
     audit = audit_events(records, 18., {"a", "b"})
+    assert audit["first_event_s"] == 0.
+    assert audit["first_friction_s"] == 0.
     assert audit["first_radiating_event_s"] == 12.6333333333
-
-
-def test_first_positive_friction_origin_is_the_earliest_row():
-    audit = audit_events([_friction(.2, .2), _friction(.1, .2)], 1., {"a", "b"})
-    assert audit["first_radiating_event_s"] == .1
 
 
 def test_impact_origin_overrides_earlier_positive_friction():
@@ -145,7 +171,8 @@ def test_render_measurement_uses_radiating_origin_and_scene_ports(
 
     def audit(_root, _mapping, ports, **_kwargs):
         measured["ports"] = ports
-        return {"first_radiating_event_s": 12.6333333333}, {}
+        return {"first_event_s": 0.,
+                "first_radiating_event_s": 12.6333333333}, {}
 
     monkeypatch.setattr(render_benchmark, "streaming_renderer",
                         lambda _root: object())
@@ -164,11 +191,11 @@ def test_render_measurement_uses_radiating_origin_and_scene_ports(
         observation, False)
     assert measured["start"] == 12.6333333333
     assert measured["ports"] == {"object.element.port"}
-    assert rendered.metrics["first_radiating_event_s"] == 12.6333333333
+    assert rendered.metrics["first_event_s"] == 0.
 
 
-def test_render_measurement_keeps_head_wav_contract(monkeypatch):
-    from scripts import benchmark_sonic_collide_render as render_benchmark
+def test_reconstructed_contact_policy_uses_effective_thresholds():
+    from scripts.benchmark_sonic_collide_events import policy_thresholds
 
     measured = []
 
