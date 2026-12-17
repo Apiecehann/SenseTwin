@@ -376,3 +376,10 @@ def test_contact_speed_uses_measured_body_twist_when_poses_are_static():
         capture, registry(), authored_ports(objects(), policy()), policy())
     assert evidence.contacts[0].speed_m_s == pytest.approx(2.0)
 
+
+def test_eccentric_port_torque_matches_analytic_shift():
+    torque = mapping._port_torque(
+        (1.1, 0, 0), (0.2, 0, 0), (0, 0, -10), (0, 1, 0), 1,
+        GroupFrame())
+    assert torque == pytest.approx((0, 10, 0))
+

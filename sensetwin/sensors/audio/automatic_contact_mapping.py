@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 from .automatic_contact_geometry import (
-    Port, add, cross, dot, member_frame, rotate, scale, unit,
+    Port, add, dot, member_frame, rotate, scale, sub, unit,
 )
 from .automatic_contact_matching import (
     _compatible_distance, _compatible_ports, _index_ports, _match_count,
@@ -180,21 +180,33 @@ def _external_shape(sample, registry):
     return (sample.shape0 if sample.shape0 in registry.external_shapes
             else sample.shape1)
 def _oriented(sample, a, b, external, midpoint, normal, force0, frame, factor,
-              radius):
+               radius):
     force = scale(force0, factor)
     is_summary = getattr(sample, "pair_summary", False)
     impulse, occupied, absence, source = _sample_measures(
         sample, is_summary)
     _compressive(force0, normal)
     torque0 = frame.vector(sample.torque_on_body0_contact_nm)
-    torque = add(scale(torque0, factor), cross(midpoint, force))
     direction = _direction(force, b.normal if b is not None else a.normal)
     key = _contact_key(a, b, external)
     position = a.position if b is None else b.position
+    torque = _port_torque(midpoint, position, force, torque0, factor, frame)
     return ContactEvidence(
         key, a, b, position, direction, force, torque, radius, external,
         normal_impulse_ns=impulse, absence_s=absence, source=source,
         occupancy=occupied)
+
+
+def _port_torque(midpoint, position, force, torque0, factor, frame):
+    """Shift the measured contact-point couple onto the acoustic port."""
+    lever = sub(midpoint, position)
+    return add(scale(torque0, factor), frame.vector(_cross(lever, force)))
+
+
+def _cross(first, second):
+    return (first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0])
 
 
 def _sample_measures(sample, is_summary):

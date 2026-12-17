@@ -129,7 +129,8 @@ def _integrate(key, evidence, selected, start, end):
 def _interval_wrench(contact, dt):
     if contact.normal_impulse_ns is None:
         return scale(contact.force, dt), scale(contact.torque, dt)
-    return scale(contact.normal, contact.normal_impulse_ns), (0.0, 0.0, 0.0)
+    impulse = scale(contact.normal, contact.normal_impulse_ns)
+    return impulse, scale(contact.torque, dt)
 
 
 def _contact_at(evidence, key):

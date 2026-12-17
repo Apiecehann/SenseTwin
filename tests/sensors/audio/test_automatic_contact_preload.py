@@ -45,3 +45,16 @@ def test_variable_duration_window_still_rejects_a_real_capture_gap():
     timeline = _derive(captures, (0.07,), settings)
     assert timeline.diagnostics.rejected_events == (0.07,)
     assert not timeline.preload_windows
+
+
+def test_summary_contact_couple_remains_a_port_torque():
+    from types import SimpleNamespace
+    from sensetwin.sensors.audio.automatic_contact_preload import (
+        _interval_wrench,
+    )
+    item = SimpleNamespace(
+        normal=(0.0, 0.0, -1.0), normal_impulse_ns=1.0,
+        torque=(0.0, 2.0, 0.0))
+    impulse, torque = _interval_wrench(item, 0.01)
+    assert impulse == pytest.approx((0.0, 0.0, -1.0))
+    assert torque == pytest.approx((0.0, 0.02, 0.0))

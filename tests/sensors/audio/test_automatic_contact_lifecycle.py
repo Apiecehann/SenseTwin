@@ -250,7 +250,7 @@ def test_preload_position_uses_event_pose_without_readding_torque_lever():
     timeline = _derive(captures, events=(2 * DT,))
     load = timeline.preload_windows[0].preloads[0]
     assert load.position_m == pytest.approx((1, 0, 0))
-    assert load.torque_nm == pytest.approx((0, -11, 0))
+    assert load.torque_nm == pytest.approx((0, -1, 0))
 
 
 def test_zero_length_automatic_span_is_rejected():
