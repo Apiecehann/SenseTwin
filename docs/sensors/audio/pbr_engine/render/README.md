@@ -160,6 +160,7 @@ Streaming sessions retain the committed terminal state across consecutive window
 - Every legacy/statistical public group/assembly/timeline render shares source-domain accounting after all contributions are summed. For each discrete impact \(E_j\) and continuous track power \(P_i\), reference sample credit is \(Z_0/(4\pi)P_i+Z_0f_s/(4\pi)\sum_jE_j\delta_{ij}\), and metadata reports `credited_work_j = sum(P)/f_s + sum(E)`. Reference energy uses \(4\pi\sum p_{1m}^2/(Z_0f_s)\), is reported as `source_reference_energy_j`, and must not exceed input. Spatial listener audio is calculated directly and finalized per microphone from `listener_energy_j` and `listener_credit_work_j`; event credit is granted only when the propagated arrival lies inside the clip. The reference waveform is not an intermediate. Both paths apply `GLOBAL_MIC_GAIN`, float32 conversion, finite-value rejection and final PCM clipping to their own outputs.
 - The graph is the model interface for new scenes; scene templates calibrate generic graphs to objects. Group rendering never selects a shape by family name.
 - The native execution library is mandatory. The renderer requires `sdt_pbr_run_jobs` and rejects a library without that generic ABI at construction.
+- Automatic backend selection never converts unavailable CUDA or insufficient host/device/scratch budget into CPU/NumPy execution. Eligible Warp work hard fails with the requested backend, device and reason; budget failures also state the rejected byte estimate. Native moving geometry and native forced dynamics remain explicit production authorities, not CUDA fallbacks. NumPy contraction and CPU retarded references require explicit selection; empty inputs, zero-energy windows and constant-input reuse remain equivalent skips.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 - Statistical friction consumes the core bounded chunk and pair-aggregation contract. Render does not import the audio automatic-contact producer.
 
@@ -445,7 +446,7 @@ The full-render command also accepts genuinely captured 180 s artifacts in place
 
 The explicit `device=True` forced-device path predates the native moving-geometry production path and remains available as an opt-in diagnostic. Production moving retarded geometry defaults to C++/oneTBB through `sdt_pbr_run_jobs`; the CUDA path below has not been removed.
 
-`friction_batch.render_banks` and `render_prepared` accept `device=True`. The public renderer APIs gain no device parameter: `PBRPhysicalRenderer` construction and the mono/spatial entry signatures remain unchanged. With an active listener, the friction boundary first tries `forced_device.render_banks_device`; unsupported sources and unavailable CUDA use the existing native CPU path. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
+`friction_batch.render_banks` and `render_prepared` accept `device=True`. The public renderer APIs gain no device parameter: `PBRPhysicalRenderer` construction and the mono/spatial entry signatures remain unchanged. With an active listener, the friction boundary first tries `forced_device.render_banks_device`; unsupported sources may select the transactional native path with fallback diagnostics. Unavailable CUDA, dependency/initialization failures and budget refusal hard fail with backend/device/budget/reason diagnostics. Device-side assertions, asynchronous launch failures and nonfinite or malformed results raise `FrictionRenderError` and do not fall back after execution has started.
 
 The device path supports a `PosedRadiationSource` with one component, one leaf radiation surface, no wrapper or compact fallback, and zero initial displacement and velocity. CPU and device share the host-window rule: active forcing plus the RT60 decay tail is the output span, and the conservative propagation-history margin is separate and trimmed only before readout. Absolute sample time and listener context therefore stay identical across backends.
 
@@ -456,7 +457,9 @@ flowchart TD
     PLANS["prepared friction banks"] --> WINDOW["shared host active/decay window<br/>+ propagation history"]
     WINDOW --> CHECK{"active listener and<br/>supported leaf component?"}
     CHECK -->|"no"| CPU["existing native CPU path"]
-    CHECK -->|"yes"| WORKERS["independent bank streams<br/>moving geometry · fused M×T gain · forced readout"]
+    CHECK -->|"yes"| CUDA{"CUDA runtime and<br/>budget available?"}
+    CUDA -->|"no"| CUDA_FAIL["hard fail<br/>backend · device · budget · reason"]
+    CUDA -->|"yes"| WORKERS["independent bank streams<br/>moving geometry · fused M×T gain · forced readout"]
     WORKERS --> MERGE["source-order additive merge<br/>on caller stream"]
     MERGE --> SYNC["one caller-stream synchronization"]
     SYNC --> COPY["one merged D2H"]
@@ -469,7 +472,7 @@ flowchart TD
     click CPU href="#native-execution-boundary"
 ```
 
-The optional Warp static-source listener projection has a related but host-compatible boundary: it batches node/surface/component work with private partials, one packed H2D, one synchronization and one packed D2H, then adds task outputs in ascending order. The [physics projection contract](../physics/README.md#optional-warp-static-source-projection) owns that path. Both paths preflight estimated allocations: 512 MiB for host geometry or packed payload, 8 GiB for one estimated allocation group, 8 GiB for aggregate asynchronous allocations, and at most 256 device-audio workers. Exceeding a cap fails before allocation or upload; it does not select an unbounded CPU fallback.
+The Warp static-source listener projection has a related but host-compatible boundary: it batches node/surface/component work with private partials, one packed H2D, one synchronization and one packed D2H, then adds task outputs in ascending order. The [physics projection contract](../physics/README.md#warp-static-source-projection) owns that path. Both paths preflight estimated allocations: 512 MiB for host geometry or packed payload, 8 GiB for one estimated allocation group, 8 GiB for aggregate asynchronous allocations, and at most 256 device-audio workers. Exceeding a cap fails before allocation or upload; it does not select an unbounded CPU fallback.
 
 The delay is the existing component primitive's absolute-weight representative distance in sample units, not per-node exact retarded-state reconstruction. Fractional delays use linear interpolation and retain that primitive's at-most-one-sample pre-ringing behavior. Native forced audio reads current-sample gain with current modal state and remains the production authority. Nonzero-delay device output is an approximation, not native parity; the device path does not change modal energy accounting, native ABI, renderer dispatch or public output representation.
 
