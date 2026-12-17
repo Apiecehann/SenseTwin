@@ -30,7 +30,7 @@ Task-authored events remain a separate explicit event source. The three authored
 
 ## Incoming Connections
 
-The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact.
+The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
 
 Collection and preview drive the same environment advance and capture path and consume the same observer outputs. When requested, the optional impact-event export receives the already-authoritative impact records; it does not observe contacts or classify events independently.
 
@@ -86,6 +86,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | --- | --- |
 | Multiple contact points belong to one pair | Merge their evidence into the canonical pair lane; do not emit once per point. |
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
+| An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
 | A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |
