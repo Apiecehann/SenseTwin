@@ -383,3 +383,67 @@ def test_eccentric_port_torque_matches_analytic_shift():
         GroupFrame())
     assert torque == pytest.approx((0, 10, 0))
 
+
+def test_timeline_uses_geometry_derived_capture_radius():
+    from types import SimpleNamespace
+
+    extra = SimpleNamespace(id="q", kind="point", position=(0.02, 0, 0),
+                            normal=(0, 0, -1), radius_m=0.01)
+    scene = objects((extra,))
+    captures = [batch(index, (contact(midpoint=(0.008, 0, 0)),))
+                for index in range(3)]
+    timeline = derive_automatic_contact_timeline(
+        scene, captures, registry(), (), policy(
+            capture_radius_m=0.02, derive_geometry_limits=True))
+    assert len(timeline.spans) == 1
+
+
+def test_legacy_policy_keeps_authored_radius_without_geometry_caps():
+    from sensetwin.sensors.audio.automatic_contact_capture_geometry import (
+        geometry_policy,
+    )
+
+    settings = policy(capture_radius_m=0.02, graph_normal_drift_deg=55.0)
+    ports = tuple(
+        Port(f"{member}{index}", member, position, (0, 0, -1), 0.01,
+             position, (0, 0, -1))
+        for member in ("A", "B")
+        for index, position in enumerate(((0, 0, 0), (0.002, 0, 0))))
+    assert geometry_policy(settings, ports) is settings
+
+
+def test_legacy_timeline_preserves_explicit_capture_radius():
+    from types import SimpleNamespace
+
+    extra = SimpleNamespace(id="q", kind="point", position=(0.002, 0, 0),
+                            normal=(0, 0, -1), radius_m=0.01)
+    captures = [batch(index, (contact(midpoint=(0.0015, 0, 0)),))
+                for index in range(3)]
+    timeline = derive_automatic_contact_timeline(
+        objects((extra,)), captures, registry(), (),
+        policy(capture_radius_m=0.02, graph_normal_drift_deg=55.0))
+    assert len(timeline.spans) == 1
+
+
+def test_capture_and_graph_limits_follow_nearest_port_coverage():
+    from sensetwin.sensors.audio.automatic_contact_capture_geometry import (
+        geometry_policy,
+    )
+    ports = tuple(
+        Port(f"{member}{axis}", member, position, (0, 0, -1), 0.01,
+             position, (0, 0, -1))
+        for member in ("A", "B")
+        for axis, position in enumerate(((0, 0, 0), (0.02, 0, 0),
+                                         (0.04, 0, 0))))
+    settings = policy(capture_radius_m=0.1,
+                      derive_geometry_limits=True,
+                      graph_position_drift_m=0.5,
+                      graph_normal_drift_deg=55.0)
+    derived = geometry_policy(settings, ports)
+    assert derived.capture_radius_m == pytest.approx(0.02)
+    assert derived.graph_position_drift_m == pytest.approx(0.02)
+    assert derived.graph_normal_drift_deg == pytest.approx(30.0)
+    assert derived.graph_rotation_drift_deg == pytest.approx(15.0)
+    assert settings.capture_radius_m == 0.1
+
+
