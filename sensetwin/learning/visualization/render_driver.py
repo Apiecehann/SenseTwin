@@ -163,7 +163,8 @@ def _render_one(session, writer, window) -> None:
         active_friction=(_active_friction(window)
                          and not session.statistical_friction),
         energy=_window_energy(
-            window, session.renderer, session._energy_cursor))
+            window, session.renderer, session._energy_cursor),
+        delivery=audio)
     session.position = window.stop_sample
     session.event_count += _event_count(window)
     session.friction_chunk_count += len(getattr(window, "friction_chunks", ()))
@@ -237,7 +238,8 @@ def _flush_tail(session, writer, last, expected) -> None:
         return
     tail = session.flush_tail(last.observation)[:, :remaining]
     writer.write_window(tail, session.position)
-    session.metrics.add(tail, session.position, session.state_checksum)
+    session.metrics.add(
+        tail, session.position, session.state_checksum, delivery=tail)
     session.position += tail.shape[1]
     if session.position != expected:
         raise ValueError("streaming render final sample count mismatch")
