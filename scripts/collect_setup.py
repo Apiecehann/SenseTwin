@@ -290,6 +290,11 @@ def _episode_recorder(
             record_scene=False,
         )
     except Exception:
+    if args.controller == "uniform_push":
+        from sensetwin.envs.controllers.uniform_push import (
+            UniformPushController,
+        )
+        return UniformPushController()
         return EpisodeRecorder(
             env,
             fps=fps,

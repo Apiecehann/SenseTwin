@@ -200,3 +200,13 @@ def test_substep_forces_cli_requires_pbr() -> None:
     args.substep_forces = True
     with pytest.raises(ValueError, match="requires --audio-renderer pbr"):
         validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")
+
+
+def test_uniform_push_collection_uses_original_controller() -> None:
+    from sensetwin.envs.controllers.uniform_push import UniformPushController
+    from scripts.collect_setup import _controller
+
+    args = _args()
+    args.controller = "uniform_push"
+
+    assert isinstance(_controller(args), UniformPushController)
