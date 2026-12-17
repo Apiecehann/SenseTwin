@@ -88,7 +88,7 @@ def prepare_collection(args: argparse.Namespace) -> CollectionSetup:
         env=env,
         specs=specs,
         ep_recorder=recorder,
-        controller=_controller(args),
+        controller=_controller(args, env),
         trial_plan=_trial_plan(args, num_envs, target_eps),
         num_envs=num_envs,
         target_eps=target_eps,
@@ -291,11 +291,6 @@ def _episode_recorder(
             record_scene=False,
         )
     except Exception:
-    if args.controller == "uniform_push":
-        from sensetwin.envs.controllers.uniform_push import (
-            UniformPushController,
-        )
-        return UniformPushController()
         return EpisodeRecorder(
             env,
             fps=fps,
@@ -306,12 +301,15 @@ def _episode_recorder(
             record_scene=False,
         )
 
-
-def _controller(args: argparse.Namespace) -> Any:
+def _controller(args: argparse.Namespace, env: Any = None) -> Any:
     from sensetwin.envs.controllers import build_controller
 
+    if args.controller == "uniform_push":
+        from sensetwin.envs.controllers.uniform_push import (
+            UniformPushController,
+        )
+        return UniformPushController()
     return build_controller(str(args.controller), int(args.seed))
-
 
 def _trial_plan(
     args: argparse.Namespace,
