@@ -127,7 +127,9 @@ def test_posed_namespaced_group_normal_uses_one_traction_frame(native_lib):
     rotated_sample = int(0.02 * SR)
     np.testing.assert_allclose(
         prepared.sources[0].banks[0].drive[:, rotated_sample],
-        [0., 0., -1.], atol=1.0e-15)
+        [0., 0., 0.], atol=1.0e-15)
+    # The graph is frozen at the first (identity) pose. Its body-frame row
+    # has no x component, so a group-axis x force cannot drive it.
 
 
 def _observation(source):

@@ -52,7 +52,8 @@ from sensetwin.sensors.audio.pbr_engine.render.prepared import (
 )
 from sensetwin.sensors.audio.pbr_engine.render.renderer import PBRPhysicalRenderer
 N = 4800
-FRAME = np.eye(3)[[1, 2, 0]]
+# Synthetic modal rows are already in world/group axes.
+FRAME = np.eye(3)
 PORT = PortSpec("p0", "point", radius_m=0.01)
 ELEMENT = ElementSpec(
     "plate", "plate", "steel", (0.1, 0.1, 0.01), boundary="free",
@@ -136,8 +137,8 @@ def _plan(compiled_groups):
 
 
 def _cross_plan():
-    return _plan((("A", _compiled("A", [[0., 1., 0.]])),
-                  ("B", _compiled("B", [[0., 2., 0.]]))))
+    return _plan((("A", _compiled("A", [[1., 0., 0.]])),
+                  ("B", _compiled("B", [[2., 0., 0.]]))))
 def _prepare(renderer, obs, plan=None):
     plan = _cross_plan() if plan is None else plan
     return prepare_friction_source(renderer, obs, plans=((0., 0.1, plan),))
@@ -154,8 +155,8 @@ def test_same_group_uses_the_vector_difference(native_lib):
     spec = merge((namespaced("A", SPEC), namespaced("B", SPEC)))
     compiled = _compiled("A", [[0., 1., 0.]], spec=spec, count=2)
     compiled = replace(compiled, port_vectors={
-        "A.plate.p0": np.array([[0., 1., 0.]]),
-        "B.plate.p0": np.array([[0., 2., 0.]]),
+        "A.plate.p0": np.array([[1., 0., 0.]]),
+        "B.plate.p0": np.array([[2., 0., 0.]]),
     }, port_vector_frames=dict.fromkeys(("A.plate.p0", "B.plate.p0"), FRAME))
     members = (GroupObject("A", SPEC, 1.), GroupObject("B", SPEC, 1.))
     group = Group("AB", members)

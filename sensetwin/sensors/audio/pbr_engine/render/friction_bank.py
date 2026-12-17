@@ -7,7 +7,6 @@ import numpy as np
 
 from ..physics.graph.traction import (
     assembly_traction_frame, assembly_traction_map, channel_frame,
-    rotate_traction_map,
 )
 from ..physics.graph.spec import split_port_ref
 from ..physics.group.traction_routing import route_traction_pair
@@ -79,36 +78,19 @@ def _routes(plan, source) -> tuple:
 
 
 def _group_map(compiled, reference: str) -> np.ndarray:
+    """Express body-frame modal rows in the force's group/world axes."""
+    mapping = assembly_traction_map(compiled, reference)
     element_id, port_id = split_port_ref(reference)
-    port = _port(compiled, element_id, port_id)
-    frame = _group_frame(compiled, reference, port)
-    return rotate_traction_map(assembly_traction_map(compiled, reference),
-                               frame)
-
-
-def _port(compiled, element_id: str, port_id: str):
     element = next(item for item in compiled.spec.elements
                    if item.id == element_id)
-    return next(item for item in element.ports if item.id == port_id)
-
-
-def _group_frame(compiled, reference: str, port) -> np.ndarray:
-    local = assembly_traction_frame(compiled, reference)
-    normal, direction = _group_axes(port)
-    if normal is None:
-        return local
-    return channel_frame(normal, direction)
-
-
-def _group_axes(port):
-    if not _has_group_frame(port):
-        return None, None
-    return (port.group_normal or port.normal,
-            port.group_direction or port.direction)
-
-
-def _has_group_frame(port) -> bool:
-    return port.group_normal is not None or port.group_direction is not None
+    port = next(item for item in element.ports if item.id == port_id)
+    if port.group_normal is None and port.group_direction is None:
+        return mapping
+    body = assembly_traction_frame(compiled, reference)
+    group = channel_frame(
+        port.group_normal or port.normal,
+        port.group_direction or port.direction)
+    return mapping @ (group @ body.T)
 
 
 def _bank_plan(plan, source, route, members, cache, start) -> FrictionBankPlan:
