@@ -16,7 +16,8 @@ from ..listener_geometry import retarded_geometry
 
 
 def render_modal_impacts(bank, events, n_samples, moving_mass, material,
-                         receiver, *, include_direct: bool = True):
+                          receiver, *, include_direct: bool = True,
+                          seating=None):
     """Excite a bank with energy-bounded SI velocity pickups."""
     out = np.zeros(n_samples)
     if n_samples <= 0:
@@ -34,6 +35,7 @@ def render_modal_impacts(bank, events, n_samples, moving_mass, material,
         pickups=np.asarray(bank.per_event_pickup_gains, dtype=np.float64),
         track=_modal_gain_track(bank, n_samples), out=out,
         include_direct=include_direct,
+        seating=_seating_values(seating, n_samples),
     )
     for index, event in enumerate(events):
         _render_event(bank, event, index, params)
@@ -58,7 +60,7 @@ def _event_pulse(event, params):
     at = int(round(event.time_s * SR))
     if at < 0 or at >= len(params["out"]):
         return None
-    mass = params["moving_mass"]
+    mass = _event_mass(event, params["moving_mass"])
     speed = _event_speed(event, mass)
     tau = event.tau_c_s or _hertz_tau(event, params, speed)
     width = max(2, math.ceil(tau * SR))
@@ -74,6 +76,25 @@ def _event_in_clip(event, clip_end):
 def _event_speed(event, mass):
     return abs(event.v_impact_m_s
                or math.sqrt(2 * event.energy_j / mass))
+
+
+def _event_mass(event, moving_mass):
+    """Prefer the compiled native reduced mass when the event states it."""
+    mass = float(getattr(event, "mass_eff_kg", moving_mass))
+    if not math.isfinite(mass) or mass <= 0.0:
+        raise ValueError("impact reduced mass must be finite and positive")
+    return mass
+
+
+def _seating_values(seating, n_samples):
+    if seating is None:
+        return None
+    values = np.asarray(seating, dtype=float)
+    if values.shape != (n_samples,) or not np.all(np.isfinite(values)):
+        raise ValueError("seating decay must align with rendered samples")
+    if np.any(values < 0.0) or np.any(values > 1.0):
+        raise ValueError("seating decay must remain in [0, 1]")
+    return values
 
 
 def _hertz_tau(event, params, speed):
@@ -131,7 +152,11 @@ def _accumulate_modes(bank, row, impulse, at, pulse, params):
         velocity, accel = _mode_response(hz, rt, size)
         response = _readout_response(
             gain, track, index, at, size, velocity, accel, pulse_norm)
-        out[at:at + size] += impulse * pickup / mass * response
+        contribution = impulse * pickup / mass * response
+        track = params["seating"]
+        if track is not None:
+            contribution *= track[at:at + size]
+        out[at:at + size] += contribution
 
 
 def _readout_response(gain, track, index, at, size, velocity, accel,
@@ -159,6 +184,8 @@ def _mode_response(hz, rt, size):
 
 
 def _modal_gain_track(bank, n: int):
+    if not len(bank.frequency_hz):
+        return None
     listener = active_listener.get()
     if listener is None:
         return None
