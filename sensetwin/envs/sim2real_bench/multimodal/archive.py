@@ -146,7 +146,11 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     for j in () if cabinet_diagnostic else pad_ids:
         name = (DUAL if dual else SINGLE)[j]
         points = rows[rows[:, 1] == j]
-        if dual:
+        if "stack" in data:
+            from .stack_data import expose
+
+            images, ref, peaks = expose(data["stack_window"], n, j, device)
+        elif dual:
             images, ref, peaks = neote_frames(points, n, j)
         else:
             images, ref, peaks = xense_frames(
@@ -163,7 +167,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
             hardware_calibrated=False,
             signal="normal_traction_simulation",
         )
-        if task.code == "A01":
+        if "stack" in data:
+            pad.attrs.update(surface_model="D01_chamfered_cube_240Hz", exposure_ticks=8, driver_hz=240)
+        elif task.code == "A01":
             pad.attrs["surface_model"] = "pitcher_ear_collision_hulls"
         elif task.code == "A03":
             pad.attrs["surface_model"] = "native_40_sided_prism"
@@ -199,6 +205,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
         else:
             mel = pre_action_mel(pcm)
         mic.attrs.update(source=data["audio_source"])
+        if "stack" in data:
+            mic.attrs.update(driver_hz=240, driver_delay_samples=200, material=MATERIALS["D01"])
+            mic["energy_J"] = data["stack"]["impacts"].sum(axis=1)
         if "swipe_pads" in data:
             mic.attrs.update(
                 driver_hz=120, material=MATERIALS["T05"], stiffness_N_m=25000.0, driver_delay_samples=400
@@ -348,6 +357,16 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             )
         if task.code == "A05":
             ep["native/tuning/substeps"].attrs["columns"] = "zero_based_tick pad_id x_mm y_mm normal_N"
+        if "stack" in data:
+            from .stack_data import PAIR_NAMES
+
+            if task.code != "D01":
+                raise ValueError("Unexpected stack sensor source")
+            stack = ep.create_group("native/stack")
+            for key, array in data["stack"].items():
+                stack[key] = array
+            stack["driver"].attrs.update(pairs=" ".join(PAIR_NAMES), columns="normal_N closing_m_s equivalent_mass_kg")
+            stack["impacts"].attrs.update(units="J", pairs=" ".join(PAIR_NAMES), first_driver_row=8)
         if "swipe_pads" in data:
             ep["native/swipe_pads"] = data["swipe_pads"]
             ep["native/swipe_pads"].attrs[
@@ -398,6 +417,10 @@ def readback(path, *, expected=None, cabinet_failure=None):
         ts = ep["timestamp"][:]
         if n < 8 or ts.shape != (n,) or not np.isfinite(ts).all():
             raise ValueError("Invalid clock or truncated episode")
+        if "stack" in ep["native"] or "stack_profile" in meta["render"] or "stack.npz" in src["evidence"]:
+            from .stack_data import verify as verify_stack
+
+            verify_stack(ep, meta)
         if meta.get("render", {}).get("pad_pilot") or "swipe_pads" in ep["native"]:
             from .swipe_data import verify as verify_swipe
 

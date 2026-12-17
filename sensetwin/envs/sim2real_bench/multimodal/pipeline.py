@@ -462,6 +462,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     receipt = h5.with_suffix(".json")
     if source is None:
         inputs = [folder / "pilot.npz", folder / "contact_stream.npz"]
+        if code == "D01":
+            if (folder / "stack.npz").is_file():
+                inputs.extend([folder / "stack.npz", folder / "poses.npy"])
+            elif not h5.exists():
+                raise ValueError("D01 needs 240 Hz contact capture. Keep the original in its own pilot directory.")
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
@@ -561,6 +566,10 @@ def pack(task, record, root, base, raw, key, folder, source):
                 data = (
                     read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
                 )
+            if code == "D01":
+                from .stack_data import attach as attach_stack
+
+                attach_stack(data, folder, evidence)
             if record.get("pad_pilot"):
                 from .swipe_data import attach
 

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D01 · 夹持与落块对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#193a4b;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main,header>div{width:min(94%,1620px);margin:auto}header{background:#112d40;color:white;padding:24px 0}
+small{color:#658090}header small{color:#87e3cf;letter-spacing:.2em}h1{font-size:clamp(21px,3vw,28px);margin:4px 0}p{margin:4px 0}
+header p{color:#d7e4ef}.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row{justify-content:space-between}
+nav{margin:18px 0}button,select{font:inherit;padding:6px 13px;color:inherit;background:#fff;border-radius:8px;border:1px solid #c7d6de;cursor:pointer}
+button:hover{border-color:#08796c}button[aria-pressed=true],#play{color:white;background:#08675d;border-color:#08675d}
+:focus-visible{outline:3px solid #d79a29;outline-offset:2px}.grow{flex:1}
+section,article{border-radius:12px;background:white;box-shadow:0 1px 5px #17283212}article{padding:12px;min-width:0}
+section{padding:14px 18px;margin:14px 0}h2{margin:0;font-size:17px;line-height:1.5}article .row{margin:0 0 10px;gap:5px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}video{width:100%;aspect-ratio:896/496;display:block;background:#0c1728;border-radius:6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 4px 2px}.stats b{display:block;font-size:19px;font-weight:620;font-variant-numeric:tabular-nums}.stats span{font-size:13px;color:#536e7e}
+#new b{color:#067361}input{accent-color:#08675d;min-width:100px}time{font:14px monospace}a{color:#03675e}#events{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#events button{font-size:14px}.detail{color:#496274;line-height:1.8}
+canvas{width:100%;height:96px;display:block;cursor:crosshair;touch-action:pan-y}footer{margin:16px 0 30px}
+@media(max-width:840px){.grid{grid-template-columns:1fr}.stats b{font-size:17px}body{font-size:14px}section{padding:10px}#scrub{order:10;flex-basis:100%}}
+</style>
+<header><div><small>SENSETWIN　 /　 D01　 ·　 TX8</small><h1>叠积木 · 夹持与落块对照</h1><p>两侧共用同一次仿真的画面、深度、点云和动作。点击“听这版”可在播放中切换声源。建议从第一次夹取开始试听。</p></div></header>
+<main><nav><b>从下到上</b><button data-case="0" aria-pressed="true">红 → 黄 → 蓝</button><button data-case="1" aria-pressed="false">红 → 蓝 → 黄</button><span class="grow"></span><a id="direct">打开修正视频</a>　<a href="comparison.json">复查数据</a></nav>
+<div class="grid">
+<article><div class="row"><h2>修正前　<small>末次采样 · 夹持力增量发声</small></h2><button data-audio="0" aria-pressed="false">听这版</button></div><video preload="auto" muted playsinline></video><div id="old" class="stats"></div></article>
+<article><div class="row"><h2>修正后　<small>8 次光学采样 · 新接触发声</small></h2><button data-audio="1" aria-pressed="true">正在试听</button></div><video preload="auto" playsinline></video><div id="new" class="stats"></div></article>
+</div>
+<section><div class="row">
+<button id="play">播放</button><button id="back">上一帧</button><button id="next">下一帧</button>
+<input type="range" class="grow" id="scrub" aria-label="视频进度" min="0" max="374" value="0"><time></time>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select></div>
+<div id="events"></div><p id="message" role="status"></p></section>
+<section><div class="row"><h2>触垫法向力 <small>每帧 8 次求解的均值，单位 N</small></h2><span id="load"></span></div>
+<canvas></canvas><div class="row"><small>浅色区为搬运阶段。橙线标出两次积木落到另一块积木上的时刻。点击曲线可跳转。</small><small id="peak"></small></div></section>
+<section class="detail"><h2>如何看这组对照</h2>
+<p>每条轨迹 375 帧，30 Hz。视频上排为两路 RGB 和深度，下排为左右触垫、差分图和点云。差分图接近灰色时，像素相对空载参考的变化较小。</p>
+<p>三个指标只统计两段水平搬运。触觉帧差取左右垫相邻帧的平均绝对像素差，范围 0 至 255。空白按单垫逐帧与空载图完全一致计数。声音统计触发新激励的帧数，已有余音会自然衰减。</p>
+<p id="explain"></p><p>新触觉基于 40 mm 倒角立方体与每个物理步的实测位姿和接触力。音频用接触前的相对速度、冲量与木材共振模型估计，未模拟电机和持续摩擦。两条预览各自按峰值调整音量，仅用于比较时机和音色。</p>
+</section><footer><a href="D01.json">任务与来源</a>　<a href="diagnostics/audio.json">声音因果性</a>　<a href="diagnostics/tactile.json">触觉覆盖</a>　<a href="diagnostics/projection.json">点云回投</a></footer>
+</main>
+<script type="application/json" id="cases">__D01__</script>
+<script>
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s)),cases=JSON.parse($('#cases').textContent),videos=$$('video');
+let r=cases[0],sound=1,run=false,tick=0,generation=0;
+function choose(i){sound=i;videos.forEach((v,j)=>v.muted=j!==i);$$('[data-audio]').forEach((b,j)=>{b.setAttribute('aria-pressed',j===i);b.textContent=j===i?'已选声源':'听这版'})}
+function seek(i){tick=Math.min(r.frames-1,Math.max(0,i));videos.forEach(v=>{v.currentTime=(tick+.15)/30});draw()}
+function stop(){generation++;run=false;videos.forEach(v=>v.pause());$('#play').textContent='播放'}
+async function play(){
+ if(run){stop();return}
+ if(tick>=r.frames-1)seek(0);
+ const id=++generation;run=true;$('#play').textContent='暂停';$('#message').textContent='';
+ try{await Promise.all(videos.map(v=>v.play()))}
+ catch(e){if(id===generation){stop();$('#message').textContent='视频加载中，请再次点播放或单独打开修正视频。'}return}
+ function loop(){
+  if(!run||id!==generation)return;
+  const a=videos[1],b=videos[0];
+  if(a.ended||b.ended){stop();tick=r.frames-1;draw();return}
+  if(!b.seeking&&!a.seeking&&Math.abs(a.currentTime-b.currentTime)>.05)b.currentTime=a.currentTime;
+  const i=Math.min(r.frames-1,Math.floor(a.currentTime*30));if(i!==tick){tick=i;draw()}
+  requestAnimationFrame(loop)
+ }
+ loop()
+}
+function draw(){
+ $('#scrub').value=tick;$('time').textContent=(tick/30).toFixed(2)+' s　'+tick+' / '+(r.frames-1);
+ const y=r.load_N[tick];$('#load').textContent='左 '+y[0].toFixed(2)+' N　·　右 '+y[1].toFixed(2)+' N';
+ const c=$('canvas'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;
+ const ctx=c.getContext('2d');ctx.scale(d,d);const x=i=>i*w/(r.frames-1);
+ ctx.fillStyle='#e5f5f2';for(const [lo,hi] of r.carry)ctx.fillRect(x(lo),0,x(hi+1)-x(lo),h);
+ const max=Math.max(...r.load_N.flat());
+ for(const j of [0,1]){ctx.strokeStyle=j?'#4365bf':'#087963';ctx.lineWidth=1.7;ctx.beginPath();r.load_N.forEach((a,i)=>ctx.lineTo(x(i),h-4-a[j]*(h-10)/max));ctx.stroke()}
+ ctx.fillStyle='#db832a';for(const e of r.events)if(!/^(left|right|table)_/.test(e.pair))ctx.fillRect(x(e.seconds*30),0,2,h);
+ ctx.fillStyle='#132e45';ctx.fillRect(x(tick)-1,0,2,h)
+}
+function eventButton(label,i,listen=false){
+ const b=document.createElement('button');b.textContent=label;b.dataset.frame=i;
+ b.onclick=()=>{stop();seek(listen?i-10:i);if(listen)play()};$('#events').appendChild(b)
+}
+function stats(o){
+ const n=o.blank_during_carry.flat().length;
+ return [['触觉帧差',o.mean_change.toFixed(2)],['空白触垫帧',n],['声音触发帧',o.excited_frames]].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')
+}
+function setup(i){
+ stop();r=cases[i];tick=0;$('#message').textContent='';
+ $$('[data-case]').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ [r.before_preview,r.after_preview].forEach((p,j)=>{const v=videos[j];v.poster='media/'+p.png;v.src='media/'+p.mp4;v.load();v.playbackRate=Number($('#speed').value)});
+ choose(sound);$('#direct').href='media/'+r.after_preview.mp4;
+ $('#old').innerHTML=stats(r.before);$('#new').innerHTML=stats(r.after);$('#events').replaceChildren();
+ const arrivals=r.events.filter(e=>!/^(left|right|table)_/.test(e.pair));
+ for(const j of [0,1]){
+  const tag=j?'第二次':'第一次',e=r.events.find(x=>/^(left|right)_/.test(x.pair)&&x.frame<r.carry[j][0]&&x.frame>(j?r.carry[0][1]:0));
+  if(e)eventButton(tag+'夹取',e.frame,true);
+  eventButton(tag+'落块',arrivals[j].frame,true)
+ }
+ for(const i of r.before.blank_during_carry.flat().sort((a,b)=>a-b))eventButton('检查原空白帧 '+i,i);
+ eventButton('峰值帧 '+r.peak_frame,r.peak_frame);
+ $('#peak').textContent='搬运时单步峰值 '+r.peak_N.toFixed(2)+' N，位于第 '+r.peak_frame+' 帧';
+ $('#explain').textContent='本次落块在 '+arrivals.map(x=>x.seconds.toFixed(3)+' s').join(' 和 ')+'。触觉帧差降低 '+((1-r.after.mean_change/r.before.mean_change)*100).toFixed(1)+'%。瞬时受力波动仍保留在 240 Hz 原始接触记录里。';
+ draw()
+}
+$$('[data-case]').forEach((b,i)=>b.onclick=()=>setup(i));$$('[data-audio]').forEach((b,i)=>b.onclick=()=>choose(i));
+$('#play').onclick=play;$('#back').onclick=()=>{stop();seek(tick-1)};$('#next').onclick=()=>{stop();seek(tick+1)};
+$('#speed').onchange=e=>videos.forEach(v=>v.playbackRate=Number(e.target.value));$('#scrub').oninput=e=>{stop();seek(+e.target.value)};
+$('canvas').onclick=e=>{stop();seek(Math.round(e.offsetX/e.target.clientWidth*(r.frames-1)))};
+videos.forEach(v=>v.onclick=play);window.onresize=draw;setup(0);
+</script></html>

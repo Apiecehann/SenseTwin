@@ -20,12 +20,33 @@ class NewtonTrace:
         self.rgb_pose = []
         self.phase = []
         self.meta = getattr(env.task, "audio_meta", None)
+        self.stack = getattr(env.task, "task_id", "") == "3d_01_stack_blocks_three"
+        if self.stack:
+            # D01 has an initial advance before frame 0. Observe rather than
+            # replacing the native collision audit used by the controller.
+            if env.cfg.decimation != 8 or not np.isclose(env.cfg.sim.dt, 1 / 240):
+                raise ValueError("Unexpected D01 physics rate")
+            ctx = env.context(0)
+            self.initial_callback = ctx.on_contact_substep
+            self.stack_contacts, self.stack_poses, self.stack_velocities = [], [], []
+            model = self.manager.get_model()
+            self.body_ids = model.shape_body.numpy().copy()
+            self.mass = model.body_mass.numpy().copy()
+            self.shape_local = model.shape_transform.numpy().copy()
+            self.sizes = model.shape_scale.numpy().copy() if hasattr(model, "shape_scale") else None
+            ctx.on_contact_substep = self._observe_stack
 
-    def before(self, step, names, sensed):
+    def _observe_stack(self, ctx, time):
+        if self.initial_callback is not None:
+            self.initial_callback(ctx, time)
+        state = self.manager.get_state_0()
+        self._contacts(len(self.stack_poses), self.stack_contacts)
+        self.stack_poses.append(state.body_q.numpy().copy())
+        self.stack_velocities.append(state.body_qd.numpy().copy())
+
+    def _contacts(self, step, target):
         import warp as wp
 
-        if len(self.jaw) != step:
-            raise ValueError("Contact/camera step mismatch")
         c = self.manager.get_contacts()
         if c.force is None:
             raise RuntimeError("Newton solved contacts are unavailable")
@@ -54,7 +75,14 @@ class NewtonTrace:
                     load,
                 )
             )
-            self.contacts.append(rows[good].astype(np.float32))
+            target.append(rows[good].astype(np.float32))
+
+    def before(self, step, names, sensed):
+        if len(self.jaw) != step:
+            raise ValueError("Contact/camera step mismatch")
+        self._contacts(step, self.contacts)
+        if self.stack and len(self.stack_poses) != 8 * (step + 1):
+            raise ValueError("Lost D01 substep alignment")
         self.jaw.append(self.env.jaw_forces_6d()[0].copy())
         self.rgb_time.append(np.stack([sensed["camera:" + k]["timing"][0] for k in names]))
         self.rgb_pose.append(np.stack([sensed["camera:" + k]["pose"][0] for k in names]))
@@ -62,6 +90,24 @@ class NewtonTrace:
 
     def save(self, folder):
         from .studio import FELT_SHA
+
+        if self.stack:
+            self.env.context(0).on_contact_substep = self.initial_callback
+            if len(self.stack_poses) != (len(self.jaw) + 1) * 8:
+                raise ValueError("D01 did not record every solved substep")
+            np.savez_compressed(
+                folder / "stack.npz",
+                pose=self.stack_poses,
+                velocity=self.stack_velocities,
+                contacts=np.concatenate(self.stack_contacts),
+                body=self.body_ids,
+                mass=self.mass,
+                local=self.shape_local,
+                labels=self.labels,
+                hz=240,
+                decision_ticks=np.arange(len(self.jaw)) * 8 + 7,
+                **({} if self.sizes is None else {"sizes": self.sizes}),
+            )
 
         meta = asdict(self.meta) if is_dataclass(self.meta) else {}
         render = dict(
