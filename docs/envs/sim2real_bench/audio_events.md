@@ -50,12 +50,13 @@ stateDiagram-v2
   ARMED --> ARMED: closing below 0.05 m/s
   ARMED --> APPROACH: pair-relative closing at least 0.05 m/s
   APPROACH --> APPROACH: awaiting first positive contact
+  APPROACH --> ARMED: no positive contact and closing at most 0.02 m/s for 0.08 s / clear candidate
   APPROACH --> LATCHED: first positive contact and candidate peak at least 0.05 m/s / emit one impact
   LATCHED --> LATCHED: sustained contact or force spike
   LATCHED --> ARMED: relative normal speed at most 0.02 m/s for 0.08 s
 ```
 
-Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
+Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. While no positive contact has been observed, closing speed at or below `0.02 m/s` for `0.08 s` clears the candidate and returns the pair to `ARMED`, so a later low-speed contact cannot reuse a stale approach peak. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
 
 There is no global `0.12 s` cooldown. Independent pairs retain independent state, so one pair cannot suppress another pair's qualifying impact. Multiple contact points on one pair still share the pair's single latch.
 
@@ -87,7 +88,8 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
-| A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak; emit no impact until the first positive contact. |
+| A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |
+| An uncontacted `APPROACH` candidate stalls at or below the settling speed | After closing speed remains at or below `0.02 m/s` for `0.08 s`, clear the candidate and return to `ARMED`; a later low-speed contact must not reuse the stale peak. |
 | A latched contact separates before the settling interval completes | Keep it latched until the defined normal-settling condition is met. |
 | Motion or contact evidence is unavailable or invalid | Do not fabricate a qualifying event or fall back to global-speed/force-difference heuristics. |
 | Compatibility force or speed diagnostics disagree with pair motion | Preserve the diagnostics for investigation without changing impact or activity. |
