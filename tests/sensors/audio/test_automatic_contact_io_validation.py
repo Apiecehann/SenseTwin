@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.automatic_contact_io_validation import (
 from tests.sensors.audio.automatic_contact_fixtures import batch, contact
 from tests.sensors.audio.test_automatic_contact_apply import cfg
 from tests.sensors.audio.test_automatic_contact_v4_io import (
-    _read, _rewrite, _roundtrip, _summary,
+    _impact, _read, _rewrite, _roundtrip, _summary,
 )
 
 def _capture():
@@ -139,6 +139,17 @@ def test_invalid_pair_summary_measurements_are_rejected(
         load_automatic_contacts(path)
 
 
+@pytest.mark.parametrize("normal", [
+    (0, 0, 2), (0, 0, 0), (float("nan"), 0, 1), (float("inf"), 0, 1),
+    (0, 1), (0, 0, 1, 0),
+])
+def test_summary_and_impact_normal_validation_remains_strict(normal):
+    with pytest.raises(ValueError, match="summary first_normal_a_to_b"):
+        _summary(first_normal_a_to_b=normal)
+    with pytest.raises(ValueError, match="impact normal_a_to_b"):
+        _impact(normal_a_to_b=normal)
+
+
 @pytest.mark.parametrize("change, message", [
     ("shape_world", "shape world"),
     ("body_world", "body world"),
@@ -236,6 +247,7 @@ def test_pair_summary_schema_metadata_is_validated(tmp_path, field):
     {"graph_rotation_drift_deg": 0.0},
     {"graph_normal_drift_deg": -1.0},
     {"graph_position_drift_m": 0.0},
+    {"derive_geometry_limits": "yes"},
 ])
 def test_new_configuration_values_are_validated(values):
     settings = cfg()
@@ -247,7 +259,6 @@ def test_new_configuration_values_are_validated(values):
 
 @pytest.mark.parametrize("name,value", [
     ("graph_rotation_drift_deg", 0.0),
-    {"derive_geometry_limits": "yes"},
     ("graph_normal_drift_deg", -1.0),
     ("graph_position_drift_m", 0.0),
 ])

@@ -46,10 +46,13 @@ def integer(value, name):
         raise ValueError(f"summary {name} must be an integer")
 
 
-def unit_vector(value):
-    norm = math.sqrt(sum(item * item for item in value))
+def unit_vector(value, name="summary normal"):
+    result = _finite_vector(value, name, 3)
+    norm = math.hypot(*result)
     if abs(norm - 1.0) > 1.0e-6:
-        raise ValueError("summary normal must be unit length")
+        raise ValueError(
+            f"{name} must be unit length; got norm {norm:.9g} "
+            f"for {result!r}")
 
 
 def summary_integers(summary, names):
@@ -134,7 +137,7 @@ def summary_vectors(summary):
     for name in ("tangential_impulse_ns", "first_midpoint_world_m",
                  "first_normal_a_to_b"):
         point(getattr(summary, name), f"summary {name}")
-    unit_vector(summary.first_normal_a_to_b)
+    unit_vector(summary.first_normal_a_to_b, "summary first_normal_a_to_b")
 
 
 def summary_scalars(summary):
@@ -167,7 +170,7 @@ def impact_identity(run):
 
 def impact_measures(run):
     point(run.midpoint_world_m, "impact midpoint")
-    unit_vector(run.normal_a_to_b)
+    unit_vector(run.normal_a_to_b, "impact normal_a_to_b")
     positive(run.first_positive_normal_impulse_ns,
              "impact first positive impulse")
     positive(run.peak_substep_normal_impulse_ns, "impact peak impulse")

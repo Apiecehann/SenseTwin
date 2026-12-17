@@ -121,7 +121,10 @@ def _launch_pack(arrays, drain_arrays, packed, device, capacity):
     names = tuple(name for name, _dtype, _count in kernels.DRAIN_SPECS[:6])
     inputs = [drain_arrays[name] for name in names]
     inputs.extend(arrays[name] for name in kernels.PAIR_FIELDS)
+    inputs.extend(drain_arrays[name]
+                  for name in kernels.INVALID_NORMAL_FIELDS)
     outputs = [packed[name] for name in names]
+    outputs.extend(packed[name] for name in kernels.INVALID_NORMAL_FIELDS)
     outputs.extend(packed[name] for name in kernels.PAIR_FIELDS)
     wp.launch(
         kernels.pack_pair_summary, dim=capacity,

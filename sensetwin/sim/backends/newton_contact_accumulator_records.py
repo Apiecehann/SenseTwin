@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import numpy as np
 from typing import Iterator
 
 from .newton_contact_accumulator_schema import RUN_FIELDS
@@ -9,7 +10,6 @@ from .newton_contact_accumulator_schema import RUN_FIELDS
 Point = tuple[float, float, float]
 
 
-@dataclass(frozen=True)
 @dataclass(frozen=True)
 class PairSubstepForces:
     """Bounded pair-substep arrays with float64 clock and batch sequence."""
@@ -26,6 +26,7 @@ class PairSubstepForces:
         return bool(len(self))
 
 
+@dataclass(frozen=True)
 class PairAcousticSummary:
     """One canonical unordered pair accumulated over a control-step batch."""
     world: int
@@ -80,7 +81,6 @@ class PairAcousticDrain:
     last_sequence: int
     impact_runs: tuple[PairImpactRun, ...] = ()
     dropped_impact_runs: int = 0
-
     invalid_contact_normals: int = 0
     first_invalid_contact_row: int = -1
     first_invalid_contact_world: int = -1
@@ -88,6 +88,7 @@ class PairAcousticDrain:
     first_invalid_contact_shape1: int = -1
     first_invalid_contact_normal: Point = (0.0, 0.0, 0.0)
     substep_forces: PairSubstepForces | None = None
+
     def __iter__(self) -> Iterator[PairAcousticSummary]:
         return iter(self.summaries)
 
@@ -100,6 +101,23 @@ class PairAcousticDrain:
 
 def point(values):
     return tuple(float(value) for value in values)
+
+
+def invalid_normal(views):
+    return {
+        "invalid_contact_normals": int(
+            views["invalid_contact_normals"][0]),
+        "first_invalid_contact_row": int(
+            views["first_invalid_contact_row"][0]),
+        "first_invalid_contact_world": int(
+            views["first_invalid_contact_world"][0]),
+        "first_invalid_contact_shape0": int(
+            views["first_invalid_contact_shape0"][0]),
+        "first_invalid_contact_shape1": int(
+            views["first_invalid_contact_shape1"][0]),
+        "first_invalid_contact_normal": point(
+            views["first_invalid_contact_normal"][0]),
+    }
 
 
 def summary(views, index, substep_count):

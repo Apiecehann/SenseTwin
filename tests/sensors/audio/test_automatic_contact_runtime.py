@@ -206,6 +206,25 @@ def test_runtime_refuses_overflowed_pair_summary():
     assert runtime.batches == ()
 
 
+def test_runtime_rejects_invalid_contact_normals_with_context():
+    from sensetwin.sensors.audio.automatic_contact_runtime import (
+        _reject_incomplete,
+    )
+
+    summary = SimpleNamespace(
+        overflowed=False, dropped_impact_runs=0, dropped_contact_rows=0,
+        invalid_contact_normals=2, first_invalid_contact_row=3,
+        first_invalid_contact_world=7, first_invalid_contact_shape0=0,
+        first_invalid_contact_shape1=1,
+        first_invalid_contact_normal=(0.0, 0.0, 0.0))
+    with pytest.raises(RuntimeError) as caught:
+        _reject_incomplete(summary)
+    message = str(caught.value)
+    assert "invalid contact normal" in message
+    assert "row=3, world=7, shapes=(0, 1)" in message
+    assert "capacity exceeded" not in message
+
+
 def test_sensors_default_disables_automatic_contacts():
     assert SensorsCfg().automatic_contacts is None
 

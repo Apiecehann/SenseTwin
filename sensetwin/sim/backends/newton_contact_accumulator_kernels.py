@@ -4,15 +4,15 @@ from __future__ import annotations
 import warp as wp
 
 from .newton_contact_accumulator_geometry import (
-    _canonical_row, _relative_velocity,
+    _canonical_row, _record_invalid_normal, _relative_velocity, _row_is_valid,
 )
 from .newton_contact_accumulator_occupancy import (
     _finish_absent, _finish_occupied,
 )
 from .newton_contact_accumulator_runs import _close_run, _update_run
 from .newton_contact_accumulator_schema import (
-    DRAIN_SPECS, F32, I32, PAIR_FIELDS, PAIR_SPECS, RUN_COLUMNS, RUN_FIELDS,
-    RUN_SCRATCH_SPECS, RUN_SPECS, Spatial, V3, Xform,
+    DRAIN_SPECS, F32, I32, INVALID_NORMAL_FIELDS, PAIR_FIELDS, PAIR_SPECS,
+    RUN_COLUMNS, RUN_FIELDS, RUN_SCRATCH_SPECS, RUN_SPECS, Spatial, V3, Xform,
 )
 from .newton_contact_accumulator_staging import _find_or_insert
 
@@ -61,6 +61,8 @@ def accumulate_pair_rows(
     shape_body: I32, shape_world: I32, body_q: Xform, body_qd: Spatial,
     capacity: int, dt: float, states: I32, first_row: I32,
     overflowed: I32, dropped_rows: I32, out_substep_impulse: F32,
+    invalid_count: I32, invalid_row: I32, invalid_world: I32,
+    invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_normal_impulse: F32, out_tangent_impulse: V3,
     out_work: F32, out_slip: F32, first_positive_row: I32,
@@ -70,6 +72,11 @@ def accumulate_pair_rows(
         i, count[0], shapes_a, shapes_b, points_a, points_b, normals,
         forces, shape_body, shape_world, body_q)
     if a < 0:
+        if _row_is_valid(i, count[0], shapes_a[i], shapes_b[i]) != 0:
+            _record_invalid_normal(
+                i, normals[i], shapes_a, shapes_b, shape_world,
+                invalid_count, invalid_row, invalid_world,
+                invalid_shape0, invalid_shape1, invalid_normal)
         return
     slot = _find_or_insert(
         world, a, b, capacity, states, out_world, out_shape0, out_shape1)
@@ -164,10 +171,15 @@ def pack_pair_summary(
     closing: F32, midpoint: V3, normal: V3,
     w0: I32, w1: I32, w2: I32, w3: I32,
     w4: I32, w5: I32, w6: I32, w7: I32,
+    invalid_count: I32, invalid_row: I32, invalid_world: I32,
+    invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
     out_substep_count: I32, out_capture_sequence: I32, out_duration_s: F32,
     out_overflowed: I32, out_dropped_rows: I32,
-    out_dropped_impact_runs: I32, out_world: I32,
-    out_shape0: I32, out_shape1: I32,
+    out_dropped_impact_runs: I32,
+    out_invalid_count: I32, out_invalid_row: I32, out_invalid_world: I32,
+    out_invalid_shape0: I32, out_invalid_shape1: I32,
+    out_invalid_normal: V3,
+    out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first_occupied: I32, out_last_occupied: I32,
     out_occupied: I32, out_longest_absent: I32, out_normal_impulse: F32,
     out_tangent_impulse: V3, out_work: F32, out_slip: F32,
@@ -183,6 +195,12 @@ def pack_pair_summary(
         out_overflowed[0] = overflowed[0]
         out_dropped_rows[0] = dropped_rows[0]
         out_dropped_impact_runs[0] = dropped_impact_runs[0]
+        out_invalid_count[0] = invalid_count[0]
+        out_invalid_row[0] = invalid_row[0]
+        out_invalid_world[0] = invalid_world[0]
+        out_invalid_shape0[0] = invalid_shape0[0]
+        out_invalid_shape1[0] = invalid_shape1[0]
+        out_invalid_normal[0] = invalid_normal[0]
     out_world[i] = world[i]
     out_shape0[i] = shape0[i]
     out_shape1[i] = shape1[i]

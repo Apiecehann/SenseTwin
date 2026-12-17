@@ -35,6 +35,36 @@ def _row_is_valid(i: int, count: int, a: int, b: int):
 
 
 @wp.func
+def _contact_normal_is_valid(normal: wp.vec3):
+    finite = (wp.isfinite(normal[0]) and wp.isfinite(normal[1])
+              and wp.isfinite(normal[2]))
+    scale = max(max(abs(normal[0]), abs(normal[1])), abs(normal[2]))
+    return finite and scale > 0.0
+
+
+@wp.func
+def _unit_contact_normal(normal: wp.vec3):
+    scale = max(max(abs(normal[0]), abs(normal[1])), abs(normal[2]))
+    scaled = normal / scale
+    return scaled / wp.length(scaled)
+
+
+@wp.func
+def _record_invalid_normal(
+    row: int, normal: wp.vec3, shapes_a: I32, shapes_b: I32,
+    shape_world: I32, invalid_count: I32, first_row: I32, first_world: I32,
+    first_shape0: I32, first_shape1: I32, first_normal: V3,
+):
+    if wp.atomic_add(invalid_count, 0, 1) == 0:
+        first_row[0] = row
+        first_world[0] = _contact_world(shape_world, shapes_a[row],
+                                       shapes_b[row])
+        first_shape0[0] = min(shapes_a[row], shapes_b[row])
+        first_shape1[0] = max(shapes_a[row], shapes_b[row])
+        first_normal[0] = normal
+
+
+@wp.func
 def _canonical_row(
     i: int, count: int, shapes_a: I32, shapes_b: I32,
     points_a: V3, points_b: V3, normals: V3, forces: Spatial,
@@ -46,6 +76,9 @@ def _canonical_row(
         return -1, -1, -1, wp.vec3(), wp.vec3(), wp.vec3(), wp.vec3()
     world = _contact_world(shape_world, a, b)
     normal = normals[i]
+    if not _contact_normal_is_valid(normal):
+        return -1, -1, -1, wp.vec3(), wp.vec3(), wp.vec3(), wp.vec3()
+    normal = _unit_contact_normal(normal)
     force = wp.spatial_top(forces[i])
     if a <= b:
         point0 = _endpoint(a, points_a[i], shape_body, body_q)

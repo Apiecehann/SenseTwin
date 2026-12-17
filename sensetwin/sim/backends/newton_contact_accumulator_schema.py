@@ -101,4 +101,15 @@ DRAIN_SPECS = (
     ("dropped_contact_rows", wp.int32, 1),
     ("dropped_impact_runs", wp.int32, 1),
     ("impact_run_count", wp.int32, 1),
+    ("invalid_contact_normals", wp.int32, 1),
+    ("first_invalid_contact_row", wp.int32, 1),
+    ("first_invalid_contact_world", wp.int32, 1),
+    ("first_invalid_contact_shape0", wp.int32, 1),
+    ("first_invalid_contact_shape1", wp.int32, 1),
+    ("first_invalid_contact_normal", wp.vec3, 1),
+)
+INVALID_NORMAL_FIELDS = (
+    "invalid_contact_normals", "first_invalid_contact_row",
+    "first_invalid_contact_world", "first_invalid_contact_shape0",
+    "first_invalid_contact_shape1", "first_invalid_contact_normal",
 )
