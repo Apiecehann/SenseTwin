@@ -179,11 +179,11 @@ def test_cuda_substep_capture_uses_single_staging_drain():
     reason="CUDA device unavailable")
 def test_cuda_graph_replay_advances_device_substep_clock():
     accumulator = _accumulator(device="cuda:0")
-    accumulator.seek(0.5, 2)
-    stream = wp.get_stream(accumulator.device)
+    stream = wp.Stream(device=accumulator.device)
     contacts = _contacts(device="cuda:0")
     state = _state("cuda:0")
     with wp.ScopedStream(stream):
+        accumulator.seek(0.5, 2)
         wp.capture_begin(
             device=accumulator.device, stream=stream,
             force_module_load=False)
@@ -191,17 +191,16 @@ def test_cuda_graph_replay_advances_device_substep_clock():
         graph = wp.capture_end(device=accumulator.device, stream=stream)
         wp.capture_launch(graph, stream=stream)
         wp.capture_launch(graph, stream=stream)
-    first = accumulator.read_summary().substep_forces.arrays
-    assert first["substep_index"].tolist() == [0, 1]
-    assert first["sequence"].tolist() == [2, 2]
-    assert first["sample_index"].tolist() == [2, 2]
-    np.testing.assert_allclose(first["substep_time_s"], [0.51, 0.52])
-    accumulator.seek(1.0, 9)
-    with wp.ScopedStream(stream):
+        first = accumulator.read_summary().substep_forces.arrays
+        assert first["substep_index"].tolist() == [0, 1]
+        assert first["sequence"].tolist() == [2, 2]
+        assert first["sample_index"].tolist() == [2, 2]
+        np.testing.assert_allclose(first["substep_time_s"], [0.51, 0.52])
+        accumulator.seek(1.0, 9)
         wp.capture_launch(graph, stream=stream)
-    arrays = accumulator.read_summary().substep_forces.arrays
-    assert arrays["substep_index"].tolist() == [0]
-    assert arrays["sequence"].tolist() == [1]
-    assert arrays["sample_index"].tolist() == [9]
-    np.testing.assert_allclose(arrays["substep_time_s"], [1.01])
+        arrays = accumulator.read_summary().substep_forces.arrays
+        assert arrays["substep_index"].tolist() == [0]
+        assert arrays["sequence"].tolist() == [1]
+        assert arrays["sample_index"].tolist() == [9]
+        np.testing.assert_allclose(arrays["substep_time_s"], [1.01])
     accumulator.close()
