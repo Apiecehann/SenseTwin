@@ -23,14 +23,18 @@ from .automatic_contact_world import world_batch
 from .pbr_engine.core.acoustic_frame import AcousticFrame
 
 
-def apply_automatic_contact_window(observation, artifact, *, world: int = 0):
+def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
+                                   substep_path=None,
+                                   substep_friction_block_size=1):
     """Apply one bounded offline window; production streams all windows."""
+    artifact = _substep_artifact(artifact, substep_path)
     context = _window_context(observation, artifact, world)
     if context is None:
         return observation, _empty_diagnostics()
     objects, registry, selected, summaries, ports = context
     acoustics = _independent_acoustics(
-        objects, artifact, registry, world, summaries, ports)
+        objects, artifact, registry, world, summaries, ports,
+        substep_friction_block_size)
     changes = _acoustic_changes(observation, acoustics)
     aliases = _observed_aliases(observation.events, acoustics, selected)
     event_times = _event_times(observation.events, acoustics)
@@ -60,6 +64,21 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0):
             artifact.manifest["policy"].group_frame), **changes), diagnostics
 
 
+def _substep_artifact(artifact, substep_path):
+    path = substep_path or artifact.substep_path
+    attached = any(getattr(batch, "substep_forces", None) is not None
+                   for batch in artifact.batches)
+    if path is None:
+        if artifact.cfg.capture_substeps and not attached:
+            raise FileNotFoundError(
+                "capture_substeps is enabled but no sidecar was supplied")
+        return artifact
+    from .automatic_contact_substep_replay import attach_substeps_to_batches
+
+    batches = attach_substeps_to_batches(path, artifact.batches)
+    return replace(artifact, batches=batches, substep_path=str(path))
+
+
 def _window_context(observation, artifact, world):
     apply_inputs.require_artifact(artifact)
     if len(artifact.batches) > 64:
@@ -76,12 +95,13 @@ def _window_context(observation, artifact, world):
 
 
 def _independent_acoustics(objects, artifact, registry, world, summaries,
-                           port_context):
+                           port_context, substep_friction_block_size):
     if not summaries:
         return None
     return derive_independent_automatic_contact_acoustics(
         objects, artifact.batches, registry, artifact.manifest["policy"],
-        world=world, port_context=port_context, return_strikes=True)
+        world=world, port_context=port_context, return_strikes=True,
+        substep_friction_block_size=substep_friction_block_size)
 
 
 def _has_acoustic_evidence(batches):

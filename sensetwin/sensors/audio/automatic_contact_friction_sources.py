@@ -2,6 +2,8 @@
 from dataclasses import replace
 import math
 
+from .automatic_contact_substep_friction import substep_source_options
+
 
 def continuous_friction_sources(rows):
     """Group causal rows by canonical pair and lifecycle segment."""
@@ -17,6 +19,7 @@ def _continuous_source(group):
     from .pbr_engine.core.friction_source import ContinuousFrictionSource
     group = sorted(group, key=lambda row: row.sample_time_s)
     first = group[0]
+    options = substep_source_options(group)
     return ContinuousFrictionSource(
         source_id=first.source_id, member_a=first.port_a.partition(".")[0],
         port_a=first.port_a, member_b=first.port_b.partition(".")[0],
@@ -28,13 +31,13 @@ def _continuous_source(group):
         slip_speed_m_s=tuple(row.slip_speed_m_s for row in group),
         power_w=tuple(row.power_w for row in group),
         material_a=first.material_a, material_b=first.material_b,
-        segment_id=first.segment_id, provenance="automatic_measured",
+        segment_id=first.segment_id,
         tangential_force_world_n=tuple(row.tangential_force_world_n
                                        for row in group),
         position_world_m=tuple(row.position_world_m for row in group),
         member_a_poses_xyzw=tuple(row.member_a_poses_xyzw for row in group),
         member_b_poses_xyzw=tuple(row.member_b_poses_xyzw for row in group),
-        member_pose_frame="group")
+        member_pose_frame="group", **options)
 
 
 def split_friction_rows(rows, track, boundaries, active):
@@ -140,7 +143,8 @@ def friction_row(row, start, end, occupied, segment):
         slip, row.slip_distance_m if occupied else 0.0,
         row.position_world_m, row.normal_world, load,
         row.material_a, row.material_b, occupied,
-        row.member_a_poses_xyzw, row.member_b_poses_xyzw)
+        row.member_a_poses_xyzw, row.member_b_poses_xyzw,
+        shape_pairs=row.shape_pairs)
 
 
 def measurements(row, duration, occupied):

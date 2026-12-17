@@ -28,6 +28,7 @@ class AutomaticContactArtifact:
     cfg: AutomaticContactCfg
     batches: tuple[object, ...]
     manifest: dict
+    substep_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class AutomaticContactBatch:
     pair_summaries: tuple = ()
     pair_impact_runs: tuple = ()
     member_motion: object = None
+    substep_forces: object | None = None
 
 
 def save_automatic_contacts(cfg, batches, path) -> None:

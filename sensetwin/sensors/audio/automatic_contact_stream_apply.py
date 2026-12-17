@@ -60,7 +60,8 @@ class _FrictionWriter:
 class _WindowedContactReader:
     """Adapt a lazy batch reader to the streaming transformer's window API."""
 
-    def __init__(self, reader, *, core_s=1.0, pre_roll_s=0.0, tail_s=0.0):
+    def __init__(self, reader, *, core_s=1.0, pre_roll_s=0.0, tail_s=0.0,
+                 substep_friction_block_size=1):
         from .automatic_contact_stream import ContactBatchReader, WindowReader
 
         self.path = reader.path
@@ -69,6 +70,7 @@ class _WindowedContactReader:
         self.core_s = float(core_s)
         self.pre_roll_s = float(pre_roll_s)
         self.tail_s = float(tail_s)
+        self.substep_friction_block_size = substep_friction_block_size
         batches = ContactBatchReader(reader.iter_batches)
         self._windows = WindowReader(
             batches, core_s=self.core_s, pre_roll_s=self.pre_roll_s,
@@ -79,13 +81,15 @@ class _WindowedContactReader:
 
 
 def run_streaming_apply(contact_reader, telemetry_root, *,
-                         observation_reader, spool_factory,
-                         record_factory) -> ApplyManifest:
+                          observation_reader, spool_factory,
+                          record_factory,
+                          substep_friction_block_size=1) -> ApplyManifest:
     """Apply bounded windows and persist only sequential telemetry records."""
     from .automatic_contact_apply import StreamingApplyTransformer
 
     contact_reader = windowed_contact_reader(
-        contact_reader, observation_reader)
+        contact_reader, observation_reader,
+        substep_friction_block_size=substep_friction_block_size)
     root = Path(telemetry_root)
     root.mkdir(parents=True, exist_ok=True)
     if any(root.iterdir()):
@@ -118,7 +122,8 @@ def run_streaming_apply(contact_reader, telemetry_root, *,
         events.count, friction.count, metrics)
 
 
-def windowed_contact_reader(reader, observation):
+def windowed_contact_reader(reader, observation, *,
+                            substep_friction_block_size=1):
     if hasattr(reader, "iter_windows") or not hasattr(reader, "iter_batches"):
         return reader
     return _WindowedContactReader(
@@ -126,7 +131,8 @@ def windowed_contact_reader(reader, observation):
         core_s=getattr(reader, "core_s", getattr(observation, "core_s", 1.0)),
         pre_roll_s=getattr(
             reader, "pre_roll_s", getattr(observation, "pre_roll_s", 2.0)),
-        tail_s=getattr(reader, "tail_s", getattr(observation, "tail_s", 4.0)))
+        tail_s=getattr(reader, "tail_s", getattr(observation, "tail_s", 4.0)),
+        substep_friction_block_size=substep_friction_block_size)
 
 
 def _plain(value):

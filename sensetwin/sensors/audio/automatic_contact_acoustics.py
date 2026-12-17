@@ -11,6 +11,7 @@ from .automatic_contact_acoustics_mapping import (
 )
 from .automatic_contact_friction_sources import continuous_friction_sources
 from .automatic_contact_impact_stream import MotionImpactDetector
+from .automatic_contact_substep_friction import expand_friction_rows
 from .automatic_contact_world import world_batch
 
 Vector = tuple[float, ...]
@@ -25,6 +26,9 @@ class AutomaticContactFrictionSource:
     normal_world: Vector; normal_load_n: float; material_a: str
     material_b: str; occupied: bool; member_a_poses_xyzw: Vector
     member_b_poses_xyzw: Vector
+    power_evidence: str = "interval_integrated"
+    evidence_source: str = "automatic_measured"
+    shape_pairs: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -39,7 +43,8 @@ def derive_independent_automatic_contact_acoustics(
         objects, batches, registry, policy, world: int = 0,
         port_context=None, impact_sink=None, motion_initialized=False,
         impact_enabled=True, detector=None, tracks=None,
-        close_sustained=True, return_strikes=False):
+        close_sustained=True, return_strikes=False,
+        substep_friction_block_size=1):
     captures = _captures(batches, world)
     diagnostics = _diagnostics()
     legacy_strikes = _legacy_strikes(
@@ -56,6 +61,9 @@ def derive_independent_automatic_contact_acoustics(
     if close_sustained and finalize is not None:
         finalize()
     _impact_diagnostics(detector, diagnostics)
+    rows = expand_friction_rows(
+        rows, captures, registry, world, diagnostics,
+        substep_friction_block_size)
     return _acoustics(captures, tracks, legacy_strikes or (), rows, sustained,
                       diagnostics, close_sustained)
 

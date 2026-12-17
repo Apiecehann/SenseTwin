@@ -120,7 +120,9 @@ class StreamingApplyTransformer:
         acoustics = derive_independent_automatic_contact_acoustics(
             objects, batches, registry, policy,
             port_context=ports, impact_sink=events, detector=self.detector,
-            tracks=self.tracks, close_sustained=False)
+            tracks=self.tracks, close_sustained=False,
+            substep_friction_block_size=getattr(
+                self.contact_reader, "substep_friction_block_size", 1))
         self._defer_boundary_events(events, batches)
         generated = tuple(record.payload["event"]
                           for record in events.records

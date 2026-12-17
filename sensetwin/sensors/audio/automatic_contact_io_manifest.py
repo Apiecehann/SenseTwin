@@ -60,6 +60,7 @@ def cfg_values(cfg):
         "world_frame": policy["group_frame"],
         "summary_capacity": cfg.summary_capacity,
         "impact_run_capacity": cfg.impact_run_capacity,
+        "capture_substeps": bool(getattr(cfg, "capture_substeps", False)),
     }
 
 
@@ -107,6 +108,7 @@ def cfg_from_values(values):
          for member, value in values["body_to_member"].items()},
         summary_capacity=values["summary_capacity"],
         impact_run_capacity=values["impact_run_capacity"],
+        capture_substeps=bool(values.get("capture_substeps", False)),
         **policy, world_frame=values["world_frame"])
     cfg.runtime_policy()
     return cfg
