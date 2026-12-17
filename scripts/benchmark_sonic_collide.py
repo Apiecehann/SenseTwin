@@ -51,8 +51,7 @@ CAP_SECONDS = 300.0
 TEMP_ROOT = Path(os.environ.get("SENSETWIN_BENCHMARK_TEMP", (
     r"C:\temp\SenseTwin\sonic-collide-benchmark" if os.name == "nt"
     else str(Path(tempfile.gettempdir()) / "SenseTwin/"
-             "sonic-collide-benchmark"))))
-
+              "sonic-collide-benchmark"))))
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -77,25 +76,38 @@ def parse_args(argv=None):
     _validate_bounded_args(parser, args)
     return args
 
-
 def _validate_bounded_args(parser, args):
-    _validate_duration(
-        parser, args.bounded_apply_seconds, "--bounded-apply-seconds")
-    _validate_duration(
-        parser, args.bounded_render_seconds, "--bounded-render-seconds")
+    apply_s = args.bounded_apply_seconds
+    render_s = args.bounded_render_seconds
+    _validate_duration(parser, apply_s, "--bounded-apply-seconds")
+    _validate_duration(parser, render_s, "--bounded-render-seconds")
+    _validate_apply_mode(parser, args)
+    _validate_render_mode(parser, args)
+    _validate_exclusive_modes(parser, args)
+
+
+def _validate_duration(parser, duration, option):
+    if duration is None:
+        return
+    if not 0.0 < duration < float("inf"):
+        parser.error(f"{option} must be finite and positive")
+
+
+def _validate_apply_mode(parser, args):
     if args.render and args.bounded_apply_seconds is not None:
         parser.error("--bounded-apply-seconds is an apply-only mode")
+
+
+def _validate_render_mode(parser, args):
     if not args.render and args.bounded_render_seconds is not None:
         parser.error("--bounded-render-seconds requires --render")
+
+
+def _validate_exclusive_modes(parser, args):
     if (args.bounded_apply_seconds is not None
             and args.bounded_render_seconds is not None):
         parser.error(
             "bounded apply and render durations are mutually exclusive")
-
-
-def _validate_duration(parser, duration, option):
-    if duration is not None and not 0.0 < duration < float("inf"):
-        parser.error(f"{option} must be finite and positive")
 
 
 def _timed(stages, name, operation):

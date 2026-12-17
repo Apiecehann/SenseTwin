@@ -50,7 +50,7 @@ class RepeatingContacts:
         for batch in self._source_batches(repeat):
             shifted = replace(
                 batch, sample_index=batch.sample_index + sample_offset,
-                capture_sequence=batch.capture_sequence + sequence_offset,
+                capture_sequence=(batch.capture_sequence + sequence_offset),
                 time_s=batch.time_s + time_offset,
                 pair_impact_runs=_shift_impacts(
                     batch.pair_impact_runs, sample_offset),
