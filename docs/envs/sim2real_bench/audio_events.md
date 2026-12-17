@@ -34,6 +34,8 @@ The Bench environment supplies pre-step body center-of-mass twists together with
 
 A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.25 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta. When contact rows are absent, unoccupied/zero samples advance the approach-candidate expiry; missing arrays supply no sample.
 
+After observer enablement, each world's first supplied sample is the episode initial baseline. That sample is not written to approach history, and its detector closing is forced to zero while slip and activity still use measured motion. Existing contact therefore establishes state silently and cannot emit an impact, even when measured closing is high. Normal causal history and detection resume with the second supplied sample; missing arrays still supply no sample.
+
 Collection and preview drive the same environment advance and capture path and consume the same observer outputs. When requested, the optional impact-event export receives the already-authoritative impact records; it does not observe contacts or classify events independently.
 
 ## Outgoing Connections
@@ -73,6 +75,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 - One canonical pair has one state lane and at most one impact per armed-to-latched transition.
 - Pair identity is independent of task semantics, contact-point order and contact-point count.
 - Impact decisions use pre-step body COM motion and raw contact geometry, not global entity maximum speed.
+- After observer enablement, each world's first supplied sample is a silent episode baseline: it does not enter approach history, detector closing is zero, and measured slip/activity still apply; normal history and detection resume with the second supplied sample.
 - `ARMED` enters `APPROACH` on pair-relative closing speed of at least `0.05 m/s` without requiring contact; the first positive contact in `APPROACH` emits when the candidate peak is at least `0.05 m/s`.
 - A latched pair ignores force spikes and rearms only after `0.08 s` at pair-relative normal speed at or below `0.02 m/s`.
 - Rearming does not require zero force, and no global cooldown suppresses events.
@@ -86,8 +89,9 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 
 | Condition | Required behavior |
 | --- | --- |
+| An episode begins with existing contact and high measured closing | Treat each world's first supplied sample as a silent baseline: write no approach history, force detector closing to zero, keep measured slip/activity, and emit no impact; resume normal detection with the second supplied sample. |
 | Multiple contact points belong to one pair | Merge their evidence into the canonical pair lane; do not emit once per point. |
-| The first positive-load contact has no preceding zero-load contact row | Reconstruct its candidate from bounded per-world history at the current contact geometry; use current closing when history is absent, never force delta. |
+| A later first positive-load contact has no preceding zero-load contact row | Reconstruct its candidate from bounded per-world history at the current contact geometry; use current closing when history is absent, never force delta. |
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
