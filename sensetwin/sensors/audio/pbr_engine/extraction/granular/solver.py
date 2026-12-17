@@ -40,6 +40,9 @@ class SolverState:
 
 def solver_contacts(obs, scene, samples, row, metadata, channels, times, watts, joules, arrivals):
     """Resolve contact partners, deposit delivered work and schedule ballistic landings."""
+    from ...evidence.friction_validation import resolve_observation_contact
+
+    resolve_observation_contact(obs)
     state = SolverState(obs=obs, scene=scene, samples=samples, row=row, metadata=metadata, channels=channels, times=times, watts=watts, joules=joules, arrivals=arrivals)
     try:
         _stage_scene_fields(state)
