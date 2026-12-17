@@ -13,6 +13,7 @@ from .automatic_contact_matching import (
 from .automatic_contact_model import Point
 from .automatic_contact_motion import contact_speeds, member_velocities
 from .automatic_contact_ports import authored_ports, pose_source
+from .automatic_contact_runtime_motion import state_contact_speeds
 from .automatic_contact_registry import ContactIdentityRegistry
 from .automatic_contact_roles import contact_roles
 from .automatic_contact_summary_evidence import (
@@ -67,8 +68,11 @@ def capture_evidence(batch, registry, ports, policy, previous=None,
     velocities = member_velocities(positions, before, dt)
     found = _map_samples(batch, registry, ports, frame, policy)
     contacts = contact_speeds(found, previous, dt)
+    contacts = state_contact_speeds(contacts, batch, frame, positions)
     return CaptureEvidence(batch, contacts, positions, velocities,
-                           unresolved, ignored, unsupported)
+                            unresolved, ignored, unsupported)
+
+
 def _previous_state(previous, batch):
     if previous is None:
         return {}, 0.0

@@ -3,10 +3,67 @@ from __future__ import annotations
 
 import math
 import operator
+import warnings
 from dataclasses import replace
 from types import SimpleNamespace
 
 from .automatic_contact_geometry import rotate
+
+
+def state_contact_speeds(contacts, batch, frame, positions):
+    """Measure port speed from authoritative body twists when available."""
+    motion = getattr(batch, "member_motion", None)
+    if motion is None:
+        return contacts
+    values = _motion_map(motion)
+    return tuple(replace(
+        contact, speed_m_s=_state_speed(contact, values, frame, positions))
+        for contact in contacts)
+
+
+def _motion_map(motion):
+    rows = motion.members if hasattr(motion, "members") else motion["members"]
+    return {item.member_id if hasattr(item, "member_id") else item["member_id"]:
+            item for item in rows}
+
+
+def _state_speed(contact, values, frame, positions):
+    ports = (contact.port_a,) if contact.port_b is None else (
+        contact.port_a, contact.port_b)
+    velocities = [_port_velocity(
+        values[port.member_id], port, positions[port.member_id], frame)
+        for port in ports]
+    relative = velocities[0] if len(velocities) == 1 else _sub(
+        velocities[1], velocities[0])
+    return abs(_dot(relative, contact.normal))
+
+
+def _port_velocity(motion, port, member_position, frame):
+    value = lambda name, default: (getattr(motion, name, None)
+                                   if hasattr(motion, name)
+                                   else motion.get(name, default))
+    velocity = frame.vector(value("end_v_m_s", (0.0, 0.0, 0.0)))
+    angular = frame.vector(value("end_omega_rad_s", (0.0, 0.0, 0.0)))
+    lever = _sub(port.position, member_position)
+    return _add(velocity, _cross(angular, lever))
+
+
+def _add(first, second):
+    return tuple(a + b for a, b in zip(first, second))
+
+
+def _sub(first, second):
+    return tuple(a - b for a, b in zip(first, second))
+
+
+def _dot(first, second):
+    return sum(a * b for a, b in zip(first, second))
+
+
+def _cross(first, second):
+    return (first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0])
 
 
 def member_states(manager, cfg, batch, transforms):
@@ -155,28 +212,31 @@ def member_pose_states(batch, cfg):
 
 
 def merge_state_pose_motion(record, pose_record):
-    """Fill only stationary body-state members from measured pose motion."""
-    if pose_record is None:
-        return record
+    """Keep authoritative body state; diagnose pose/body disagreement."""
     if record is None:
         return pose_record
+    _warn_conflicts(record, pose_record)
+    return record
+
+
+def _warn_conflicts(record, pose_record):
+    if pose_record is None:
+        return
     posed = {item.member_id: item for item in pose_record.members}
-    members = tuple(_merged_member(item, posed[item.member_id])
-                    for item in record.members)
-    return replace(record, source=_motion_source(record, members),
-                   members=tuple(members))
+    for item in record.members:
+        _warn_conflict(item, posed[item.member_id])
 
 
-def _motion_source(record, members):
-    if any(item.source == "simulator_pose" for item in members):
-        return "simulator_pose"
-    return record.source
+def _warn_conflict(item, fallback):
+    if _conflicting(item, fallback):
+        warnings.warn(
+            "pose motion conflicts with body state for "
+            f"{item.member_id}; retaining body state",
+            RuntimeWarning, stacklevel=4)
 
 
-def _merged_member(item, fallback):
-    if _stationary(item) and not _stationary(fallback):
-        return fallback
-    return item
+def _conflicting(item, fallback):
+    return _stationary(item) and not _stationary(fallback)
 
 
 def _stationary(motion):

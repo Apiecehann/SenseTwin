@@ -358,3 +358,21 @@ def test_torque_origin_uses_midpoint_not_stable_port_position():
     load = timeline.preload_windows[0].preloads[0]
     assert load.position_m == pytest.approx((0, 0, 0))
     assert load.torque_nm == pytest.approx((0, -12, 0))
+
+
+def test_contact_speed_uses_measured_body_twist_when_poses_are_static():
+    from sensetwin.sensors.audio.automatic_contact_motion import (
+        MemberMotion, MotionRecord,
+    )
+
+    motion = MotionRecord(0.01, "simulator_body_state", tuple(
+        MemberMotion(member, (0, 0, speed), (0, 0, speed),
+                     (0, 0, 0), (0, 0, 0), 0.0, 0.0, 0.01,
+                     "simulator_body_state")
+        for member, speed in (("A", 0.0), ("B", 2.0))))
+    capture = batch(0, (contact(),))
+    capture.member_motion = motion
+    evidence = capture_evidence(
+        capture, registry(), authored_ports(objects(), policy()), policy())
+    assert evidence.contacts[0].speed_m_s == pytest.approx(2.0)
+
