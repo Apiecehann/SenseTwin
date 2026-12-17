@@ -31,6 +31,7 @@ def _session(samples):
         metrics=MetricsReducer(), renderer=SimpleNamespace(_energy_cursor={}),
         _energy_cursor={}, state_checksum="state", position=0, event_count=0,
         friction_chunk_count=0, contact_event_count=0, push_onset_count=0,
+        modal_state={},
     )
 
 
