@@ -49,6 +49,7 @@ class CompiledContact:
     point_a_m: tuple[float, float, float] | None = None
     # Derived free-field piston cutoff; zero keeps the legacy dipole.
     direct_cutoff_hz: float = 0.0
+    normal: tuple[float, float, float] | None = None
 
 @dataclass(frozen=True)
 class CompiledImpactPlan:

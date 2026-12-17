@@ -20,6 +20,7 @@ from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from ..listener import active_listener, register_source_position
 from ..listener_geometry import retarded_geometry
 from .readout import _listener_readout
+from .radiation import dipole_directivity
 
 @dataclass
 class RigidContactState:
@@ -61,7 +62,7 @@ class RigidMixin(RigidPulseMixin):
             self._bound_enclosure_pressure(audio, plan)
 
     @staticmethod
-    def _add_radiation(audio, source, contact, start: int):
+    def _add_radiation(audio, source, contact, start: int, normal=None):
         """Add source strength at listener geometry, not scaled 1 m audio."""
         if active_listener.get() is None:
             size = min(len(source), len(audio) - start)
@@ -72,7 +73,8 @@ class RigidMixin(RigidPulseMixin):
             return
         first, stop, offset = span
         pressure = _propagate_radiation(
-            source[offset:], contact.position_m, first, stop, len(audio))
+            source[offset:], contact.position_m, first, stop, len(audio),
+            normal)
         audio[first:stop] += pressure
 
     def _bound_enclosure_pressure(self, audio, plan):
@@ -179,8 +181,9 @@ def _render_radiation_event(renderer, audio, plan, event) -> None:
         renderer._driven_load(
             audio, start, _receiver(plan, event.event_index),
             event.event_index, contact, event.force)
-    for source in event.sources:
-        renderer._add_radiation(audio, source, contact, start)
+    for index, source in enumerate(event.sources):
+        normal = getattr(event, "normal", None) if index == 0 else None
+        renderer._add_radiation(audio, source, contact, start, normal)
 
 _radiation_bounds = ContextVar("rigid_radiation_bounds", default=False)
 
@@ -226,7 +229,7 @@ def _point_arrival_margin(position, bounds, n):
                                                abs(high - point))))
     return min(n, math.ceil(distance * SR / C_AIR) + 2)
 
-def _propagate_radiation(source, position, start, stop, n):
+def _propagate_radiation(source, position, start, stop, n, normal=None):
     source = source[:min(len(source), n - start)]
     distance, retarded = retarded_geometry(
         position, active_listener.get(), n, (start, stop))
@@ -234,7 +237,8 @@ def _propagate_radiation(source, position, start, stop, n):
     delayed = np.interp(retarded - start, indices, strength,
                         left=0.0, right=0.0)
     register_source_position(position)
-    pressure = delayed / distance
+    pressure = delayed * dipole_directivity(
+        active_listener.get(), position, normal, start, stop) / distance
     if not np.all(np.isfinite(pressure)):
         raise ValueError("propagated pressure must be finite")
     return pressure

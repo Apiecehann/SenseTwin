@@ -195,8 +195,12 @@ def _add_listener(audio, event, listener, base: int) -> None:
     delayed = np.interp(retarded - round(event.source.time_s * SR) + base,
                         axis, event.pressure, left=0.0, right=0.0)
     direction = listener.positions[first:stop] - position
-    cosine = np.abs(np.sum(direction * event.source.normal, axis=1))
-    directivity = np.clip(cosine / distance, 0.0, 1.0)
+    normal = np.asarray(event.source.normal, dtype=np.float64)
+    norm = float(np.linalg.norm(normal))
+    if norm <= 0.0:
+        raise ValueError("contact normal must be nonzero")
+    cosine = np.sum(direction * normal, axis=1) / norm
+    directivity = cosine / distance
     audio[first:stop] += delayed * directivity / distance
     if not np.all(np.isfinite(audio[first:stop])):
         raise ValueError("propagated impact pressure must be finite")

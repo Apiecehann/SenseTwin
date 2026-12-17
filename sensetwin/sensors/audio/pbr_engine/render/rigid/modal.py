@@ -9,9 +9,10 @@ from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.contact_law import hertz_duration, reduced_modulus
 from ..constants import GLOBAL_MIC_GAIN
 from ..listener import (
-    active_listener, listener_gain, listener_gain_track, propagate_compact,
+    active_listener, listener_gain, listener_gain_track,
     register_source_position,
 )
+from ..listener_geometry import retarded_geometry
 
 
 def render_modal_impacts(bank, events, n_samples, moving_mass, material,
@@ -186,4 +187,18 @@ def _event_listener_source(source, event):
     if position is None:
         raise ValueError("A spatial direct event needs position_m")
     register_source_position(position, event.time_s)
-    return propagate_compact(source, position, len(source))
+    listener = active_listener.get()
+    distance, retarded = retarded_geometry(
+        np.asarray(position, dtype=float), listener, len(source))
+    delayed = np.interp(retarded, np.arange(len(source)), source,
+                        left=0.0, right=0.0)
+    normal = getattr(event, "normal", None)
+    if normal is None:
+        return delayed / distance
+    axis = np.asarray(normal, dtype=float)
+    norm = float(np.linalg.norm(axis))
+    if norm <= 0.0:
+        raise ValueError("contact normal must be nonzero")
+    direction = listener.positions - np.asarray(position)
+    cosine = np.sum(direction * axis, axis=1) / (norm * distance)
+    return delayed * cosine / distance

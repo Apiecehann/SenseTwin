@@ -138,6 +138,35 @@ def test_listener_geometry_has_distance_delay_and_directivity():
         active_listener.reset(token)
 
 
+def test_signed_dipole_polarity_and_full_space_energy():
+    """Opposite hemispheres reverse phase; angular energy is isotropic/3."""
+    pressure = _pressure(0.0003)
+    transient = build_impact_transient((_input(pressure=pressure),))
+    distance = 2.0
+    rendered = []
+    for sign in (-1.0, 1.0):
+        listener = _listener((0.0, 0.0, sign * distance))
+        token = active_listener.set(listener)
+        try:
+            rendered.append(_render(transient))
+        finally:
+            active_listener.reset(token)
+    onset = round(0.01 * SR) + round(distance * SR / C_AIR)
+    stop = onset + len(pressure)
+    np.testing.assert_allclose(rendered[0][onset:stop],
+                               -rendered[1][onset:stop], atol=1e-15)
+    from sensetwin.sensors.audio.pbr_engine.render.rigid.radiation import (
+        dipole_directivity,
+    )
+    directions = np.array([[1., 0., 0.], [-1., 0., 0.],
+                           [0., 1., 0.], [0., -1., 0.],
+                           [0., 0., 1.], [0., 0., -1.]])
+    directivity = dipole_directivity(
+        SimpleNamespace(positions=directions), np.zeros(3), (0., 0., 1.),
+        0, len(directions))
+    assert np.mean(directivity**2) == pytest.approx(1.0 / 3.0)
+
+
 def test_missing_or_unphysical_compiled_sources_fail_closed():
     with pytest.raises(ValueError, match="event energy"):
         build_impact_transient((_input(energy=-1.0),))

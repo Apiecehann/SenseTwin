@@ -46,6 +46,7 @@ def _assemble_contact(state, radius, hardness):
                          else state.points_b[state.i]),
         point_a_m=tuple(state.points_a[state.i]),
         direct_cutoff_hz=direct_cutoff,
+        normal=state.ev.normal,
     )
 
 

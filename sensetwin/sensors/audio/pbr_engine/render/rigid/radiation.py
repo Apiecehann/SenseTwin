@@ -20,6 +20,7 @@ class RadiationEvent:
     derivative: np.ndarray
     sources: tuple[np.ndarray, ...]
     coordinate_frame: str = "group"
+    normal: tuple[float, float, float] | None = None
 
 
 def build_radiation_events(renderer, plan, pulses, derivatives, n, seed):
@@ -40,7 +41,8 @@ def build_radiation_events(renderer, plan, pulses, derivatives, n, seed):
         sources = _event_sources(
             renderer, plan, contact, force, direct, size, count, start, seed)
         events.append(RadiationEvent(
-            contact, index, force, slope, tuple(sources)))
+            contact, index, force, slope, tuple(sources),
+            normal=contact.normal))
     return tuple(events)
 
 
@@ -55,6 +57,19 @@ def _event_sources(renderer, plan, contact, force, direct, size, count,
     sources.extend(_port_sources(
         renderer, contact, force, count, start, seed))
     return sources
+
+
+def dipole_directivity(listener, position, normal, first, stop):
+    """Signed compact-dipole projection; modal gains already include theirs."""
+    if normal is None:
+        return 1.0
+    axis = np.asarray(normal, dtype=float)
+    norm = float(np.linalg.norm(axis))
+    if norm <= 0.0:
+        raise ValueError("contact normal must be nonzero")
+    direction = listener.positions[first:stop] - np.asarray(position)
+    distance = np.linalg.norm(direction, axis=1)
+    return np.sum(direction * axis, axis=1) / (norm * distance)
 
 
 def _skin_sources(contact, force, size, count):
