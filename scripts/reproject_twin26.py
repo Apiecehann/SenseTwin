@@ -1,6 +1,7 @@
 """Re-render one completed MuJoCo pilot from its recorded evidence. Never collect a new case."""
 
 import argparse
+import json
 from pathlib import Path
 import tempfile
 import shutil
@@ -24,6 +25,8 @@ def compare(old, new, *, wrist_only=False):
     with h5py.File(old, "r") as a, h5py.File(new, "r") as b:
         before, after = a["episode_0000"], b["episode_0000"]
         checked = []
+        contract = json.loads(b.attrs.get("manifest", "{}")).get("sim2real_contract", {})
+        geometry_only = contract.get("modality_requirement") == "geometry_only"
 
         def match(name, item):
             if not isinstance(item, h5py.Dataset):
@@ -41,6 +44,11 @@ def compare(old, new, *, wrist_only=False):
                 "observation.sensors/depth:wrist/" if wrist_only else "observation.sensors/depth:"
             ) and name.endswith(("/values", "/valid")):
                 return
+            if geometry_only and (
+                name.startswith(("observation.sensors/tactile_", "observation.sensors/audio:"))
+                or name in ("native/contact_rows", "native/normal_load_N")
+            ):
+                return
             other = after[name]
             if item.shape != other.shape or item.dtype != other.dtype:
                 raise ValueError("Layout changed: " + name)
@@ -54,6 +62,8 @@ def compare(old, new, *, wrist_only=False):
 
         before.visititems(match)
         evidence = "native/beads/forces" if "native/beads/forces" in before else "native/contact_rows"
+        if geometry_only:
+            evidence = "native/state"
         if not {"action", "timestamp", "observation.state", "native/command", evidence}.issubset(checked):
             raise ValueError("Missing state, time, command or contact evidence")
         return checked

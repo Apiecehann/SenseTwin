@@ -148,6 +148,7 @@ class UnifiedTwin26PolicyAdapter:
         seed: int = 0,
     ) -> None:
         self.descriptor = TWIN26_POLICIES[policy_id]
+        self.geometry_only = False
         self.codec = codec_for_robot_mode(robot_mode)
         self.image_contract = ImageContract()
         self.action_contract = ActionContract(
@@ -185,7 +186,13 @@ class UnifiedTwin26PolicyAdapter:
     def policy_id(self) -> str:
         return self.descriptor.policy_id
 
-    def reset(self, *, keep_event_bank: StreamingEventBank | None = None, seed: int | None = None) -> None:
+    def reset(
+        self, *, keep_event_bank: StreamingEventBank | None = None, seed: int | None = None,
+        geometry_only: bool = False,
+    ) -> None:
+        if geometry_only and not self.descriptor.supports_geometry_only:
+            raise ValueError("This method requires sensors outside the 3D series")
+        self.geometry_only = geometry_only
         self.executor.clear()
         self._state_ring.clear()
         self._rgb_ring.clear()
@@ -250,6 +257,16 @@ class UnifiedTwin26PolicyAdapter:
         img_h, img_w = int(primary_u8.shape[0]), int(primary_u8.shape[1])
 
         pc = np.asarray(obs.get("pointcloud", np.zeros((512, 6), dtype=np.float32)), dtype=np.float32)
+        if self.geometry_only:
+            if "pointcloud" not in obs or pc.ndim != 2 or pc.shape[1] < 3 or not len(pc) or not np.isfinite(pc).all():
+                raise ValueError("Missing or invalid 3D observation")
+            self._latest_images = imgs
+            self._state_ring.append(st)
+            self._rgb_ring.append(primary_u8)
+            self._pc_ring.append(pc)
+            if notify_worker and hasattr(self.model, "observe_worker_tick"):
+                self.model.observe_worker_tick(self._assemble_live_batch())
+            return
         n_pads = len(self.codec.tactile_pads)
         tac_u8 = obs.get("tactile")
         if tac_u8 is None:
@@ -310,6 +327,19 @@ class UnifiedTwin26PolicyAdapter:
             axis=0,
         )
 
+        batch: dict[str, Any] = {
+            "state": torch.from_numpy(st_cur).unsqueeze(0).to(dev),
+            "state_hist2": torch.from_numpy(np.stack([st_prev, st_cur], axis=0)).unsqueeze(0).to(dev),
+            "images": cam_tensors,
+            "primary_rgb": primary_t,
+            "rgb_hist3": rgb3_t,
+            "pointcloud": torch.from_numpy(pc_cur).unsqueeze(0).to(dev),
+            "pointcloud_hist2": torch.from_numpy(np.stack([pc_prev, pc_cur], axis=0)).unsqueeze(0).to(dev),
+            "pointcloud_ego_hist2": torch.from_numpy(pc_ego2).unsqueeze(0).to(dev),
+        }
+        if self.geometry_only:
+            return batch
+
         # Intervene on raw 72-step audio & tactile frame streams ONCE, deriving ALL model inputs from the intervened series!
         ev_win = self.event_bank.export_window(device=dev)
         rng = np.random.default_rng((self._base_seed * 131 + len(self._mel_ring)) & 0xFFFFFFFF)
@@ -365,18 +395,10 @@ class UnifiedTwin26PolicyAdapter:
             pibe_mel_seq.append(torch.from_numpy(reconstruct_causal_mel_columns(mel_stack, ps_mel, 57)).to(dev))
             pibe_st_seq.append(torch.from_numpy(self._state_ring[ps_ring]).to(dev))
 
-        batch: dict[str, torch.Tensor] = {
-            "state": torch.from_numpy(st_cur).unsqueeze(0).to(dev),
-            "state_hist2": torch.from_numpy(np.stack([st_prev, st_cur], axis=0)).unsqueeze(0).to(dev),
-            "images": cam_tensors,
-            "primary_rgb": primary_t,
-            "rgb_hist3": rgb3_t,
+        batch.update({
             "pibe_rgb_seq4": torch.stack(pibe_rgb_seq, dim=0).unsqueeze(0),
             "pibe_mel_seq4": torch.stack(pibe_mel_seq, dim=0).unsqueeze(0),
             "pibe_state_seq4": torch.stack(pibe_st_seq, dim=0).unsqueeze(0),
-            "pointcloud": torch.from_numpy(pc_cur).unsqueeze(0).to(dev),
-            "pointcloud_hist2": torch.from_numpy(np.stack([pc_prev, pc_cur], axis=0)).unsqueeze(0).to(dev),
-            "pointcloud_ego_hist2": torch.from_numpy(pc_ego2).unsqueeze(0).to(dev),
             "tactile": tac_cur,
             "tactile_raw": tac_raw,
             "tactile_hist4": tac4,
@@ -384,7 +406,7 @@ class UnifiedTwin26PolicyAdapter:
             "audio_mel_pibe57": mel57,
             "audio_mel_ast200": mel200,
             **ev_win,
-        }
+        })
         return batch
 
     @torch.no_grad()

@@ -81,7 +81,7 @@ def compare(base, dest, name, report):
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         baseline = Path(tmp) / current.name
         data = read_native(folder, False)
-        write_shard(baseline, task, record, data, episode=name, instruction=instructions("D01", folder))
+        write_shard(baseline, task, record, data, episode=name, instruction=instructions("D01", folder), historical_stack=True)
         old = readback(baseline)
         previews = [
             render_preview(baseline, old, dest / "media"),

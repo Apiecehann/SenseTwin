@@ -110,6 +110,11 @@ class Twin26WindowDataset(Dataset):
             write_lockfiles=False,
             inspect_pilot=inspect_pilot,
         )
+        self.geometry_only = (
+            self.manifest.track == "geometric"
+            and self.manifest.has_pointcloud
+            and not (self.manifest.has_tactile or self.manifest.has_audio)
+        )
         self.codec = codec_for_robot_mode(self.manifest.robot_mode)
         self.action_layout = ActionLayout.from_dict(self.manifest.action_layout)
         self.observation_phase = self.manifest.observation_phase
@@ -150,6 +155,23 @@ class Twin26WindowDataset(Dataset):
                 primary_cam = images.get("scene", next(iter(images.values())))
                 img_h, img_w = int(primary_cam.shape[1]), int(primary_cam.shape[2])
 
+                ep_idx = len(self.episodes)
+                episode = dict(
+                    episode_id=ep_num, state=st_decoded, action=ac,
+                    images=images, primary_cam=primary_cam,
+                )
+                self.episodes.append(episode)
+                # For post_action HDF5 rows (o_{t+1}, a_t), drop t == T-1 which has zero future actions a_{t+1..}!
+                usable_T = (T - 1) if self.observation_phase == "post_action" else T
+                for t in range(usable_T):
+                    self.index_map.append((ep_idx, t))
+
+                if self.geometry_only:
+                    episode["pointcloud"] = np.asarray(
+                        grp["observation.sensors/pointcloud_fused:workspace/values"][:], dtype=np.float32
+                    )
+                    continue
+
                 pc = np.zeros((T, 512, 6), dtype=np.float32)
                 audio_mel = np.full((T, MEL_BINS, 16, 1), MEL_SILENCE_LOG10, dtype=np.float32)
                 tac_pads_raw: list[np.ndarray] = []
@@ -188,6 +210,7 @@ class Twin26WindowDataset(Dataset):
                             df = np.clip(np.rint((arr_r.astype(np.float32) - base0) * 2.0 + 128.0), 0.0, 255.0).astype(np.uint8)
                             tac_pads_diff.append(df)
 
+                episode["pointcloud"] = pc
                 if len(tac_pads_raw) == expected_pads:
                     tactile_raw = np.stack(tac_pads_raw, axis=1)
                     tactile_diff = np.stack(tac_pads_diff, axis=1)
@@ -214,27 +237,14 @@ class Twin26WindowDataset(Dataset):
                     right_proxy = pad_means[:, min(1, pad_means.shape[1] - 1), :] * 5.0
                     jaw_force_6d = np.concatenate([left_proxy, right_proxy], axis=-1).astype(np.float32)
 
-                ep_idx = len(self.episodes)
-                self.episodes.append(
-                    {
-                        "episode_id": ep_num,
-                        "state": st_decoded,
-                        "action": ac,
-                        "images": images,
-                        "primary_cam": primary_cam,
-                        "pointcloud": pc,
-                        "audio_mel": audio_mel,
-                        "tactile_raw": tactile_raw,
-                        "tactile_diff": tactile_diff,
-                        "tac_event_desc": tac_event_desc,
-                        "jaw_force_6d": jaw_force_6d,
-                        "contact_aux": contact_aux,
-                    }
+                episode.update(
+                    audio_mel=audio_mel,
+                    tactile_raw=tactile_raw,
+                    tactile_diff=tactile_diff,
+                    tac_event_desc=tac_event_desc,
+                    jaw_force_6d=jaw_force_6d,
+                    contact_aux=contact_aux,
                 )
-                # For post_action HDF5 rows (o_{t+1}, a_t), drop t == T-1 which has zero future actions a_{t+1..}!
-                usable_T = (T - 1) if self.observation_phase == "post_action" else T
-                for t in range(usable_T):
-                    self.index_map.append((ep_idx, t))
 
         stacked_st = np.concatenate(train_states, axis=0)
         self.state_mean = stacked_st.mean(axis=0).astype(np.float32)
@@ -282,6 +292,36 @@ class Twin26WindowDataset(Dataset):
         rgb_hist3 = np.concatenate([primary[t_prev2], primary[t_prev1], primary[t]], axis=-1)
         rgb_hist3_t = torch.from_numpy(rgb_hist3).permute(2, 0, 1).to(torch.float32) / 255.0
 
+        pc_cur = ep["pointcloud"][t]
+        pc_prev = ep["pointcloud"][t_prev1]
+        pc_hist2 = np.stack([pc_prev, pc_cur], axis=0)
+        pc_ego_hist2 = np.stack(
+            [
+                transform_points_to_egocentric(pc_prev, st_all[t_prev1]),
+                transform_points_to_egocentric(pc_cur, st_all[t]),
+            ],
+            axis=0,
+        )
+
+        geom_delta = (actions[min(3, self.chunk_size - 1)] - st_all[t]) / self.state_std
+        sample = {
+            "state": torch.from_numpy(st_all[t]),
+            "state_hist2": torch.from_numpy(np.stack([st_all[t_prev1], st_all[t]], axis=0)),
+            "images": cam_tensors,
+            "primary_rgb": cam_tensors.get("scene", next(iter(cam_tensors.values()))),
+            "rgb_hist3": rgb_hist3_t,
+            "pointcloud": torch.from_numpy(pc_cur),
+            "pointcloud_hist2": torch.from_numpy(pc_hist2),
+            "pointcloud_ego_hist2": torch.from_numpy(pc_ego_hist2),
+            "actions": torch.from_numpy(actions),
+            "is_pad": torch.from_numpy(is_pad),
+            "actions_h16": torch.from_numpy(actions_h16),
+            "h16_active_mask": torch.from_numpy(h16_active_mask),
+            "aux_geom_delta": torch.from_numpy(geom_delta.astype(np.float32)),
+        }
+        if self.geometry_only:
+            return sample
+
         # 4-step causal sequence for PlayItByEar LSTM (offsets [-45, -30, -15, 0] @ 30 Hz)
         pibe_steps = [max(0, t - 45), max(0, t - 30), max(0, t - 15), t]
         pibe_rgb_seq = []
@@ -293,17 +333,6 @@ class Twin26WindowDataset(Dataset):
             pibe_rgb_seq.append(torch.from_numpy(r9).permute(2, 0, 1).to(torch.float32) / 255.0)
             pibe_mel_seq.append(torch.from_numpy(reconstruct_causal_mel_columns(ep["audio_mel"], ps, 57)))
             pibe_st_seq.append(torch.from_numpy(st_all[ps]))
-
-        pc_cur = ep["pointcloud"][t]
-        pc_prev = ep["pointcloud"][t_prev1]
-        pc_hist2 = np.stack([pc_prev, pc_cur], axis=0)
-        pc_ego_hist2 = np.stack(
-            [
-                transform_points_to_egocentric(pc_prev, st_all[t_prev1]),
-                transform_points_to_egocentric(pc_cur, st_all[t]),
-            ],
-            axis=0,
-        )
 
         tac_src = ep["tactile_raw"] if self.tactile_mode == "raw" else ep["tactile_diff"]
         tac_cur = torch.from_numpy(tac_src[t]).permute(0, 3, 1, 2).to(torch.float32) / 255.0
@@ -349,20 +378,11 @@ class Twin26WindowDataset(Dataset):
         else:
             tac_active = (force_norm_n > 0.25) or (tac_mag > 0.025) or (tac_jump > 0.02)
         aud_active = (mel_energy_above_floor > 0.15) or (mel_jump > 0.20)
-        geom_delta = (actions[min(3, self.chunk_size - 1)] - st_all[t]) / self.state_std
-
         return {
-            "state": torch.from_numpy(st_all[t]),
-            "state_hist2": torch.from_numpy(np.stack([st_all[t_prev1], st_all[t]], axis=0)),
-            "images": cam_tensors,
-            "primary_rgb": cam_tensors.get("scene", next(iter(cam_tensors.values()))),
-            "rgb_hist3": rgb_hist3_t,
+            **sample,
             "pibe_rgb_seq4": torch.stack(pibe_rgb_seq, dim=0),
             "pibe_mel_seq4": torch.stack(pibe_mel_seq, dim=0),
             "pibe_state_seq4": torch.stack(pibe_st_seq, dim=0),
-            "pointcloud": torch.from_numpy(pc_cur),
-            "pointcloud_hist2": torch.from_numpy(pc_hist2),
-            "pointcloud_ego_hist2": torch.from_numpy(pc_ego_hist2),
             "tactile": tac_cur,
             "tactile_raw": tac_raw_cur,
             "tactile_hist4": tac_hist4,
@@ -373,15 +393,10 @@ class Twin26WindowDataset(Dataset):
             "event_tactile_seq": torch.from_numpy(ev_tac),
             "event_valid_mask": torch.from_numpy(ev_valid),
             "event_rel_age": torch.from_numpy(ev_age),
-            "actions": torch.from_numpy(actions),
-            "is_pad": torch.from_numpy(is_pad),
-            "actions_h16": torch.from_numpy(actions_h16),
-            "h16_active_mask": torch.from_numpy(h16_active_mask),
             "aux_next_mel": torch.from_numpy(next_mel.astype(np.float32)),
             "aux_next_tac": torch.from_numpy(next_tac_desc.astype(np.float32)),
             "aux_onset": torch.tensor([onset_label], dtype=torch.float32),
             "aux_jaw_force_6d": torch.from_numpy((jf_cur / 10.0).astype(np.float32)),
-            "aux_geom_delta": torch.from_numpy(geom_delta.astype(np.float32)),
             "aux_gate_tac": torch.tensor([1.0 if tac_active else 0.0], dtype=torch.float32),
             "aux_gate_aud": torch.tensor([1.0 if aud_active else 0.0], dtype=torch.float32),
         }

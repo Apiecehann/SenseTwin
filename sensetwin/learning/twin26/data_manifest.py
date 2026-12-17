@@ -258,6 +258,9 @@ def verify_twin26_dataset(
             or path.stem.removesuffix("_episodes")
         )
         eff_track = track or infer_track_from_task_id(task_id)
+        geometry_only = manifest_doc.get("sim2real_contract", {}).get("modality_requirement") == "geometry_only"
+        if geometry_only and (eff_track != "geometric" or infer_track_from_task_id(task_id) != "geometric"):
+            raise DatasetContractError("Geometry-only data requires a geometric task")
         robot_name = str(manifest_doc.get("robot", {}).get("name", ""))
 
         ep_indices: list[int] = []
@@ -359,6 +362,8 @@ def verify_twin26_dataset(
             ep_has_aud = False
             if "observation.sensors" in grp:
                 sens = grp["observation.sensors"]
+                if geometry_only and set(sens) != {"pointcloud_fused:workspace", *("depth:" + name for name in cam_names)}:
+                    raise DatasetContractError(f"{key} requires only aligned RGB-D and a fused point cloud")
                 if "pointcloud_fused:workspace" in sens:
                     pc_arr = np.asarray(sens["pointcloud_fused:workspace"]["values"][:], dtype=np.float32)
                     if pc_arr.ndim == 3 and pc_arr.shape[0] == st.shape[0] and pc_arr.shape[2] >= 3 and np.isfinite(pc_arr).all():
@@ -408,7 +413,7 @@ def verify_twin26_dataset(
             representation=declared_repr,
         )
 
-        if require_track_modalities:
+        if require_track_modalities or geometry_only:
             if eff_track in ("geometric", "omni") and not all_eps_have_pc:
                 raise DatasetContractError(f"Track {eff_track!r} requires finite 'pointcloud_fused:workspace' in EVERY episode")
             if eff_track in ("tactile", "omni") and not all_eps_have_tactile:
@@ -441,7 +446,7 @@ def verify_twin26_dataset(
             state_dim=codec.state_dim,
             action_dim=action_dim,
             control_hz=CANONICAL_CONTROL_HZ,
-            num_tactile_pads=expected_pads,
+            num_tactile_pads=expected_pads if all_eps_have_tactile else 0,
             camera_resolutions_hw=camera_hw,
             tactile_resolutions_hw=tactile_hw,
             has_pointcloud=all_eps_have_pc,

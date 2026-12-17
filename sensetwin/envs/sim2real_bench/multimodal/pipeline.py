@@ -201,7 +201,7 @@ def episodes(raw, code, case):
             or score["slot"] != case
             or score["accepted"] is not True
             or len(set(paths)) != len(paths)
-            or not paths
+            or len(paths) != (2 if code in ("D01", "D03", "D04") else 1)
             or len(paths) != len(score["results"])
             or any(r["accepted"] is not True for r in score["results"])
         ):
@@ -394,7 +394,20 @@ def replay(root, raw, task, case, source):
         aux = source.with_name(source.stem + "-contacts.npz")
         provenance[aux.name] = digest(aux)
     if out.exists():
-        if not marker.exists() or read(marker) != dict(inputs=provenance, output=digest(out)):
+        # Only the D-series capture loops changed. Older T/A/O replays used
+        # the exact same imported camera and contact helpers. Match both file
+        # revisions explicitly, keeping the remainder of the receipt strict.
+        receipt = read(marker) if marker.is_file() else {}
+        if task.track != "geometric":
+            for name, previous, current in (
+                ("rose.py", "a0d58f914a9e038c4ac43b2effdb4b0bc45cb2f56163b7500650c836d9f7d986",
+                 "f7494914403a04846497a84cd8fe64ebdcfd9849cf39ce41d2269d5a068aa13b"),
+                ("piper.py", "09bfca7ba5a3ba2c327e9e30b2290aeb63f9d1c2fb83e8b22aa2b7db9a273423",
+                 "d1d553f2c1c728357f1ffaceff5007fe0dcd5ac5464cea10349b4f6246536a19"),
+            ):
+                if provenance.get(name) == current and receipt.get("inputs", {}).get(name) == previous:
+                    provenance[name] = previous
+        if receipt != dict(inputs=provenance, output=digest(out)):
             raise ValueError("Unverified or stale replay. Use a new pilot directory.")
         return out
     env = environment(root, [root / "libs", root / ("mj340" if rose else "mj337")])
@@ -461,12 +474,11 @@ def pack(task, record, root, base, raw, key, folder, source):
     h5.parent.mkdir(parents=True, exist_ok=True)
     receipt = h5.with_suffix(".json")
     if source is None:
-        inputs = [folder / "pilot.npz", folder / "contact_stream.npz"]
-        if code == "D01":
-            if (folder / "stack.npz").is_file():
-                inputs.extend([folder / "stack.npz", folder / "poses.npy"])
-            elif not h5.exists():
-                raise ValueError("D01 needs 240 Hz contact capture. Keep the original in its own pilot directory.")
+        trace = folder / "camera_stream.npz"
+        inputs = [folder / "pilot.npz", trace if trace.is_file() else folder / "contact_stream.npz"]
+        # Only an existing archival D01 shard can have the experimental 240 Hz evidence.
+        if code == "D01" and receipt.is_file() and "stack.npz" in read(receipt)["source"]["evidence"]:
+            inputs.extend([folder / "stack.npz", folder / "poses.npy"])
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
@@ -564,12 +576,9 @@ def pack(task, record, root, base, raw, key, folder, source):
                     data["hashes"] = evidence
             else:
                 data = (
-                    read_native(folder, code == "D06") if source is None else read_replay(source, extra, code)
+                    read_native(folder, code == "D06", geometry_only=True)
+                    if source is None else read_replay(source, extra, code)
                 )
-            if code == "D01":
-                from .stack_data import attach as attach_stack
-
-                attach_stack(data, folder, evidence)
             if record.get("pad_pilot"):
                 from .swipe_data import attach
 
@@ -639,6 +648,11 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
         raise FileExistsError(f"{key} already attempted. Use --resume or a fresh directory.")
     if progress.is_file():
         previous = read(progress)
+        if task.track == "geometric" and not inspect_only and any(
+            e.get("loadable") and e.get("modality_requirement") != "geometry_only"
+            for e in previous.get("episodes", {}).values()
+        ):
+            raise ValueError("Archived D-series multimodal pilot. Use a fresh directory for camera-only capture.")
         if previous.get("version") != task.version or previous.get("task_id") != task.task_id:
             raise ValueError("Preserve the other task version in a separate pilot directory")
         if previous.get("expert", {}).get("arm_pilot", previous.get("arm_pilot")) != arm_pilot:
@@ -655,7 +669,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
             path = (raw / name).resolve()
             if not path.is_relative_to(raw) or not path.is_file() or digest(path) != item["sha256"]:
                 raise ValueError(f"Raw evidence changed: {name}. Use a fresh directory.")
-    os.environ.setdefault("SENSETWIN_OPTICS_ROOT", str(root.parent / "optics"))
+    if task.track != "geometric":
+        os.environ.setdefault("SENSETWIN_OPTICS_ROOT", str(root.parent / "optics"))
     state = dict(
         code=code,
         case=case,

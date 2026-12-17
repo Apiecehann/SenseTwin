@@ -163,6 +163,7 @@ def main():
     ):
         parser.error("Keep audit output outside the input directories")
     records = {}
+    geometry = []
     for folder in args.folders:
         for file in sorted((folder / "progress").glob("*.json")):
             doc = read(file)
@@ -174,19 +175,26 @@ def main():
                     raise ValueError("Invalid episode")
                 path = folder / "shards" / f"{code}-{name}.h5"
                 sha = digest(path)
-                if report["sha256"] != sha or report != read(path.with_suffix(".json")) or sha in records:
+                if report["sha256"] != sha or report != read(path.with_suffix(".json")) or sha in records or sha in geometry:
                     raise ValueError("Unverified or repeated shard")
                 with h5py.File(path, "r") as h:
                     if json.loads(h.attrs["manifest"])["source"] != report["source"]:
                         raise ValueError("Source mismatch")
+                    if report.get("modality_requirement") == "geometry_only":
+                        from sensetwin.envs.sim2real_bench.multimodal.archive import check_geometry_profile
+
+                        check_geometry_profile(h, report)
+                        geometry.append(sha)
+                        continue
                     records[sha] = verify_source(h["episode_0000"], code)
                 print(folder.name, path.name, "ok", flush=True)
-    if not records:
+    if not records and not geometry:
         raise ValueError("No audio records")
     publish(
         args.output,
         dict(
             records=records,
+            **({"geometry_only": geometry} if geometry else {}),
             frames=sum(r["steps"] for r in records.values()),
             probes=sum(len(r["pcm_checks"]) for r in records.values()),
             force_trials=sum(r["force_check"] is not None for r in records.values()),

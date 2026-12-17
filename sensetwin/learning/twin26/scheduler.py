@@ -17,6 +17,7 @@ from typing import Any, Mapping
 
 import numpy as np
 
+from sensetwin.envs.sim2real_bench.catalog import infer_track_from_task_id
 from sensetwin.learning.twin26.contracts import (
     CANONICAL_CHUNK_SIZE,
     CANONICAL_CONTROL_HZ,
@@ -222,8 +223,11 @@ class Twin26DAGScheduler:
         for tid in tasks:
             h5_p = self._dataset_h5_for_task(tid)
             handoff_step, ep_max_steps = self._task_eval_timing(tid)
+            geometric = infer_track_from_task_id(tid) == "geometric"
             for pid in policies:
                 desc = TWIN26_POLICIES[pid]
+                if geometric and not desc.supports_geometry_only:
+                    continue
                 for t_seed in train_seeds:
                     train_id = f"train__{tid}__{pid}__s{t_seed}"
                     out_dir = self.run_root / tid / pid / f"seed_{t_seed}"
@@ -243,6 +247,7 @@ class Twin26DAGScheduler:
                             "training_data": "all_demonstrations",
                             "experiment_mode": self.experiment_mode,
                             "official_lock": locks[pid],
+                            **({"modality_requirement": "geometry_only"} if geometric else {}),
                             "checkpoint_selection": "upstream" if desc.external_spec_id and external_mode == "real" else "final_ema",
                             "max_steps": max_steps,
                             "batch_size": batch_size,
@@ -283,7 +288,7 @@ class Twin26DAGScheduler:
                             )
                         )
 
-                    if interventions:
+                    if interventions and not geometric:
                         intv_id = f"intervene{eval_tag}__{tid}__{pid}__s{t_seed}"
                         intv_out = out_dir / f"eval{eval_tag}_causal_interventions.json"
                         jobs.append(

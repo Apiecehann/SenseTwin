@@ -1,4 +1,4 @@
-"""Replay the current PiPER experts, recording all four pads from solved MuJoCo contacts."""
+"""Replay the current PiPER experts, with RGB-D cameras. Pad helpers are for the tactile track."""
 
 import json
 from aligned import LabView, lab_from_native
@@ -33,7 +33,7 @@ def frames07(kit, data):
     run.reset(int(data["seed"]))
     m, d = run.M, run.D
     for k, command in enumerate(data["action"]):
-        yield m, d, data["x"][k], None
+        yield m, d, data["x"][k]
         prior = d.ctrl.copy()
         if not data["ramp"][k]:
             d.ctrl[:] = command
@@ -50,8 +50,6 @@ def frames08(kit, data, q):
 
     m = layouts.scene(data["offset_mm"])
     d = mj.MjData(m)
-    pads = pad_geoms(m, ("L/", "R/"))
-    last = []
     ref = data["ref1200"]
     vel = np.gradient(ref, 1 / 1200, axis=0)
     for k in range(len(ref) - 1):
@@ -59,12 +57,8 @@ def frames08(kit, data, q):
         mj.mj_step1(m, d)
         d.qfrc_applied[:16] = d.qfrc_bias[:16]
         if k % 40 == 0:
-            yield m, d, q[k // 40], last
+            yield m, d, q[k // 40]
         mj.mj_step2(m, d)
-        # step1 refreshes constraint indices without solving them. Sample forces only
-        # after step2, before the next position update replaces the contact manifold.
-        if k % 40 == 39:
-            last = list(observe(m, d, pads, (k + 1) // 40))
 
 
 def pad_geoms(model, arms):
@@ -83,25 +77,18 @@ def capture(kit, code, path, dest):
     wrists = np.asarray(json.loads(path.with_suffix(".json").read_text())["wrists"])
     if code == "D07":
         frames = frames07(kit, data)
-        fixed = lab_pose()
-        fov = [FOV, WRIST_FOV, WRIST_FOV]
-        arms = ("left_", "right_")
     else:
         with np.load(path.with_name(path.stem + "-contacts.npz")) as aux:
             frames = frames08(kit, data, aux["q"])
-        fixed = lab_pose()
-        fov = [FOV, WRIST_FOV, WRIST_FOV]
-        arms = ("L/", "R/")
-    images, depths, poses, contacts = [], [], [], []
+    fixed = lab_pose()
+    fov = [FOV, WRIST_FOV, WRIST_FOV]
+    images, depths, poses = [], [], []
     transform = lab_from_native(code)
     max_err = 0.0
     renderer = None
     try:
-        for i, (model, d, reference, last) in enumerate(frames):
+        for i, (model, d, reference) in enumerate(frames):
             if renderer is None:
-                pad_ids = pad_geoms(model, arms)
-                if len(pad_ids) != 4:
-                    raise ValueError("Missing PiPER contact pad")
                 prepare_lab(model, code)
                 renderer = mj.Renderer(model, height=224, width=224, max_geom=3000)
                 view = LabView(renderer, transform) if code == "D08" else renderer
@@ -109,8 +96,6 @@ def capture(kit, code, path, dest):
             if not np.isfinite(err) or err > 1e-7:
                 raise ValueError(f"{code} replay drift at {i}: {err}")
             max_err = max(max_err, float(err))
-            if i:
-                contacts.extend(observe(model, d, pad_ids, i) if last is None else last)
             cameras = [fixed] + [
                 transform @ look_at(eye / 1000, target / 1000, up) for eye, target, up in wrists[:, i]
             ]
@@ -119,12 +104,10 @@ def capture(kit, code, path, dest):
             depths.append(np.stack([x[1] for x in pair]))
             poses.append(cameras)
             if i % 200 == 0:
-                print(code, i, err, len(contacts), flush=True)
+                print(code, i, err, flush=True)
     finally:
         if renderer is not None:
             renderer.close()
-    if not contacts:
-        raise ValueError("No measured contact")
     with dest.open("xb") as f:
         np.savez_compressed(
             f,
@@ -132,7 +115,6 @@ def capture(kit, code, path, dest):
             depth_mm=depths,
             T=poses,
             fov=fov,
-            contacts=contacts,
             lab_from_native=transform,
             max_q_error=max_err,
             index=np.arange(len(images)),

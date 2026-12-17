@@ -1,4 +1,4 @@
-"""Read-only Newton contact stream keyed to the pre-action camera decisions."""
+"""Pre-action camera alignment and the archived contact experiment."""
 
 from dataclasses import asdict, is_dataclass
 import json
@@ -7,7 +7,49 @@ import os
 import numpy as np
 
 
+def camera_settings():
+    from .studio import FELT_SHA
+
+    render = dict(
+        studio="lab_felt_v5_usd",
+        lab_surface_sha256=FELT_SHA,
+        spp=int(os.getenv("SENSETWIN_OVRTX_CAMERA_SPP", "0")),
+        exposure_ev=float(os.getenv("SENSETWIN_STUDIO_EXPOSURE_EV", "0")),
+    )
+    if os.getenv("SENSETWIN_D04_GRIP_PILOT"):
+        render["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
+    return render
+
+
 class NewtonTrace:
+    """Camera-only callback for the locked D-series expert's capture hook.
+
+    The hook and common D06 studio are enabled together by the upstream
+    SENSETWIN_COLLECT_CONTACTS flag. Do not touch the physics callbacks.
+    """
+
+    def __init__(self, env):
+        self.rgb_time = []
+        self.rgb_pose = []
+
+    def before(self, step, names, sensed):
+        if step != len(self.rgb_time):
+            raise ValueError("Camera step mismatch")
+        self.rgb_time.append(np.stack([sensed["camera:" + k]["timing"][0] for k in names]))
+        self.rgb_pose.append(np.stack([sensed["camera:" + k]["pose"][0] for k in names]))
+
+    def save(self, folder):
+        render = camera_settings()
+        np.savez_compressed(
+            folder / "camera_stream.npz",
+            rgb_timing=self.rgb_time,
+            rgb_pose=self.rgb_pose,
+            render=json.dumps(render),
+            hz=30,
+        )
+
+
+class ContactTrace:
     """Capture the solver's last substep at each decision, never the next action's contacts."""
 
     def __init__(self, env):
@@ -89,8 +131,6 @@ class NewtonTrace:
         self.phase.append(str(getattr(self.env.context(0), "phase", "")))
 
     def save(self, folder):
-        from .studio import FELT_SHA
-
         if self.stack:
             self.env.context(0).on_contact_substep = self.initial_callback
             if len(self.stack_poses) != (len(self.jaw) + 1) * 8:
@@ -110,14 +150,7 @@ class NewtonTrace:
             )
 
         meta = asdict(self.meta) if is_dataclass(self.meta) else {}
-        render = dict(
-            studio="lab_felt_v5_usd",
-            lab_surface_sha256=FELT_SHA,
-            spp=int(os.getenv("SENSETWIN_OVRTX_CAMERA_SPP", "0")),
-            exposure_ev=float(os.getenv("SENSETWIN_STUDIO_EXPOSURE_EV", "0")),
-        )
-        if os.getenv("SENSETWIN_D04_GRIP_PILOT"):
-            render["controller_pilot"] = os.environ["SENSETWIN_D04_GRIP_PILOT"]
+        render = camera_settings()
         rows = np.concatenate(self.contacts) if self.contacts else np.empty((0, 16), np.float32)
         if not np.isfinite(rows).all():
             raise ValueError("Non-finite Newton contacts")

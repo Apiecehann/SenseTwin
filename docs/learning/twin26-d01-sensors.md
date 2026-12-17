@@ -1,5 +1,7 @@
 # D01 双指夹持与落块声音复查
 
+> 本页记录历史多模态试采。当前 D01–D08 采用 [3D 系列采集协议](twin26-geometry.md)。已有多模态归档保留供复查，请在新目录中采集 3D 数据。
+
 2026-12-17 · tx8 · paint · expert v2 · 样例 0 · 仅试采
 
 ## 复查入口
@@ -25,15 +27,14 @@
 - 这是接触声模型。WorldSonus 使用 `wood_hard_1` 近似涂漆榉木，按求解器质量 45 g 计算。未模拟电机、持续摩擦或标定真实声压。持续不足 1/30 秒的分离再接触可能合并。预览各自按峰值调整音量。光学触觉未作实物标定，仅施加法向载荷。
 - 两条轨迹从升起转横移时仍有真实的求解载荷突变。搬运期单指瞬时峰值分别为 49.30 N 和 42.44 N。没有调整轨迹、开合指令或夹持刚度来掩盖它们。须区分仿真尖峰和真实硬件读数。
 
-## 单项续跑
+## 历史样例复查
 
-在 tx8 的 SenseTwin 仓库执行以下命令。目录中已有两条完成的轨迹，`--resume` 核验原始证据和归档。新实验使用独立输出目录。旧 30 Hz 归档仍能原样检查，没有高频证据时禁止生成新版触声数据。
+在 tx8 的 SenseTwin 仓库执行以下命令，直接读取已保存的历史样例。
 
 ```bash
 source /home/tione/notebook/tx8/sim/activate.sh
 p="$S/twin26-sensors"
 export SENSETWIN_OPTICS_ROOT="$S/optics"
-python -B scripts/bench.py collect D01 --out-dir "$p/stack-240" --resume
 mkdir -p "$p/stack-review/diagnostics"
 python -B scripts/verify_twin26_audio.py "$p/stack-240" --output "$p/stack-review/diagnostics/audio.json"
 python -B scripts/verify_twin26_projection.py "$p/stack-240" --output "$p/stack-review/diagnostics/projection.json"

@@ -49,7 +49,7 @@ def pad_stats(all_forces, in_face, changed):
 def inspect(ep, task, report):
     n = len(ep["timestamp"])
     s = ep["observation.sensors"]
-    pads = pilot_layout(task, report["render"].get("arm_pilot"))[3]
+    pads = pilot_layout(task, report["render"].get("arm_pilot"), historical_pads=True)[3]
     dual = task.embodiment == "piper_neote"
     names = DUAL if dual else SINGLE
     expected = {names[p] for p in pads}
@@ -93,6 +93,7 @@ def main():
     ):
         ap.error("Write diagnostics outside the capture folders")
     result = {}
+    geometry = []
     for base in args.folders:
         for p in sorted((base / "progress").glob("*.json")):
             record = read(p)
@@ -104,21 +105,28 @@ def main():
                     raise ValueError("Invalid episode")
                 path = base / "shards" / f"{task.code}-{name}.h5"
                 sha = digest(path)
-                if sha != ep["sha256"] or ep != read(path.with_suffix(".json")) or sha in result:
+                if sha != ep["sha256"] or ep != read(path.with_suffix(".json")) or sha in result or sha in geometry:
                     raise ValueError("Duplicate or unverified tactile shard")
                 with h5py.File(path) as f:
                     if json.loads(f.attrs["manifest"])["source"] != ep["source"]:
                         raise ValueError("Unverified tactile source")
+                    if ep.get("modality_requirement") == "geometry_only":
+                        from sensetwin.envs.sim2real_bench.multimodal.archive import check_geometry_profile
+
+                        check_geometry_profile(f, ep)
+                        geometry.append(sha)
+                        continue
                     item = inspect(f["episode_0000"], task, ep)
                 result[sha] = dict(folder=base.name, task=task.code, episode=name, **item)
                 print(base.name, task.code, name, item["status"], flush=True)
-    if not result:
+    if not result and not geometry:
         raise ValueError("No loadable pilot records")
     pads = [p for a in result.values() for p in a["pads"].values()]
     publish(
         args.output,
         dict(
             records=result,
+            **({"geometry_only": geometry} if geometry else {}),
             pads=len(pads),
             pad_frames=sum(a["frames"] * len(a["pads"]) for a in result.values()),
             responding=sum(p["response_frames"] for p in pads),

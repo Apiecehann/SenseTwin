@@ -25,6 +25,13 @@ class PolicyDescriptor:
     soft_align: bool = False
     external_spec_id: str | None = None
 
+    @property
+    def supports_geometry_only(self) -> bool:
+        # Upstream track affinity describes supported tasks, not required sensors.
+        if self.external_spec_id is not None:
+            return "geometric" in self.tracks and self.event_mode is None
+        return not {"audio", "tactile"}.intersection(self.modalities)
+
 
 def _build_registry() -> dict[str, PolicyDescriptor]:
     specs: list[PolicyDescriptor] = [

@@ -79,7 +79,8 @@ class LiveBenchmarkEnvAdapter:
     ) -> "LiveBenchmarkEnvAdapter":
         ic = ImageContract()
         ic.validate_hw(height, width, source=f"LiveBenchmarkEnvAdapter.{task_id}.camera")
-        ic.validate_hw(tactile_res[0], tactile_res[1], source=f"LiveBenchmarkEnvAdapter.{task_id}.tactile")
+        if infer_track_from_task_id(task_id) != "geometric":
+            ic.validate_hw(tactile_res[0], tactile_res[1], source=f"LiveBenchmarkEnvAdapter.{task_id}.tactile")
 
         from sensetwin.envs.sim2real_bench import resolve_task
 
@@ -309,8 +310,10 @@ class LiveBenchmarkEnvAdapter:
         raw_state = _tensor_or_array_to_np(self.raw_env.read_state())[0]
         policy_state = np.asarray(self.codec.sim_state_to_policy_state(raw_state), dtype=np.float32)
         imgs = self._read_cameras_dict()
-        tac_diff, tac_raw = self._read_tactile_pads(peak_pair, peak_pad)
-        mel = self._synthesize_step_mel()
+        extra = {}
+        if infer_track_from_task_id(self.task_id) != "geometric":
+            tac_diff, tac_raw = self._read_tactile_pads(peak_pair, peak_pad)
+            extra.update(tactile=tac_diff, tactile_raw=tac_raw, audio_mel=self._synthesize_step_mel())
         pc = self._capture_3d_pointcloud()
         flat_poses = self._flat_object_poses(poses_map)
 
@@ -331,10 +334,8 @@ class LiveBenchmarkEnvAdapter:
         return {
             "state": policy_state,
             "images": imgs,
-            "tactile": tac_diff,
-            "tactile_raw": tac_raw,
+            **extra,
             "pointcloud": pc,
-            "audio_mel": mel,
             "object_poses": flat_poses,
             "peak_force_n": float(max(peak_pad.values(), default=peak_pair)),
             "variant_id": var_id,
@@ -478,30 +479,31 @@ class SyntheticBenchEnv:
         rgb[:16, :16, 0] = np.uint8(128 + 40 * self._step % 100)
         imgs = {cam: rgb.copy() for cam in self.codec.cameras}
 
-        n_pads = len(self.codec.tactile_pads)
-        tac = np.full((n_pads, h, w, 3), 128, dtype=np.uint8)
-        mel = np.full((MEL_BINS, 16, 1), MEL_SILENCE_LOG10, dtype=np.float32)
+        extra = {}
         force_n = 0.0
+        if infer_track_from_task_id(self.task_id) != "geometric":
+            n_pads = len(self.codec.tactile_pads)
+            tac = np.full((n_pads, h, w, 3), 128, dtype=np.uint8)
+            mel = np.full((MEL_BINS, 16, 1), MEL_SILENCE_LOG10, dtype=np.float32)
 
-        if self._step in (max(0, self.handoff_step - 2), max(0, self.handoff_step - 1)):
-            force_n = 4.5
-            if self._cue_sign > 0:
-                mel[32:, 8:, 0] = -1.5
-                tac[:, 60:160, 60:160, 0] = 220
-            else:
-                mel[:32, 8:, 0] = -1.5
-                tac[:, 60:160, 60:160, 2] = 36
+            if self._step in (max(0, self.handoff_step - 2), max(0, self.handoff_step - 1)):
+                force_n = 4.5
+                if self._cue_sign > 0:
+                    mel[32:, 8:, 0] = -1.5
+                    tac[:, 60:160, 60:160, 0] = 220
+                else:
+                    mel[:32, 8:, 0] = -1.5
+                    tac[:, 60:160, 60:160, 2] = 36
 
+            extra.update(tactile=tac, tactile_raw=tac.copy(), audio_mel=mel)
         pc = rng.uniform(-0.1, 0.1, size=(256, 6)).astype(np.float32)
         pc[:, :3] += self._obj_pose[:3]
         pc[:, 3:] = 0.5
         return {
             "state": self._state.copy(),
             "images": imgs,
-            "tactile": tac,
-            "tactile_raw": tac.copy(),
+            **extra,
             "pointcloud": pc,
-            "audio_mel": mel,
             "object_poses": self._obj_pose.copy(),
             "peak_force_n": force_n,
             "variant_id": self._variant_id,

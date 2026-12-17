@@ -292,6 +292,12 @@ def train_twin26_policy(cfg: Twin26TrainConfig) -> dict[str, Any]:
         tactile_mode=tactile_mode,
     )
 
+    if train_ds.manifest.track == "geometric":
+        if not desc.supports_geometry_only or not train_ds.geometry_only:
+            raise ValueError("D-series training requires geometry-only data and a compatible method")
+        if execution_backend == "surrogate" and {"audio", "tactile"}.intersection(desc.modalities):
+            raise ValueError("This debug surrogate requires audio or touch. Use the geometric upstream path.")
+
     seed_all_generators(cfg.train_seed)
     device = torch.device(cfg.device)
     model = build_twin26_torch_model(

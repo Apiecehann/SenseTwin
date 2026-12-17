@@ -974,11 +974,17 @@ def publish_review(output, bundle, clouds, tactile_audit=None):
             for k, r in bundle["records"].items()
             if k != "T01-Windows"
             for e in r["episodes"].values()
-            if e.get("loadable")
+            if e.get("loadable") and e.get("modality_requirement") != "geometry_only"
         }
         hashes.update(
             c["archive"]["sha256"] for v in bundle["stats"]["d04_control_pairs"] for c in bundle["cabinet"][v]
         )
+        geometry = {
+            e["sha256"] for r in bundle["records"].values() for e in r["episodes"].values()
+            if e.get("loadable") and e.get("modality_requirement") == "geometry_only"
+        }
+        if set(audit.get("geometry_only", [])) != geometry:
+            raise ValueError("Geometry-only audit exclusions do not match verified D-series files")
         if set(audit["records"]) != hashes:
             raise ValueError("Tactile audit must cover exactly the verified pilot archives")
         bundle["tactile_audit"] = audit

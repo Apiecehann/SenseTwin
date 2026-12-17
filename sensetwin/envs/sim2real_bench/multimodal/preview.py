@@ -41,6 +41,34 @@ def cloud(points):
     return canvas
 
 
+def geometry_frames(ep, code, names):
+    """One RGB / axial depth column per camera and the recorded fused cloud."""
+    sensors = ep["observation.sensors"]
+    points = sensors["pointcloud_fused:workspace/values"]
+    stamp = ep["timestamp"][:]
+    width = 224 * len(names) + 448
+    for i, time in enumerate(stamp):
+        img = Image.new("RGB", (width, 496), "#0b1726")
+        draw = ImageDraw.Draw(img)
+        draw.text(
+            (10, 6), f"{code}   |   3D   /   PILOT   |   {i+1} of {len(stamp)}   |   t = {time:.3f} s",
+            fill="#c2eaff",
+        )
+        for j, name in enumerate(names):
+            label = name.replace("_", " ").title()
+            img.paste(panel(ep["observation.images." + name][i], label + "   /   RGB"), (224 * j, 24))
+            z = sensors["depth:" + name + "/values"][i]
+            gray = np.where(z > 0, np.clip(255.0 - z * 0.15, 0, 255), 0).astype("u1")
+            tile = panel(np.repeat(gray[:, :, None], 3, axis=2), label + "   /   Depth")
+            img.paste(tile, (224 * j, 248))
+        img.paste(panel(cloud(points[i]), "Fused XYZ + RGB   /   2048 points", 448), (width - 448, 24))
+        draw.text(
+            (10, 477), "30 Hz   /   Pre-action     |     Axial depth in mm, lighter is nearer     |     Simulation",
+            fill="#91aabe",
+        )
+        yield img
+
+
 def frames(ep, code, names, pads):
     s = ep["observation.sensors"]
     flow = "flow:jet" in s
@@ -234,13 +262,21 @@ def render_preview(path, report, dest):
     with tempfile.TemporaryDirectory(dir=dest) as temp, h5py.File(path, "r") as h:
         stage = Path(temp)
         ep = h["episode_0000"]
-        mic = ep["observation.sensors/audio:mic"]
-        pcm = mic["waveform"][:].astype(float)
-        # Float WAV normalization for the listening copy only. HDF5 retains original units.
-        gain = 0.9 / max(float(np.max(np.abs(pcm))), 1.0e-12)
-        with wave.open(str(stage / "source.wav"), "wb") as out:
-            out.setparams((1, 2, 48000, 0, "NONE", "NONE"))
-            out.writeframes((pcm * gain * 32767).round().astype("<i2").tobytes())
+        geometry_only = report.get("modality_requirement") == "geometry_only"
+        names = (
+            FLOW_CAMS if report["code"] == "A01" and not report["contacts"]
+            else CAMS[int(len(report["cameras"]) == 3)]
+        )
+        width = 224 * len(names) + 448 if geometry_only else 896
+        gain = None
+        if not geometry_only:
+            mic = ep["observation.sensors/audio:mic"]
+            pcm = mic["waveform"][:].astype(float)
+            # Float WAV normalization for the listening copy only. HDF5 retains original units.
+            gain = 0.9 / max(float(np.max(np.abs(pcm))), 1.0e-12)
+            with wave.open(str(stage / "source.wav"), "wb") as out:
+                out.setparams((1, 2, 48000, 0, "NONE", "NONE"))
+                out.writeframes((pcm * gain * 32767).round().astype("<i2").tobytes())
         cmd = [
             imageio_ffmpeg.get_ffmpeg_exe(),
             "-v",
@@ -248,15 +284,14 @@ def render_preview(path, report, dest):
             "-f",
             "rawvideo",
             "-s",
-            "896x496",
+            f"{width}x496",
             "-pix_fmt",
             "rgb24",
             "-framerate",
             "30",
             "-i",
             "pipe:0",
-            "-i",
-            str(stage / "source.wav"),
+            *([] if geometry_only else ["-i", str(stage / "source.wav")]),
             "-c:v",
             "libx264",
             "-threads",
@@ -267,10 +302,7 @@ def render_preview(path, report, dest):
             "veryfast",
             "-pix_fmt",
             "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
+            *(["-an"] if geometry_only else ["-c:a", "aac", "-b:a", "160k"]),
             "-movflags",
             "+faststart",
             str(stage / video.name),
@@ -278,14 +310,11 @@ def render_preview(path, report, dest):
         peak = report["peak_frame"]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
             try:
-                for i, frame in enumerate(
-                    frames(
-                        ep,
-                        path.stem,
-                        FLOW_CAMS if report["code"] == "A01" and not report["contacts"] else CAMS[int(len(report["cameras"]) == 3)],
-                        tuple(report["contacts"]),
-                    )
-                ):
+                stream = (
+                    geometry_frames(ep, path.stem, names)
+                    if geometry_only else frames(ep, path.stem, names, tuple(report["contacts"]))
+                )
+                for i, frame in enumerate(stream):
                     if i == peak:
                         frame.save(stage / still.name)
                     proc.stdin.write(frame.tobytes())

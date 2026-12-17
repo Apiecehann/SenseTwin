@@ -51,7 +51,7 @@ RAW_AUDIO_GROUPS = {
 }
 
 
-def pilot_layout(task, arm_pilot=None):
+def pilot_layout(task, arm_pilot=None, *, historical_pads=False):
     if arm_pilot is not None:
         if PILOTS.get(task.code) != arm_pilot:
             raise ValueError("Unknown whole-arm pilot")
@@ -70,17 +70,21 @@ def pilot_layout(task, arm_pilot=None):
     if task.code == "A05":
         return "prescribed_tool", 16, 13, PAD_IDS
     dim = FIXTURES.get(task.code, 14 if dual else 8)
+    if task.track == "geometric" and not historical_pads:
+        return "joint", dim, dim, ()
     return ("jaw_fixture" if task.code in FIXTURES else "joint"), dim, dim, tuple(range(4 if dual else 2))
 
 
-def read_native(path, dual):
+def read_native(path, dual, *, geometry_only=False):
     with np.load(path / "pilot.npz", allow_pickle=False) as src:
         data = {k: src[k] for k in src.files}
-    with np.load(path / "contact_stream.npz", allow_pickle=False) as trace:
+    trace_name = "camera_stream.npz" if (path / "camera_stream.npz").is_file() else "contact_stream.npz"
+    with np.load(path / trace_name, allow_pickle=False) as trace:
         data["K"], data["T"], data["timing"] = newton_rig(data, trace)
-        data["contacts"] = newton_contacts(trace, len(data["x"]), dual)
-        data["jaw"] = trace["jaw_force_n"]
-        data["phase"] = trace["phase"]
+        if not geometry_only and trace_name == "contact_stream.npz":
+            data["contacts"] = newton_contacts(trace, len(data["x"]), dual)
+            data["jaw"] = trace["jaw_force_n"]
+            data["phase"] = trace["phase"]
         data["render"] = json.loads(str(trace["render"]))
         data["render"]["original_depth_label"] = json.loads(str(data["specs"]))["depth:scene"][
             "coordinate_frame"
@@ -89,7 +93,7 @@ def read_native(path, dual):
     data["state"] = codec.sim_state_to_policy_state(data["x"])
     data["target"] = _decode_policy_actions(data["action"], data["x"].shape[-1], codec)
     data["source"] = "newton_ovrtx_pre_action"
-    data["hashes"] = {name: digest(path / name) for name in ("pilot.npz", "contact_stream.npz")}
+    data["hashes"] = {name: digest(path / name) for name in ("pilot.npz", trace_name)}
     return data
 
 
@@ -103,7 +107,7 @@ def save(parent, key, values):
     )
 
 
-def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=False):
+def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=False, geometry_only=False):
     dual = task.embodiment == "piper_neote"
     n = len(data["state"])
     sensors = group.create_group("observation.sensors")
@@ -124,7 +128,9 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     pix = pc.create_dataset("source_pixel", (n, 2048), dtype="i4", chunks=(1, 2048), compression="lzf")
     for k in range(n):
         xyz[k], pix[k] = fuse(data["rgb"][k], data["depth_mm"][k], data["T"][k], directions, k)
-    pad_ids = pilot_layout(task, data["render"].get("arm_pilot"))[3]
+    if geometry_only:
+        return
+    pad_ids = pilot_layout(task, data["render"].get("arm_pilot"), historical_pads=True)[3]
     if task.code == "A01":
         flow = sensors.create_group("flow:jet")
         flow.attrs.update(units="mL/s", columns="outlet arrival")
@@ -242,7 +248,15 @@ def write_sensors(group, data, task, directions, device, *, cabinet_diagnostic=F
     save(mic, "values", mel)
 
 
-def write_shard(output, task, record, data, *, episode, instruction, device="cuda:0", cabinet_failure=None):
+def write_shard(
+    output, task, record, data, *, episode, instruction, device="cuda:0",
+    cabinet_failure=None, historical_stack=False,
+):
+    if historical_stack and task.code != "D01":
+        raise ValueError("Only the archived stack comparison uses historical sensors")
+    geometry_only = task.track == "geometric" and cabinet_failure is None and not historical_stack
+    if geometry_only and any(key in data for key in ("stack", "pcm", "jaw", "contacts")):
+        raise ValueError("Expected a camera-only D-series source")
     if (
         record.get("passed") is not True
         or record.get("code") != task.code
@@ -313,6 +327,8 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             hardware_calibrated=False,
         ),
     )
+    if geometry_only:
+        meta["sim2real_contract"]["modality_requirement"] = "geometry_only"
     if arm_pilot:
         meta["robot"] = dict(
             name=protocol(task.code, arm_pilot).ASSEMBLY, registry_embodiment=task.embodiment
@@ -387,7 +403,27 @@ def write_shard(output, task, record, data, *, episode, instruction, device="cud
             ):
                 if key in data:
                     ep["native/" + key] = data[key]
-        write_sensors(ep, data, task, directions, device, cabinet_diagnostic=cabinet_failure is not None)
+        write_sensors(
+            ep, data, task, directions, device,
+            cabinet_diagnostic=cabinet_failure is not None, geometry_only=geometry_only,
+        )
+
+
+def check_geometry_profile(h, report):
+    """Only validated D-series camera-only records are exempt from touch and audio audits."""
+    meta = json.loads(h.attrs["manifest"])
+    task = resolve_task(meta["source"]["task_id"])
+    names = CAMS[int(task.embodiment == "piper_neote")]
+    ep = h["episode_0000"]
+    if (
+        task.track != "geometric"
+        or task.code != report["code"]
+        or meta["space"] != "joint"
+        or meta["sim2real_contract"].get("modality_requirement") != "geometry_only"
+        or set(ep["observation.sensors"]) != {"pointcloud_fused:workspace", *("depth:" + name for name in names)}
+        or set(ep["native"]) != {"state", "command"}
+    ):
+        raise ValueError("Invalid D-series geometry-only archive")
 
 
 def readback(path, *, expected=None, cabinet_failure=None):
@@ -426,7 +462,8 @@ def readback(path, *, expected=None, cabinet_failure=None):
 
             verify_swipe(ep, meta)
         arm_pilot = meta.get("render", {}).get("arm_pilot")
-        space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot)
+        geometry_only = meta["sim2real_contract"].get("modality_requirement") == "geometry_only"
+        space, state_dim, action_dim, pad_ids = pilot_layout(task, arm_pilot, historical_pads=not geometry_only)
         if arm_pilot:
             protocol(task.code, arm_pilot).verify_archive(ep, meta)
         if task.code in ("T01", "T04", "T05"):
@@ -490,6 +527,32 @@ def readback(path, *, expected=None, cabinet_failure=None):
                 points, cloud["values"][i], rtol=0, atol=1e-6
             ):
                 raise ValueError("Point cloud disagrees with RGB-D and pose")
+        if geometry_only:
+            check_geometry_profile(h, src)
+            if (
+                diagnostic
+                or cloud["values"].shape != (n, 2048, 6)
+                or cloud["source_pixel"].shape != (n, 2048)
+            ):
+                raise ValueError("Invalid D-series geometry-only archive")
+            # A contact peak is undefined for this track. Use the midpoint for the preview.
+            active = n // 2
+            ds = Twin26WindowDataset(path, require_track_modalities=True, inspect_pilot=True)
+            item = ds[active]
+            if (
+                len(ds) != n or not ds.manifest.has_pointcloud or ds.manifest.has_audio
+                or ds.manifest.has_tactile or set(item["images"]) != set(names)
+                or not np.array_equal(item["actions"][0].numpy(), ep["action"][active])
+                or not np.array_equal(item["pointcloud"].numpy(), cloud["values"][active])
+            ):
+                raise ValueError("Loader lost D-series observations or action alignment")
+            return dict(
+                code=task.code, frames=n, contacts={}, excluded=None, cameras=camstats,
+                audio=None, modality_requirement="geometry_only",
+                shape={k: list(item[k].shape) for k in ("state", "actions", "pointcloud")},
+                peak_frame=active, preview_selection="midpoint", render=meta["render"], source=src,
+                sha256=digest(Path(path)), loadable=True, training_admitted=False,
+            )
         pcm = s["audio:mic/waveform"][:]
         if (
             s["audio:mic"].attrs["sample_rate"] != 48000
@@ -605,7 +668,10 @@ def read_replay(source, path, code):
     from .geometry import pinhole
 
     with np.load(path, allow_pickle=False) as replay:
-        data = {k: replay[k] for k in replay.files}
+        data = {
+            k: replay[k] for k in replay.files
+            if not (code in ("D05", "D07", "D08") and k == "contacts")
+        }
     if code == "T08":
         data["x"] = data.pop("robot")
         n = len(data["x"])

@@ -107,6 +107,13 @@ class ExternalFoundationBridge:
     ) -> dict[str, Any]:
         """Verifies ``>=224x224`` HDF5 archive and exports upstream-specific post-training metadata & shards."""
         manifest = verify_twin26_dataset(h5_path, split_seed=split_seed, require_track_modalities=False)
+        if manifest.track == "geometric":
+            from .registry import TWIN26_POLICIES
+
+            if not TWIN26_POLICIES[self.spec.policy_id].supports_geometry_only:
+                raise ValueError("This method requires sensors outside the 3D series")
+            if not manifest.has_pointcloud or manifest.has_tactile or manifest.has_audio:
+                raise ValueError("Export a geometry-only D-series dataset")
         codec = codec_for_robot_mode(manifest.robot_mode)
         layout = ActionLayout.from_dict(manifest.action_layout)
         target_dir = Path(out_dir)

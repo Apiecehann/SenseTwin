@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
+from sensetwin.envs.sim2real_bench.catalog import infer_track_from_task_id
 from sensetwin.learning.twin26.official import verified_evidence
 from sensetwin.learning.twin26.adapter import UnifiedTwin26PolicyAdapter
 from sensetwin.learning.twin26.contracts import (
@@ -107,6 +108,7 @@ class Twin26ClosedLoopEvaluator:
         *,
         seed: int,
         step: int,
+        geometry_digest: str | None = None,
     ) -> HandoffFingerprint:
         if "object_poses" not in obs or obs["object_poses"] is None:
             raise ValueError("paired_contact_start requires explicit physical 'object_poses' in observation")
@@ -119,7 +121,7 @@ class Twin26ClosedLoopEvaluator:
             handoff_step=int(step),
             robot_state=st.copy(),
             object_poses=obj.copy(),
-            history_digest=compute_event_bank_digest(bank),
+            history_digest=geometry_digest or compute_event_bank_digest(bank),
         )
 
     def run_single_episode(
@@ -140,6 +142,9 @@ class Twin26ClosedLoopEvaluator:
         if intervention not in CAUSAL_INTERVENTIONS:
             raise ValueError(f"Unknown intervention {intervention!r}")
 
+        geometry_only = infer_track_from_task_id(self.task_id) == "geometric"
+        if geometry_only and intervention != "clean":
+            raise ValueError("Audio and touch interventions are disabled for the 3D series")
         env = self.env_factory()
         is_synthetic = bool(getattr(env, "IS_SYNTHETIC", False))
         try:
@@ -158,7 +163,20 @@ class Twin26ClosedLoopEvaluator:
                 intervention="clean",
                 seed=seed,
             )
-            adapter.reset(seed=seed)
+            geometry_history = hashlib.sha256()
+
+            def record_prefix(frame):
+                if geometry_only:
+                    for value in (frame["state"], frame["pointcloud"], *(
+                        frame["images"][name] for name in sorted(frame["images"])
+                    )):
+                        geometry_history.update(np.ascontiguousarray(value).tobytes())
+                else:
+                    mel_arr = np.asarray(frame["audio_mel"], dtype=np.float32)
+                    mel2d = mel_arr[:, :, 0] if mel_arr.ndim == 3 else mel_arr
+                    prefix_bank.push_tick(mel2d, np.asarray(frame["tactile"], dtype=np.uint8))
+
+            adapter.reset(seed=seed, geometry_only=geometry_only)
             adapter.event_bank.intervention = intervention
             if donor_mel_frames is not None:
                 adapter.attach_raw_swap_donors(
@@ -177,17 +195,16 @@ class Twin26ClosedLoopEvaluator:
 
             if mode == "paired_contact_start":
                 while step < min(self.handoff_step, self.max_steps) and not done:
-                    mel_arr = np.asarray(obs["audio_mel"], dtype=np.float32)
-                    mel2d = mel_arr[:, :, 0] if mel_arr.ndim == 3 else mel_arr
-                    prefix_bank.push_tick(mel2d, np.asarray(obs["tactile"], dtype=np.uint8))
+                    record_prefix(obs)
                     adapter.observe_tick(obs, update_event_bank=False, notify_worker=False)
                     obs, done, info = env.step_expert()
                     step += 1
 
-                mel_arr = np.asarray(obs["audio_mel"], dtype=np.float32)
-                mel2d = mel_arr[:, :, 0] if mel_arr.ndim == 3 else mel_arr
-                prefix_bank.push_tick(mel2d, np.asarray(obs["tactile"], dtype=np.uint8))
-                fingerprint = self._capture_fingerprint(obs, prefix_bank, seed=seed, step=step)
+                record_prefix(obs)
+                fingerprint = self._capture_fingerprint(
+                    obs, prefix_bank, seed=seed, step=step,
+                    geometry_digest=geometry_history.hexdigest()[:24] if geometry_only else None,
+                )
 
                 if reference_fingerprint is not None:
                     _, handoff_match_report = reference_fingerprint.compare(fingerprint)

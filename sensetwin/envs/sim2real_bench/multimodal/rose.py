@@ -47,23 +47,6 @@ def palette(name):
     return [0.12, 0.14, 0.15]
 
 
-def observe_contacts(model, d, step):
-    out = []
-    force = np.zeros(6)
-    for i in range(d.ncon):
-        contact = d.contact[i]
-        for side, label in enumerate(("left_pad", "right_pad")):
-            pad = model.geom(label).id
-            if pad not in contact.geom:
-                continue
-            mj.mj_contactForce(model, d, i, force)
-            if force[0] <= 0:
-                continue
-            local = d.geom(pad).xmat.reshape(3, 3).T @ (contact.pos - d.geom(pad).xpos)
-            out.append([step, side, local[0] * 1000, local[2] * 1000, force[0]])
-    return out
-
-
 def capture(xml: Path, source: Path, dest: Path):
     if mj.__version__ != "3.4.0":
         raise ValueError("D05 requires MuJoCo 3.4.0")
@@ -94,7 +77,7 @@ def capture(xml: Path, source: Path, dest: Path):
     fixed = lab_pose()
     fov = [FOV, WRIST_FOV]
     extrinsics = []
-    images, depths, contacts = [], [], []
+    images, depths = [], []
     max_err = 0.0
     with mj.Renderer(model, height=224, width=224, max_geom=2000) as renderer:
         for k in range(n * 40):
@@ -104,8 +87,6 @@ def capture(xml: Path, source: Path, dest: Path):
                 if not np.isfinite(err) or err > 1e-7:
                     raise ValueError(f"D05 diverged at {i}: {err}")
                 max_err = max(max_err, float(err))
-                if i:
-                    contacts.extend(observe_contacts(model, d, i))
                 observer.qpos[:] = d.qpos
                 mj.mj_forward(model, observer)
                 cameras = [fixed, look_at(*wrist[i])]
@@ -114,13 +95,11 @@ def capture(xml: Path, source: Path, dest: Path):
                 depths.append(np.stack([x[1] for x in pair]))
                 extrinsics.append(cameras)
                 if i % 100 == 0:
-                    print("D05", i, round(err, 10), len(contacts), flush=True)
+                    print("D05", i, round(err, 10), flush=True)
             bias[:13] = acc[k] + rate**2 * (q[k] - d.qpos[:13]) + 2 * rate * (v[k] - d.qvel[:13])
             mj.mj_mulM(model, d, torque, bias)
             d.ctrl[:] = d.qfrc_bias[:13] + torque[:13]
             mj.mj_step(model, d)
-    if not contacts:
-        raise ValueError("No observed D05 pad forces")
     with dest.open("xb") as f:
         np.savez_compressed(
             f,
@@ -128,7 +107,6 @@ def capture(xml: Path, source: Path, dest: Path):
             depth_mm=depths,
             T=extrinsics,
             fov=fov,
-            contacts=contacts,
             max_q_error=max_err,
             index=np.arange(n),
         )

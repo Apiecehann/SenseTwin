@@ -4,7 +4,6 @@
   "protocol": {
     "experiment_mode": "official",
     "image_resolution_hw": [224, 224],
-    "tactile_resolution_hw": [224, 224],
     "chunk_size": 8,
     "execute_steps": 4,
     "control_hz": 30,
@@ -24,8 +23,7 @@
     "lift3d_fm",
     "spatialvla_joint8",
     "bridgevla_joint8",
-    "fastwam",
-    "ours_event_query_sa"
+    "fastwam"
   ],
   "tasks": [
     "3d_01_stack_blocks_three",
