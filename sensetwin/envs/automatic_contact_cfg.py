@@ -33,6 +33,8 @@ class AutomaticContactCfg:
     world_frame: dict | None = None
     summary_capacity: int = 4096
     impact_run_capacity: int = 4096
+    capture_substeps: bool = False
+    substep_force_capacity: int = 262144
     impact_closing_speed_m_s: float = 0.05
     impact_normal_impulse_ns: float = 0.01
     impact_peak_force_n: float = 10.0
@@ -78,6 +80,9 @@ class AutomaticContactCfg:
         _external_overlap(self)
         _summary_capacity(self.summary_capacity)
         _summary_capacity(self.impact_run_capacity)
+        _summary_capacity(self.substep_force_capacity)
+        if not isinstance(self.capture_substeps, bool):
+            raise ValueError("capture_substeps must be a bool")
         if set(self.body_to_member) != set(self.body_members.values()):
             raise ValueError(
                 "body_to_member must cover exactly the acoustic members")

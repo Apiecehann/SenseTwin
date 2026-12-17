@@ -29,7 +29,8 @@ class LatestContactRecorder:
     """Keep only the latest solved substep until the next CPU drain."""
 
     def __init__(self, manager=None, event=None, summary_capacity=4096,
-                 impact_run_capacity=4096):
+                 impact_run_capacity=4096, *, capture_substeps=False,
+                 substep_force_capacity=262144):
         self._manager = manager or resolve_symbol("NewtonManager")[0]
         existing = getattr(self._manager, "automatic_contact_recorder", None)
         if existing is not None:
@@ -37,6 +38,8 @@ class LatestContactRecorder:
         event = event or resolve_symbol("PhysicsEvent")[0]
         self.summary_capacity = summary_capacity
         self.impact_run_capacity = impact_run_capacity
+        self.capture_substeps = capture_substeps
+        self.substep_force_capacity = substep_force_capacity
         self.handle = self._manager.register_callback(
             self._ready, event=event.PHYSICS_READY)
         self.ready = False
@@ -71,7 +74,9 @@ class LatestContactRecorder:
         self._allocate(model.body_count)
         self._acoustic_accumulator = PairAcousticAccumulator(
             self.device, self.summary_capacity,
-            impact_run_capacity=self.impact_run_capacity)
+            impact_run_capacity=self.impact_run_capacity,
+            capture_substeps=self.capture_substeps,
+            substep_force_capacity=self.substep_force_capacity)
         self._acoustic_accumulator.bind(model)
         from newton import Contacts
         self.solved = Contacts(
@@ -181,6 +186,11 @@ class LatestContactRecorder:
             raise RuntimeError("contact snapshot recorder is not ready")
         summary = self._acoustic_accumulator.read_acoustic_summary(time_s)
         return summary
+
+    def seek_acoustic_clock(self, time_s, sample_index):
+        """Anchor the next control interval before its first solver substep."""
+        if self._acoustic_accumulator is not None:
+            self._acoustic_accumulator.seek(time_s, sample_index)
 
     def _read_buffers(self, manager):
         state = manager.get_state_0()

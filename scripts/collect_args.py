@@ -101,6 +101,9 @@ def validate_audio_renderer(
     """Refuse unsupported PBR collection combinations before building env."""
     if audio_renderer(args) == "pbr":
         _validate_pbr_collection(args, canonical)
+    if getattr(args, "substep_forces", False):
+        if audio_renderer(args) != "pbr":
+            raise ValueError("--substep-forces requires --audio-renderer pbr")
 
 
 def _validate_pbr_collection(
@@ -210,6 +213,17 @@ def _add_sensor_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_audio_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--substep-forces",
+        action="store_true",
+        help="Record measured pair-substep forces in contact_substeps.npz.",
+    )
+    parser.add_argument(
+        "--substep-force-capacity",
+        type=int,
+        default=262144,
+        help="Maximum occupied pair-substep rows per control-step drain.",
+    )
     parser.add_argument(
         "--dub-audio",
         action="store_true",

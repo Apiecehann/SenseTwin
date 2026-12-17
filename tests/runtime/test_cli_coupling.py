@@ -168,3 +168,35 @@ def test_worldsonus_default_keeps_preset_audio(monkeypatch) -> None:
     assert calls[0]["include_audio"] is True
     assert configured.sensors.audio_entries() == (mic,)
     assert configured.sensors.automatic_contacts is None
+
+
+def test_substep_forces_are_opt_in_and_capacity_is_configurable(
+        monkeypatch) -> None:
+    from sensetwin.envs import registry
+    from sensetwin.sensors import presets
+    from sensetwin.sensors.kinds import SensorCfg
+
+    cfg = CubePlateCfg()
+    calls = []
+    monkeypatch.setattr(registry, "load_cfg", lambda _task: lambda: cfg)
+    monkeypatch.setattr(presets, "lab_real2sim_entries",
+                        lambda **kwargs: calls.append(kwargs) or ())
+    args = _args()
+    args.audio_renderer = "pbr"
+    configured = configure_collection(args, "SenseTwin-Sonic-Collide-v0", 1)
+    assert configured.sensors.automatic_contacts.capture_substeps is False
+    args.substep_forces = True
+    args.substep_force_capacity = 1234
+    configured = configure_collection(args, "SenseTwin-Sonic-Collide-v0", 1)
+    assert configured.sensors.automatic_contacts.capture_substeps is True
+    assert configured.sensors.automatic_contacts.substep_force_capacity == 1234
+
+
+def test_substep_forces_cli_requires_pbr() -> None:
+    from scripts.collect_args import validate_audio_renderer
+
+    args = _args()
+    args.audio_renderer = "worldsonus"
+    args.substep_forces = True
+    with pytest.raises(ValueError, match="requires --audio-renderer pbr"):
+        validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")

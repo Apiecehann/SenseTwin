@@ -250,7 +250,11 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
             recorder = LatestContactRecorder(summary_capacity=getattr(
                 automatic_cfg, "summary_capacity", 4096),
                 impact_run_capacity=getattr(
-                    automatic_cfg, "impact_run_capacity", 4096))
+                    automatic_cfg, "impact_run_capacity", 4096),
+                capture_substeps=getattr(
+                    automatic_cfg, "capture_substeps", False),
+                substep_force_capacity=getattr(
+                    automatic_cfg, "substep_force_capacity", 262144))
             self._automatic_contact_recorder = recorder
         try:
             self.preflight = preflight_launch(
@@ -346,9 +350,22 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         from sensetwin.envs.audio_source import prepare_audio_source
 
         prepare_audio_source(self)
+        self.prepare_automatic_contacts()
         result = super().step(*args, **kwargs)
         self.capture_automatic_contacts()
         return result
+
+    def prepare_automatic_contacts(self) -> None:
+        """Anchor exact substep clocks at the pre-physics control boundary."""
+        runtime = self._automatic_contact_runtime
+        recorder = getattr(self, "_automatic_contact_recorder", None)
+        if runtime is None or recorder is None:
+            return
+        if not getattr(recorder, "capture_substeps", False):
+            return
+        steps = float(self.sim.get_physics_step_count())
+        now = steps * float(self.cfg.sim.dt)
+        recorder.seek_acoustic_clock(now, runtime.sample_index)
 
     def capture_automatic_contacts(
         self, time_s: float | None = None, duration_s: float | None = None,
