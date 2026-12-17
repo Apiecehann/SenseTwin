@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import copy
 from dataclasses import dataclass, field
 import hashlib
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -194,6 +195,7 @@ def test_streaming_manifest_has_fixed_metrics(tmp_path, monkeypatch):
     opened.pre_roll_start_sample = 0
     opened.start_sample = 0
     opened.observation = opened
+    opened.events = (SimpleNamespace(time_s=0.0, energy_j=1.0),)
     opened.stop_sample = 24000
     reader = type("Reader", (), {"iter_windows": lambda self: iter(
         (opened,))})()
@@ -221,6 +223,9 @@ def test_streaming_manifest_has_fixed_metrics(tmp_path, monkeypatch):
     assert result.metrics["pair_plan_limit"] == 64
     assert result.metrics["facet_plan_limit"] == 16
     assert result.apply_hash == ""
+    assert result.metrics["active_friction_window_count"] == 0
+    assert result.metrics["active_friction_contiguous_runs"] == 0
+    assert result.metrics["friction_silence_ratio"] == 0.0
 
 
 def test_final_tail_is_clipped_to_episode(tmp_path):
@@ -258,6 +263,7 @@ def test_apply_manifest_hashes_and_four_argument_transformer(
     obs_path.write_bytes(b"observation")
     opened = Window(48000, np.zeros(48000))
     opened.observation = opened
+    opened.events = (SimpleNamespace(time_s=0.0, energy_j=1.0),)
     opened.start_sample = 0
     opened.stop_sample = 48000
     reader = type("Reader", (), {"iter_windows": lambda self: iter(
