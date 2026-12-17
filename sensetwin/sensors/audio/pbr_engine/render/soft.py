@@ -4,13 +4,11 @@ from __future__ import annotations
 import math
 import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
-from ..physics.bodies import BodyGeometrySpec
 from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
 from ..physics.bank import ModalBank
 from .kernels.modes import (
     band_filter, current_listener, listener_anchor, project_source,
 )
-from ..physics.body import compile_body_resonator
 from .kernels.soft import compliant_rubbing
 from .kernels.soft_deform import deforming_pressure
 from .kernels.deform import flexural_release, shell_buckling
@@ -103,6 +101,9 @@ class SoftMixin:
         return pcm_samples(y), {"mechanism":sub,"events_count":len(obs.events)}
 
     def _fracture_cascade(self, obs, moving, wall, bank):
+        from ..physics.bodies import BodyGeometrySpec
+        from ..physics.body import compile_body_resonator
+
         if obs.soft_submode == "wood_cleave":
             # Longitudinal splitting launches a flexural wave into each half.
             # Delay the smaller fibre failures by crack travel across the grain.

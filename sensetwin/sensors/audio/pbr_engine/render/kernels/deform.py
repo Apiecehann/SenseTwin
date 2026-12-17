@@ -4,7 +4,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE
-from ...physics.impact.radiation_steps import piston_radiation_resistance
 from ...material.si.catalog import resolve_si_material
 from scipy.signal import lfilter
 
@@ -16,6 +15,8 @@ def surface_radiation_efficiency(material, area, gauge, frequency):
     """Radiated share of a bending patch from air and intrinsic resistance."""
     if area <= 0.0 or gauge <= 0.0 or frequency <= 0.0:
         return 0.0
+    from ...physics.impact.radiation_steps import piston_radiation_resistance
+
     radiation = piston_radiation_resistance(area, frequency)
     modal_mass = material.density_kg_m3 * area * gauge / 4.0
     intrinsic = (2 * math.pi * frequency * modal_mass

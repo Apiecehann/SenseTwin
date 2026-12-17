@@ -4,9 +4,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR
-from ...physics.bodies import BodyGeometrySpec
-from ...physics.body import compile_body_resonator
-from ...physics.slide.fields import aperture_radiation
 from ...physics.modal.plate import plate_work_fraction
 from scipy.signal import lfilter
 
@@ -59,6 +56,10 @@ def patch_traction(force, cutoff, sr):
 
 def joint_panel_pressure(obs, moving, wall, work, sr):
     """Stick-slip work excites flexure of the mounted assembly."""
+    from ...physics.bodies import BodyGeometrySpec
+    from ...physics.body import compile_body_resonator
+    from ...physics.slide.fields import aperture_radiation
+
     dims = obs.specimen_dims_m or obs.support_dims_m
     if dims is None:
         return np.zeros(obs.n_samples)
