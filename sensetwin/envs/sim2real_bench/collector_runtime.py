@@ -19,7 +19,11 @@ from sensetwin.envs.sim2real_bench.collector_entities import (
     object_speed,
 )
 from sensetwin.envs.sim2real_bench.collector_hdf5 import EpisodeCapture
-from sensetwin.envs.sim2real_bench.collector_record import record_success
+from sensetwin.envs.sim2real_bench.collector_record import (
+    enable_contact_audio,
+    read_contact_audio,
+    record_success,
+)
 from sensetwin.envs.sim2real_bench.collector_runtime_report import (
     attempt_summary,
     print_attempt,
@@ -147,6 +151,7 @@ def _run_attempt(
     started = time.monotonic()
     env.reset(seed=seed, env_ids=[0])
     env.settle(8)
+    enable_contact_audio(env)
     ctx = env.context(0)
     controller = task.controller_factory(ctx)
     capture = EpisodeCapture()
@@ -158,6 +163,7 @@ def _run_attempt(
     forces: list[float] = []
     speeds: list[float] = []
     activities: list[float] = []
+    impacts: list[Any] = []
     previous = entity_positions(env)
     specs = sensed_specs(env, modalities=("rgb", "depth"))
     diverged = False
@@ -176,6 +182,7 @@ def _run_attempt(
             forces,
             speeds,
             activities,
+            impacts,
             previous,
             specs,
             headless=headless,
@@ -201,6 +208,7 @@ def _run_attempt(
         "forces": np.asarray(forces, dtype=np.float64),
         "speeds": np.asarray(speeds, dtype=np.float64),
         "activities": np.asarray(activities, dtype=np.float64),
+        "impacts": impacts,
         "events": list(ctx.custom_events),
         "seed": seed,
         "spec": ctx.ep_spec,
@@ -216,6 +224,7 @@ def _run_step(
     forces: list[float],
     speeds: list[float],
     activities: list[float],
+    impacts: list[Any],
     previous: dict[str, Any],
     specs: dict[str, Any],
     *,
@@ -227,9 +236,11 @@ def _run_step(
     if _controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
+    step_impacts, slip = read_contact_audio(env)
+    impacts.extend(step_impacts)
     peak_pair, peak_pad = force_peaks(env)
     speed = object_speed(env, previous)
-    active = activity(ctx, peak_pair, speed)
+    active = activity(ctx, peak_pair, speed, slip)
     times.append(float(ctx.time_s))
     forces.append(peak_pair)
     speeds.append(speed)

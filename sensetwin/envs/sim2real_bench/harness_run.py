@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from sensetwin.envs.sensed import read_sensed
+from sensetwin.envs.sim2real_bench.collector_record import (
+    enable_contact_audio,
+    read_contact_audio,
+)
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
     capture_visuals,
@@ -29,7 +33,7 @@ from sensetwin.envs.sim2real_bench.harness_observer import (
 from sensetwin.envs.sim2real_bench.harness_state import PreviewState
 
 PRESENTATION_FILE: str = "presentation.json"
-"""The render statement and montage layout a preview writes beside its video."""
+"""The render statement and montage layout written beside the video."""
 
 
 def execute_preview(
@@ -47,6 +51,7 @@ def execute_preview(
     """Runs one scripted demonstration and returns its outcome buffers."""
     env.reset(seed=int(seed or 0), env_ids=[0])
     env.settle(8)
+    enable_contact_audio(env)
     ctx = env.context(0)
     controller = task.controller_factory(ctx)
     steps = total_steps(task, max_steps)
@@ -113,9 +118,11 @@ def run_step(
     if controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
+    impacts, slip = read_contact_audio(env)
+    state.contact_impacts.extend(impacts)
     pair, pads = force_peaks(env)
     speed = object_speed(env, previous)
-    active = activity(ctx, max(pair.values(), default=0.0), speed)
+    active = activity(ctx, max(pair.values(), default=0.0), speed, slip)
     state.append_driver(
         ctx,
         pair=max(pair.values(), default=0.0),

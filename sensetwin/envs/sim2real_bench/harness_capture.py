@@ -165,10 +165,9 @@ def force_peaks(
     return pair, pads
 
 
-def activity(ctx: Any, force: float, speed: float) -> float:
+def activity(ctx: Any, force: float, speed: float, slip: float = 0.0) -> float:
     """Returns the scripted or physical activity score."""
+    del force, speed
     if ctx.custom_activity > 0.0:
         return float(ctx.custom_activity)
-    if force > 0.25 and speed > 0.025:
-        return float(min(1.0, speed / 0.15))
-    return 0.0
+    return float(max(0.0, slip))

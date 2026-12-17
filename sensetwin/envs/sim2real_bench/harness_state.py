@@ -7,6 +7,11 @@ from typing import Any
 
 import numpy as np
 
+from sensetwin.envs.sim2real_bench.collector_record import (
+    impact_export,
+    impulse_payload,
+)
+
 
 class PreviewState:
     """Mutable buffers for one scripted preview."""
@@ -33,6 +38,7 @@ class PreviewState:
         self.best_score = -1.0
         self.pointcloud_count = 0
         self.impulses: list[tuple[float, float, str]] = []
+        self.contact_impacts: list[Any] = []
 
     def append_driver(
         self,
@@ -61,9 +67,7 @@ class PreviewState:
         times = np.asarray(self.times, dtype=np.float64)
         forces = np.asarray(self.forces, dtype=np.float64)
         speeds = np.asarray(self.speeds, dtype=np.float64)
-        impulses = list(custom_events)
-        impulses.extend(_impulses(times, forces, speeds))
-        impulses.sort(key=lambda item: item[0])
+        impulses = impulse_payload(custom_events, self.contact_impacts)
         self.impulses = impulses
         np.savez(
             output / "contact_driver.npz",
@@ -81,6 +85,7 @@ class PreviewState:
                 dtype=np.float64,
             ),
             duration_s=np.asarray([task.duration_s], dtype=np.float64),
+            **impact_export(self.contact_impacts),
         )
         if self.best_tactile is not None:
             self._write_tactile(output)
@@ -108,59 +113,6 @@ class PreviewState:
                 pad.diagnostics.native_depth_m * 1000.0
             )
         np.savez_compressed(output / "tactile_stream.npz", **payload)
-
-
-def _impulses(
-    times: np.ndarray,
-    forces: np.ndarray,
-    speeds: np.ndarray,
-) -> list[tuple[float, float, str]]:
-    events = []
-    delta = np.diff(forces, prepend=0.0)
-    last = -1.0
-    for index in range(4, len(delta)):
-        event = _impact_event(
-            delta[index],
-            speeds[index],
-            forces[index - 1],
-            times[index],
-            last,
-        )
-        if event is None:
-            continue
-        events.append(event)
-        last = float(times[index])
-    return events
-
-
-def _impact_event(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> tuple[float, float, str] | None:
-    if not _is_impact(force_delta, speed, previous_force, time_s, last_time):
-        return None
-    energy = min(
-        0.08,
-        max(0.002, 0.0018 * force_delta * (0.15 + speed)),
-    )
-    return float(time_s), float(energy), "contact_impact"
-
-
-def _is_impact(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> bool:
-    if force_delta <= 2.0:
-        return False
-    if speed <= 0.025 and previous_force >= 0.25:
-        return False
-    return time_s - last_time >= 0.12
 
 
 def report(

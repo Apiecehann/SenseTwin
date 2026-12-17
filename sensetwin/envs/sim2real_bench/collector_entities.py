@@ -1,4 +1,4 @@
-"""Entity motion and contact readings for Bench collection."""
+"""Entity motion and canonical contact readings for Bench audio."""
 
 from __future__ import annotations
 
@@ -77,15 +77,120 @@ def _advance_speeds(
     return speed
 
 
-def activity(ctx: Any, force: float, speed: float) -> float:
+def activity(ctx: Any, force: float, speed: float, slip: float = 0.0) -> float:
     """Returns the scripted or physical activity score."""
+    del force, speed
     if ctx.custom_activity > 0.0:
         return float(ctx.custom_activity)
-    if force > 0.25 and speed > 0.025:
-        return float(min(1.0, speed / 0.15))
-    return 0.0
+    return float(max(0.0, slip))
 
 
 def is_divergence(error: Exception) -> bool:
     text = str(error).lower()
     return "not finite" in text or "nan" in text
+
+
+def contact_pair_specs(pairs, labels: tuple[str, ...]) -> dict:
+    specs = {}
+    for name, first, second in pairs:
+        first_shapes = {index for index, label in enumerate(labels)
+                        if any(word in label for word in first)}
+        second_shapes = {index for index, label in enumerate(labels)
+                         if any(word in label for word in second)}
+        specs[str(name)] = (first_shapes, second_shapes)
+    return specs
+
+
+def array_values(value: Any) -> np.ndarray | None:
+    if value is None:
+        return None
+    if hasattr(value, "detach"):
+        value = value.detach().cpu()
+    return np.asarray(getattr(value, "numpy", lambda: value)(),
+                      dtype=np.float64).copy()
+
+
+def index_values(value: Any) -> np.ndarray:
+    array = array_values(value)
+    if array is None:
+        return np.empty(0, dtype=np.int64)
+    return array.astype(np.int64)
+
+
+def valid_body_state(poses: Any, twists: Any) -> tuple | None:
+    if poses is None or twists is None:
+        return None
+    if not _valid_body_shapes(poses, twists):
+        return None
+    return poses, twists
+
+
+def _valid_body_shapes(poses: np.ndarray, twists: np.ndarray) -> bool:
+    valid = poses.ndim == 2 and poses.shape[1] == 7
+    return valid and twists.shape == (poses.shape[0], 6)
+
+
+def contact_arrays(manager: Any) -> dict | None:
+    try:
+        contacts = manager.get_contacts()
+        arrays = {
+            name: array_values(getattr(contacts, name, None))
+            for name in (
+                "rigid_contact_shape0", "rigid_contact_shape1",
+                "rigid_contact_point0", "rigid_contact_point1",
+                "rigid_contact_normal", "force",
+            )
+        }
+        count = array_values(contacts.rigid_contact_count)
+        if not _ready_contacts(count, arrays):
+            return None
+        arrays["count"] = min(
+            max(0, int(count.reshape(-1)[0])),
+            len(arrays["rigid_contact_shape0"]),
+        )
+        return arrays
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+def _ready_contacts(count, arrays) -> bool:
+    if not _valid_count(count):
+        return False
+    if any(value is None for value in arrays.values()):
+        return False
+    return _valid_contact_shapes(arrays)
+
+
+def _valid_count(count) -> bool:
+    return count is not None and count.size > 0
+
+
+def _valid_contact_shapes(arrays: dict) -> bool:
+    shapes = [value.shape for value in arrays.values()]
+    if not _valid_contact_dimensions(shapes):
+        return False
+    return _valid_contact_widths(shapes)
+
+
+def _valid_contact_dimensions(shapes: list) -> bool:
+    if any(len(shape) != 1 for shape in shapes[:2]):
+        return False
+    if any(len(shape) != 2 for shape in shapes[2:]):
+        return False
+    return len({shape[0] for shape in shapes}) == 1
+
+
+def _valid_contact_widths(shapes: list) -> bool:
+    widths = (3, 3, 3, 6)
+    return all(shape[1] == width
+               for shape, width in zip(shapes[2:], widths))
+
+
+def contact_world_rows(
+    world: int, contacts: dict, shape_world: np.ndarray,
+) -> list:
+    indices = np.flatnonzero(shape_world == world)
+    count = contacts["count"]
+    return [index for index in range(count)
+            if int(contacts["rigid_contact_shape0"][index]) in indices
+            or int(contacts["rigid_contact_shape1"][index]) in indices]

@@ -1,0 +1,94 @@
+"""Contact observer and automatic-contact lifecycle for Bench scenes."""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from sensetwin.envs.sim2real_bench.audio_contact_samples import (
+    ContactAudioObserver,
+)
+
+
+class ContactAudioLifecycle:
+    """Own optional contact sampling across batched episode resets."""
+
+    def _reset_automatic_contacts(self) -> None:
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is not None:
+            runtime.reset()
+
+    def capture_automatic_contacts(self) -> None:
+        """Drain solved contacts outside physics after one control advance."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is None:
+            return
+        steps = int(self.sim.get_physics_step_count())
+        duration = float(self.cfg.sim.dt) * int(self.cfg.decimation)
+        runtime.capture(self.sim.physics_manager, steps * duration, duration)
+
+    def prepare_automatic_contacts(self) -> None:
+        """Anchor exact substep clocks before physics advances."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        recorder = getattr(self, "_automatic_contact_recorder", None)
+        if runtime is None or recorder is None:
+            return
+        if not getattr(recorder, "capture_substeps", False):
+            return
+        steps = int(self.sim.get_physics_step_count())
+        recorder.seek_acoustic_clock(steps * float(self.cfg.sim.dt),
+                                     runtime.sample_index)
+
+    def save_automatic_contacts(self, path) -> None:
+        """Save automatic-contact evidence when this scene enabled it."""
+        runtime = getattr(self, "_automatic_contact_runtime", None)
+        if runtime is not None:
+            runtime.save(path)
+
+    def _reset_contact_audio(self, ids: Iterable[int]) -> None:
+        observer = getattr(self, "_contact_audio_observer", None)
+        if observer is None:
+            return
+        worlds = [int(world) for world in ids]
+        observer.reset(worlds)
+        if len(worlds) == self.num_envs:
+            self._contact_audio_observer = None
+
+    def enable_contact_audio(self) -> None:
+        observer = getattr(self, "_contact_audio_observer", None)
+        if observer is None:
+            observer = ContactAudioObserver(
+                self.sim.physics_manager,
+                self.task.contact_pairs,
+                self.num_envs,
+            )
+            self._contact_audio_observer = observer
+        else:
+            observer.reset()
+
+    def drain_contact_audio(self, env_id: int = 0) -> tuple[list, float]:
+        observer = getattr(self, "_contact_audio_observer", None)
+        if observer is None:
+            return [], 0.0
+        return observer.drain(env_id)
+
+    def _advance_physics(self, steps: int, *, render: bool) -> None:
+        count = max(0, int(steps))
+        observer = getattr(self, "_contact_audio_observer", None)
+        for sub in range(count):
+            self._physics_substep(observer, sub, count, render=render)
+
+    def _physics_substep(
+        self, observer: Any, sub: int, count: int, *, render: bool,
+    ) -> None:
+        if observer is not None:
+            observer.capture_pre_step()
+        self.sim.step(render=bool(render and sub == count - 1))
+        self.scene.update(float(self.cfg.sim.dt))
+        if observer is not None:
+            self._sample_contact_audio(observer, sub)
+
+    def _sample_contact_audio(self, observer: Any, sub: int) -> None:
+        dt = float(self.cfg.sim.dt)
+        for world, state in enumerate(self._episodes):
+            time_s = state.context.time_s + sub * dt
+            observer.sample(time_s, world=world)

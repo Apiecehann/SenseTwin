@@ -7,6 +7,9 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
+from sensetwin.envs.sim2real_bench.audio_lifecycle import (
+    ContactAudioLifecycle,
+)
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
     EpisodeState,
@@ -14,7 +17,7 @@ from sensetwin.envs.sim2real_bench.benchmark_state import (
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 
 
-class _LifecycleMixin:
+class _LifecycleMixin(ContactAudioLifecycle):
     """Implements the environment contract over one batched scene."""
 
     def reset(
@@ -33,6 +36,7 @@ class _LifecycleMixin:
         self._simulate_reset()
         self._reset_sensors(ids)
         self._reset_automatic_contacts()
+        self._reset_contact_audio(ids)
 
     def step(
         self,
@@ -59,38 +63,6 @@ class _LifecycleMixin:
             "pad_forces": self._last_pad_forces,
         }
 
-    def _reset_automatic_contacts(self) -> None:
-        runtime = getattr(self, "_automatic_contact_runtime", None)
-        if runtime is not None:
-            runtime.reset()
-
-    def capture_automatic_contacts(self) -> None:
-        """Drain solved contacts outside physics after one control advance."""
-        runtime = getattr(self, "_automatic_contact_runtime", None)
-        if runtime is None:
-            return
-        steps = int(self.sim.get_physics_step_count())
-        duration = float(self.cfg.sim.dt) * int(self.cfg.decimation)
-        runtime.capture(self.sim.physics_manager, steps * duration, duration)
-
-    def prepare_automatic_contacts(self) -> None:
-        """Anchor exact substep clocks before physics advances."""
-        runtime = getattr(self, "_automatic_contact_runtime", None)
-        recorder = getattr(self, "_automatic_contact_recorder", None)
-        if runtime is None or recorder is None:
-            return
-        if not getattr(recorder, "capture_substeps", False):
-            return
-        steps = int(self.sim.get_physics_step_count())
-        recorder.seek_acoustic_clock(steps * float(self.cfg.sim.dt),
-                                     runtime.sample_index)
-
-    def save_automatic_contacts(self, path) -> None:
-        """Save automatic-contact evidence when this scene enabled it."""
-        runtime = getattr(self, "_automatic_contact_runtime", None)
-        if runtime is not None:
-            runtime.save(path)
-
     def settle(self, steps: int = 8, *, render: bool = False) -> None:
         """Settles the current worlds through the shared physics core."""
         self._advance_physics(int(steps), render=render)
@@ -110,12 +82,6 @@ class _LifecycleMixin:
         for values in self._last_pad_forces.values():
             totals = torch.maximum(totals, values)
         return totals
-
-    def _advance_physics(self, steps: int, *, render: bool) -> None:
-        count = max(0, int(steps))
-        for sub in range(count):
-            self.sim.step(render=bool(render and sub == count - 1))
-            self.scene.update(float(self.cfg.sim.dt))
 
     def _read_contact_peaks(self) -> None:
         self._read_monitor_peaks(

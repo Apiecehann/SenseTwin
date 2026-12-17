@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import numpy as np
 from PIL import Image
@@ -31,9 +32,8 @@ def record_success(
     forces = result["forces"]
     speeds = result["speeds"]
     activities = result["activities"]
-    impulses = list(result["events"])
-    impulses.extend(_impact_events(times, forces, speeds))
-    impulses.sort(key=lambda item: item[0])
+    impacts = result.get("impacts", [])
+    impulses = impulse_payload(result["events"], impacts)
     audio = synthesize_fast_audio_mel(
         task.audio_meta,
         times,
@@ -60,6 +60,7 @@ def record_success(
             dtype=np.float64,
         ),
         duration_s=np.asarray([task.duration_s], dtype=np.float64),
+        **impact_export(impacts),
     )
     write_episode(
         writer,
@@ -80,54 +81,45 @@ def record_success(
         )
 
 
-def _impact_events(
-    times: np.ndarray,
-    forces: np.ndarray,
-    speeds: np.ndarray,
-) -> list[tuple[float, float, str]]:
-    events = []
-    delta = np.diff(forces, prepend=0.0)
-    last = -1.0
-    for index in range(4, len(delta)):
-        event = _impact_event(
-            delta[index],
-            speeds[index],
-            forces[index - 1],
-            times[index],
-            last,
-        )
-        if event is None:
-            continue
-        events.append(event)
-        last = float(times[index])
-    return events
-
-
-def _impact_event(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> tuple[float, float, str] | None:
-    if not _is_impact(force_delta, speed, previous_force, time_s, last_time):
-        return None
-    energy = min(
-        0.08,
-        max(0.002, 0.0018 * force_delta * (0.15 + speed)),
+def impulse_payload(custom_events: Iterable, impacts: Iterable) -> list:
+    """Merge authored events and contact impacts in causal time order."""
+    events = list(custom_events)
+    events.extend(
+        (float(event.time_s), float(event.energy_j), str(event.kind))
+        for event in impacts
     )
-    return float(time_s), float(energy), "contact_impact"
+    return sorted(events, key=lambda event: event[0])
 
 
-def _is_impact(
-    force_delta: float,
-    speed: float,
-    previous_force: float,
-    time_s: float,
-    last_time: float,
-) -> bool:
-    if force_delta <= 2.0:
-        return False
-    if speed <= 0.025 and previous_force >= 0.25:
-        return False
-    return time_s - last_time >= 0.12
+def impact_export(impacts: Iterable) -> dict[str, str]:
+    """Build the optional NPZ sidecar without adding an empty export key."""
+    records = [
+        {
+            "time": float(event.time_s),
+            "energy": float(event.energy_j),
+            "kind": str(event.kind),
+            "source": str(event.source),
+            "pair": str(event.pair_id),
+            "closing": float(event.closing_speed_m_s),
+            "slip": float(event.slip_speed_m_s),
+        }
+        for event in impacts
+    ]
+    if not records:
+        return {}
+    return {"impact_events_json": json.dumps(records, ensure_ascii=False)}
+
+
+def enable_contact_audio(env: Any) -> None:
+    """Enable the optional observer on a Bench environment when supported."""
+    enable = getattr(env, "enable_contact_audio", None)
+    if enable is not None:
+        enable()
+
+
+def read_contact_audio(env: Any, env_id: int = 0) -> tuple[list, float]:
+    """Drain observer outputs, failing closed when audio is not enabled."""
+    drain = getattr(env, "drain_contact_audio", None)
+    if drain is None:
+        return [], 0.0
+    return drain(env_id)
