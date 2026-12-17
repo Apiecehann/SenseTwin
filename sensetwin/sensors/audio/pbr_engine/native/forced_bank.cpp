@@ -5,6 +5,8 @@
 #include "forced_bank_internal.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <vector>
 
 namespace pbr {
@@ -17,40 +19,114 @@ struct ForcedSlot {
     bool valid = true;
 };
 
-void render_mode(const ForcedBank &bank, ForcedMode &mode, int mode_index,
-                 std::vector<double> &partial) {
-    const double *row = bank.modes + 4 * static_cast<size_t>(mode_index);
-    const double omega2 = mode.omega * mode.omega;
-    for (int sample = 0; sample < bank.n_samples; ++sample) {
-        const double u = bank.forcing[
-            forced_detail::drive_index(bank, mode_index, sample)];
-        forced_step(mode, u);
-        const double accel = (u - 2.0 * mode.gamma * mode.v - omega2
-                              * mode.q) / mode.omega;
-        const double real = forced_detail::readout_component(
-            bank.listener_real, row[3], mode_index, sample, bank);
-        const double imag = forced_detail::readout_component(
-            bank.listener_imag, forced_detail::optional_value(bank.quad,
-                                                               mode_index),
-            mode_index, sample, bank);
-        partial[static_cast<size_t>(sample)] +=
-            real * mode.v + imag * accel;
+struct ModeReadout {
+    const double *track = nullptr;
+    double fallback = 0.0;
+    int stride = 0;
+};
+
+struct BlockMode {
+    ForcedMode state;
+    int index = 0;
+    const double *drive = nullptr;
+    ModeReadout real;
+    ModeReadout imag;
+};
+
+double readout_value(const ModeReadout &readout, int sample) {
+    return readout.track
+        ? readout.track[static_cast<size_t>(sample) * readout.stride]
+        : readout.fallback;
+}
+
+ModeReadout make_readout(const ForcedBank &bank, const double *values,
+                         double fallback, int mode) {
+    ModeReadout readout;
+    readout.fallback = fallback;
+    if (values != nullptr) {
+        readout.stride = bank.listener_stride == 0 ? 0 : 1;
+        readout.track = values + (bank.listener_stride == 0
+            ? static_cast<size_t>(mode)
+            : forced_detail::drive_index(bank, mode, 0));
     }
-    bank.final_q[static_cast<size_t>(mode_index)] = mode.q;
-    bank.final_v[static_cast<size_t>(mode_index)] = mode.v;
+    return readout;
+}
+
+bool positive_zero(double value) {
+    return value == 0.0 && !std::signbit(value);
+}
+
+// Exact silent-state predicate: negative zero is retained because its signed
+// arithmetic is observable in final state and readout. Validation has already
+// established that every forcing value is finite.
+bool mode_is_silent(const ForcedBank &bank, int mode) {
+    if (!positive_zero(forced_detail::optional_value(bank.initial_q, mode))
+        || !positive_zero(forced_detail::optional_value(bank.initial_v,
+                                                       mode))) {
+        return false;
+    }
+    const double *drive = bank.forcing
+        + forced_detail::drive_index(bank, mode, 0);
+    for (int sample = 0; sample < bank.n_samples; ++sample) {
+        if (!positive_zero(drive[sample])) return false;
+    }
+    return true;
+}
+
+int load_block(const ForcedBank &bank, int block,
+               std::array<BlockMode, kModeBlockWidth> &modes) {
+    const int first = block * kModeBlockWidth;
+    const int end = std::min(first + kModeBlockWidth, bank.n_modes);
+    int count = 0;
+    for (int j = first; j < end; ++j) {
+        if (mode_is_silent(bank, j)) {
+            bank.final_q[static_cast<size_t>(j)] = 0.0;
+            bank.final_v[static_cast<size_t>(j)] = 0.0;
+            continue;
+        }
+        const double *row = bank.modes + 4 * static_cast<size_t>(j);
+        BlockMode &loaded = modes[static_cast<size_t>(count++)];
+        loaded.index = j;
+        loaded.state = forced_detail::make_mode(bank, j);
+        loaded.drive = bank.forcing + forced_detail::drive_index(bank, j, 0);
+        loaded.real = make_readout(bank, bank.listener_real, row[3], j);
+        loaded.imag = make_readout(bank, bank.listener_imag,
+                                   forced_detail::optional_value(bank.quad,
+                                                                  j), j);
+    }
+    return count;
 }
 
 void render_block(const ForcedBank &bank, int block, ForcedSlot &slot) {
-    const int first = block * kModeBlockWidth;
-    const int end = std::min(first + kModeBlockWidth, bank.n_modes);
-    for (int j = first; j < end; ++j) {
-        ForcedMode mode = forced_detail::make_mode(bank, j);
-        render_mode(bank, mode, j, slot.partial);
+    std::array<BlockMode, kModeBlockWidth> modes;
+    const int count = load_block(bank, block, modes);
+    double *partial = slot.partial.data();
+    for (int sample = 0; sample < bank.n_samples; ++sample) {
+        double sum = 0.0;
+        for (int j = 0; j < count; ++j) {
+            BlockMode &loaded = modes[static_cast<size_t>(j)];
+            ForcedMode &mode = loaded.state;
+            const double u = loaded.drive[sample];
+            forced_step(mode, u);
+            const double omega2 = mode.omega * mode.omega;
+            const double accel = (u - 2.0 * mode.gamma * mode.v - omega2
+                                  * mode.q) / mode.omega;
+            const double real = readout_value(loaded.real, sample);
+            const double imag = readout_value(loaded.imag, sample);
+            sum += real * mode.v + imag * accel;
+        }
+        partial[static_cast<size_t>(sample)] = sum;
+    }
+    for (int j = 0; j < count; ++j) {
+        const BlockMode &loaded = modes[static_cast<size_t>(j)];
+        bank.final_q[static_cast<size_t>(loaded.index)] = loaded.state.q;
+        bank.final_v[static_cast<size_t>(loaded.index)] = loaded.state.v;
     }
 }
 
 size_t forced_slot_bytes(int n_samples) {
     return 2 * static_cast<size_t>(n_samples) * sizeof(double)
+        + sizeof(std::array<BlockMode, kModeBlockWidth>)
         + kWaveSlotOverheadBytes;
 }
 
@@ -81,8 +157,8 @@ int render_principled_bank_from_forcing_impl(
         render_block(bank, block, slot);
     };
     return detail::render_bounded_audio(n_modes, n_samples, slot_bytes,
-                                        scratch_budget, bank.audio, slots,
-                                        render);
+                                         scratch_budget, bank.audio, slots,
+                                         render);
 }
 
 }  // namespace pbr
