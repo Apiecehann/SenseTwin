@@ -25,6 +25,9 @@ from sensetwin.envs.controllers.scripted_motion import (
     IK_KWARGS,
 )
 from sensetwin.envs.controllers.scripted_phases import _Phase
+from sensetwin.envs.controllers.scripted_targets import (
+    close_centering_world,
+)
 from sensetwin.robots.gravity import gravity_command_offset
 from sensetwin.robots.kinematics import (
     axis_alignment_error,
@@ -84,6 +87,9 @@ class _ActMixin(_GripperMixin):
             # makes pad pressure press it down and follow it, a positive
             # feedback loop measured at 42 mm of table penetration.
             self._phase_goal = self._reaim_in_plane(phase, env)
+        reference = self._close_centered_reference(
+            phase, reference, link_pose
+        )
 
         jacobian = self.tool.linear_jacobian(
             robot.data.body_link_jacobian_w.torch,
@@ -128,6 +134,22 @@ class _ActMixin(_GripperMixin):
             action, joint_pos, default, scale
         )
         return action
+
+    def _close_centered_reference(
+        self,
+        phase: _Phase,
+        reference: torch.Tensor,
+        link_pose: torch.Tensor,
+    ) -> torch.Tensor:
+        """Adds live jaw-axis centering to the close's IK reference only."""
+        if phase.name != "close":
+            return reference
+        rotation = quat_to_matrix(
+            link_pose[:, self.hand_body_id, 3:]
+        )
+        return reference + close_centering_world(
+            self._centering_bias, rotation, JAW_AXIS_LOCAL
+        )
 
     def _rotation_error(
         self, link_pose: torch.Tensor, env: Any

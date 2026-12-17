@@ -54,6 +54,9 @@ class _PhaseStateMixin:
         self._grip_reason = torch.zeros_like(self._grip_reason)
         self._contact_entered = torch.zeros_like(self._contact_entered)
         self._contact_steps = torch.zeros_like(self._contact_steps)
+        self._contact_seen = torch.zeros_like(self._contact_seen)
+        self._centering_direction = torch.zeros_like(self._centering_direction)
+        self._centering_bias = torch.zeros_like(self._centering_bias)
         self._close_complete = torch.zeros_like(self._close_complete)
         self._close_finished = False
 
@@ -233,6 +236,9 @@ class _PhaseStateMixin:
         self._grip_reason = None
         self._contact_entered = None
         self._contact_steps = None
+        self._contact_seen = None
+        self._centering_direction = None
+        self._centering_bias = None
         self._close_complete = None
         self._close_finished = False
         self._grasp_steps = None

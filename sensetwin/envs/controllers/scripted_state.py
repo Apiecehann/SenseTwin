@@ -113,6 +113,12 @@ class _StateMixin:
         """Independent left/right contact hysteresis latches for this close."""
         self._contact_steps: torch.Tensor | None = None
         """Consecutive stable-contact steps for each jaw."""
+        self._contact_seen: torch.Tensor | None = None
+        """Per-jaw contact ever verified by hysteresis during this close."""
+        self._centering_direction: torch.Tensor | None = None
+        """Latched first-contact direction: left −1, right +1, or zero."""
+        self._centering_bias: torch.Tensor | None = None
+        """Accumulated close-only world jaw-axis reference bias [m]."""
         self._close_complete: torch.Tensor | None = None
         """Per-environment verified-or-failed outcome of the current close."""
         self._close_finished: bool = False

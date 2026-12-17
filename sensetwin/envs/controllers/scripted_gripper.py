@@ -144,6 +144,7 @@ class _GripperMixin:
         # hand push (jaws at zero while the palm is loaded).
         self._hand_forces = env.hand_forces()
         touching = (forces > GRIPPER_CONTACT_FORCE).any(dim=-1)
+        at_closed = self._gripper_width <= closed + 1e-6
         if press is None:
             contact_ready, load_ready = self._update_bare_grip(
                 env, forces, load
@@ -151,7 +152,9 @@ class _GripperMixin:
         else:
             contact_ready = torch.ones_like(self._grasped)
             load_ready = self._update_pad_grip(press)
-        self._record_grip_progress(touching, load_ready, contact_ready, press)
+        self._record_grip_progress(
+            touching, load_ready, contact_ready, press, at_closed
+        )
         return self._close_ramp(env, closed, opened)
 
     def _update_bare_grip(
@@ -179,9 +182,9 @@ class _GripperMixin:
         self._contact_entered, self._contact_steps = contact_hysteresis_step(
             forces, self._contact_entered, self._contact_steps
         )
-        contact_ready = (
-            self._contact_steps >= GRIPPER_GRASP_STEPS
-        ).all(dim=-1)
+        self._contact_seen |= self._contact_entered
+        self._update_centering(self._contact_entered, self._grip_failed)
+        contact_ready = self._contact_seen.all(dim=-1)
         if self._grasp_force_by_jaw is None:
             load_ready = (load >= self.grasp_force).all(dim=-1)
         else:
@@ -189,6 +192,27 @@ class _GripperMixin:
                 (load >= self._grasp_force_by_jaw) | ~self._driven_fingers
             ).all(dim=-1)
         return contact_ready, load_ready
+
+    def _update_centering(
+        self, entered: torch.Tensor, failed: torch.Tensor
+    ) -> None:
+        """Latches first contact and accumulates only on that safe side."""
+        single = entered.sum(dim=-1) == 1
+        candidate = torch.where(entered[:, 0], -1, 1).to(
+            self._centering_direction.dtype
+        )
+        unlatched = single & (self._centering_direction == 0)
+        self._centering_direction = torch.where(
+            unlatched, candidate, self._centering_direction
+        )
+        latched_side = torch.where(
+            self._centering_direction < 0, entered[:, 0], entered[:, 1]
+        )
+        active = single & latched_side & ~failed
+        step = torch.where(active, self._centering_direction * 0.00005, 0.0)
+        self._centering_bias = (
+            self._centering_bias + step
+        ).clamp(-0.002, 0.002)
 
     def _update_pad_grip(self, press: torch.Tensor) -> torch.Tensor:
         """Reads pad depth and rejects a one-pad, two-sided grip.
@@ -208,21 +232,23 @@ class _GripperMixin:
         load_ready: torch.Tensor,
         contact_ready: torch.Tensor,
         press: torch.Tensor | None,
+        at_closed: torch.Tensor,
     ) -> None:
         """Latches contact and counts consecutive loaded criterion steps."""
         # Contact force drops to zero while pads remain on the object, so the
         # crawl gate latches. Pad press must not latch it: gel deformation
         # during free travel would otherwise spend the whole ramp slowly.
         self._touched = self._touched | touching
+        loaded = load_ready & (at_closed | (press is not None))
         self._grasp_steps = torch.where(
-            load_ready,
+            loaded,
             self._grasp_steps + 1,
             torch.zeros_like(self._grasp_steps),
         )
         self._grasped = (
             ~self._grip_failed
             & contact_ready
-            & load_ready
+            & loaded
             & (self._grasp_steps >= GRIPPER_GRASP_STEPS)
         )
         self._close_complete = (

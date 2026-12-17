@@ -143,15 +143,33 @@ flowchart LR
     CONTACT --> TRIP
     EFFORT --> TRIP
     THRESH --> VERIFY["verification"]
-    HYST --> VERIFY
+    HYST --> SEEN["per-jaw contact-seen latch<br/>cleared on close entry / reset"]
+    SEEN --> VERIFY
+    ENDPOINT["commanded width<br/>at closed endpoint"] --> VERIFY
     LOAD --> VERIFY
     TRIP -->|"same-step open<br/>latched failure"| OUT["gripper channel<br/>terminal close outcome"]
-    VERIFY -->|"both contacts stable<br/>all driven loads stable"| OUT
+    VERIFY -->|"both contacts seen · endpoint reached<br/>all driven loads stable for 3 steps"| OUT
     PAD["pad depth<br/>one pad per jaw"] -->|"existing depth criterion"| OUT
 ```
 
-Bare-finger verification requires both physical contact channels to remain in their hysteresis band for the debounce interval and every positively driven finger to carry its own derived spring load for that interval. A passive mimic contributes contact evidence but does not lower the force threshold, supply a mirrored load, or enter an average with the driven finger. One driven finger among two therefore uses the full active-finger threshold; two driven fingers must both satisfy their own thresholds.
+Bare-finger verification requires each physical contact channel to enter its hysteresis band during the current close, and the commanded width to reach its closed endpoint before every positively driven finger carries its own derived spring load for three consecutive control steps. Contact may switch sides between those observations: a per-jaw latch remembers verified contact while the current hysteresis band keeps moving, so alternating left/right evidence can confirm the grip without requiring simultaneous contact. A channel that never verifies, confirmation before the endpoint, or a load interrupted before three consecutive steps cannot confirm. A safety trip takes priority over confirmation. A passive mimic contributes contact evidence but does not lower the force threshold, supply a mirrored load, or enter an average with the driven finger. One driven finger among two therefore uses the full active-finger threshold; two driven fingers must both satisfy their own thresholds.
+
+During `close` only, the controller can translate the IK reference along the hand's world jaw axis to centre a first asymmetric contact. Contact hysteresis supplies the evidence: the first stable single-sided contact latches left as −1 or right as +1, and later contact switching never reverses that direction. While the latched side remains the only jaw in its hysteresis band and the close has not failed, each step adds `direction × 0.00005 m` to the bias and clamps it to ±0.002 m. No contact, bilateral contact, a switch to opposite-side-only contact, and a safety trip stop accumulation without clearing the latched bias. Close entry and reset clear both direction and bias. The signed bias is mapped onto the realized hand rotation's left-to-right jaw direction, so a rolled hand still corrects along its actual jaws. It adjusts only the reference sent to IK after in-plane re-aiming; the phase goal, gripper widths, other phases, and physical task constants are unchanged.
+
+```mermaid
+flowchart LR
+    FORCE["left / right contact force"] --> HYST["independent contact<br/>hysteresis band"]
+    HYST --> LOCK["first single-sided contact<br/>left −1 / right +1<br/>latched for this close"]
+    LOCK --> BIAS["latched side only and not failed<br/>bias += direction × 0.00005 m<br/>clamp ±0.002 m"]
+    BOTH["no contact / bilateral / opposite only"] -->|"hold bias"| BIAS
+    TRIP["latched safety trip"] -->|"stop accumulation"| BIAS
+    ROT["realized hand rotation<br/>R = [x | y | z]"] --> WORLD["world translation<br/>−bias × hand jaw axis"]
+    BIAS --> WORLD
+    WORLD -->|"close only"| IK["IK reference"]
+    REAIM["in-plane re-aim<br/>frozen components"] --> IK
+    IK --> PHASE["phase goal unchanged<br/>other phases unchanged"]
+```
 
 The optional task setting `grasp_contact_force_max` caps measured contact force. When absent, the corresponding hardware effort ceiling is the fallback. An explicit ceiling must be finite and greater than the derived grasp threshold. Actual computed finger effort is checked against the active finger's hardware effort ceiling; fake and legacy environments without computed torque use spring load for that comparison. Non-finite contact, spring-load, or effort measurements and invalid published limits fail closed. The first violation opens the gripper on that control step, latches a reason, and marks the close complete; later safe samples cannot clear it.
 
-An all-failed batch terminates at the open close without entering lift. In a mixed batch, successful environments may continue through the shared phase schedule while failed environments hold their measured arm pose and remain open. Reset clears contact history, failure reasons, and resolved safety limits. Pad-equipped runs retain the existing per-pad depth criterion and do not take the bare-finger safety-trip path.
+An all-failed batch terminates at the open close without entering lift. In a mixed batch, successful environments may continue through the shared phase schedule while failed environments hold their measured arm pose and remain open. Close entry and reset clear the per-jaw contact-seen latch, contact history, failure reasons, and resolved safety limits. Pad-equipped runs retain the existing per-pad depth criterion without an endpoint gate and do not take the bare-finger safety-trip path.

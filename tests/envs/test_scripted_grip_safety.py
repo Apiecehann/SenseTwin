@@ -1,5 +1,4 @@
 """Bare-finger grip hysteresis, safety trips, and pad-path regressions."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -65,7 +64,7 @@ def _controller(env: FakeEnv) -> PickPlaceScriptedController:
     count = env.num_envs
     jaws = len(env.finger_joint_ids)
     controller._finger_joint_ids = env.finger_joint_ids
-    controller._gripper_width = torch.full((count,), 0.04)
+    controller._gripper_width = torch.full((count,), 0.0)
     controller.gripper_action = SimpleNamespace(
         open_width=0.04, closed_width=0.0
     )
@@ -74,6 +73,9 @@ def _controller(env: FakeEnv) -> PickPlaceScriptedController:
     controller._grip_reason = torch.zeros(count, dtype=torch.int32)
     controller._contact_entered = torch.zeros((count, jaws), dtype=torch.bool)
     controller._contact_steps = torch.zeros((count, jaws), dtype=torch.int32)
+    controller._contact_seen = torch.zeros((count, jaws), dtype=torch.bool)
+    controller._centering_direction = torch.zeros(count, dtype=torch.int8)
+    controller._centering_bias = torch.zeros(count)
     controller._close_complete = torch.zeros(count, dtype=torch.bool)
     controller._grasp_steps = torch.zeros(count, dtype=torch.int32)
     controller._touched = torch.zeros(count, dtype=torch.bool)
@@ -253,7 +255,7 @@ def test_reset_clears_failure_and_contact_history():
     _step(controller, env)
     controller.reset()
     assert controller._grip_failed is None
-    assert controller._contact_steps is None
+    assert controller._contact_steps is controller._contact_seen is None
     assert controller.grasp_contact_force_max is None
     fresh = FakeEnv(FakeRobot([350.0, 0.0], [0.36, 0.0]), [2.0, 2.0])
     controller = _controller(fresh)

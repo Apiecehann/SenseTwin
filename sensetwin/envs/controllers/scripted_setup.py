@@ -197,6 +197,13 @@ class _SetupMixin(_StateMixin, _GravitySetupMixin):
         self._contact_steps = torch.zeros_like(
             self._contact_entered, dtype=torch.int32
         )
+        self._contact_seen = torch.zeros_like(self._contact_entered)
+        self._centering_direction = torch.zeros(
+            count, dtype=torch.int8, device=env.device
+        )
+        self._centering_bias = torch.zeros(
+            count, dtype=torch.float32, device=env.device
+        )
         self._close_complete = torch.zeros(
             count, dtype=torch.bool, device=env.device
         )
