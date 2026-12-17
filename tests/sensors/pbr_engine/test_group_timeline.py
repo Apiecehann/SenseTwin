@@ -1,6 +1,8 @@
 """Sustained-contact spans define the authored group timeline."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 import group_cases as cases
@@ -10,7 +12,9 @@ from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.group import GroupObjectError
+from sensetwin.sensors.audio.pbr_engine.physics.group import (
+    GroupObjectError, GroupObjectFrame,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.group.timeline import (
     compile_group_timeline,
 )
@@ -118,3 +122,31 @@ def test_non_hold_records_are_rejected_before_partitioning():
     objects, _, events = _timeline_inputs()
     with pytest.raises(GroupObjectError, match="sustained"):
         compile_group_timeline(objects, (events[0].contact,), events, 0.12)
+
+
+def test_authored_strike_keeps_strict_face_normal_validation():
+    objects, holds, events = _timeline_inputs()
+    event = replace(
+        events[0], contact=replace(
+            events[0].contact, normal=(0.7071067811865476, 0.0,
+                                       -0.7071067811865476)))
+    with pytest.raises(GroupObjectError, match="not normal"):
+        compile_group_timeline(
+            objects, holds, (event,), 0.12,
+            preloads=_evidence(objects, holds, (event,)))
+
+
+def test_measured_strike_can_route_bounded_noncollinear_face_normals():
+    objects, holds, events = _timeline_inputs()
+    event = replace(
+        events[0], contact=replace(
+            events[0].contact, normal=(0.7071067811865476, 0.0,
+                                       -0.7071067811865476)))
+    timeline = compile_group_timeline(
+        objects, holds, (event,), 0.12,
+        preloads=_evidence(objects, holds, (event,)),
+        object_frames=(GroupObjectFrame(event.time_s, objects),),
+        auto_measured=True, validate_geometry=False)
+    plan = timeline.intervals[0].plan
+    assert plan.validate_geometry is False
+    assert plan.routed
