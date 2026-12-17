@@ -10,6 +10,12 @@ from sensetwin.envs.sim2real_bench.audio_impact import (
     ContactImpactDetector,
     ContactPairSample,
 )
+from sensetwin.envs.sim2real_bench.audio_contact_history import (
+    ApproachHistory,
+    contact_motion as _contact_motion,
+    rotate as _rotate,
+    unit as _unit,
+)
 from sensetwin.envs.sim2real_bench.collector_entities import (
     array_values,
     contact_arrays,
@@ -37,6 +43,7 @@ class ContactAudioObserver:
         self.events = {world: [] for world in range(self.num_envs)}
         self.activities = np.zeros(self.num_envs, dtype=np.float64)
         self.pre_step: tuple[np.ndarray, np.ndarray] | None = None
+        self.history = ApproachHistory()
 
     def reset(self, env_ids: Iterable[int] | None = None) -> None:
         worlds = set(range(self.num_envs) if env_ids is None else env_ids)
@@ -51,6 +58,7 @@ class ContactAudioObserver:
         }
         self.events[world].clear()
         self.activities[world] = 0.0
+        self.history.reset(int(world))
 
     def capture_pre_step(self) -> None:
         """Freeze public body transforms and COM twists before physics."""
@@ -92,10 +100,11 @@ class ContactAudioObserver:
     def _sample_world(self, world: int, time_s: float, contacts: dict) -> None:
         rows = contact_world_rows(world, contacts, self.world)
         poses, twists = self.pre_step
+        self.history.record(world, time_s, poses, twists)
         for name, (first, second) in self.specs.items():
             aggregate = _aggregate_pair(
                 rows, first, second, self.body, poses, twists, self.com,
-                contacts,
+                contacts, self.history, world, name, time_s,
             )
             if aggregate is not None:
                 self._observe_pair(world, name, aggregate, time_s)
@@ -121,20 +130,47 @@ class ContactAudioObserver:
             self.detectors[key] = detector
         return detector
 
-def _aggregate_pair(rows, first, second, body, poses, twists, com, contacts):
+def _aggregate_pair(rows, first, second, body, poses, twists, com, contacts,
+                    history, world, name, time_s):
     weighted = np.zeros(14)
     unweighted = np.zeros(14)
     contacts = [_canonical_contact(
         row, first, second, body, poses, twists, com, contacts,
     ) for row in rows]
     valid = list(filter(None, contacts))
+    aggregate = _aggregate_contacts(valid, weighted, unweighted)
+    if aggregate is None:
+        history.observe_pair(world, name, time_s, False)
+        return None
+    positive = aggregate[0] > 0.0
+    onset = history.pair_onset(world, name, positive)
+    if onset:
+        _apply_approach_history(valid, history, world, name, time_s, com)
+        aggregate = _aggregate_contacts(valid, weighted, unweighted)
+    history.observe_pair(world, name, time_s, positive)
+    return aggregate
+
+
+def _aggregate_contacts(valid, weighted, unweighted):
+    weighted.fill(0.0)
+    unweighted.fill(0.0)
     for contact in valid:
         _accumulate_contact(contact, weighted, unweighted)
     return _weighted_geometry(weighted, unweighted, len(valid))
 
 
+def _apply_approach_history(valid, history, world, name, time_s, com):
+    for index, contact in enumerate(valid):
+        if contact[3] <= 0.0:
+            continue
+        peak = history.peak_closing(
+            world, name, time_s, *contact[:3], *contact[6:], com,
+        )
+        valid[index] = (*contact[:4], max(contact[4], peak), *contact[5:])
+
+
 def _accumulate_contact(contact, weighted, unweighted) -> None:
-    point_a, point_b, normal, load, closing, slip = contact
+    point_a, point_b, normal, load, closing, slip = contact[:6]
     weighted[:3] += load * normal
     weighted[3:6] += load * point_a
     weighted[6:9] += load * point_b
@@ -198,7 +234,7 @@ def _body_contact(row, body_a, body_b, reverse, poses, twists, com,
     if motion is None:
         return None
     normal, point_a, point_b, load, body_a, body_b = geometry
-    return point_a, point_b, normal, load, *motion
+    return point_a, point_b, normal, load, *motion, body_a, body_b
 
 
 def _canonical_geometry(geometry, reverse, body_a, body_b):
@@ -240,54 +276,12 @@ def _contact_geometry(row, body_a, body_b, poses, contacts):
     return normal, point_a, point_b, load
 
 
-def _unit(vector: np.ndarray) -> np.ndarray | None:
-    vector = np.asarray(vector, dtype=np.float64)
-    length = float(np.linalg.norm(vector))
-    if not np.isfinite(length) or length <= 1e-12:
-        return None
-    return vector / length
-
-
 def _world_point(body: int, local: np.ndarray, poses: np.ndarray):
     quaternion = _unit(poses[body, 3:7])
     local = np.asarray(local, dtype=np.float64)
     if quaternion is None or not np.isfinite(local).all():
         return None
     return poses[body, :3] + _rotate(quaternion, local)
-
-
-def _point_velocity(body, point, poses, twists, com):
-    twist = twists[body]
-    if not np.isfinite(twist).all() or not np.isfinite(com[body]).all():
-        return None
-    quaternion = _unit(poses[body, 3:7])
-    if quaternion is None or not np.isfinite(poses[body, :3]).all():
-        return None
-    center = poses[body, :3] + _rotate(quaternion, com[body])
-    return twist[:3] + np.cross(twist[3:], point - center)
-
-
-def _rotate(quaternion: np.ndarray, vector: np.ndarray) -> np.ndarray:
-    xyz, w = quaternion[:3], float(quaternion[3])
-    return vector + 2.0 * (
-        w * np.cross(xyz, vector) + np.cross(xyz, np.cross(xyz, vector))
-    )
-
-
-def _contact_motion(geometry, poses, twists, com):
-    normal, point_a, point_b, load, body_a, body_b = geometry
-    velocity = _point_velocity
-    first = velocity(body_a, point_a, poses, twists, com)
-    second = velocity(body_b, point_b, poses, twists, com)
-    if first is None or second is None:
-        return None
-    relative = first - second
-    closing = float(np.dot(relative, normal))
-    slip = relative - closing * normal
-    values = np.asarray((load, closing, *slip))
-    if not np.isfinite(values).all():
-        return None
-    return closing, float(np.linalg.norm(slip))
 
 
 def _motion_sample(world, name, load, time_s, closing, slip):
