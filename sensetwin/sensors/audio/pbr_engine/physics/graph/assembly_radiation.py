@@ -13,6 +13,7 @@ from ..sided_kernel import (
     power_spec,
 )
 from .model import ComponentModel
+from ..radiation_warp import flush_nodes, node_batch
 
 
 def _fallback_amplitude(component: ComponentModel) -> np.ndarray:
@@ -55,21 +56,44 @@ def _reference_receiver(aperture):
     return default_receiver(aperture)
 
 
-def _project_receiving(aperture, block, frequencies):
-    """Batch the reference receiver, retaining gain_at's one-metre phase."""
-    if not len(frequencies):
-        return _project(aperture, block, frequencies)
-    from .drive_calibration import GroupedAperture
+def _receiving_projection(component, block, frequencies):
+    """Return one raw coordinate projection or an already-final fallback."""
+    aperture, fallback, receiver = _receiving_fallback(
+        component, block, frequencies)
+    if fallback is not None:
+        return None, fallback
+    projected = _track(aperture, frequencies, receiver[None, :])
+    if projected is None:
+        return None, _project(aperture, block, frequencies)
+    return (aperture, block, frequencies, projected), None
 
-    if isinstance(aperture, GroupedAperture):
-        return _project(aperture, block, frequencies)
+
+def _receiving_fallback(component, block, frequencies):
+    aperture = getattr(component, "aperture", None)
+    fallback = _scalar_receiving(component, aperture, block, frequencies)
+    if fallback is not None:
+        return aperture, fallback, None
     try:
         receiver = _reference_receiver(aperture)
     except (TypeError, ValueError):
+        return aperture, _project(aperture, block, frequencies), None
+    return aperture, None, receiver
+
+
+def _scalar_receiving(component, aperture, block, frequencies):
+    if aperture is None:
+        return block.T @ _fallback_amplitude(component)
+    from .drive_calibration import GroupedAperture
+
+    if not len(frequencies) or isinstance(aperture, GroupedAperture):
         return _project(aperture, block, frequencies)
-    projected = _track(aperture, frequencies, receiver[None, :])
-    if projected is None:
-        return _project(aperture, block, frequencies)
+    return None
+
+
+def _finish_receiving(projection):
+    if projection is None:
+        return None
+    aperture, block, frequencies, projected = projection
     wave = 2.0 * PI * frequencies / C_AIR
     gains = projected[:, 0, :] * np.exp(1j * wave)[:, None]
     receiving = np.einsum("fc,cf->f", gains, block)
@@ -87,14 +111,6 @@ def _refine_cancelled_gains(aperture, block, frequencies, projected,
         receiving[index] = np.dot(
             block[:, index], aperture.gain_at(float(frequencies[index])))
     return receiving
-
-
-def _component_radiation(component: ComponentModel, block: np.ndarray,
-                          frequencies: np.ndarray) -> np.ndarray:
-    aperture = getattr(component, "aperture", None)
-    if aperture is None:
-        return block.T @ _fallback_amplitude(component)
-    return _project_receiving(aperture, block, frequencies)
 
 
 def _component_face(component: ComponentModel):
@@ -177,8 +193,18 @@ def _directional_total(apertures, blocks, receiving, receiver,
     return total
 
 
-def _project_directions(aperture, block, receivers, distance, frequencies):
-    projected = _track(aperture, frequencies, receivers)
+def _directional_projection(aperture, block, receivers, frequencies):
+    """Return a raw projection, a final local value, or a fallback request."""
+    if not len(receivers) or _redirect(aperture, receivers[0]) is None:
+        return aperture, block, None, False
+    return aperture, block, _track(
+        aperture, frequencies, receivers), True
+
+
+def _finish_direction(projection, local, distance, frequencies):
+    aperture, block, projected, tracked = projection
+    if not tracked:
+        return local
     if projected is None:
         return None
     wave = 2.0 * PI * frequencies / C_AIR
@@ -186,35 +212,36 @@ def _project_directions(aperture, block, receivers, distance, frequencies):
     return np.einsum("fsc,cf->fs", projected, block).T
 
 
-def _directional_contribution(aperture, block, local, receivers, distance,
-                              frequencies):
-    if not len(receivers) or _redirect(aperture, receivers[0]) is None:
-        return local
-    return _project_directions(
-        aperture, block, receivers, distance, frequencies)
-
-
-def _directional_totals(apertures, blocks, receiving, receivers, distance,
-                        frequencies):
-    """Project every direction at once, or request the scalar fallback."""
-    total = np.zeros((len(receivers), len(frequencies)), dtype=complex)
-    for aperture, block, local in zip(apertures, blocks, receiving):
-        contribution = _directional_contribution(
-            aperture, block, local, receivers, distance, frequencies)
-        if contribution is None:
-            return None
-        total += contribution
-    return total
-
-
+@node_batch()
 def radiation_metrics(components: list[ComponentModel],
                       offsets: dict[str, int], vectors: np.ndarray,
                       frequencies: np.ndarray
                       ) -> tuple[np.ndarray, np.ndarray]:
     """Receiving gain and coherent mean squared far-field magnitude."""
+    apertures, blocks, projections, faces, spectral_faces = _metric_inputs(
+        components, offsets, vectors, frequencies)
+    directions, weights = _direction_set(spectral_faces)
+    distance = _far_field_distance(faces, frequencies)
+    receivers = distance * np.asarray(directions)
+    directional = [_directional_projection(
+        aperture, block, receivers, frequencies)
+        for aperture, block in zip(apertures, blocks)]
+    flush_nodes()
+    receiving = [fallback if projection is None else _finish_receiving(
+        projection) for projection, fallback in projections]
+    gain = np.sum(receiving, axis=0)
+    totals = _metric_totals(
+        apertures, blocks, receiving, directional, receivers, distance,
+        frequencies)
+    weights = np.asarray(weights)
+    mean = np.sum(weights[:, None] * np.abs(totals) ** 2, axis=0)
+    return gain, mean
+
+
+def _metric_inputs(components, offsets, vectors, frequencies):
     blocks = []
     apertures = []
-    receiving = []
+    projections = []
     faces = []
     spectral_faces = []
     for component in components:
@@ -223,24 +250,27 @@ def radiation_metrics(components: list[ComponentModel],
         block = vectors[start:start+size]
         blocks.append(block)
         apertures.append(getattr(component, "aperture", None))
-        receiving.append(_component_radiation(component, block, frequencies))
+        projections.append(_receiving_projection(component, block, frequencies))
         faces.append(_component_face(component))
         spectral_faces.append(_spectral_face(component))
-    gain = np.sum(receiving, axis=0)
-    directions, weights = _direction_set(spectral_faces)
-    distance = _far_field_distance(faces, frequencies)
-    receivers = distance * np.asarray(directions)
-    totals = _directional_totals(
-        apertures, blocks, receiving, receivers, distance, frequencies)
-    if totals is None:
+    return apertures, blocks, projections, faces, spectral_faces
+
+
+def _metric_totals(apertures, blocks, receiving, directional, receivers,
+                   distance, frequencies):
+    contributions = [_finish_direction(item, local, distance, frequencies)
+                     for item, local in zip(directional, receiving)]
+    if any(item is None for item in contributions):
         totals = np.asarray([
             _directional_total(
                 apertures, blocks, receiving, receiver, distance, frequencies)
             for receiver in receivers
         ])
-    weights = np.asarray(weights)
-    mean = np.sum(weights[:, None] * np.abs(totals) ** 2, axis=0)
-    return gain, mean
+    else:
+        totals = np.zeros((len(receivers), len(frequencies)), dtype=complex)
+        for contribution in contributions:
+            totals += contribution
+    return totals
 
 
 def radiation_gain(components: list[ComponentModel], offsets: dict[str, int],
