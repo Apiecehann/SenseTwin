@@ -16,75 +16,47 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.material.preset.library import (
+    PBRAcousticLibrary,
+)
+from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
+from sensetwin.sensors.audio.pbr_engine.si_materials import SI_MATERIALS
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import (
     extract_scene_observation,
 )
-from test_physical_plan_gates import ENGINE_DIR, ROOT, listen_metrics, renderer
+from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+    PBRPhysicalRenderer,
+)
+from reference_kernel import ReferenceSymbol
+from test_physical_plan_gates import ENGINE_DIR, ROOT, listen_metrics
+from public_gate_material_contacts import (
+    active,
+    test_continuum_render_matches_submode_signature,
+    test_continuum_submode_centroids_are_ordered,
+    test_future_tear_changes_post_onset_audio,
+    test_low_load_guided_contact_stays_quiet,
+    test_low_traction_roll_matches_quiet_band,
+)
+
+
+@pytest.fixture
+def renderer():
+    obj = PBRPhysicalRenderer.__new__(PBRPhysicalRenderer)
+    obj.sdt_so = ReferenceSymbol()
+    obj.native_batch = NativeBatch(obj.sdt_so)
+    lib = PBRAcousticLibrary.__new__(PBRAcousticLibrary)
+    lib._strip_cache = {
+        material.scrape_strip: (np.sin(np.arange(1024)*.7), .00001394068, 1.)
+        for material in SI_MATERIALS.values() if material.scrape_strip}
+    lib._strip_grain_cache = {
+        material.scrape_strip: (np.sin(np.arange(128)*.7), .0035)
+        for material in SI_MATERIALS.values() if material.scrape_strip}
+    obj.lib = lib
+    return obj
 
 
 def fixture(kind, **fields):
     return CausalSceneObservation(kind, 2., 2*SR, 648, **fields)
-
-
-def active():
-    t = np.arange(2*SR)/SR
-    return (t > .15) & (t < 1.8)
-
-
-def _silent_after_work(y, gate):
-    assert not np.any(y[~gate])
-
-
-def _decays_after_work(y, gate):
-    # Stored pressure or shell strain can decay briefly after work stops.
-    assert np.max(np.abs(y[-1200:])) < 1.e-6
-
-
-@pytest.mark.parametrize(
-    "submode, watts, tears, centroid, rms, tail", [
-        ("paper_tear", .008, False, (1800, 3000), (-34, -28),
-         _silent_after_work),
-        ("paper_tear", .010, True, (2000, 3300), (-33, -26),
-         _silent_after_work),
-        ("polymer_crinkle", .008, False, (4500, 7000), (-48, -39),
-         _decays_after_work),
-        ("adhesive_peel", .008, False, (2400, 3600), (-34, -28),
-         _silent_after_work),
-        ("open_cell_foam", .006, False, (1400, 2200), (-46, -38),
-         _decays_after_work),
-        ("yarn_creak", .0025, False, (550, 1500), (-55, -47),
-         _silent_after_work),
-    ],
-    ids=["paper-tear", "paper-tear-snaps", "polymer-crinkle",
-         "adhesive-peel", "open-cell-foam", "yarn-creak"])
-def test_continuum_render_matches_submode_signature(
-        renderer, monkeypatch, submode, watts, tears, centroid, rms, tail):
-    gate = active()
-    def silent_bearing(**kw):
-        assert np.all(kw["slip_48k"][~gate] == 0)
-        assert max(kw["load_48k"]) == pytest.approx(2.8)
-        return np.zeros(len(gate))
-    monkeypatch.setattr(renderer, "_call_lugre_c", silent_bearing)
-    events = [DiscreteStrikeEvent(x, .00038, .28, .0001) for x in np.arange(.17, 1.8, .22)] if tears else []
-    obs = fixture("soft_deform_fracture", soft_submode=submode, power_w_48k=gate*watts, events=events)
-    y, meta = renderer.render_stream_window(obs)
-    _, center, _, (act, peak) = listen_metrics(y)
-    assert centroid[0] < center < centroid[1] and rms[0] < act < rms[1]
-    assert peak < -2 and not np.any(y[:np.flatnonzero(gate)[0]])
-    tail(y, gate)
-    if "micro_snaps" in meta:
-        assert 100 < meta["micro_snaps"] < 810
-
-
-def test_future_tear_changes_post_onset_audio(renderer):
-    obs = fixture("soft_deform_fracture", soft_submode="paper_tear", power_w_48k=.008*active())
-    base = renderer.render_stream_window(obs)[0]
-    ev = DiscreteStrikeEvent(.9, .00038, .28, .0001)
-    y = renderer.render_stream_window(replace(obs, events=[ev]))[0]
-    louder = renderer.render_stream_window(replace(obs, events=[replace(ev, energy_j=.0038)]))[0]
-    k = round(ev.time_s*SR)
-    np.testing.assert_array_equal(y[:k], base[:k])
-    assert np.max(abs(louder[k:k+240])) > np.max(abs(y[k:k+240]))
 
 
 GRAIN_WALLS = [
@@ -125,30 +97,6 @@ def test_grain_contact_follows_receiver_softness(renderer, grain, wall):
     _, swapped = renderer.render_stream_window(
         replace(obs, secondary_material="elastic_rubber"))
     assert swapped["grain_contact_s"] > meta["grain_contact_s"]
-
-
-@pytest.mark.parametrize(
-    "watts, speed", [(.0051, .067), (.0017, .44)],
-    ids=["low-speed", "high-speed"])
-def test_low_traction_roll_matches_quiet_band(renderer, watts, speed):
-    gate = active()
-    obs = fixture("solid_sphere_roll_collide", primary_material="wood_medium", secondary_material="hardwood",
-                  mass_kg=.142, load_n_48k=1.39*gate, power_w_48k=watts*gate, travel_speed_48k=speed*gate)
-    signal, _ = renderer.render_stream_window(obs)
-    _, center, _, (rms, peak) = listen_metrics(signal)
-    assert -46 < rms < -36 and -33 < peak < -24 and 250 < center < 650
-    assert not np.any(signal[~gate])
-
-
-@pytest.mark.parametrize(
-    "sub, a, b",
-    [("spatula", "aluminum", "steel"),
-     ("soft_wipe", "soft_foam", "porcelain")],
-    ids=["spatula", "soft-wipe"])
-def test_low_load_guided_contact_stays_quiet(renderer, sub, a, b):
-    obs = fixture("planar_guided_slide", primary_material=a, secondary_material=b, slide_submode=sub,
-                  load_n_48k=3.*active(), slip_speed_48k=.03*active())
-    assert -48 < listen_metrics(renderer.render_stream_window(obs)[0])[3][0] < -40
 
 
 def test_inference_sweeps_return_calibrated_values():
@@ -329,4 +277,3 @@ def test_discrete_event_yields_confined_strike(renderer, kind, fields, role):
     y, _ = renderer.render_stream_window(obs)
     assert len(y) == obs.n_samples and not np.any(y[:round(.3*SR)])
     assert np.max(abs(y)) > .001 and not np.any(y[SR:])
-
