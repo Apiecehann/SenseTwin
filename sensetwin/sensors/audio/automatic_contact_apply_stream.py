@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-
 from .automatic_contact_acoustics import (
     continuous_friction_sources,
     derive_independent_automatic_contact_acoustics,
@@ -14,12 +13,11 @@ from .automatic_contact_apply_validation import (
     row_overlaps as _row_overlaps,
     reject_mixed_authored_friction as _reject_mixed_authored_friction,
 )
+from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_derive_cache import DerivationCache
 from .automatic_contact_friction_sources import (
     localize_continuous_friction_sources as localize_friction_sources,
 )
-from .automatic_contact_derive_cache import DerivationCache
-from .automatic_contact_event_merge import merge_events as _merge_events
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_poses import event_time_aliases
@@ -46,7 +44,6 @@ class AppliedWindow:
     diagnostics: dict
     metrics: dict
 
-
 class _WindowEvents:
     def __init__(self):
         self.records = []
@@ -54,7 +51,6 @@ class _WindowEvents:
     def append(self, record):
         if record.payload["kind"] in ("impact", "push_onset"):
             self.records.append(record)
-
 
 class StreamingApplyTransformer:
     """Apply persistent contact state to sequential bounded windows."""
@@ -127,9 +123,9 @@ class StreamingApplyTransformer:
             objects, batches, registry, policy,
             port_context=ports, impact_sink=events, detector=self.detector,
             tracks=self.tracks, close_sustained=False,
+            mapping_cache=self._derivation_cache,
             substep_friction_block_size=getattr(
-                self.contact_reader, "substep_friction_block_size", 1),
-            mapping_cache=self._derivation_cache)
+                self.contact_reader, "substep_friction_block_size", 1))
         self._defer_boundary_events(events, batches)
         generated = tuple(record.payload["event"]
                           for record in events.records
@@ -153,7 +149,6 @@ class StreamingApplyTransformer:
             audible.pre_roll_start_sample, audible.tail_stop_sample,
             changed, merged, chunks, window, window.batches,
             acoustics.diagnostics, dict(self.metrics))
-
     def _clip_audible(self, window, observed):
         stop = min(window.stop_sample, observed.stop_sample)
         tail = min(window.tail_stop_sample, observed.stop_sample)
@@ -167,14 +162,12 @@ class StreamingApplyTransformer:
         self._work_metrics(measured)
         self._event_metrics(events)
         self._unknown_metrics()
-
     def _detector(self, objects, registry, policy, events, ports):
         if self.detector is None:
             return MotionImpactDetector(
                 objects, registry, policy, events, port_context=ports)
         self.detector.sink = events
         return self.detector
-
     def _work_metrics(self, measured):
         for name in ("captured_work_j", "allowance_work_j"):
             self.metrics[name] += measured[name]
@@ -272,7 +265,6 @@ class StreamingApplyTransformer:
 def _core_rows(rows, start, stop):
     return (row for row in rows if _row_overlaps(row, start, stop))
 
-
 def _skip_observations(pending, observations, start_s):
     while pending is not None and observed_stop(pending) <= start_s:
         pending = next(observations, None)
@@ -299,7 +291,6 @@ def _row_groups(rows):
     for row in rows:
         groups.setdefault(row.source_id, []).append(row)
     return groups
-
 
 def _partition_record(record, start, stop, current, pending):
     time_s = record.time_s

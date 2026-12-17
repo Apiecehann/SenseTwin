@@ -117,9 +117,9 @@ def _zero_force(sample):
         return False
     if not getattr(sample, "pair_summary", False):
         return True
+    return _zero_summary_excitation(sample)
+def _zero_summary_excitation(sample):
     return unloaded_summary(sample)
-
-
 def _unloaded_pairs(batch):
     return tuple(sorted((min(row.shape0, row.shape1),
                          max(row.shape0, row.shape1))

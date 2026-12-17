@@ -256,7 +256,6 @@ def _indices(labels: tuple[str, ...], kind: str) -> dict[str, int]:
 
 def _mapped(declared: dict[str, str],
             indices: dict[str, int]) -> dict[int, str]:
-    missing = sorted(set(declared) - set(indices))
-    if missing:
+    if missing := sorted(set(declared) - set(indices)):
         raise ValueError(f"configured labels absent from model: {missing}")
     return {indices[label]: member for label, member in declared.items()}

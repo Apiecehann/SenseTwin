@@ -45,8 +45,8 @@ def derive_independent_automatic_contact_acoustics(
         objects, batches, registry, policy, world: int = 0,
         port_context=None, impact_sink=None, motion_initialized=False,
         impact_enabled=True, detector=None, tracks=None,
-        close_sustained=True, return_strikes=False,
-        substep_friction_block_size=1, mapping_cache=None):
+        close_sustained=True, return_strikes=False, mapping_cache=None,
+        substep_friction_block_size=1):
     port_context = port_context or AutomaticContactPortContext(objects, policy)
     policy = geometry_policy(policy, port_context.authored)
     if detector is not None:
@@ -72,7 +72,7 @@ def derive_independent_automatic_contact_acoustics(
         rows, captures, registry, world, diagnostics,
         substep_friction_block_size)
     return _acoustics(captures, tracks, legacy_strikes or (), rows, sustained,
-                      diagnostics, close_sustained)
+                       diagnostics, close_sustained)
 
 
 def _derive_batch(batch, objects, registry, policy, port_context, detector,
@@ -83,7 +83,7 @@ def _derive_batch(batch, objects, registry, policy, port_context, detector,
     mapped = _material_rows(mapping.rows, objects)
     _prepare_tracks(tracks, mapped)
     active = {name: track.state in ("candidate", "sustained")
-              for name, track in tracks.items()}
+               for name, track in tracks.items()}
     if detector is not None:
         detector.process(batch, mapping=mapping)
     absent_tracks(tracks, mapped, batch, policy, rows, sustained)
