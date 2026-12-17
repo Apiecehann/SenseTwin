@@ -52,7 +52,7 @@ if(geometric){
  document.querySelector('header').insertAdjacentHTML('afterbegin','<a style="float:right;color:inherit" href="current.html">视频总览</a>');
 }
 for(const code of codes.filter(k=>k.startsWith('D')&&Object.values(r[k].episodes).some(cameraOnly))){
- notes[code]=({D01:'两种堆叠顺序分别检查。',D03:'上层和下层分别归档。',D04:'按原任务控制器分别检查左右目标。'})[code]||'场景与腕部相机同步采集。';
+ notes[code]=({D01:'每个布局固定从下到上为红、黄、蓝。',D02:'保留杯体首次摆动，检查挂杆上的自然稳定过程。',D03:'上层和下层分别归档。',D04:'按原任务控制器分别检查左右目标。'})[code]||'场景与腕部相机同步采集。';
 }
 // Read measured loader shapes. Keep distinct platforms, failed cases and diagnostics visible.
 function coverageTable(){

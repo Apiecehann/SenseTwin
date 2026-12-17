@@ -83,7 +83,7 @@ def test_geometry_record(code):
     base = Path(os.environ["SENSETWIN_GEOMETRY_INSPECT"])
     doc = json.loads((base / "progress" / (code + ".json")).read_text())
     assert doc["stage"] == "pilot_readback" and doc["expert"]["passed"]
-    assert len(doc["episodes"]) == (2 if code in {"D01", "D03", "D04"} else 1)
+    assert len(doc["episodes"]) == (2 if code in {"D03", "D04"} else 1)
     for name, report in doc["episodes"].items():
         assert report["modality_requirement"] == "geometry_only" and not report["training_admitted"]
         path = base / "shards" / f"{code}-{name}.h5"

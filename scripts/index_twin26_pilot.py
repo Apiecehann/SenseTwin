@@ -131,7 +131,7 @@ def build(review, root, *, geometry_only=False):
                 or pilot != PILOTS.get(code)
                 or r["expert"].get("controller_pilot") != ("glide96" if cabinet_trial else None)
                 or r.get("pad_pilot") != ("g1-face" if code == "T05" else None)
-                or len(r["episodes"]) != (2 if code in ("D01", "D03", "D04") else 1)
+                or len(r["episodes"]) != (2 if code in ("D03", "D04") else 1)
             ):
                 raise ValueError("Missing or mixed pilot for " + key)
             for name, row in r["episodes"].items():

@@ -7,6 +7,18 @@
     "Twin26-Team-20261213/tasks/A04/mill-v2/models/empty.glb",
     "6e82b9012f1684b07e65bc5d9cb07b098ecb29f736550e8863ac25856c289f27"
   ],
+  "geometry/visuals/D05.mesh.gz": [
+    "Twin26-visuals/D05.mesh.gz",
+    "6d69e6d24000cff6a54ee453307068dcd57f707f23df34ef7352457c3b1f783e"
+  ],
+  "geometry/visuals/D07.mesh.gz": [
+    "Twin26-visuals/D07.mesh.gz",
+    "1de2454312ce0e97f74aac2c9b25d79f178be284d18f493c851967cbce0004a2"
+  ],
+  "geometry/visuals/D08.mesh.gz": [
+    "Twin26-visuals/D08.mesh.gz",
+    "88293303a103d7db4177c5d3d0c431471f3db865c194a21443135850a2f79b0f"
+  ],
   "team/tasks/O01/driver-v1/GO2.glb": [
     "Twin26-Team-20261213/tasks/O01/driver-v1/GO2.glb",
     "2fb9ee2839bc0576fb52e6f96da9ff935a553ed7942c793fd602b673512b8cd3"

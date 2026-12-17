@@ -42,9 +42,9 @@
         "embodiment": "franka_robotiq",
         "handoff_step": 45,
         "sim2real_tier": "tier1",
-        "version": "paint · expert v2",
-        "scope": "本轮沿用历史训练布局。旧训练集、旧策略成绩和本轮新漆面试采分开保存。",
-        "gate": "按语言指令逐块叠放，松手后独立稳定。沿用原评分器，任意两块最大水平偏差须小于 10 mm。",
+        "version": "paint · RYB v3",
+        "scope": "每个布局只采一条，固定红色在底、黄色在中、蓝色在顶。保留各个布局的种子和物块初始位姿。",
+        "gate": "先把黄色块放在红色块上，再把蓝色块放在黄色块上，松手后独立稳定。沿用原评分器，任意两块最大水平偏差须小于 10 mm。",
         "name": "叠三色木块",
         "mode": "simulate"
       },
@@ -54,8 +54,8 @@
         "embodiment": "franka_robotiq",
         "handoff_step": 50,
         "sim2real_tier": "tier1",
-        "version": "seat v2 · height5",
-        "scope": "穿杆判定看杯柄和杆的空间关系。开始松爪时个别轨迹尚未贴杆，完全离手前已形成接触。三档复测与试采有重合。",
+        "version": "seat v3 · peg roll 5 mm",
+        "scope": "保留三档挂杆高度和穿柄验收。目标挂杆使用 5 mm 等效滚动摩擦长度，仅为仿真参数。同步记录松手后的杯身摆幅。",
         "gate": "杯柄穿过目标杆后才能松手。示范需持续穿入至少 18 mm，末 5 秒独立挂稳，离手后无回碰，杯身不擦立柱。",
         "name": "挂拉花杯",
         "mode": "simulate"

@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .cabinet import GRIP_VARIANTS
+from .visual_assets import SUBJECTS, visual_asset
 from .arm_pilots import PILOTS, TOOLS, protocol
 from ..current import (
     LOCK,
@@ -201,15 +202,23 @@ def episodes(raw, code, case):
             or score["slot"] != case
             or score["accepted"] is not True
             or len(set(paths)) != len(paths)
-            or len(paths) != (2 if code in ("D01", "D03", "D04") else 1)
+            or len(paths) != (2 if code in ("D03", "D04") else 1)
             or len(paths) != len(score["results"])
             or any(r["accepted"] is not True for r in score["results"])
         ):
             raise ValueError("Incomplete current group")
+        if code == "D01":
+            from ..native_stack import fixed_row
+
+            row = score["results"][0]["row"]
+            if row != fixed_row(row):
+                raise ValueError("D01 order or layout mismatch")
         for rel in paths:
             folder = (raw / rel).resolve()
             if not folder.is_relative_to(raw):
                 raise ValueError("Path outside raw evidence")
+            if code == "D01" and read(folder / "result.json")["row"] != row:
+                raise ValueError("D01 score and episode disagree")
             yield folder.name, folder, None
     else:
         states = raw / "states"
@@ -319,6 +328,11 @@ def replay(root, raw, task, case, source):
     if digest(MESH) != FELT_SHA:
         raise ValueError("Unexpected studio mesh")
     deps = [source, script, HERE / "rose.py", HERE / "lab.py", HERE / "rig.py", HERE / "studio.py", MESH]
+    if code in SUBJECTS:
+        asset = visual_asset(root, code)
+        deps.extend([asset, HERE / "subjects.py", HERE / "subjects.vert", HERE / "subjects.frag"])
+        if rose:
+            deps.append(panda_asset(root))
     if code in ("T01", "T04", "T05"):
         deps.append(HERE / "fr3_camera.py")
     if code == "A01":
@@ -395,18 +409,26 @@ def replay(root, raw, task, case, source):
         provenance[aux.name] = digest(aux)
     if out.exists():
         # Only the D-series capture loops changed. Older T/A/O replays used
-        # the exact same imported camera and contact helpers. Match both file
+        # the exact same imported camera and contact helpers. Match known file
         # revisions explicitly, keeping the remainder of the receipt strict.
         receipt = read(marker) if marker.is_file() else {}
         if task.track != "geometric":
-            for name, previous, current in (
-                ("rose.py", "a0d58f914a9e038c4ac43b2effdb4b0bc45cb2f56163b7500650c836d9f7d986",
-                 "f7494914403a04846497a84cd8fe64ebdcfd9849cf39ce41d2269d5a068aa13b"),
-                ("piper.py", "09bfca7ba5a3ba2c327e9e30b2290aeb63f9d1c2fb83e8b22aa2b7db9a273423",
-                 "d1d553f2c1c728357f1ffaceff5007fe0dcd5ac5464cea10349b4f6246536a19"),
-            ):
-                if provenance.get(name) == current and receipt.get("inputs", {}).get(name) == previous:
-                    provenance[name] = previous
+            compatible = {
+                "rose.py": (
+                    "5b1f324b0a1cd97202c689c498ccefe38e8015e2032848d8afc81f455b8e716b",
+                    "f7494914403a04846497a84cd8fe64ebdcfd9849cf39ce41d2269d5a068aa13b",
+                    "a0d58f914a9e038c4ac43b2effdb4b0bc45cb2f56163b7500650c836d9f7d986",
+                ),
+                "piper.py": (
+                    "34b0bb93274b4f3eb00535011cad52fc9cda9fbfd20a40fd78c950cc0d72ee6d",
+                    "d1d553f2c1c728357f1ffaceff5007fe0dcd5ac5464cea10349b4f6246536a19",
+                    "09bfca7ba5a3ba2c327e9e30b2290aeb63f9d1c2fb83e8b22aa2b7db9a273423",
+                ),
+            }
+            for name, (current, *older) in compatible.items():
+                archived = receipt.get("inputs", {}).get(name)
+                if provenance.get(name) == current and archived in older:
+                    provenance[name] = archived
         if receipt != dict(inputs=provenance, output=digest(out)):
             raise ValueError("Unverified or stale replay. Use a new pilot directory.")
         return out
@@ -459,6 +481,8 @@ def replay(root, raw, task, case, source):
                 kit / "baseline/Twin26-20261215-r1/files/tasks/D06", target_is_directory=True
             )
             inputs = [kit, code]
+        if code in SUBJECTS:
+            inputs.append(asset)
         invoke(script, [*inputs, source, stage / out.name], stage, env, raw, "replay-" + uuid4().hex + ".log")
         (stage / out.name).replace(out)
     publish(marker, dict(inputs=provenance, output=digest(out)))
@@ -482,6 +506,8 @@ def pack(task, record, root, base, raw, key, folder, source):
     else:
         extra = replay(root, raw, task, record["case"], source)
         inputs = [source, extra] if code in REPLAY_TRACES else [source, source.with_suffix(".json"), extra]
+        if code in SUBJECTS:
+            inputs.append(extra.with_suffix(".source.json"))
         if record.get("arm_pilot"):
             protocol(code, record["arm_pilot"]).check_evidence(raw, record)
             inputs.extend([raw / "metrics.json", extra.with_suffix(".source.json")])
@@ -701,6 +727,8 @@ def _attempt(task, base, key, case, root, resume, inspect_only, arm_pilot, pad_p
         if code == "D06" or arm_pilot in ("panda-can", "panda-bead", "panda-press", "panda-driver"):
             groups.add("geometry")
         verify(root, groups)
+        if code in SUBJECTS:
+            visual_asset(root, code)
         if not raw.exists():
             if inspect_only:
                 return save("missing_raw")

@@ -152,6 +152,7 @@ def native(task, case, root, output, workspace, *, collect=False):
     source = home / "geometry"
     code = task.code
     env = environment(root, [REPO_ROOT])
+    env["SENSETWIN_NATIVE_TASK"] = code
     env.setdefault("SENSETWIN_OVRTX_CAMERA_SPP", "0")
     env.pop("SENSETWIN_D04_GRIP_PILOT", None)
     if collect and code == "D04":
@@ -173,21 +174,39 @@ def native(task, case, root, output, workspace, *, collect=False):
 
     with (root / "native/launch.py").open("rb") as renderer:
         fcntl.flock(renderer, fcntl.LOCK_EX)
-        invoke(home / "launch.py", args, home, env, output)
+        if code == "D01":
+            invoke(Path(__file__).with_name("native_stack.py"), [case], home, env, output)
+        else:
+            invoke(home / "launch.py", args, home, env, output)
     if code == "D06":
         # The clearance audit uses the team's dual-arm collision rig.
         shutil.copyfile(source / "single.py", source / "D06/single.py")
         (source / "kit").symlink_to(root / "geometry/kit", target_is_directory=True)
     audit_env = environment(root, [root / "libs", root / "mj340"])
     try:
-        invoke(source / "check_group.py", args, source, audit_env, output, "audit.log")
-    except RuntimeError:
+        if code == "D01":
+            from .native_stack import verify_result
+
+            (source / "score.json").write_text(json.dumps(verify_result(source, case), indent=2))
+        else:
+            invoke(source / "check_group.py", args, source, audit_env, output, "audit.log")
+    except (RuntimeError, ValueError):
         # Keep diagnostic traces available if the offline verifier itself fails.
         for folder in [source / code, *source.glob("cups*")]:
             if folder.is_dir():
                 shutil.move(str(folder), output / folder.name)
         raise
     score = read(source / "score.json")
+    if code == "D02" and score["accepted"]:
+        import numpy as np
+        from .native_pitcher import PEG_ROLLING_M, swing_metrics
+
+        episode = source / score["paths"][0]
+        row = score["results"][0]
+        with np.load(episode.with_name(episode.name + "-seat.npz"), allow_pickle=False) as trace:
+            row["swing"] = swing_metrics(trace["objects"], row["release_cue"])
+        row["peg_rolling_m"] = PEG_ROLLING_M
+        (source / "score.json").write_text(json.dumps(score, indent=2))
     for relative in score["paths"]:
         path = source / relative
         if not (path / "pilot.npz").is_file():

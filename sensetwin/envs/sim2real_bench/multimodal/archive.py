@@ -15,6 +15,7 @@ from sensetwin.learning.twin26.contracts import codec_for_robot_mode
 from sensetwin.learning.twin26.data_manifest import _decode_policy_actions
 from sensetwin.learning.twin26.dataset_protocol import Twin26WindowDataset
 from .arm_pilots import PILOTS, TOOLS, protocol
+from .visual_assets import FIDELITY, SUBJECTS, check_visual
 from .geometry import CAMS, FLOW_CAMS, fuse, validate_rig
 from .signals import (
     DUAL,
@@ -432,6 +433,8 @@ def readback(path, *, expected=None, cabinet_failure=None):
         meta = json.loads(h.attrs["manifest"])
         src = meta["source"]
         task = resolve_task(src["task_id"])
+        if task.code in SUBJECTS and (expected or meta["render"].get("fidelity") != "collision_geometry"):
+            check_visual(task.code, meta["render"])
         diagnostic = cabinet_failure is not None
         if diagnostic and (task.code != "D04" or meta.get("optical_failure") != cabinet_failure):
             raise ValueError("Missing or changed D04 failure evidence")
@@ -763,6 +766,12 @@ def read_replay(source, path, code):
 
         attach_wrist(data)
     inputs = (source, path) if code.startswith("T") else (source, source.with_suffix(".json"), path)
+    if code in SUBJECTS:
+        receipt = path.with_suffix(".source.json")
+        visual = json.loads(str(data.pop("visual")))
+        data["render"].update(fidelity=FIDELITY, **visual)
+        check_visual(code, data["render"])
+        inputs = (*inputs, receipt)
     if "lab_from_native" in data:
         data["render"]["lab_from_native"] = data["lab_from_native"].tolist()
     if code == "T04":

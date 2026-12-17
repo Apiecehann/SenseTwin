@@ -283,6 +283,11 @@ def _build_env(
 
     from .multimodal.cabinet import GRIP_VARIANTS, apply_grip_pilot
 
+    if os.environ.get("SENSETWIN_NATIVE_TASK") == "D02":
+        from .native_pitcher import configure_pitcher
+
+        configure_pitcher(task)
+
     if os.environ.get("SENSETWIN_D04_GRIP_PILOT") in GRIP_VARIANTS:
         apply_grip_pilot(task, os.environ["SENSETWIN_D04_GRIP_PILOT"])
     cfg = benchmark_cfg(

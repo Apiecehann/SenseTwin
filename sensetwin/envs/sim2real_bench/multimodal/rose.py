@@ -47,7 +47,9 @@ def palette(name):
     return [0.12, 0.14, 0.15]
 
 
-def capture(xml: Path, source: Path, dest: Path):
+def capture(xml: Path, asset: Path, source: Path, dest: Path):
+    from subjects import render_subjects
+
     if mj.__version__ != "3.4.0":
         raise ValueError("D05 requires MuJoCo 3.4.0")
     with np.load(source, allow_pickle=False) as src:
@@ -55,9 +57,6 @@ def capture(xml: Path, source: Path, dest: Path):
         actual, rose = src["x"], src["rose"][:-1]
     model = mj.MjModel.from_xml_path(str(xml))
     model.body("Vase").pos[:] = vase
-    for i in range(model.ngeom):
-        model.geom(i).rgba[:3] = palette(model.geom(i).name)
-    prepare_lab(model, "D05")
     d = mj.MjData(model)
     d.qpos[:13] = qref[0]
     d.qpos[13:] = initial.ravel()
@@ -73,13 +72,14 @@ def capture(xml: Path, source: Path, dest: Path):
     bias = np.zeros(model.nv)
     torque = np.zeros_like(bias)
     observer = mj.MjData(model)
-    wrist = np.asarray(json.loads(source.with_suffix(".json").read_text())["wrist"])
+    track = json.loads(source.with_suffix(".json").read_text())
+    wrist = np.asarray(track["wrist"])
     fixed = lab_pose()
     fov = [FOV, WRIST_FOV]
     extrinsics = []
     images, depths = [], []
     max_err = 0.0
-    with mj.Renderer(model, height=224, width=224, max_geom=2000) as renderer:
+    with render_subjects(asset, "D05", model, track, np.eye(4)) as renderer:
         for k in range(n * 40):
             if k % 40 == 0:
                 i = k // 40
@@ -90,7 +90,7 @@ def capture(xml: Path, source: Path, dest: Path):
                 observer.qpos[:] = d.qpos
                 mj.mj_forward(model, observer)
                 cameras = [fixed, look_at(*wrist[i])]
-                pair = [render(renderer, model, observer, pose, angle) for pose, angle in zip(cameras, fov)]
+                pair = renderer.capture(i, observer, cameras, fov)
                 images.append(np.stack([x[0] for x in pair]))
                 depths.append(np.stack([x[1] for x in pair]))
                 extrinsics.append(cameras)
@@ -103,6 +103,7 @@ def capture(xml: Path, source: Path, dest: Path):
     with dest.open("xb") as f:
         np.savez_compressed(
             f,
+            visual=json.dumps(renderer.info),
             rgb=images,
             depth_mm=depths,
             T=extrinsics,

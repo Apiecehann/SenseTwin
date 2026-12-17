@@ -30,7 +30,7 @@ const geometric=Object.values(d.tasks).every(r=>r.trajectories.length&&r.traject
 if(geometric){
  document.title='SenseTwin · 3D 系列试采';
  document.querySelector('h1').textContent='3D 系列 · 八项任务';
- document.querySelector('header p:last-child').textContent='上排为场景与腕部 RGB，下排为对应深度，右侧为每帧 2,048 个融合点。点击逐项复查可旋转点云。D01、D03、D04 各有两种目标。仅供试采复查。';
+ document.querySelector('header p:last-child').textContent='上排为场景与腕部 RGB，下排为对应深度，右侧为每帧 2,048 个融合点。点击逐项复查可旋转点云。D01 固定红黄蓝顺序，D03、D04 各有两种目标。仅供试采复查。';
  document.querySelectorAll('button[data-track]').forEach(b=>b.remove());
  document.querySelector('nav').insertAdjacentHTML('afterbegin','<strong>场景与腕部 RGB-D　 /　 30 Hz</strong>');
  document.querySelector('nav a').textContent='逐项查看点云';

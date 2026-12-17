@@ -1,13 +1,13 @@
 """Replay the current PiPER experts, with RGB-D cameras. Pad helpers are for the tactile track."""
 
 import json
-from aligned import LabView, lab_from_native
+from aligned import lab_from_native
 from pathlib import Path
 import sys
 
 import mujoco as mj
 import numpy as np
-from rose import render, look_at, lab_pose, FOV, WRIST_FOV, prepare_lab
+from rig import look_at, lab_pose, FOV, WRIST_FOV
 
 
 def observe(model, d, pad_ids, step):
@@ -69,12 +69,16 @@ def pad_geoms(model, arms):
     }
 
 
-def capture(kit, code, path, dest):
+def capture(kit, code, asset, path, dest):
+    from contextlib import ExitStack
+    from subjects import render_subjects
+
     if mj.__version__ != "3.3.7" or code not in ("D07", "D08"):
         raise ValueError("Expected D07/D08 with MuJoCo 3.3.7")
     with np.load(path, allow_pickle=False) as src:
         data = {k: src[k] for k in src.files}
-    wrists = np.asarray(json.loads(path.with_suffix(".json").read_text())["wrists"])
+    track = json.loads(path.with_suffix(".json").read_text())
+    wrists = np.asarray(track["wrists"])
     if code == "D07":
         frames = frames07(kit, data)
     else:
@@ -86,12 +90,10 @@ def capture(kit, code, path, dest):
     transform = lab_from_native(code)
     max_err = 0.0
     renderer = None
-    try:
+    with ExitStack() as stack:
         for i, (model, d, reference) in enumerate(frames):
             if renderer is None:
-                prepare_lab(model, code)
-                renderer = mj.Renderer(model, height=224, width=224, max_geom=3000)
-                view = LabView(renderer, transform) if code == "D08" else renderer
+                renderer = stack.enter_context(render_subjects(asset, code, model, track, transform))
             err = np.max(np.abs(d.qpos[: len(reference)] - reference))
             if not np.isfinite(err) or err > 1e-7:
                 raise ValueError(f"{code} replay drift at {i}: {err}")
@@ -99,18 +101,18 @@ def capture(kit, code, path, dest):
             cameras = [fixed] + [
                 transform @ look_at(eye / 1000, target / 1000, up) for eye, target, up in wrists[:, i]
             ]
-            pair = [render(view, model, d, cam, angle) for cam, angle in zip(cameras, fov)]
+            pair = renderer.capture(i, d, cameras, fov)
             images.append(np.stack([x[0] for x in pair]))
             depths.append(np.stack([x[1] for x in pair]))
             poses.append(cameras)
             if i % 200 == 0:
                 print(code, i, err, flush=True)
-    finally:
-        if renderer is not None:
-            renderer.close()
+    if renderer is None or len(images) != len(data["x"]):
+        raise ValueError("Incomplete visual replay")
     with dest.open("xb") as f:
         np.savez_compressed(
             f,
+            visual=json.dumps(renderer.info),
             rgb=images,
             depth_mm=depths,
             T=poses,
@@ -123,5 +125,5 @@ def capture(kit, code, path, dest):
 
 if __name__ == "__main__":
     capture(
-        Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve(), Path(sys.argv[4]).resolve()
+        Path(sys.argv[1]).resolve(), sys.argv[2], *[Path(arg).resolve() for arg in sys.argv[3:]]
     )
