@@ -84,6 +84,7 @@ def _slider_bank(state):
     gains = state.bank.radiation_gain * factors
     state.bank = replace(
         state.bank, radiation_gain=gains,
+        radiation_resistance=_scaled_resistance(state.bank, factors),
         radiation_source=_scaled_radiation_source(
             state.bank.radiation_source, factors))
     state.stock = state.slider_material or state.mat_a
@@ -108,10 +109,27 @@ def _scaled_radiation_source(source, scale):
     return source.with_scale(scale) if source is not None else None
 
 
+def _scaled_resistance(bank, scale):
+    """Keep radiated power and damping consistent with projected gain."""
+    resistance = bank.radiation_resistance
+    if resistance is None:
+        return None
+    return np.asarray(resistance, dtype=float) * scale ** 2
+
+
 def _face_gains(face, efficiency):
     magnitude = face.radiation_magnitude
     return (math.sqrt(efficiency) * face.radiation_gain
             / max(float(magnitude.sum()), 1.0e-15))
+
+
+def _face_resistance(face, efficiency):
+    """Radiation resistance after the same aperture share as pressure."""
+    resistance = face.radiation_resistance
+    if resistance is None:
+        return None
+    scale = efficiency / max(float(face.radiation_magnitude.sum()), 1e-15)**2
+    return np.asarray(resistance, dtype=float) * scale
 
 
 def _is_guided_blade(state):
@@ -156,9 +174,20 @@ def _blade_bank(state):
         ),
         bank.labels + blade_bank.labels,
         np.r_[bank.loss_eta, blade_bank.loss_eta],
+        radiation_resistance=_joined_resistance(
+            bank, blade_bank, state.flexural, blade_eff),
         radiation_source=source,
     )
     state.flexural += blade_eff
+
+
+def _joined_resistance(first, second, first_share, second_share):
+    missing = (first.radiation_resistance is None
+               or second.radiation_resistance is None)
+    if missing:
+        return None
+    return np.r_[_face_resistance(first, first_share),
+                 _face_resistance(second, second_share)]
 
 
 def _lateral_banks(state):
@@ -203,6 +232,7 @@ def _free_block_moment(state):
     gains[plate] *= projection
     state.bank = replace(
         state.bank, radiation_gain=gains,
+        radiation_resistance=_scaled_resistance(state.bank, factors),
         radiation_source=_scaled_radiation_source(
             state.bank.radiation_source, factors))
 

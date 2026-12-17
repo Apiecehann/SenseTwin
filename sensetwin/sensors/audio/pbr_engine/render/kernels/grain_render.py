@@ -14,6 +14,7 @@ from ...physics.modal.plate import plate_work_fraction
 from ...physics.slide.fields import aperture_radiation
 from .grains import grain_response
 from .modes import band_filter
+from .deform import surface_radiation_efficiency
 from .tracks import _resolved_grain_tracks, grain_impacts
 
 _VESSEL_CUES = (
@@ -153,21 +154,10 @@ def _grain_source(obs, grain, power, speed, tau, sr):
 def _bed_efficiency(obs, wall, grain, gauge, span, aspect, bed_corner):
     """Acoustic efficiency of work delivered to the receiver."""
     admittance = plate_work_fraction(wall, gauge, obs.contact_kd or 0.0)
-    grain_loss = 1.0 - math.exp(-math.pi * grain.loss_factor_eta)
-    efficiency = admittance * grain_loss
-    if obs.granular_submode != "tray_roll" or not obs.support_dims_m:
-        return efficiency
-    # Rolling particles feed plate modes only from the work left after
-    # grain loss, sharing the receiver admittance.
-    mass_wall = obs.target_mass_kg
-    if not mass_wall:
-        mass_wall = wall.density_kg_m3 * span ** 2 * aspect * gauge
-    receiver = compile_body_resonator(
-        wall,
-        BodyGeometrySpec(wall.name, "flat_table", mass_wall,
-                         (span, span * aspect, gauge), gauge, "free"))
-    radiation = aperture_radiation(receiver, bed_corner)
-    return admittance * (grain_loss + (1.0 - grain_loss) * radiation)
+    del grain
+    radiation = surface_radiation_efficiency(
+        wall, span**2 * aspect, gauge, bed_corner)
+    return admittance * radiation
 
 
 def render_grains(obs, sr, mic_gain):

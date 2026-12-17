@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE
+from ...physics.impact.radiation_steps import piston_radiation_resistance
 from ...material.si.catalog import resolve_si_material
 from scipy.signal import lfilter
 
@@ -11,11 +12,26 @@ from .modes import band_filter, modal_kernel
 from .soft import _pulse_train
 
 
-def flexural_release(events, n, sr, material, span, gauge, efficiency, loss=None,
-                     roots=(3.142, 5.22, 7.30, 9.39)):
+def surface_radiation_efficiency(material, area, gauge, frequency):
+    """Radiated share of a bending patch from air and intrinsic resistance."""
+    if area <= 0.0 or gauge <= 0.0 or frequency <= 0.0:
+        return 0.0
+    radiation = piston_radiation_resistance(area, frequency)
+    modal_mass = material.density_kg_m3 * area * gauge / 4.0
+    intrinsic = (2 * math.pi * frequency * modal_mass
+                 * material.loss_factor_eta)
+    return radiation / (radiation + intrinsic)
+
+
+def flexural_release(events, n, sr, material, span, gauge, efficiency=None,
+                      loss=None,
+                      roots=(3.142, 5.22, 7.30, 9.39)):
     """A finite flexing strip radiates a short family of bending modes."""
     flex = gauge*material.wave_speed_m_s/math.sqrt(12*(1-material.poisson**2))
     modes = np.square(roots)*flex/(2*math.pi*span**2)
+    if efficiency is None:
+        efficiency = surface_radiation_efficiency(
+            material, span * gauge, gauge, modes[0])
     rt = math.log(1000)/(math.pi*modes*(loss or material.loss_factor_eta))
     kernel = modal_kernel(modes, rt, (modes[0]/modes)**.65, sr)
     drive = _pulse_train(events, n, sr)

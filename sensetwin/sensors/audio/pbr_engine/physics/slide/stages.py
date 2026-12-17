@@ -155,7 +155,7 @@ def _tangential_work(state):
     state.area = state.geom_a.area_m2
     state.ka = state.omega * state.geom_a.radius_m / C_AIR
     reactance = 1 + state.ka ** 2
-    resistance = AIR_IMPEDANCE * state.area * state.ka ** 2 / reactance
+    resistance = AIR_IMPEDANCE * state.area * state.ka ** 2 / (4 * reactance)
     losses = state.mat_a.loss_factor_eta + state.mat_b.loss_factor_eta
     loss = mass * state.omega * losses
     damping = state.contact_kd or 0.0

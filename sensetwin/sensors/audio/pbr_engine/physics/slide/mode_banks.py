@@ -78,7 +78,12 @@ def _shell_flexural(state):
     state.impedance = np.hypot(mass_reactance, stiffness / state.omega)
     state.area = state.geom_b.area_m2 / 4
     state.ka = state.omega * math.sqrt(state.area / PI) / C_AIR
-    air = AIR_IMPEDANCE * state.area * state.ka ** 2 / (1 + state.ka ** 2)
+    resistance = getattr(state.bank, "radiation_resistance", None)
+    if resistance is None:
+        air = AIR_IMPEDANCE * state.area * state.ka ** 2 / (
+            4 * (1 + state.ka ** 2))
+    else:
+        air = np.asarray(resistance, dtype=float)
     state.air = air
     state.transmission = 4 * air * state.impedance
     state.transmission /= (air + state.impedance) ** 2

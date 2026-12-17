@@ -10,6 +10,7 @@ from scipy.signal import lfilter
 from .modes import band_filter
 from .patches import asperity_excitation, patch_excitation
 from .soft import sheet_gauge
+from .deform import surface_radiation_efficiency
 
 
 def deforming_pressure(obs, material, sr):
@@ -32,6 +33,9 @@ def deforming_pressure(obs, material, sr):
     band, efficiency, source, wet_shear, power = _family_band(
         obs, material, sub, source, power, speed, cell, width, dims,
         props, stock, grain, sr)
+    if efficiency is None:
+        # No resolved radiating area/impedance: disable rather than invent eta.
+        return np.zeros(n)
     lo = float(np.clip(band[0], 35., sr*.19))
     hi = float(np.clip(band[1], lo*1.5, sr*.44))
     envelope = _deform_envelope(sub, power, sr)
@@ -79,7 +83,8 @@ def _band_open_cell(obs, material, source, power, cell, width, dims, props):
     frame = material.wave_speed_m_s/(4*dims[0])
     corner = math.hypot(viscous, frame)
     band = (corner*1.10, corner*2.65)
-    efficiency = (1.-material.porosity_fibrous)**2 * (width/max(dims))
+    efficiency = surface_radiation_efficiency(
+        material, width*dims[0], dims[0], corner)
     diameter = props.get("sphere_diameter_m")
     if diameter and props.get("pad_area_m2"):
         patch = min(props["pad_area_m2"], math.pi*(diameter/2)**2)
@@ -110,7 +115,8 @@ def _band_fabric(obs, material, sub, source, power, speed, cell, width, dims,
         power = power*speed/(speed+cell*10)
     band = (corner/12, corner*.75)
     porosity = 1.-material.porosity_fibrous
-    efficiency = porosity*(1.-math.exp(-material.loss_factor_eta))/3
+    efficiency = surface_radiation_efficiency(
+        material, width*dims[0], min(dims), corner) * porosity / 3
     if sub == "yarn_creak":
         efficiency *= material.porosity_fibrous**2
     return band, efficiency, source, None, power
@@ -125,14 +131,15 @@ def _band_dough(material, source, power, cell, dims):
     """Wet viscoelastic sheet with a thin moving skin."""
     corner = material.wave_speed_m_s/(2*math.pi*math.sqrt(cell*dims[0]))
     band = (corner/6, corner*1.4)
-    efficiency = (1.-material.poisson*2)*material.loss_factor_eta/3
+    efficiency = surface_radiation_efficiency(
+        material, math.prod(dims[:2]), min(dims), corner) / 3
     return band, efficiency, source, None, power
 
 
 def _band_wood_fan(source, power, stock):
     """Air loss in pleated wood leaves."""
     band = (450./math.sqrt(stock), 2700./math.sqrt(stock))
-    return band, .0008, source, None, power
+    return band, None, source, None, power
 
 
 def _band_cardboard(obs, material, source, power, speed, width, grain, sr):
@@ -143,21 +150,26 @@ def _band_cardboard(obs, material, source, power, speed, width, grain, sr):
     flex = gauge*material.wave_speed_m_s/math.sqrt(12*(1-material.poisson**2))
     corner = math.pi*flex/(2*(2*pitch)**2)
     band = (corner*.20, corner*1.35)
-    efficiency = material.loss_factor_eta/4
+    efficiency = surface_radiation_efficiency(
+        material, width*pitch, gauge, corner) / 4
     return band, efficiency, source, None, power
 
 
 def _band_crisp(obs, material, sub, source, power, cell, props, sr):
     """Pressurized cell clusters or a wet knife sweep."""
+    span = min(obs.specimen_dims_m or (cell,))
+    area = max(cell*span, cell*cell)
+    efficiency = surface_radiation_efficiency(
+        material, area, span, 3000.0)
     if sub != "crisp_fruit_slice":
-        return (550., 2200.), .00022, source, None, power
+        return (550., 2200.), efficiency, source, None, power
     # Cluster area costs Gc*A; the blade flank couples neighbouring cells.
     sections = props.get("cut_sections_m") or [(0., .04)]
     cluster = math.sqrt(cell*(sections[0][1]-sections[0][0])/2)
     rate = power/(material.fracture_energy_j_m2*cluster**2)
     arrivals = asperity_excitation(rate, 1., sr, obs.seed+1)
     wet_shear = .28*band_filter(source*np.sqrt(power), (650., 2600.), sr)
-    return (1500., 5500.), .018, .96*arrivals, wet_shear, power
+    return (1500., 5500.), efficiency, .96*arrivals, wet_shear, power
 
 
 def _band_velcro(obs, material, source, power, speed, cell, width, stock, sr):
@@ -165,12 +177,14 @@ def _band_velcro(obs, material, source, power, speed, cell, width, stock, sr):
     pitch = cell*stock
     source = patch_excitation(speed, pitch, width, sr, obs.seed)
     band = (1100./stock, 5700./stock)
-    return band, material.loss_factor_eta/2, source, None, power
+    efficiency = surface_radiation_efficiency(
+        material, width*pitch, min(obs.specimen_dims_m or (pitch,)), 2500/stock)
+    return band, efficiency / 2, source, None, power
 
 
 def _band_wood_cleave(source, power, grain):
     """Sliding wedge flanks radiating recoverable longitudinal strain."""
-    return (320./grain, 1800./grain), .00065, source, None, power
+    return (320./grain, 1800./grain), None, source, None, power
 
 
 def _deform_envelope(sub, power, sr):

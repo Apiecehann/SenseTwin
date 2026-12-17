@@ -52,7 +52,7 @@ def _slide_plate_efficiency(mat, geom, cutoff):
         # is 1/4 of its antinode value. Opposed lobes lose far-field coherence.
         area = geom.area_m2/(4*m*n)
         ka_sq = (2*PI*hz/C_AIR)**2 * area/PI
-        z_air = AIR_IMPEDANCE*area*ka_sq/(1+ka_sq)
+        z_air = AIR_IMPEDANCE*area*ka_sq/(4*(1+ka_sq))
         weight = 1/(1+(hz/cutoff)**8)  # fourth-order patch filter, squared magnitude
         total += weight*4*z_air*z_plate/(z_air+z_plate)**2
         weight_sum += weight

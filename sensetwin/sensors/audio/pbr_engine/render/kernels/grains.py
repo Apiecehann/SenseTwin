@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from scipy.signal import lfilter
 
 from .deform import _sheet_kernel
+from .deform import surface_radiation_efficiency
 from .modes import band_filter, modal_kernel
 from .soft import sheet_gauge
 from .phases import event_phases
@@ -77,7 +78,8 @@ def render_avalanche(obs, sr, mic_gain):
         bend_work = rigidity/(2*crease_radius**2)
         efficiency = bend_work/(bend_work+mat.fracture_energy_j_m2)
     else:
-        efficiency = .08*math.exp(-math.pi*mat.loss_factor_eta)
+        efficiency = surface_radiation_efficiency(
+            mat, gauge**2, gauge, 1 / (2 * math.pi * gauge_ratio))
     gain = mic_gain*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
     y = np.where(active, gain*(response + .316*bed*np.sqrt(power)), 0.)
     # Recorded fracture work is separate from the continuous deformation
