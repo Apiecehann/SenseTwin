@@ -32,7 +32,7 @@ Task-authored events remain a separate explicit event source. The three authored
 
 The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
 
-A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.12 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta.
+A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.25 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta. When contact rows are absent, unoccupied/zero samples advance the approach-candidate expiry; missing arrays supply no sample.
 
 Collection and preview drive the same environment advance and capture path and consume the same observer outputs. When requested, the optional impact-event export receives the already-authoritative impact records; it does not observe contacts or classify events independently.
 
@@ -52,13 +52,13 @@ stateDiagram-v2
   ARMED --> ARMED: closing below 0.05 m/s
   ARMED --> APPROACH: pair-relative closing at least 0.05 m/s
   APPROACH --> APPROACH: awaiting first positive contact
-  APPROACH --> ARMED: no positive contact and closing at most 0.02 m/s for 0.08 s / clear candidate
+  APPROACH --> ARMED: no positive contact and closing at most 0.02 m/s for 0.25 s / clear candidate
   APPROACH --> LATCHED: first positive contact and candidate peak at least 0.05 m/s / emit one impact
   LATCHED --> LATCHED: sustained contact or force spike
   LATCHED --> ARMED: relative normal speed at most 0.02 m/s for 0.08 s
 ```
 
-Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. When that first contact appears abruptly, its candidate peak comes from the bounded per-world look-back, falling back to current closing when no history exists. While no positive contact has been observed, closing speed at or below `0.02 m/s` for `0.08 s` clears the candidate and returns the pair to `ARMED`, so a later low-speed contact cannot reuse a stale approach peak. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
+Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. When that first contact appears abruptly, its candidate peak comes from the bounded per-world look-back, falling back to current closing when no history exists. While no positive contact has been observed, closing speed at or below `0.02 m/s` for `0.25 s` clears the candidate and returns the pair to `ARMED`, so a later low-speed contact cannot reuse a stale approach peak. A later force spike while latched cannot emit another impact. LATCHED rearm requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; this `0.08 s` interval applies only to LATCHED rearm. Force does not need to return to zero, and contact loss alone does not rearm a latched pair.
 
 There is no global `0.12 s` cooldown. Independent pairs retain independent state, so one pair cannot suppress another pair's qualifying impact. Multiple contact points on one pair still share the pair's single latch.
 
@@ -93,7 +93,8 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
 | A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |
-| An uncontacted `APPROACH` candidate stalls at or below the settling speed | After closing speed remains at or below `0.02 m/s` for `0.08 s`, clear the candidate and return to `ARMED`; a later low-speed contact must not reuse the stale peak. |
+| An uncontacted `APPROACH` candidate stalls at or below the settling speed | After closing speed remains at or below `0.02 m/s` for `0.25 s`, clear the candidate and return to `ARMED`; a later low-speed contact must not reuse the stale peak. |
+| Contact rows are absent while an `APPROACH` candidate is aging | Feed unoccupied/zero samples to advance expiry; missing arrays supply no sample. |
 | A latched contact separates before the settling interval completes | Keep it latched until the defined normal-settling condition is met. |
 | Motion or contact evidence is unavailable or invalid | Do not fabricate a qualifying event or fall back to global-speed/force-difference heuristics. |
 | Compatibility force or speed diagnostics disagree with pair motion | Preserve the diagnostics for investigation without changing impact or activity. |
