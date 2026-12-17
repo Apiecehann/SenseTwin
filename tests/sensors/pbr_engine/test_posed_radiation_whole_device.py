@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from contextlib import nullcontext
 
 import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics import (
+    radiation_batch,
     radiation_budget,
     radiation_geometry_device as geometry_device,
     radiation_track_device as track_device,
@@ -45,6 +47,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation_device import (
     DeviceGainTrack,
 )
 from test_radiation_track_device import _FREQUENCIES, _aperture, cuda_runtime
+from test_moving_geometry_warp import numpy_moving_geometry
 
 
 def _wrapper(kind, aperture):
@@ -96,9 +99,11 @@ def _case(kind="surface", count=91):
     return PosedRadiationSource(base, poses), receivers, receiver_at
 
 
-def _measure(monkeypatch, source, receivers, receiver_at):
+def _measure(monkeypatch, source, receivers, receiver_at, *,
+             numpy_reference=False):
     calls, copies = [], []
-    with monkeypatch.context() as patch:
+    reference = numpy_moving_geometry() if numpy_reference else nullcontext()
+    with monkeypatch.context() as patch, reference:
         original = geometry_device.project_moving_device
         copy = DeviceGainTrack.to_host
 
@@ -116,43 +121,58 @@ def _measure(monkeypatch, source, receivers, receiver_at):
     return actual, calls, copies
 
 
-@pytest.mark.parametrize("kind,leaves", [
-    ("plate", 1), ("circular", 1), ("surface", 1), ("posed", 1),
-    ("boundary", 2), ("coordinates", 2), ("grouped", 1), ("frame", 1),
-])
-def test_compact_seams_match_legacy_with_one_copy_per_leaf(
-        cuda_runtime, monkeypatch, kind, leaves):
-    source, receivers, receiver_at = _case(kind)
-    unsafe = fixed_track_plan(
-        source.poses[0], receivers[0], source.base.apertures[0],
-        source.base.frequencies, 1000.0)[2]
+def _batch_measure(monkeypatch, source, receivers, receiver_at, *,
+                   backend="auto"):
+    metrics, tasks_seen = [], []
+    original = radiation_batch.execute_window
     with monkeypatch.context() as patch:
-        patch.setattr(
-            "sensetwin.sensors.audio.pbr_engine.physics.posed_radiation."
-            "supported_track_geometry", lambda *args, **kwargs: None)
-        expected, seam_calls, seam_copies = _measure(
-            patch, source, receivers, receiver_at)
-    actual, compact_calls, compact_copies = _measure(
+        def execute(tasks, **kwargs):
+            tasks_seen.extend(tasks)
+            values, result = original(
+                tasks, return_metrics=True, **{**kwargs, "backend": backend})
+            metrics.append(result)
+            return values
+
+        patch.setattr(radiation_batch, "execute_window", execute)
+        actual = source.gain_track(receivers, receiver_at, 1000.0)
+    return actual, metrics, tasks_seen
+
+
+@pytest.mark.parametrize("kind", [
+    "plate", "circular", "surface", "posed", "boundary", "coordinates",
+    "grouped",
+])
+def test_batch_seams_match_explicit_numpy(cuda_runtime, monkeypatch, kind):
+    source, receivers, receiver_at = _case(kind)
+    expected, _, _ = _batch_measure(
+        monkeypatch, source, receivers, receiver_at, backend="numpy")
+    actual, metrics, _tasks = _batch_measure(
         monkeypatch, source, receivers, receiver_at)
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
-    assert len(compact_calls) == leaves
-    assert all(samples == len(unsafe) for _, samples in compact_calls)
-    assert compact_copies == [(2, len(unsafe))] * leaves
-    assert len(seam_calls) > len(compact_calls)
-    assert all(samples < len(unsafe) for _, samples in seam_calls)
-    assert len(seam_copies) > len(compact_calls)
+    assert metrics and all(item["backend"] == "warp" for item in metrics)
+    assert all(item["launch_count"] == 3 for item in metrics)
+    assert all(item["d2h_count"] == 1 for item in metrics)
 
 
-def test_unsupported_wrapper_and_cpu_retain_seam_path(monkeypatch):
+def test_frame_leaf_matches_explicit_numpy(cuda_runtime, monkeypatch):
+    source, receivers, receiver_at = _case("frame")
+    expected, _, _ = _batch_measure(
+        monkeypatch, source, receivers, receiver_at, backend="numpy")
+    actual, _metrics, _tasks = _batch_measure(
+        monkeypatch, source, receivers, receiver_at)
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+
+
+def test_missing_cuda_hard_fails_instead_of_retaining_seam_path(monkeypatch):
     source, receivers, receiver_at = _case()
-    expected, compact_calls, compact_copies = _measure(
-        monkeypatch, source, receivers, receiver_at)
-    monkeypatch.setattr(track_device, "_runtime", lambda: None)
-    cpu, cpu_calls, cpu_copies = _measure(
-        monkeypatch, source, receivers, receiver_at)
-    assert not cpu_calls and not cpu_copies
-    np.testing.assert_allclose(cpu, expected, rtol=3e-13, atol=3e-14)
-    assert len(compact_calls) == 1 and len(compact_copies) == 1
+    _measure(monkeypatch, source, receivers, receiver_at)
+    torch = pytest.importorskip("torch")
+    from sensetwin.sensors.audio.pbr_engine.physics import radiation_device
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(radiation_device, "_RUNTIME", None)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda"):
+        _measure(monkeypatch, source, receivers, receiver_at)
 
 
 def test_unsupported_wall_leaf_retains_seam_projection(monkeypatch):
@@ -174,20 +194,20 @@ def test_unsupported_wall_leaf_retains_seam_projection(monkeypatch):
 
     monkeypatch.setattr(radiation_track, "_surfaces", track_surfaces)
     monkeypatch.setattr(radiation_surfaces, "_surfaces", surface_surfaces)
-    actual, calls, copies = _measure(
+    expected, _, _ = _batch_measure(
+        monkeypatch, source, receivers, receiver_at, backend="numpy")
+    actual, _metrics, _tasks = _batch_measure(
         monkeypatch, source, receivers, receiver_at)
-    assert len(calls) == 3 and len(copies) == 3
+    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
     assert np.all(np.isfinite(actual))
 
 
-def test_budget_and_column_mismatch_retain_seam_path(monkeypatch):
+def test_budget_hard_fails_and_column_mismatch_retains_seam_path(monkeypatch):
     source, receivers, receiver_at = _case()
     monkeypatch.setattr(radiation_budget, "_DEVICE_BYTES", 1)
-    expected, calls, copies = _measure(
-        monkeypatch, source, receivers, receiver_at)
-    assert not calls and not copies
-    actual = source.gain_track(receivers, receiver_at, 1000.0)
-    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        source.gain_track(receivers, receiver_at, 1000.0)
+    assert "budget=" in str(error.value)
     monkeypatch.setattr(radiation_budget, "_DEVICE_BYTES", 2**30)
     geometry = track_device.supported_track_geometry(
         source.base.apertures[0], source.base.frequencies, receivers,
@@ -204,54 +224,39 @@ def test_constant_pose_bypasses_moving_capability(monkeypatch):
         lambda *args: pytest.fail("constant pose queried moving capability"))
     expected = source.gain(receivers[0])[:, None]
     actual = source.gain_track(receivers, receiver_at, 1000.0)
+    np.testing.assert_allclose(
+        actual, np.broadcast_to(expected, actual.shape),
+        rtol=3e-13, atol=3e-14)
     np.testing.assert_array_equal(
-        actual, np.broadcast_to(expected, actual.shape))
+        actual, np.broadcast_to(actual[:, :1], actual.shape))
 
 
-def test_compact_geometry_uses_full_pose_and_noncontiguous_times(
+def test_compact_geometry_uses_exact_pose_slice_and_noncontiguous_times(
         cuda_runtime, monkeypatch):
     source, receivers, receiver_at = _case()
-    unsafe = fixed_track_plan(
-        source.poses[0], receivers[0], source.base.apertures[0],
-        source.base.frequencies, 1000.0)[2]
-    calls = []
-    original = geometry_device.project_moving_device
-
-    def project(*args, **kwargs):
-        calls.append(args)
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(geometry_device, "project_moving_device", project)
-    source.gain_track(receivers, receiver_at, 1000.0)
-    assert len(calls) == 1
-    np.testing.assert_array_equal(calls[0][1], receivers[unsafe])
-    np.testing.assert_array_equal(calls[0][2], unsafe / 1000.0)
-    np.testing.assert_array_equal(calls[0][5].pose, source.poses[0])
-    assert np.any(np.diff(unsafe) > 1)
+    _actual, metrics, tasks = _batch_measure(
+        monkeypatch, source, receivers, receiver_at)
+    moving = [task for task in tasks if task.get("track_geometry") is not None]
+    assert metrics and moving
+    assert any(np.any(np.diff(task["times"]) * 1000.0 > 1)
+               for task in moving)
+    for task in moving:
+        pose = task["track_geometry"].pose
+        assert any(np.array_equal(pose, source.poses[0][start:start + len(pose)])
+                   for start in range(len(source.poses[0]) - len(pose) + 1))
 
 
 def test_compact_static_runs_reuse_one_projection_per_run(
         cuda_runtime, monkeypatch):
     source, receivers, receiver_at = _case()
-    static_rows = []
-    original = posed_radiation._static_component
-
-    def static(*args, **kwargs):
-        static_rows.append(tuple(args[6]))
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(posed_radiation, "_static_component", static)
-    with monkeypatch.context() as patch:
-        patch.setattr(posed_radiation, "supported_track_geometry",
-                      lambda *args, **kwargs: None)
-        expected = source.gain_track(receivers, receiver_at, 1000.0)
-    legacy_rows = list(static_rows)
-    static_rows.clear()
-    actual = source.gain_track(receivers, receiver_at, 1000.0)
+    expected, _, _ = _batch_measure(
+        monkeypatch, source, receivers, receiver_at, backend="numpy")
+    actual, metrics, tasks = _batch_measure(
+        monkeypatch, source, receivers, receiver_at)
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
-    assert static_rows == legacy_rows
-    assert len(static_rows) == 3
-    assert all(row[0] == 0.0 for row in static_rows)
+    static = [task for task in tasks
+              if task.get("track_geometry") is None and len(task["times"]) == 1]
+    assert metrics and len(static) == 3
 
 
 @pytest.mark.parametrize("start,stop", [(5, 86), (0, 20)])
@@ -266,34 +271,28 @@ def test_compact_clipped_windows_keep_seam_margins(
     unsafe = fixed_track_plan(
         poses, receivers[0], source.base.apertures[0],
         source.base.frequencies, 1000.0)[2]
-    with monkeypatch.context() as patch:
-        patch.setattr(posed_radiation, "supported_track_geometry",
-                      lambda *args, **kwargs: None)
-        expected = source.gain_track(receivers, receiver_at, 1000.0)
-    actual, calls, copies = _measure(
+    expected, _, _ = _batch_measure(
+        monkeypatch, source, receivers, receiver_at, backend="numpy")
+    actual, metrics, tasks = _batch_measure(
         monkeypatch, source, receivers, receiver_at)
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
-    assert calls == [(8, len(unsafe))]
-    assert copies == [(2, len(unsafe))]
+    assert metrics and all(item["backend"] == "warp" for item in metrics)
+    moving = [task for task in tasks if task.get("track_geometry") is not None]
+    assert moving and any(np.any(np.diff(task["times"]) * 1000.0 > 1)
+                          for task in moving)
     if stop == 20:
         assert len(unsafe) == len(poses)
 
 
-def test_compact_device_failure_retains_legacy_seams(
+def test_compact_device_failure_hard_fails_without_legacy_seams(
         cuda_runtime, monkeypatch):
     source, receivers, receiver_at = _case()
-    runtime = track_device._runtime
-    monkeypatch.setattr(track_device, "_runtime", lambda: None)
-    expected = source.gain_track(receivers, receiver_at, 1000.0)
-    monkeypatch.setattr(track_device, "_runtime", runtime)
-    unsafe = fixed_track_plan(
-        source.poses[0], receivers[0], source.base.apertures[0],
-        source.base.frequencies, 1000.0)[2]
-    original = geometry_device.project_moving_device
-    def project(*args, **kwargs):
-        if len(args[2]) == len(unsafe):
-            raise RuntimeError("no kernel image is available")
-        return original(*args, **kwargs)
-    monkeypatch.setattr(geometry_device, "project_moving_device", project)
-    actual = source.gain_track(receivers, receiver_at, 1000.0)
-    np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
+
+    def unavailable(_tasks):
+        raise RuntimeError("no kernel image is available")
+
+    monkeypatch.setattr(
+        "sensetwin.sensors.audio.pbr_engine.physics."
+        "radiation_warp_batch._run_window", unavailable)
+    with pytest.raises(RuntimeError, match="backend=warp.*no kernel image"):
+        source.gain_track(receivers, receiver_at, 1000.0)

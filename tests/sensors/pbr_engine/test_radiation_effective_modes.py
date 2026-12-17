@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics import (
-    assembly_radiation_source as assembly, posed_radiation, radiation_track,
-    radiation_track_blocks,
+    assembly_radiation_source as assembly, posed_radiation, radiation_batch,
+    radiation_track, radiation_track_blocks,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.boundary_aperture import (
     BoundaryAperture,
@@ -30,9 +30,21 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation import SurfaceAperture
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_track import (
     project_aperture, project_aperture_track,
 )
+from test_moving_geometry_warp import numpy_moving_geometry
 
 _FREQUENCIES = np.array([210.0, 470.0, 830.0])
 _RECEIVER = np.array([0.31, -0.17, 0.94])
+
+
+@pytest.fixture(autouse=True)
+def explicit_numpy_geometry(monkeypatch):
+    original = radiation_batch.execute_window
+    with numpy_moving_geometry(), monkeypatch.context() as patch:
+        patch.setattr(
+            radiation_batch, "execute_window",
+            lambda tasks, **kwargs: original(
+                tasks, **{**kwargs, "backend": "numpy"}))
+        yield
 
 
 def _aperture():
@@ -177,26 +189,31 @@ def _pose(position=(0., 0., 0.), quaternion=(0., 0., 0., 1.)):
     return np.r_[position, quaternion]
 
 
-def test_posed_constant_reuses_exact_fixed_receiver_gain(monkeypatch):
+def test_posed_constant_matches_fixed_receiver_with_explicit_numpy(monkeypatch):
     base = _source()
     poses = np.tile(_pose((.1, -.2, .3)), (6, 1))
     posed = PosedRadiationSource(base, poses)
     receivers = np.tile(_RECEIVER, (6, 1))
-    calls = []
-    original = posed_radiation._static_component
+    metrics = []
+    original = radiation_batch.execute_window
 
-    def counted(*args, **kwargs):
-        calls.append(tuple(args[5]))
-        return original(*args, **kwargs)
+    def measured(tasks, **kwargs):
+        values, result = original(tasks, return_metrics=True, **kwargs)
+        metrics.append(result)
+        return values
 
-    monkeypatch.setattr(posed_radiation, "_static_component", counted)
+    monkeypatch.setattr(radiation_batch, "execute_window", measured)
     first = posed.gain_track(receivers, _fixed(_RECEIVER), 1000.)
     second = posed.gain_track(receivers, _fixed(_RECEIVER), 1000.)
     local = _RECEIVER - poses[0, :3]
     expected = np.broadcast_to(base.gain(local)[:, None], first.shape)
     np.testing.assert_allclose(first, expected, rtol=2.e-13, atol=2.e-14)
     np.testing.assert_array_equal(first, second)
-    assert calls == [tuple(_RECEIVER)]
+    assert len(metrics) == 2
+    assert all(item["backend"] == "numpy" for item in metrics)
+    assert all(item["launch_count"] == item["h2d_count"] == 0
+               for item in metrics)
+    assert all(len(item["tasks"]) == 1 for item in metrics)
 
 
 def test_posed_moving_receiver_never_uses_constant_gain_cache(monkeypatch):
