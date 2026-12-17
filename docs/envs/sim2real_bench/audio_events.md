@@ -32,6 +32,8 @@ Task-authored events remain a separate explicit event source. The three authored
 
 The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
 
+A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.12 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta.
+
 Collection and preview drive the same environment advance and capture path and consume the same observer outputs. When requested, the optional impact-event export receives the already-authoritative impact records; it does not observe contacts or classify events independently.
 
 ## Outgoing Connections
@@ -56,7 +58,7 @@ stateDiagram-v2
   LATCHED --> ARMED: relative normal speed at most 0.02 m/s for 0.08 s
 ```
 
-Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. While no positive contact has been observed, closing speed at or below `0.02 m/s` for `0.08 s` clears the candidate and returns the pair to `ARMED`, so a later low-speed contact cannot reuse a stale approach peak. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
+Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. When that first contact appears abruptly, its candidate peak comes from the bounded per-world look-back, falling back to current closing when no history exists. While no positive contact has been observed, closing speed at or below `0.02 m/s` for `0.08 s` clears the candidate and returns the pair to `ARMED`, so a later low-speed contact cannot reuse a stale approach peak. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
 
 There is no global `0.12 s` cooldown. Independent pairs retain independent state, so one pair cannot suppress another pair's qualifying impact. Multiple contact points on one pair still share the pair's single latch.
 
@@ -85,6 +87,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Condition | Required behavior |
 | --- | --- |
 | Multiple contact points belong to one pair | Merge their evidence into the canonical pair lane; do not emit once per point. |
+| The first positive-load contact has no preceding zero-load contact row | Reconstruct its candidate from bounded per-world history at the current contact geometry; use current closing when history is absent, never force delta. |
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
 | A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
