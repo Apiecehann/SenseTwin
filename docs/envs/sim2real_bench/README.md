@@ -13,6 +13,9 @@ flowchart LR
   ENV --> OBS[policy and sensed observations]
   ENV --> ACT[absolute joint targets]
   ENV --> EVENTS[per-env success records]
+  ENV --> AUDIO_EVENTS[shared contact-pair observer and causal audio state]
+  AUDIO_EVENTS --> COLLECT
+  AUDIO_EVENTS --> PREVIEW
   EVAL[scripts/eval.py] --> ENV
   COLLECT[Bench collector] --> ENV
   PREVIEW[Bench preview] --> ENV
@@ -30,9 +33,13 @@ Runtime entry points supply a Bench task id, a batch width, the requested simula
 
 The environment returns the standard task spec, observation manager and action manager surfaces, device-resident camera and tactile observations, per-environment episode records, and current scene state. Collection converts those values into its existing HDF5 schema; evaluation converts them into its existing trial and summary records. The preview returns the observer montage and its `presentation.json`, whose observer frames are not policy observations.
 
+The same environment boundary supplies pre-step body COM twists and raw contact points and normals to the shared Bench contact-pair observer. Collection and preview consume its causal impact events, pair-relative slip activity and compatibility diagnostics through their existing capture paths. The optional impact-event sidecar is an output of that shared boundary, not a second detector.
+
 ## Source Ownership
 
 `benchmark_env.py`, `benchmark_lifecycle.py`, `benchmark_actions.py`, `benchmark_episodes.py`, `benchmark_surfaces.py`, `benchmark_state.py`, `benchmark_scene.py`, `benchmark_config.py` and `benchmark_render.py` own the runtime and render contract. `collector*.py` owns scripted dataset collection and HDF5 writing. `harness*.py` owns scripted preview, capture and report artifacts; `harness_montage.py` owns the observer layout and composition. `observer_product.py` owns the observer reference layer the preview attaches to the loaded native renderer. Task files under `tasks_*.py` own task geometry, controllers, success predicates and episode sampling.
+
+The generic canonical contact-pair observer and the shared pure causal audio state machine own contact-derived Bench impact and activity decisions. The collector and preview own only adaptation, capture and presentation of those decisions; neither owns a separate impact detector.
 
 ## Sensors
 
@@ -50,7 +57,14 @@ Camera and tactile data use the normal sensor configuration and `read_sensed` pa
 - The dataset resolution and the observer resolution are stated once in `BenchmarkRenderCfg`; no channel rewrites a built camera's width or height.
 - The observer montage is not a dataset: its frames are rendered for a person and do not enter the observation group or HDF5.
 - The observer channel uses the OVRTX backend and a RenderProduct on the existing native renderer; it is not a second rendering stack.
+- Contact-derived impact and activity decisions have one authority shared by collection and preview; `force_n` and `speed_m_s` remain compatibility diagnostics rather than decision inputs.
+- A canonical contact pair emits at most one impact while latched, rearms only after sustained pair-relative normal settling, and is not suppressed by a global cooldown.
+- Stable contact without pair-relative tangential slip is silent, even when a body has nonzero global speed.
 
 ## Rendering
 
 Read [rendering.md](rendering.md) for the dataset and observer channels, the observer RenderProduct contract, the montage layout and the render statement's performance.
+
+## Audio Events
+
+Read [audio_events.md](audio_events.md) for the canonical contact-pair observer, the shared causal state machine, impact and activity authority, compatibility diagnostics, optional event export, task-authored event scope and failure modes.

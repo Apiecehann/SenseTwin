@@ -1,0 +1,95 @@
+# Bench Audio Events
+
+The Bench audio-event boundary owns generic contact-derived impact and activity decisions for scripted collection and preview. It replaces duplicated global-speed and force-difference heuristics with one canonical contact-pair observer and one shared pure causal state machine, while leaving task controllers, acoustic backends and PBR rendering unchanged.
+
+```mermaid
+flowchart LR
+  ENV["Bench environment<br/>pre-step body COM twists<br/>raw contact points and normals"] --> OBS["canonical contact-pair observer<br/>stable pair identity · causal evidence"]
+  OBS --> STATE["shared pure causal state machine<br/>ARMED / APPROACH / LATCHED per pair"]
+  STATE --> IMPACT["contact impact events<br/>time · energy · source · pair · closing · slip"]
+  STATE --> ACTIVITY["pair-relative tangential slip activity"]
+  OBS --> DIAG["compatibility diagnostics<br/>force_n · speed_m_s"]
+  COLLECT["Bench collector"] -->|"advance and capture"| ENV
+  PREVIEW["Bench preview"] -->|"advance and capture"| ENV
+  IMPACT --> COLLECT
+  ACTIVITY --> COLLECT
+  IMPACT --> PREVIEW
+  ACTIVITY --> PREVIEW
+  DIAG --> COLLECT
+  DIAG --> PREVIEW
+  IMPACT -. "optional export" .-> JSON["impact_events_json"]
+```
+
+## Responsibility And Authority
+
+The canonical observer turns raw contact evidence into a stable, task-independent pair stream. Contact points belonging to the same canonical pair contribute evidence to one state lane; their ordering or multiplicity does not create independent impact identities. The observer introduces no held-object, grasp, character, finger-group or other task-semantic special cases.
+
+The shared state machine is the sole authority for contact-derived impact and activity. It consumes only current and past observations, so a later sample cannot revise an earlier decision. Collection and preview adapt and persist its outputs but do not own detection logic. The existing `force_n` and `speed_m_s` channels remain available as compatibility diagnostics and do not decide impact or activity.
+
+Task-authored events remain a separate explicit event source. The three authored emits in the mug-hanging task are removed because the generic contact path now owns those contact sounds; authored events in all other tasks remain unchanged.
+
+## Incoming Connections
+
+The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the control-step boundary. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact.
+
+Collection and preview drive the same environment advance and capture path and consume the same observer outputs. When requested, the optional impact-event export receives the already-authoritative impact records; it does not observe contacts or classify events independently.
+
+## Outgoing Connections
+
+The boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
+
+Compatibility force and speed diagnostics continue to their existing consumers. They are descriptive channels only: changing either channel cannot create, suppress or retime an impact, and cannot activate a stable silent contact.
+
+## Causal Pair State
+
+Each canonical pair owns one causal state lane. `ARMED` enters `APPROACH` after observing pair-relative closing speed of at least `0.05 m/s`, even before contact exists. `APPROACH` retains that candidate's peak closing speed and waits for the first positive contact. `LATCHED` records that the pair has emitted its impact for the current contact cycle.
+
+```mermaid
+stateDiagram-v2
+  [*] --> ARMED
+  ARMED --> ARMED: closing below 0.05 m/s
+  ARMED --> APPROACH: pair-relative closing at least 0.05 m/s
+  APPROACH --> APPROACH: awaiting first positive contact
+  APPROACH --> LATCHED: first positive contact and candidate peak at least 0.05 m/s / emit one impact
+  LATCHED --> LATCHED: sustained contact or force spike
+  LATCHED --> ARMED: relative normal speed at most 0.02 m/s for 0.08 s
+```
+
+Closing motion is tracked before contact; positive contact is the emission gate, not the start of approach tracking. The first positive contact observed in `APPROACH` emits one impact immediately when the candidate peak is at least `0.05 m/s`, then latches the pair. A later force spike while latched cannot emit another impact. Rearming requires the pair-relative normal speed to remain at or below `0.02 m/s` for `0.08 s`; force does not need to return to zero. Contact loss alone does not rearm a latched pair.
+
+There is no global `0.12 s` cooldown. Independent pairs retain independent state, so one pair cannot suppress another pair's qualifying impact. Multiple contact points on one pair still share the pair's single latch.
+
+## Activity And Compatibility
+
+Activity follows pair-relative tangential slip at the contact. A stable contact with no relative tangential slip is completely silent even if global entity speed is nonzero. This distinguishes a securely held but globally moving object from actual sliding, rubbing or repeated micro-slip.
+
+The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
+
+## Invariants
+
+- One canonical pair has one state lane and at most one impact per armed-to-latched transition.
+- Pair identity is independent of task semantics, contact-point order and contact-point count.
+- Impact decisions use pre-step body COM motion and raw contact geometry, not global entity maximum speed.
+- `ARMED` enters `APPROACH` on pair-relative closing speed of at least `0.05 m/s` without requiring contact; the first positive contact in `APPROACH` emits when the candidate peak is at least `0.05 m/s`.
+- A latched pair ignores force spikes and rearms only after `0.08 s` at pair-relative normal speed at or below `0.02 m/s`.
+- Rearming does not require zero force, and no global cooldown suppresses events.
+- Activity is driven by pair-relative tangential slip; stable no-slip contact is silent.
+- `force_n` and `speed_m_s` remain compatibility diagnostics and cannot alter impact or activity.
+- Collection and preview use the same observer and state-machine implementation.
+- The optional impact sidecar reproduces authoritative events and cannot create a second event stream.
+- The change leaves PBR, acoustic backends and controllers unchanged, and removes authored emits only from the mug-hanging task.
+
+## Failure Modes
+
+| Condition | Required behavior |
+| --- | --- |
+| Multiple contact points belong to one pair | Merge their evidence into the canonical pair lane; do not emit once per point. |
+| Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
+| A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
+| One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
+| A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak; emit no impact until the first positive contact. |
+| A latched contact separates before the settling interval completes | Keep it latched until the defined normal-settling condition is met. |
+| Motion or contact evidence is unavailable or invalid | Do not fabricate a qualifying event or fall back to global-speed/force-difference heuristics. |
+| Compatibility force or speed diagnostics disagree with pair motion | Preserve the diagnostics for investigation without changing impact or activity. |
+| Optional impact export is disabled or fails | Leave authoritative in-memory event generation unchanged; report the export failure through the existing artifact path. |
+| Pair state survives an episode reset | Treat this as a lifecycle defect; pair state must not leak into the next episode. |
