@@ -118,23 +118,32 @@ def test_small_work_falls_back_without_loading_runtime(monkeypatch):
         points, receivers, times, _sampler(receivers), 1000.0) is None
 
 
-def test_unavailable_runtime_returns_cpu_fallback(monkeypatch):
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+def test_unavailable_runtime_is_diagnostic_without_cpu_fallback(monkeypatch):
+    monkeypatch.setattr(geometry, "_MIN_GPU_ELEMENTS", 0)
+    monkeypatch.setattr(
+        radiation_warp, "_load_runtime",
+        lambda: (_ for _ in ()).throw(RuntimeError("CUDA unavailable")))
+    monkeypatch.setattr(
+        geometry, "cpu_static_distance",
+        lambda *args, **kwargs: pytest.fail("CUDA failure used CPU solver"))
     points, receivers, times = _problem()
-    assert geometry.static_distance(
-        points, receivers, times, _sampler(receivers), 1000.0,
-        min_elements=0) is None
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        geometry.dispatch_static_distance(
+            points, receivers, times, _sampler(receivers), 1000.0)
+    assert "CUDA unavailable" in str(error.value)
 
 
-def test_gpu_exception_returns_cpu_fallback(cuda_runtime, monkeypatch):
+def test_gpu_exception_is_diagnostic_without_cpu_fallback(monkeypatch):
     def broken(*args):
         raise RuntimeError("simulated CUDA failure")
 
     monkeypatch.setattr(geometry, "_gpu_distance", broken)
     points, receivers, times = _problem()
-    assert geometry.static_distance(
-        points, receivers, times, _sampler(receivers), 1000.0,
-        min_elements=0) is None
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        geometry.static_distance(
+            points, receivers, times, _sampler(receivers), 1000.0,
+            min_elements=0)
+    assert "simulated CUDA failure" in str(error.value)
 
 
 def _aperture():

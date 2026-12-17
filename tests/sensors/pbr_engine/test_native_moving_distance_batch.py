@@ -79,7 +79,7 @@ def test_prepared_distance_many_matches_scalar(native_batch):
         np.testing.assert_array_equal(result, wanted)
 
 
-def test_prepared_distance_many_skips_invalid_current_block(native_batch):
+def test_prepared_distance_many_rejects_invalid_current_block(native_batch):
     problem = _problem()
     counted = CountingBatch(native_batch)
     with moving.native_batch_scope(counted):
@@ -88,11 +88,9 @@ def test_prepared_distance_many_skips_invalid_current_block(native_batch):
             problem[4])
     assert plan is not None
     blocks = [problem[0][:1], plan.current_receiver[:1], problem[0][1:]]
-    results = plan.distance_many(blocks)
-    assert counted.calls == [2]
-    assert results[1] is None
-    assert np.all(np.isfinite(results[0]))
-    assert np.all(np.isfinite(results[2]))
+    with pytest.raises(RuntimeError, match="backend=native device=cpu"):
+        plan.distance_many(blocks)
+    assert counted.calls == []
 
 
 def test_prepared_distance_many_validates_all_before_dispatch(native_batch):

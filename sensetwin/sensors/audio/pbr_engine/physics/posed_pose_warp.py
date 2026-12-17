@@ -1,4 +1,4 @@
-"""Optional FP64 Warp sampling of fixed-grid component pose tracks."""
+"""FP64 Warp sampling of fixed-grid component pose tracks."""
 from __future__ import annotations
 
 import numpy as np
@@ -12,22 +12,25 @@ _RUNTIME = None
 def _import_runtime():
     import torch
     if not torch.cuda.is_available():
-        return None
+        raise RuntimeError("torch.cuda.is_available() is False")
     import warp as wp
     if wp.get_cuda_device_count() < 1:
-        return None
+        raise RuntimeError("Warp reports no CUDA devices")
     from . import posed_pose_warp_kernels as kernels
     return torch, wp, kernels
 
 
 def _load_runtime():
+    """Load the required CUDA runtime without caching unavailable states."""
     global _RUNTIME
     if _RUNTIME is None:
         try:
-            _RUNTIME = _import_runtime() or False
-        except (ImportError, OSError, RuntimeError):
-            _RUNTIME = False
-    return _RUNTIME or None
+            _RUNTIME = _import_runtime()
+        except (ImportError, OSError, RuntimeError) as error:
+            raise RuntimeError(
+                "pose sampling backend=warp device=cuda "
+                f"unavailable; reason={error!r}") from error
+    return _RUNTIME
 
 
 def _track(values):
@@ -77,19 +80,38 @@ def _gpu_pose_at(runtime, track, samples, shape):
 def _runtime_for(sample_count, track, limit):
     if not _eligible(sample_count, _fixed(track), limit):
         return None
-    return _load_runtime()
+    try:
+        runtime = _load_runtime()
+    except (ImportError, OSError, RuntimeError) as error:
+        raise RuntimeError(
+            "pose sampling backend=warp device=cuda "
+            f"unavailable; reason={error!r}") from error
+    if runtime is None:
+        raise RuntimeError(
+            "pose sampling backend=warp device=cuda "
+            "unavailable; reason=runtime loader returned no runtime")
+    return runtime
 
 
-def pose_at(track, times, sample_rate, *, min_elements=None):
-    """Sample poses on a uniform grid, falling back to the CPU reference.
+def pose_at(track, times, sample_rate, *, min_elements=None, backend="auto"):
+    """Sample poses on a uniform grid with required CUDA for eligible work.
 
-    Small, empty, constant-whole-track and unavailable-CUDA workloads use the
-    existing CPU implementation. The optional threshold may be overridden for
-    focused GPU parity tests without integrating this experimental module.
+    Small, empty and constant-whole-track workloads use the CPU reference.
+    ``backend='numpy'`` explicitly selects that reference; unavailable CUDA
+    otherwise raises instead of silently changing numerical backends.
     """
+    if backend not in ("auto", "warp", "numpy"):
+        raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
     track, samples, shape = _inputs(track, times, sample_rate)
     limit = _MIN_GPU_ELEMENTS if min_elements is None else min_elements
+    if backend == "numpy":
+        return _cpu_pose_at(track, times, sample_rate)
     runtime = _runtime_for(len(samples), track, limit)
     if runtime is None:
         return _cpu_pose_at(track, times, sample_rate)
-    return _gpu_pose_at(runtime, track, samples, shape)
+    try:
+        return _gpu_pose_at(runtime, track, samples, shape)
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            "pose sampling backend=warp device=cuda "
+            f"failed; reason={error!r}") from error

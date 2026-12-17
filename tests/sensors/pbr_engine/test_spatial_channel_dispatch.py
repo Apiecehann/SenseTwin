@@ -195,7 +195,7 @@ def test_parallel_failure_drains_and_closes_without_partial_channels(
     assert failed.is_set()
 
 
-def test_cuda_gate_keeps_automatic_channels_serial(monkeypatch):
+def test_missing_cuda_hard_fails_without_channel_fallback(monkeypatch):
     plans, workers, all_plans = [], [], []
     closed = _track_plan_closes(monkeypatch)
 
@@ -210,12 +210,35 @@ def test_cuda_gate_keeps_automatic_channels_serial(monkeypatch):
     monkeypatch.setattr(spatial, "_cuda_available", lambda: False)
     renderer = type("Renderer", (), {
         "_finalize_listener_pcm": staticmethod(_forbidden_finalize)})()
+    with pytest.raises(RuntimeError, match="backend=cuda device=cuda"):
+        spatial.render_spatial_48k(renderer, _automatic_observation())
+    assert len(plans) == 1 and len(all_plans) == 1
+    assert not closed
+    assert plans[0].closed
+    assert not workers
+    assert plans[0].closed
+
+
+def test_explicit_serial_dispatch_does_not_require_cuda(monkeypatch):
+    plans, workers, all_plans = [], [], []
+    _track_plan_closes(monkeypatch)
+
+    def prepare(_renderer, _obs):
+        plan = _FakePlan(object(), on_render=lambda _item:
+                         workers.append(get_ident()), created=all_plans)
+        plans.append(plan)
+        all_plans.append(plan)
+        return plan
+
+    monkeypatch.setattr(spatial, "_prepare_source_plan", prepare)
+    monkeypatch.setattr(
+        spatial, "_cuda_available",
+        lambda: pytest.fail("explicit serial dispatch probed CUDA"))
+    renderer = type("Renderer", (), {
+        "channel_dispatch": "serial",
+        "_finalize_listener_pcm": staticmethod(_forbidden_finalize)})()
     audio, metadata = spatial.render_spatial_48k(
         renderer, _automatic_observation())
-    assert len(plans) == 1 and len(all_plans) == 3
-    assert len(closed) == 2
-    assert plans[0].closed
-    assert all(plan.prepared is None for plan in closed)
     assert workers == [get_ident(), get_ident()]
     assert audio.shape[0] == 2
     assert len({row["cache"] for row in metadata["channels"]}) == 2
@@ -224,6 +247,7 @@ def test_cuda_gate_keeps_automatic_channels_serial(monkeypatch):
 def test_real_automatic_plan_serial_and_parallel_audio_match(
         native_lib, monkeypatch):
     renderer = _renderer(native_lib)
+    renderer.channel_dispatch = "serial"
     obs = replace(_observation((_source(),)), group_auto_measured=True)
     obs = _with_microphones(obs)
     monkeypatch.setattr(
@@ -240,6 +264,8 @@ def test_real_automatic_plan_serial_and_parallel_audio_match(
     monkeypatch.setattr(spatial, "_cuda_available", lambda: False)
     serial, _ = spatial.render_spatial_48k(renderer, obs)
     assert len(calls) == 1
+    renderer.channel_dispatch = "auto"
+    renderer.modal_state = {}
     monkeypatch.setattr(spatial, "_cuda_available", lambda: True)
     parallel, metadata = spatial.render_spatial_48k(renderer, obs)
     assert len(calls) == 2

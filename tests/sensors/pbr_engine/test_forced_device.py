@@ -278,7 +278,8 @@ def test_nan_sentinel_is_atomic_without_fallback(cuda_runtime, monkeypatch):
     np.testing.assert_array_equal(audio, 7.)
 
 @pytest.mark.parametrize("missing_cuda", [False, True])
-def test_unsupported_or_missing_cuda_falls_back(monkeypatch, missing_cuda):
+def test_unsupported_falls_back_but_missing_cuda_is_diagnostic(
+        monkeypatch, missing_cuda):
     torch = pytest.importorskip("torch")
     case = _case()
     bank = case.bank
@@ -292,8 +293,15 @@ def test_unsupported_or_missing_cuda_falls_back(monkeypatch, missing_cuda):
     token = active_listener.set(case.listener)
     try:
         plans = iter([(bank, case.drive, case.offset)])
-        friction_batch.render_banks(
-            None, plans, np.zeros(case.n), case.n, device=True)
+        if missing_cuda:
+            with pytest.raises(
+                    FrictionRenderError, match="backend=cuda device=cuda"):
+                friction_batch.render_banks(
+                    None, plans, np.zeros(case.n), case.n, device=True)
+            assert not seen
+        else:
+            friction_batch.render_banks(
+                None, plans, np.zeros(case.n), case.n, device=True)
     finally:
         active_listener.reset(token)
-    assert seen == [(bank, case.drive, case.offset)]
+    assert seen == ([] if missing_cuda else [(bank, case.drive, case.offset)])

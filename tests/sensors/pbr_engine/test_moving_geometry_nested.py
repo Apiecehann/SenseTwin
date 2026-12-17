@@ -42,9 +42,10 @@ def test_nested_posed_geometry_matches_base_cpu(native_batch):
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
 
 
-def test_nested_posed_cpu_fallback_matches_base_cpu():
+def test_nested_posed_explicit_numpy_matches_base_cpu():
     base, nested = _nested_problem()
-    actual = moving.dispatch_moving_distance(*nested[:4], 1000.0, nested[4])
+    actual = moving.dispatch_moving_distance(
+        *nested[:4], 1000.0, nested[4], backend="numpy")
     expected = radiation_geometry_warp.cpu_tracked_distance(
         *base[:4], 1000.0, base[4])
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)

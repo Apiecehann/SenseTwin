@@ -52,10 +52,12 @@ def test_moving_host_budget_does_not_materialize(monkeypatch):
         moving, "_bracket_arrays", lambda *_args: pytest.fail(
             "budget failure allocated bracket arrays"))
     with moving.native_batch_scope(object()):
-        with pytest.raises(RuntimeError, match="host geometry budget"):
+        with pytest.raises(
+                RuntimeError, match="backend=native device=cpu") as error:
             moving.moving_distance(
                 points, receivers, times, lambda values: receivers.copy(),
                 1000.0, geometry)
+    assert "budget=" in str(error.value)
 
 
 def test_forced_preflight_rejects_huge_window_without_allocation():

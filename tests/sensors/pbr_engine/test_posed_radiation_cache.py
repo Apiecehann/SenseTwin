@@ -4,10 +4,12 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
+import pytest
 
 from test_posed_radiation import _RECEIVER, _fixed, _pose, _source
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics import (
-    posed_radiation, radiation_cache,
+    posed_radiation, radiation_batch, radiation_cache,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.posed_radiation import (
     PosedRadiationSource,
@@ -15,6 +17,16 @@ from sensetwin.sensors.audio.pbr_engine.physics.posed_radiation import (
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_cache import (
     ComponentRadiationCache,
 )
+
+
+@pytest.fixture(autouse=True)
+def explicit_numpy_geometry(monkeypatch):
+    original = radiation_batch.execute_window
+    monkeypatch.setattr(
+        radiation_batch, "execute_window",
+        lambda tasks, **kwargs: original(tasks, backend="numpy"))
+    with numpy_moving_geometry():
+        yield
 
 
 def test_fixed_component_cache_matches_direct_track_projection():

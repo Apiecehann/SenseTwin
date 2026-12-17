@@ -18,6 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_moving_geometry_warp as moving,
     radiation_track,
 )
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics.radiation_surfaces import (
     _Surface,
 )
@@ -213,10 +214,11 @@ def test_fp32_chain_matches_cpu_reference(cuda_runtime):
     distance = handle.distances.cpu().numpy()
     np.testing.assert_allclose(distance, expected_distance,
                                rtol=2.0e-6, atol=1.0e-6)
-    full = radiation_track._project_surface(
-        surface, problem["hz"], problem["receivers"],
-        problem["receiver_at"], 48000.0, len(problem["times"]),
-        track_geometry=problem["geometry"])
+    with numpy_moving_geometry():
+        full = radiation_track._project_surface(
+            surface, problem["hz"], problem["receivers"],
+            problem["receiver_at"], 48000.0, len(problem["times"]),
+            track_geometry=problem["geometry"])
     expected_gain = np.einsum("ftm,fm->mt", full, block) * scale[:, None]
     actual = fp32.component_gain_fp32(
         surface, problem["hz"], block, scale, handle, 48000.0)

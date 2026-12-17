@@ -67,7 +67,19 @@ def render_banks_device(plans, audio, n_samples, *, stream=None) -> None:
     except DeviceUnsupported:
         raise
     except (RuntimeError, ValueError, AssertionError) as error:
-        raise FrictionRenderError(str(error)) from error
+        raise FrictionRenderError(_failure_detail(error)) from error
+
+
+def _failure_detail(error):
+    message = str(error)
+    if "budget exceeded" in message:
+        return (f"forced device audio backend=cuda device=cuda "
+                f"budget={message}; reason={error!r}")
+    markers = ("cuda", "warp", "kernel image", "device capability")
+    if any(marker in message.lower() for marker in markers):
+        return (f"forced device audio backend=cuda device=cuda "
+                f"failed; reason={error!r}")
+    return message
 
 
 def _render_banks(plans, audio, n_samples, stream):
@@ -105,11 +117,16 @@ def _runtime():
     try:
         import torch
         import warp as wp
-    except ImportError as error:
-        raise DeviceUnsupported("CUDA device audio dependencies unavailable") \
-            from error
-    if not torch.cuda.is_available() or wp.get_cuda_device_count() < 1:
-        raise DeviceUnsupported("device audio requires CUDA")
+        available = torch.cuda.is_available()
+        devices = wp.get_cuda_device_count() if available else 0
+    except (ImportError, OSError, RuntimeError) as error:
+        raise RuntimeError(
+            "forced device audio backend=cuda device=cuda "
+            f"unavailable; reason={error!r}") from error
+    if not available or devices < 1:
+        raise RuntimeError(
+            "forced device audio backend=cuda device=cuda unavailable; "
+            f"reason=torch_available={available}, warp_devices={devices}")
     return torch, wp
 
 

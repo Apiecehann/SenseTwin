@@ -9,6 +9,7 @@ from scipy.spatial.distance import cdist
 
 from ..core.constants import C_AIR
 from .radiation_budget import Budget, fp64_bytes
+from .radiation_moving_distance_plan import PreparedMovingDistance
 
 _native_batch: ContextVar[object | None] = ContextVar(
     "pbr_moving_native_batch", default=None)
@@ -113,8 +114,19 @@ def _valid_ratio(ratio):
 def _plan_budget(receiver, times, track):
     host = fp64_bytes(receiver.shape, times.shape, track.shape)
     host += fp64_bytes(receiver.shape, times.shape, times.shape)
-    Budget(host=host).checked()
+    _checked_budget(Budget(host=host), "native")
     return host
+
+
+def _checked_budget(estimate, backend):
+    try:
+        return estimate.checked()
+    except RuntimeError as error:
+        raise RuntimeError(
+            f"moving radiation geometry backend={backend} device=cpu "
+            f"budget=device_bytes={estimate.device},"
+            f"host_bytes={estimate.host}; "
+            f"reason={error!r}") from error
 
 
 def _block_budget(points, times):
@@ -128,67 +140,6 @@ def _bracket_arrays(base, count):
     ratios = np.full(count, ratio)
     travel = np.full(count, travel)
     return (ratios, travel) if _valid_ratio(ratios) else None
-
-
-class PreparedMovingDistance:
-    """Reuse receiver, bracket and pose work across surface node blocks."""
-
-    def __init__(self, batch, track, receiver, current_receiver, times,
-                 base, sample_rate, minimum_distance, ratios, travel,
-                 plan_bytes):
-        self.batch = batch
-        self.track = track
-        self.receiver = receiver
-        self.current_receiver = current_receiver
-        self.times = times
-        self.base = base
-        self.sample_rate = sample_rate
-        self.minimum_distance = minimum_distance
-        self.ratios = ratios
-        self.travel = travel
-        self.plan_bytes = plan_bytes
-
-    def distance(self, points):
-        request = self._request(points)
-        if request is None:
-            return None
-        return self.batch.moving_distance(
-            *request, sample_rate=self.sample_rate,
-            minimum_distance=self.minimum_distance)
-
-    def distance_many(self, points_list):
-        """Render valid blocks together, preserving request order and flags."""
-        requests = [self._request(points) for points in points_list]
-        valid = [request for request in requests if request is not None]
-        results = iter(self.batch.moving_distances(
-            valid, sample_rate=self.sample_rate,
-            minimum_distance=self.minimum_distance) if valid else ())
-        return [next(results) if request is not None else None
-                for request in requests]
-
-    def _request(self, points):
-        points = _positions(points, "points")
-        host = self.plan_bytes + _block_budget(points, self.times)
-        Budget(host=host).checked()
-        distance = _current_distance(points, self.current_receiver)
-        if distance is None:
-            return None
-        current = np.maximum(
-            distance, self.minimum_distance, out=distance)
-        request = (self.track, points, self.receiver, self.times, current,
-                   self.ratios, self.travel)
-        return request
-
-    def fallback(self, points):
-        from .posed_geometry import _TrackGeometry
-        from .radiation_geometry_warp import cpu_tracked_distance
-
-        reference = _TrackGeometry(
-            self.base.pose, self.times, self.receiver, self.sample_rate)
-        return cpu_tracked_distance(
-            points, self.receiver, self.times, lambda _values: self.receiver,
-            self.sample_rate, reference,
-            minimum_distance=self.minimum_distance)
 
 
 def _prepare_local(points, receivers, times, receiver_at, sample_rate,
@@ -225,7 +176,7 @@ def _attempt_geometry(points, receiver, base, times, plan_bytes,
     if bracket is None:
         return None
     host = plan_bytes + _block_budget(points, times)
-    Budget(host=host).checked()
+    _checked_budget(Budget(host=host), "native")
     current = _current_distance(points, base.local_receiver(receiver))
     if current is None:
         return None
@@ -276,13 +227,31 @@ def moving_distance(points, receivers, times, receiver_at, sample_rate,
 
 
 def dispatch_moving_distance(points, receivers, times, receiver_at, sample_rate,
-                             track_geometry, *, minimum_distance=0.0):
-    """Use native retarded geometry, with the CPU solver for invalid input."""
+                              track_geometry, *, minimum_distance=0.0,
+                              backend="auto"):
+    """Use native retarded geometry; CPU reference requires explicit opt-in."""
+    if backend not in ("auto", "native", "numpy"):
+        raise ValueError("backend must be 'auto', 'native' or 'numpy'")
     distance = moving_distance(
         points, receivers, times, receiver_at, sample_rate, track_geometry,
         minimum_distance=minimum_distance)
     if distance is not None:
         return distance
+    if backend != "numpy":
+        local = _local_inputs(
+            points, receivers, times, receiver_at, sample_rate, track_geometry)
+        if local is not None and not _subsonic_bound(local[0], local[4]):
+            from .retarded_time import RetardedTimeError
+
+            raise RetardedTimeError(
+                "retarded geometry needs subsonic source motion")
+        if _native_batch.get() is None:
+            reason = "native executor is not bound"
+        else:
+            reason = "native geometry is unsupported or invalid"
+        raise RuntimeError(
+            f"moving radiation geometry backend=native device=cpu "
+            f"unavailable; reason={reason}")
     from .posed_geometry import _TrackGeometry
     from .radiation_geometry_warp import cpu_tracked_distance
 

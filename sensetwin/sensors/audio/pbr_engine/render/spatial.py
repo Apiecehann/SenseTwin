@@ -10,6 +10,7 @@ import numpy as np
 from ..core.constants import C_AIR, SR
 from . import listener as listener_api
 from .coordinates import is_identity_frame
+from .channel_dispatch_policy import _cuda_available, parallel_automatic
 
 _active_listener = listener_api.active_listener
 _registered_sources: ContextVar[tuple] = ContextVar(
@@ -41,7 +42,7 @@ def _render_spatial_48k(renderer, obs):
     source_plan = _prepare_source_plan(renderer, obs)
     try:
         reference_meta = _reference_metadata(renderer, obs, source_plan)
-        parallel = _parallel_automatic(obs, track, source_plan)
+        parallel = _parallel_automatic(renderer, obs, track, source_plan)
         return render_channels(
             renderer, obs, track, reference_meta, source_plan, parallel,
             _active_listener, _registered_sources)
@@ -75,18 +76,10 @@ def _automatic_object_energy(obs, source_plan):
             and source_plan is not None and source_plan.object_energy)
 
 
-def _parallel_automatic(obs, track, source_plan):
-    return (len(track.contexts) > 1
-            and _automatic_object_energy(obs, source_plan)
-            and _cuda_available())
-
-
-def _cuda_available():
-    try:
-        import torch
-    except ImportError:
-        return False
-    return torch.cuda.is_available()
+def _parallel_automatic(renderer, obs, track, source_plan):
+    return parallel_automatic(
+        renderer, obs, track, source_plan, _automatic_object_energy,
+        _cuda_available)
 
 
 def _group_observation(obs, frame):

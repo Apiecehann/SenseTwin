@@ -87,15 +87,20 @@ def _node_limit(local, surface, modes, frequencies, samples):
                 and _within_budget(estimate)):
             return nodes
         nodes //= 2
-    return None
+    estimate = _estimate(local, 1, surface, modes, frequencies, samples)
+    raise RuntimeError(
+        "moving radiation surface backend=warp device=cuda "
+        f"budget=device_bytes={estimate.device},host_bytes={estimate.host}; "
+        "reason=no node block fits the configured budget")
 
 
-def _is_capability_error(error):
+def _is_cuda_error(error):
     message = str(error).lower()
     markers = (
         "requires cuda", "cuda unavailable", "cuda is not available",
         "cuda driver", "no kernel image", "warp cuda",
         "device capability", "cuda initialization",
+        "cuda device", "no cuda devices", "cuda error",
     )
     return any(marker in message for marker in markers)
 
@@ -103,22 +108,18 @@ def _is_capability_error(error):
 def _fallback_error(error):
     if isinstance(error, ValueError):
         return str(error) == "moving device geometry inputs are invalid"
-    return ("budget exceeded" in str(error)
-            or _is_capability_error(error))
+    return False
 
 
 def _runtime():
-    try:
-        return radiation_device._load_runtime()[0]
-    except RuntimeError as error:
-        if not _is_capability_error(error):
-            raise
-        return None
+    return radiation_device._load_runtime()[0]
 
 
 def _fallback(error):
     if isinstance(error, _UnsupportedDevice):
         return True
+    if _is_cuda_error(error):
+        return False
     return isinstance(error, (RuntimeError, ValueError)) and _fallback_error(
         error)
 
@@ -160,11 +161,7 @@ def _project_supported(surface, frequencies, receivers, receiver_at,
         track_geometry)
     modes = _modes(surface, effective_modes)
     limit = _node_limit(local, surface, modes, frequencies, len(times))
-    if limit is None:
-        return None
     torch = _runtime()
-    if torch is None:
-        return None
     return _project_device(
         surface, modes, frequencies, times, receiver_at, sample_rate,
         receivers, track_geometry, limit, torch)
@@ -207,7 +204,15 @@ def _project_or_fallback(surface, frequencies, receivers, receiver_at,
             surface, frequencies, receivers, receiver_at, sample_rate, times,
             track_geometry, effective_modes)
         return _required_output(out, required)
-    except (_UnsupportedDevice, RuntimeError, ValueError) as error:
+    except (_UnsupportedDevice, RuntimeError, ValueError,
+            ImportError, OSError) as error:
+        if (_is_cuda_error(error) or "budget exceeded" in str(error)
+                or isinstance(error, (ImportError, OSError))):
+            budget = (f" budget={error!s};" if "budget exceeded" in str(error)
+                      else "")
+            raise RuntimeError(
+                "moving radiation surface backend=warp device=cuda "
+                f"{budget} reason={error!r}") from error
         return _fallback_exception(error, required)
 
 

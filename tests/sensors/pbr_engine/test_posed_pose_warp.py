@@ -163,17 +163,21 @@ def test_constant_whole_track_skips_runtime_even_for_large_work(monkeypatch):
         track[0, 3:], times.shape + (4,)))
 
 
-def test_missing_cuda_runtime_falls_back_to_cpu(monkeypatch):
+def test_missing_cuda_runtime_does_not_use_cpu(monkeypatch):
     from sensetwin.sensors.audio.pbr_engine.physics import posed_pose_warp
 
     def forbidden(*args):
         raise AssertionError("GPU routine must not run without CUDA")
 
-    monkeypatch.setattr(posed_pose_warp, "_load_runtime", lambda: None)
+    monkeypatch.setattr(
+        posed_pose_warp, "_load_runtime",
+        lambda: (_ for _ in ()).throw(RuntimeError("CUDA unavailable")))
+    monkeypatch.setattr(
+        posed_pose_warp, "_cpu_pose_at",
+        lambda *args: pytest.fail("CUDA failure used CPU poses"))
     monkeypatch.setattr(posed_pose_warp, "_gpu_pose_at", forbidden)
     track = _moving_track()
     times = np.linspace(-1.0, 10.0, 32)
-    expected = cpu_pose_at(track, times, 1.0)
-    actual = warp_pose_at(track, times, 1.0, min_elements=0)
-    for got, want in zip(actual, expected):
-        np.testing.assert_array_equal(got, want)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        warp_pose_at(track, times, 1.0, min_elements=0)
+    assert "CUDA unavailable" in str(error.value)

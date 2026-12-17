@@ -1,4 +1,4 @@
-"""Optional Warp acceleration for absolute-phase radiation contraction."""
+"""CUDA Warp acceleration for absolute-phase radiation contraction."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -8,11 +8,14 @@ from time import perf_counter
 import numpy as np
 
 from ..core.constants import C_AIR, PI
-from .radiation_warp_batch import _gpu_accumulate_batch
 from .radiation_kernel import (
     ABSOLUTE_PHASE, _phase_offset, propagation_kernel,
 )
-
+from .radiation_track_routing import (
+    apply_finalizers, apply_scales as _apply_scales, begin_finalizers,
+    defer_scatter,
+    defer_or_apply_scale, reset_finalizers, take_finalizers,
+)
 _MIN_GPU_ELEMENTS = 65_536
 _RUNTIME = None
 _BATCH = ContextVar("radiation_node_batch", default=None)
@@ -22,84 +25,61 @@ _SCALES = ContextVar("radiation_node_scales", default=None)
 def _import_runtime():
     import torch
     if not torch.cuda.is_available():
-        return None
+        raise RuntimeError("torch.cuda.is_available() is False")
     import warp as wp
     if wp.get_cuda_device_count() < 1:
-        return None
+        raise RuntimeError("Warp reports no CUDA devices")
     from . import radiation_warp_kernels as kernels
     return torch, wp, kernels
 
 
 def _load_runtime():
+    """Load the required CUDA runtime without caching unavailable states."""
     global _RUNTIME
     if _RUNTIME is None:
         try:
-            _RUNTIME = _import_runtime() or False
-        except (ImportError, RuntimeError):
-            _RUNTIME = False
-    return _RUNTIME or None
+            _RUNTIME = _import_runtime()
+        except (ImportError, OSError, RuntimeError) as error:
+            raise RuntimeError(
+                "radiation contraction backend=warp device=cuda "
+                f"unavailable; reason={error!r}") from error
+    return _RUNTIME
 
 
-def _distance(values):
-    out = np.asarray(values, dtype=np.float64)
-    if out.ndim != 2:
-        raise ValueError("distances must have shape (samples, nodes)")
-    return out
-
-
-def _frequency(values):
-    out = np.asarray(values, dtype=np.float64)
-    if out.ndim != 1:
-        raise ValueError("frequencies must be one-dimensional")
-    return out
-
-
-def _weight(values, node_count):
-    out = np.asarray(values, dtype=np.float64)
-    if out.shape != (node_count,):
-        raise ValueError("weights must have one value per node")
-    return out
-
-
-def _modes(values, node_count):
-    out = np.asarray(values)
-    if out.ndim != 2 or out.shape[1] != node_count:
-        raise ValueError("modes must have shape (rows, nodes)")
+def _array(values, name, ndim, dtype=None):
+    out = np.asarray(values, dtype=dtype)
+    if out.ndim != ndim:
+        raise ValueError(f"{name} must have {ndim} dimensions")
     return out
 
 
 def _prepare(distances, frequencies, weights, modes):
-    distance = _distance(distances)
-    frequency = _frequency(frequencies)
-    weight = _weight(weights, distance.shape[1])
-    mode = _modes(modes, distance.shape[1])
+    distance = _array(distances, "distances", 2, np.float64)
+    frequency = _array(frequencies, "frequencies", 1, np.float64)
+    weight = _array(weights, "weights", 1, np.float64)
+    mode = _array(modes, "modes", 2)
+    if weight.shape != (distance.shape[1],):
+        raise ValueError("weights must have one value per node")
+    if mode.shape[1] != distance.shape[1]:
+        raise ValueError("modes must have shape (rows, nodes)")
     return distance, frequency, weight, mode
 
 
-def _require_shape(out, expected):
-    if out.shape != expected:
-        raise ValueError(f"output must have shape {expected}")
-
-
-def _require_complex_out(out):
+def _validate_out(out, frequency_count, sample_count, modes):
     if not np.iscomplexobj(out):
         raise ValueError("output must be complex")
-    if out.ndim not in (2, 3):
-        raise ValueError("output must have two or three dimensions")
-
-
-def _require_frequency_modes(modes, frequency_count):
-    if modes.shape[0] != frequency_count:
-        raise ValueError("frequency modes need one row per frequency")
-
-
-def _validate_out(out, frequency_count, sample_count, modes):
-    _require_complex_out(out)
     if out.ndim == 2:
-        _require_shape(out, (frequency_count, sample_count))
-        _require_frequency_modes(modes, frequency_count)
+        expected = (frequency_count, sample_count)
+        if modes.shape[0] != frequency_count:
+            raise ValueError("frequency modes need one row per frequency")
+        if out.shape != expected:
+            raise ValueError(f"output must have shape {expected}")
         return True
-    _require_shape(out, (frequency_count, sample_count, modes.shape[0]))
+    if out.ndim != 3:
+        raise ValueError("output must have two or three dimensions")
+    expected = (frequency_count, sample_count, modes.shape[0])
+    if out.shape != expected:
+        raise ValueError(f"output must have shape {expected}")
     return False
 
 
@@ -176,7 +156,6 @@ def _gpu_accumulate(runtime, distance, frequency, weight, modes, out,
     return {"h2d_ms": h2d_ms, "kernel_ms": kernel_ms, "d2h_ms": d2h_ms}
 
 
-
 @contextmanager
 def node_batch():
     """Defer node projections so an outer call can pack their transfers."""
@@ -185,21 +164,19 @@ def node_batch():
         return
     token = _BATCH.set([])
     scale_token = _SCALES.set({})
+    finalizer_token = begin_finalizers()
     try:
         yield
         flush_nodes()
     finally:
+        reset_finalizers(finalizer_token)
         _SCALES.reset(scale_token)
         _BATCH.reset(token)
 
 
 def defer_scale(out, scale):
     """Apply scaling after deferred tasks write their final output array."""
-    tasks = _BATCH.get()
-    if tasks and any(task[5] is out for task in tasks):
-        _SCALES.get()[id(out)] = scale
-    else:
-        out *= scale
+    defer_or_apply_scale(out, scale, _BATCH.get(), _SCALES.get())
 
 
 def flush_nodes():
@@ -207,24 +184,23 @@ def flush_nodes():
     tasks = _BATCH.get()
     if not tasks:
         return
+    from .radiation_batch import execute_window
+
     _BATCH.set([])
     scales = _SCALES.get()
     _SCALES.set({})
-    _gpu_accumulate_batch(tasks[0][0], tasks)
+    finalizers = take_finalizers()
+    window = _node_window(tasks)
+    execute_window(window, backend="warp")
     _apply_scales(tasks, scales)
+    apply_finalizers(finalizers)
 
 
-def _apply_scales(tasks, scales):
-    for task in tasks:
-        scale = scales.pop(id(task[5]), None)
-        if scale is not None:
-            out = task[5]
-            out *= scale
-
-
-def _batch_task(runtime, distance, frequency, weight, mode, out,
-                frequency_modes):
-    return runtime, distance, frequency, weight, mode, out, frequency_modes
+def _node_window(tasks):
+    return [dict(distances=task[1], frequencies=task[2],
+                 weights=task[3], modes=task[4], output=task[5],
+                 mode_kind="frequency" if task[6] else "shared")
+            for task in tasks]
 
 
 def _batch_enqueue(distance, frequency, weight, mode, out, frequency_modes):
@@ -232,7 +208,7 @@ def _batch_enqueue(distance, frequency, weight, mode, out, frequency_modes):
     runtime = _runtime_for(work, _MIN_GPU_ELEMENTS)
     if runtime is None:
         return False
-    _BATCH.get().append(_batch_task(
+    _BATCH.get().append((
         runtime, distance, frequency, weight, mode, out, frequency_modes))
     return True
 
@@ -249,7 +225,17 @@ def _limit(min_elements):
 def _runtime_for(work, limit):
     if work <= 0 or work < limit:
         return None
-    return _load_runtime()
+    try:
+        runtime = _load_runtime()
+    except (ImportError, OSError, RuntimeError) as error:
+        raise RuntimeError(
+            "radiation contraction backend=warp device=cuda "
+            f"unavailable; reason={error!r}") from error
+    if runtime is None:
+        raise RuntimeError(
+            "radiation contraction backend=warp device=cuda "
+            "unavailable; reason=runtime loader returned no runtime")
+    return runtime
 
 
 def gpu_worthwhile(distances, frequencies, modes, out, *, min_elements=None):
@@ -274,20 +260,36 @@ def dispatch_nodes(distances, frequencies, weights, modes, out):
 
 
 def accumulate_nodes(distances, frequencies, weights, modes, out, *,
-                     min_elements=None, timings=None):
-    """Add one absolute-phase node contraction to a complex NumPy output."""
+                      min_elements=None, timings=None, backend="auto"):
+    """Add one absolute-phase contraction to a complex NumPy output.
+
+    Auto requires Warp CUDA for eligible work. Small/empty work retains the
+    inexpensive NumPy path; ``backend='numpy'`` explicitly selects it.
+    """
+    if backend not in ("auto", "warp", "numpy"):
+        raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
     started = perf_counter()
     distance, frequency, weight, mode = _prepare(
         distances, frequencies, weights, modes)
     frequency_modes = _validate_out(
         out, len(frequency), len(distance), mode)
     work = _workload(distance, frequency, mode, out)
+    if backend == "numpy":
+        _numpy_accumulate(distance, frequency, weight, mode, out,
+                          frequency_modes)
+        _record(timings, "numpy", started)
+        return
     runtime = _runtime_for(work, _limit(min_elements))
     if runtime is None:
         _numpy_accumulate(distance, frequency, weight, mode, out,
                           frequency_modes)
         _record(timings, "numpy", started)
         return
-    metrics = _gpu_accumulate(runtime, distance, frequency, weight, mode, out,
-                              frequency_modes)
+    try:
+        metrics = _gpu_accumulate(
+            runtime, distance, frequency, weight, mode, out, frequency_modes)
+    except (ImportError, OSError, RuntimeError) as error:
+        raise RuntimeError(
+            "radiation contraction backend=warp device=cuda "
+            f"failed; reason={error!r}") from error
     _record(timings, "warp", started, **metrics)

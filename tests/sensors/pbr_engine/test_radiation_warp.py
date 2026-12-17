@@ -6,8 +6,7 @@ import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, PI
 from sensetwin.sensors.audio.pbr_engine.physics import (
-    radiation_diagonal, radiation_track, radiation_warp,
-    radiation_warp_batch,
+    radiation_batch, radiation_diagonal, radiation_track, radiation_warp,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
     SurfaceAperture,
@@ -53,7 +52,8 @@ def _run(inputs, backend):
     out = initial.copy()
     timings = {}
     options = {} if backend == "default" else {
-        "min_elements": 0 if backend == "warp" else 10**30}
+        "min_elements": 0 if backend == "warp" else 10**30,
+        "backend": "numpy" if backend == "numpy" else "auto"}
     radiation_warp.accumulate_nodes(
         distances, frequencies, weights, modes, out,
         timings=timings, **options)
@@ -131,13 +131,17 @@ def test_small_workload_falls_back_without_loading_runtime(monkeypatch):
     np.testing.assert_array_equal(actual, expected)
 
 
-def test_unavailable_runtime_falls_back_to_numpy(monkeypatch):
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+def test_unavailable_runtime_does_not_accumulate_with_numpy(monkeypatch):
+    monkeypatch.setattr(
+        radiation_warp, "_load_runtime",
+        lambda: (_ for _ in ()).throw(RuntimeError("CUDA unavailable")))
+    monkeypatch.setattr(
+        radiation_warp, "_numpy_accumulate",
+        lambda *args: pytest.fail("CUDA failure used NumPy"))
     inputs = _inputs(full=False, complex_modes=True)
-    actual, timings = _run(inputs, "warp")
-    expected, _ = _run(inputs, "numpy")
-    assert timings["backend"] == "numpy"
-    np.testing.assert_array_equal(actual, expected)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        _run(inputs, "warp")
+    assert "CUDA unavailable" in str(error.value)
 
 
 def _aperture():
@@ -156,13 +160,13 @@ def _fixed(receiver):
 
 def test_track_and_diagonal_dispatch_to_warp(cuda_runtime, monkeypatch):
     calls = []
-    original = radiation_warp._gpu_accumulate
+    original = radiation_batch.execute_window
 
     def counted(*args, **kwargs):
         calls.append(1)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(radiation_warp, "_gpu_accumulate", counted)
+    monkeypatch.setattr(radiation_batch, "execute_window", counted)
     monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 0)
     aperture = _aperture()
     frequencies = np.array([210.0, 470.0, 830.0])
@@ -192,10 +196,11 @@ def test_outer_batch_packs_private_partials_and_one_transfer(cuda_runtime,
         radiation_warp.accumulate_nodes(
             *values[:4], out, min_elements=10**30)
     outputs = [values[4].copy() for values in inputs]
-    syncs, transfers, partials = [], [], []
+    syncs, transfers, launches = [], [], []
     original_sync = warp.synchronize
     original_cpu = torch.Tensor.cpu
-    original_buffers = radiation_warp_batch._task_buffers
+    original_launch = warp.launch
+    original_stream_sync = torch.cuda.Stream.synchronize
 
     def synchronize(*args, **kwargs):
         syncs.append(1)
@@ -205,21 +210,25 @@ def test_outer_batch_packs_private_partials_and_one_transfer(cuda_runtime,
         transfers.append(1)
         return original_cpu(*args, **kwargs)
 
-    def buffers(*args, **kwargs):
-        result = original_buffers(*args, **kwargs)
-        partials.append(result["partial_real"].shape)
-        return result
+    def launch(*args, **kwargs):
+        launches.append(args[0].key)
+        return original_launch(*args, **kwargs)
+
+    def stream_sync(*args, **kwargs):
+        syncs.append(1)
+        return original_stream_sync(*args, **kwargs)
 
     monkeypatch.setattr(warp, "synchronize", synchronize)
     monkeypatch.setattr(torch.Tensor, "cpu", transfer)
-    monkeypatch.setattr(radiation_warp_batch, "_task_buffers", buffers)
+    monkeypatch.setattr(warp, "launch", launch)
+    monkeypatch.setattr(torch.cuda.Stream, "synchronize", stream_sync)
     monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 0)
     with radiation_warp.node_batch():
         for values, out in zip(inputs, outputs):
             assert radiation_warp.dispatch_nodes(*values[:4], out)
     assert len(syncs) == 1
     assert len(transfers) == 1
-    assert len(partials) == 2
-    assert partials == [(3, 5, 4, 3), (3, 5, 4, 3)]
+    assert len(launches) == 2
+    assert len({launches[0], launches[1]}) == 2
     for actual, reference in zip(outputs, expected):
         np.testing.assert_allclose(actual, reference, rtol=3e-13, atol=3e-14)

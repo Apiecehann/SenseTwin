@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes as C
+from contextlib import contextmanager
 import os
 from pathlib import Path
 
@@ -80,6 +81,22 @@ def _assert_parity(problem, native_batch, *, sample_rate=1000.0, **kwargs):
     assert actual.flags.writeable
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
     return actual
+
+
+@contextmanager
+def numpy_moving_geometry():
+    """Explicitly select the CPU reference through the production seam."""
+    original = moving.dispatch_moving_distance
+
+    def dispatch(*args, **kwargs):
+        kwargs["backend"] = "numpy"
+        return original(*args, **kwargs)
+
+    moving.dispatch_moving_distance = dispatch
+    try:
+        yield
+    finally:
+        moving.dispatch_moving_distance = original
 
 
 def _pose_jump_problem(samples):
@@ -177,10 +194,10 @@ def test_minimum_distance_does_not_hide_retarded_zero(native_batch):
     points = np.zeros((1, 3))
     sampler = lambda values: receiver.copy()
     with moving.native_batch_scope(native_batch):
-        actual = moving.moving_distance(
-            points, receiver, times, sampler, 1000.0, geometry,
-            minimum_distance=2.0)
-    assert actual is None
+        with pytest.raises(RuntimeError, match="backend=native device=cpu"):
+            moving.moving_distance(
+                points, receiver, times, sampler, 1000.0, geometry,
+                minimum_distance=2.0)
     with pytest.raises(ValueError):
         radiation_geometry_warp.cpu_tracked_distance(
             points, receiver, times, sampler, 1000.0, geometry)
@@ -204,16 +221,17 @@ def test_invalid_current_geometry_requests_cpu(native_batch, kind):
                     problem[0], problem[1], problem[2], problem[3],
                     1000.0, problem[4])
         else:
-            assert moving.moving_distance(
-                problem[0], problem[1], problem[2], problem[3],
-                1000.0, problem[4]) is None
+            with pytest.raises(RuntimeError, match="backend=native device=cpu"):
+                moving.moving_distance(
+                    problem[0], problem[1], problem[2], problem[3],
+                    1000.0, problem[4])
     with pytest.raises(ValueError):
         radiation_geometry_warp.cpu_tracked_distance(
             problem[0], problem[1], problem[2], problem[3], 1000.0,
             problem[4])
 
 
-def test_track_dispatch_uses_native_then_shared_cpu(native_batch, monkeypatch):
+def test_track_dispatch_uses_native_then_explicit_cpu(native_batch, monkeypatch):
     problem = _problem()
     calls = []
     original = moving.moving_distance
@@ -232,8 +250,9 @@ def test_track_dispatch_uses_native_then_shared_cpu(native_batch, monkeypatch):
     assert calls
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
     monkeypatch.setattr(moving, "moving_distance", lambda *a, **k: None)
-    fallback = radiation_track._retarded_distance(
-        problem[0], problem[1], problem[2], problem[3], 1000.0, problem[4])
+    fallback = moving.dispatch_moving_distance(
+        problem[0], problem[1], problem[2], problem[3], 1000.0, problem[4],
+        backend="numpy")
     np.testing.assert_allclose(fallback, expected, rtol=3e-13, atol=3e-14)
 
 
@@ -261,3 +280,10 @@ def test_unsupported_geometry_returns_none(native_batch):
         assert moving.moving_distance(
             problem[0], problem[1], problem[2], problem[3], 1000.0,
             object()) is None
+
+
+def test_dispatch_without_native_executor_is_diagnostic():
+    problem = _problem()
+    with pytest.raises(RuntimeError, match="backend=native device=cpu") as error:
+        moving.dispatch_moving_distance(*problem[:4], 1000.0, problem[4])
+    assert "native executor is not bound" in str(error.value)

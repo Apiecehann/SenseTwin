@@ -30,6 +30,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
     CircularPlateAperture, PlateAperture, SurfaceAperture,
 )
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
+from test_moving_geometry_warp import numpy_moving_geometry
 
 _FREQUENCIES = np.array([180.0, 720.0])
 _ROOT = Path(__file__).resolve().parents[3]
@@ -110,7 +111,7 @@ def _reference(monkeypatch, aperture, receivers, receiver_at, geometry, modes,
                       lambda *args, **kwargs: None)
         scope = (nullcontext() if batch is None else
                  radiation_moving_geometry_warp.native_batch_scope(batch))
-        with scope:
+        with scope, numpy_moving_geometry():
             return radiation_track.project_aperture_track(
                 aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
                 track_geometry=geometry, effective_modes=modes)
@@ -150,7 +151,9 @@ def test_moving_parity_with_clipped_seam_spans(
                         forbidden_distance)
     scope = (nullcontext() if batch is None else
              radiation_moving_geometry_warp.native_batch_scope(batch))
-    with scope:
+    reference_scope = (nullcontext() if batch is not None
+                       else numpy_moving_geometry())
+    with scope, reference_scope:
         actual = radiation_track.project_aperture_track(
             aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
             track_geometry=geometry, effective_modes=modes)
@@ -175,9 +178,10 @@ def test_chunk_accumulator_has_one_host_copy_and_preserves_scale(
     with monkeypatch.context() as patch:
         patch.setattr(track_device, "project_moving_surface",
                       lambda *args, **kwargs: None)
-        expected = radiation_track._project_surface(
-            surface, _FREQUENCIES, receivers, receiver_at, 1000.0,
-            len(receivers), geometry, modes)
+        with numpy_moving_geometry():
+            expected = radiation_track._project_surface(
+                surface, _FREQUENCIES, receivers, receiver_at, 1000.0,
+                len(receivers), geometry, modes)
     monkeypatch.setattr(track_device, "_node_limit", lambda *args: 3)
     copies = []
     original = radiation_device.DeviceGainTrack.to_host
@@ -197,34 +201,32 @@ def test_chunk_accumulator_has_one_host_copy_and_preserves_scale(
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)
 
 
-def test_missing_cuda_falls_back_before_device_call(monkeypatch):
+def test_missing_cuda_is_diagnostic_before_device_call(monkeypatch):
     aperture, receivers, receiver_at, geometry, modes = _problem()
-    expected = _reference(
-        monkeypatch, aperture, receivers, receiver_at, geometry, modes)
-    monkeypatch.setattr(
-        radiation_device, "_load_runtime",
-        lambda: (_ for _ in ()).throw(RuntimeError("requires CUDA")))
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(radiation_device, "_RUNTIME", None)
     monkeypatch.setattr(
         geometry_device, "project_moving_device",
         lambda *args, **kwargs: pytest.fail("device called without CUDA"))
-    actual = radiation_track.project_aperture_track(
-        aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
-        track_geometry=geometry, effective_modes=modes)
-    np.testing.assert_array_equal(actual, expected)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        radiation_track.project_aperture_track(
+            aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
+            track_geometry=geometry, effective_modes=modes)
+    assert "requires CUDA" in str(error.value)
 
 
-def test_budget_failure_falls_back_before_device_call(monkeypatch):
+def test_budget_failure_is_diagnostic_before_device_call(monkeypatch):
     aperture, receivers, receiver_at, geometry, modes = _problem()
-    expected = _reference(
-        monkeypatch, aperture, receivers, receiver_at, geometry, modes)
     monkeypatch.setattr(radiation_budget, "_DEVICE_BYTES", 1)
     monkeypatch.setattr(
         geometry_device, "project_moving_device",
         lambda *args, **kwargs: pytest.fail("device called over budget"))
-    actual = radiation_track.project_aperture_track(
-        aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
-        track_geometry=geometry, effective_modes=modes)
-    np.testing.assert_array_equal(actual, expected)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        radiation_track.project_aperture_track(
+            aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
+            track_geometry=geometry, effective_modes=modes)
+    assert "budget=" in str(error.value)
 
 
 def test_device_budget_counts_frequencies_instead_of_their_values():
@@ -242,20 +244,18 @@ def test_device_budget_counts_frequencies_instead_of_their_values():
                 local, 8, np.array([180.0]), 4))
 
 
-def test_capability_error_falls_back_but_arbitrary_error_propagates(
+def test_capability_error_is_diagnostic_but_arbitrary_error_propagates(
         monkeypatch):
     aperture, receivers, receiver_at, geometry, modes = _problem()
-    expected = _reference(
-        monkeypatch, aperture, receivers, receiver_at, geometry, modes)
-
     def fail(*args, **kwargs):
         raise RuntimeError("no kernel image is available")
 
     monkeypatch.setattr(geometry_device, "project_moving_device", fail)
-    actual = radiation_track.project_aperture_track(
-        aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
-        track_geometry=geometry, effective_modes=modes)
-    np.testing.assert_array_equal(actual, expected)
+    with pytest.raises(RuntimeError, match="backend=warp device=cuda") as error:
+        radiation_track.project_aperture_track(
+            aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
+            track_geometry=geometry, effective_modes=modes)
+    assert "no kernel image" in str(error.value)
 
     def unexpected(*args, **kwargs):
         raise RuntimeError("unexpected projection failure")
@@ -274,9 +274,10 @@ def test_static_and_no_effective_paths_do_not_call_device(monkeypatch):
         lambda *args, **kwargs: pytest.fail("static path called device"))
     radiation_track.project_aperture_track(
         aperture, _FREQUENCIES, receivers, receiver_at, 1000.0)
-    radiation_track.project_aperture_track(
-        aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
-        track_geometry=geometry)
+    with numpy_moving_geometry():
+        radiation_track.project_aperture_track(
+            aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
+            track_geometry=geometry)
     posed = PosedAperture(
         aperture, np.eye(3), np.array([.03, -.02, .01]),
         np.array([.3, .2, .5]), _FREQUENCIES)
@@ -293,7 +294,8 @@ def test_unsupported_mode_layout_retains_full_projection(monkeypatch):
     monkeypatch.setattr(
         geometry_device, "project_moving_device",
         lambda *args, **kwargs: pytest.fail("unsupported modes called device"))
-    with pytest.raises(ValueError, match="could not be broadcast"):
+    with numpy_moving_geometry(), pytest.raises(
+            ValueError, match="could not be broadcast"):
         radiation_track.project_aperture_track(
             aperture, _FREQUENCIES, receivers, receiver_at, 1000.0,
             track_geometry=geometry, effective_modes=unsupported)

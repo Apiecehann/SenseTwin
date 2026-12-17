@@ -9,8 +9,10 @@ from sensetwin.sensors.audio.pbr_engine.physics import (
     posed_radiation,
     posed_static_track,
     radiation_track_device,
+    radiation_batch,
     radiation_warp,
 )
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics.posed_radiation import (
     PosedRadiationSource,
 )
@@ -154,7 +156,7 @@ def _reference_seams(out, pose, positions, receiver_at, sample_rate, runs,
 
 
 def test_projection_matches_per_seam_reference_with_bounded_spans(monkeypatch):
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 10**30)
     count = 120
     poses = _seamed_pose(count, np.arange(12, count, 12))
     poses[:, 0] *= 0.001
@@ -164,7 +166,8 @@ def test_projection_matches_per_seam_reference_with_bounded_spans(monkeypatch):
     with monkeypatch.context() as reference:
         reference.setattr(
             posed_static_track, "_fill_seams", _reference_seams)
-        expected = source.gain_track(receivers, _fixed(_RECEIVER), 1000.0)
+        with numpy_moving_geometry():
+            expected = source.gain_track(receivers, _fixed(_RECEIVER), 1000.0)
     spans = []
     original = posed_radiation._track_component
 
@@ -173,7 +176,8 @@ def test_projection_matches_per_seam_reference_with_bounded_spans(monkeypatch):
         return original(*args)
 
     monkeypatch.setattr(posed_radiation, "_track_component", captured)
-    actual = source.gain_track(receivers, _fixed(_RECEIVER), 1000.0)
+    with numpy_moving_geometry():
+        actual = source.gain_track(receivers, _fixed(_RECEIVER), 1000.0)
     np.testing.assert_allclose(actual, expected, rtol=2.0e-13, atol=2.0e-14)
     assert len(spans) == 4
     assert all(stop - start <= 36 for start, stop in spans)
@@ -214,18 +218,18 @@ def test_component_tracks_pack_tasks_and_match_cpu(cuda_runtime, monkeypatch):
             np.full_like(values, _RECEIVER[2])))
 
     load_runtime = radiation_warp._load_runtime
-    monkeypatch.setattr(radiation_warp, "_load_runtime", lambda: None)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 10**30)
     expected = source.gain_track(receivers, receiver_at, 1000.0)
-    monkeypatch.setattr(radiation_warp, "_load_runtime", load_runtime)
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 0)
     batch_sizes = []
-    original = radiation_warp._gpu_accumulate_batch
+    original = radiation_batch.execute_window
 
-    def capture(_runtime, tasks):
+    def capture(tasks, **kwargs):
         batch_sizes.append(len(tasks))
-        return original(_runtime, tasks)
+        return original(tasks, **kwargs)
 
     monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 0)
-    monkeypatch.setattr(radiation_warp, "_gpu_accumulate_batch", capture)
+    monkeypatch.setattr(radiation_batch, "execute_window", capture)
     actual = source.gain_track(receivers, receiver_at, 1000.0)
     assert batch_sizes == [2]
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)

@@ -59,7 +59,7 @@ def test_plan_reuses_receiver_and_bracket_across_blocks():
     assert batch.calls[0][6] is batch.calls[1][6]
 
 
-def test_accumulate_prepares_once_and_falls_back_per_block(monkeypatch):
+def test_accumulate_rejects_native_block_failure_without_cpu(monkeypatch):
     problem = _problem()
     points = np.vstack((problem[0], problem[0] + 0.01))
     surface = SimpleNamespace(
@@ -83,12 +83,13 @@ def test_accumulate_prepares_once_and_falls_back_per_block(monkeypatch):
     batch = MixedBatch()
     out = np.zeros((2, len(problem[2])), dtype=complex)
     with moving.native_batch_scope(batch):
-        radiation_track._accumulate(
-            surface, np.array([200.0, 500.0]), problem[1], problem[2],
-            receiver_at, 1000.0, out, problem[4])
+        with pytest.raises(RuntimeError, match="backend=native device=cpu"):
+            radiation_track._accumulate(
+                surface, np.array([200.0, 500.0]), problem[1], problem[2],
+                receiver_at, 1000.0, out, problem[4])
     assert len(samples) == 1
     assert len(batch.calls) == 2
-    assert len(fallbacks) == 1
+    assert not fallbacks
 
 
 def test_plan_accepts_array_like_points():
@@ -150,14 +151,15 @@ def test_plan_fallback_applies_minimum_distance():
     assert np.all(actual >= 2.0)
 
 
-def test_dispatch_cpu_fallback_applies_minimum_distance():
+def test_dispatch_explicit_numpy_applies_minimum_distance():
     from sensetwin.sensors.audio.pbr_engine.physics import (
         radiation_geometry_warp,
     )
 
     problem = _problem()
     actual = moving.dispatch_moving_distance(
-        *problem[:4], 1000.0, problem[4], minimum_distance=2.0)
+        *problem[:4], 1000.0, problem[4], minimum_distance=2.0,
+        backend="numpy")
     expected = radiation_geometry_warp.cpu_tracked_distance(
         *problem[:4], 1000.0, problem[4], minimum_distance=2.0)
     np.testing.assert_allclose(actual, expected, rtol=3e-13, atol=3e-14)

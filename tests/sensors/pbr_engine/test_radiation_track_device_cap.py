@@ -8,6 +8,7 @@ import numpy as np
 from test_radiation_track_device import (
     _FREQUENCIES, _problem, cuda_runtime,
 )
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_track, radiation_track_effective,
     radiation_geometry_device as geometry_device,
@@ -41,9 +42,10 @@ def test_capped_device_chunks_preserve_parity(cuda_runtime, monkeypatch):
                       lambda *args, **kwargs: None)
         patch.setattr(radiation_track_effective, "project_effective",
                       lambda *args, **kwargs: None)
-        expected = radiation_track._project_surface(
-            surface, _FREQUENCIES, receivers, receiver_at, 1000.0,
-            len(receivers), geometry, effective_modes)
+        with numpy_moving_geometry():
+            expected = radiation_track._project_surface(
+                surface, _FREQUENCIES, receivers, receiver_at, 1000.0,
+                len(receivers), geometry, effective_modes)
     monkeypatch.setattr(track_device, "_MAX_DEVICE_CHUNK_BYTES", 8000)
     calls = []
     original = geometry_device.project_moving_device

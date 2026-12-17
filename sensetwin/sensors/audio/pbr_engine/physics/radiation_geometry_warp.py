@@ -111,27 +111,45 @@ def _attempt(points, receivers, times, receiver_at, sample_rate):
         points, receivers, times = _inputs(
             points, receivers, times, receiver_at, sample_rate)
         receiver = _sampled(receiver_at, times)
-        from .radiation_warp import _load_runtime
-
-        runtime = _load_runtime()
-        if runtime is None:
-            return None
-        return _gpu_distance(runtime, points, receiver)
-    except Exception:
+    except ValueError:
         return None
+    from .radiation_warp import _load_runtime
+
+    try:
+        runtime = _load_runtime()
+    except (ImportError, OSError, RuntimeError) as error:
+        raise RuntimeError(
+            "static radiation geometry backend=warp device=cuda "
+            f"unavailable; reason={error!r}") from error
+    if runtime is None:
+        raise RuntimeError(
+            "static radiation geometry backend=warp device=cuda "
+            "unavailable; reason=runtime loader returned no runtime")
+    try:
+        return _gpu_distance(runtime, points, receiver)
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            "static radiation geometry backend=warp device=cuda "
+            f"failed; reason={error!r}") from error
 
 
 def static_distance(points, receivers, times, receiver_at, sample_rate, *,
-                    minimum_distance=0.0, min_elements=None, timings=None):
-    """Return [node, sample] distances, or None to request the CPU solver.
+                     minimum_distance=0.0, min_elements=None, timings=None,
+                     backend="auto"):
+    """Return [node, sample] distances, or None for a CPU-reference request.
 
     The receiver is sampled once on the host at the supplied current times.
-    Missing runtimes, small/empty work, invalid geometry and GPU failures all
-    return None; the existing CPU solver remains the authoritative fallback.
+    Small/empty work and invalid geometry may request the CPU solver. An
+    unavailable CUDA runtime or GPU execution failure is a hard error.
     """
+    if backend not in ("auto", "warp", "numpy"):
+        raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
     started = perf_counter()
     if not _eligible(points, times, min_elements):
         _record(timings, "cpu", started)
+        return None
+    if backend == "numpy":
+        _record(timings, "numpy", started, reason="explicit numpy backend")
         return None
     distance = _attempt(points, receivers, times, receiver_at, sample_rate)
     shape = (len(points), len(times))

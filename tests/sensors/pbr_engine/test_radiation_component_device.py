@@ -15,6 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_geometry_warp as geometry,
     radiation_track,
 )
+from test_moving_geometry_warp import numpy_moving_geometry
 from sensetwin.sensors.audio.pbr_engine.physics.posed_geometry import (
     _TrackGeometry,
 )
@@ -108,9 +109,10 @@ def _cpu_distance(kind, args):
 
 def _expected_gain(surface, args, frequencies, block, scale):
     track_geometry = args[5] if len(args) == 6 else None
-    full = radiation_track._project_surface(
-        surface, frequencies, args[1], args[3], args[4], len(args[2]),
-        track_geometry=track_geometry)
+    with numpy_moving_geometry():
+        full = radiation_track._project_surface(
+            surface, frequencies, args[1], args[3], args[4], len(args[2]),
+            track_geometry=track_geometry)
     return np.einsum("ftm,fm->mt", full, block) * scale[:, None]
 
 

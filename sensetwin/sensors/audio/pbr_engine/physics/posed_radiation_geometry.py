@@ -124,8 +124,9 @@ def _track_capability(device, aperture, frequencies, receivers, receiver_at,
 def _required_modes(device, aperture, frequencies, effective_modes):
     from .radiation_track_effective import _columns
 
-    if effective_modes is None or device._runtime() is None:
+    if effective_modes is None:
         raise device._UnsupportedDevice
+    device._runtime()
     modes = np.asarray(effective_modes)
     valid = (modes.ndim == 2 and np.issubdtype(modes.dtype, np.number)
              and _columns(aperture, frequencies) == modes.shape[1])
