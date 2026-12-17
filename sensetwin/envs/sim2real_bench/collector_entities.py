@@ -78,11 +78,12 @@ def _advance_speeds(
 
 
 def activity(ctx: Any, force: float, speed: float, slip: float = 0.0) -> float:
-    """Returns the scripted or physical activity score."""
+    """Returns measured activity, allowing scripted amplification."""
     del force, speed
-    if ctx.custom_activity > 0.0:
-        return float(ctx.custom_activity)
-    return float(max(0.0, slip))
+    measured = float(slip)
+    if measured <= 0.0:
+        return 0.0
+    return min(1.0, max(0.0, measured, float(ctx.custom_activity)))
 
 
 def is_divergence(error: Exception) -> bool:
