@@ -31,6 +31,33 @@ def test_negative_or_nonfinite_energy_components_fail(name, value):
         metrics.add(np.zeros((2, 4)), 0, energy=_energy(**{name: value}))
 
 
+def test_delivery_overload_statistics_are_pre_clip_and_streaming():
+    metrics = MetricsReducer()
+    audio = np.array([[2., .5], [-3., .25]], dtype=np.float32)
+    metrics.add(audio, 0, delivery=audio)
+    report = metrics.as_dict()
+    assert report["physical_pre_clip_peak"] == 3.
+    assert report["clipped_sample_count"] == 2
+    assert report["clipped_sample_fraction"] == .5
+    expected = (4. + 9.) / (4. + .25 + 9. + .0625)
+    assert report["clipped_energy_fraction"] == pytest.approx(expected)
+    assert math.isfinite(report["clipped_energy_fraction"])
+
+
+def test_sub_clip_delivery_amplitude_and_energy_scale_linearly():
+    audio = np.array([[.2, -.1], [.1, .05]], dtype=np.float32)
+    full = MetricsReducer()
+    half = MetricsReducer()
+    full.add(audio, 0, delivery=audio)
+    half.add(audio * .5, 0, delivery=audio * .5)
+    full_report, half_report = full.as_dict(), half.as_dict()
+    assert half_report["pre_clip_peak"] == pytest.approx(
+        full_report["pre_clip_peak"] * .5)
+    assert half.sum_squares == pytest.approx(full.sum_squares * .25)
+    assert half_report["clipped_sample_count"] == 0
+    assert half_report["clipped_energy_fraction"] == 0.
+
+
 def test_cluster_cap_evidence_is_aggregated_without_history():
     cluster = {"count": 1, "allowance_j": 1., "modal_work_j": .2,
                "direct_self_energy_j": .1, "total_work_j": .3,

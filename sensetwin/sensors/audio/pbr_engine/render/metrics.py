@@ -30,6 +30,7 @@ class MetricsReducer:
     """Aggregate scalar metrics without retaining sample or event arrays."""
 
     sample_count: int = 0
+    channels: int = 0
     peak: float = 0.0
     sum_squares: float = 0.0
     state: dict = field(default_factory=dict)
@@ -56,12 +57,19 @@ class MetricsReducer:
     impact_unradiated_energy_j: float = 0.0
     impact_direct: dict = field(default_factory=dict, repr=False)
     impact_owner_limit: int | None = field(default=None, repr=False)
+    pre_clip_peak: float = 0.0
+    clipped_samples: int = 0
+    sample_energy: float = 0.0
+    clipped_energy: float = 0.0
+    impact_clusters: dict | None = field(default=None, repr=False)
 
     def add(self, audio, start_sample: int, state_checksum: str = "", *,
-            active_friction: bool = False, energy: dict | None = None) -> None:
+            active_friction: bool = False, energy: dict | None = None,
+            delivery: np.ndarray | None = None) -> None:
         values = np.asarray(audio, dtype=np.float32)
         if values.ndim != 2 or start_sample != self.sample_count:
             raise ValueError("metrics windows must be consecutive channels")
+        self.channels = values.shape[0]
         _require_finite(values)
         self._record_audio(values)
         self._hasher.update(values.tobytes())
@@ -71,6 +79,19 @@ class MetricsReducer:
             self.add_activity(1, int(not self._previous_active))
         self._previous_active = active_friction
         self._record_energy(energy or {})
+        if delivery is not None:
+            self._record_delivery(delivery)
+
+    def _record_delivery(self, values) -> None:
+        if not values.size:
+            return
+        self.pre_clip_peak = max(
+            self.pre_clip_peak, float(np.max(np.abs(values))))
+        over = np.abs(values) > 1.0
+        self.clipped_samples += int(np.count_nonzero(over))
+        energy = values.astype(np.float64) ** 2
+        self.sample_energy += float(np.sum(energy))
+        self.clipped_energy += float(np.sum(energy[over]))
 
     def _record_audio(self, values) -> None:
         self.sample_count += values.shape[1]

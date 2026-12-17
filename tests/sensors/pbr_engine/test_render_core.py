@@ -119,3 +119,17 @@ def test_render_session_propagates_collision_cluster_evidence(tmp_path):
     session = _session(ClusterRenderer(), tmp_path)
     session.render_window(_window(1600, 0, 1600, 0, 0), 0)
     assert session.metrics.as_dict()["impact_clusters"] == cluster
+
+
+def test_delivery_clip_is_final_only_and_reports_overload(tmp_path):
+    path = tmp_path / "overload.wav"
+    audio = np.array([[2., .5], [-3., .25]])
+    with OrderedPCMWriter(path, 2) as writer:
+        writer.write_window(audio, 0)
+        stats = writer.delivery_statistics()
+        writer.commit()
+    assert stats["physical_pre_clip_peak"] == 3.
+    assert stats["delivery_peak"] <= 1.
+    assert stats["clipped_sample_fraction"] == .5
+    assert stats["clipped_energy_fraction"] == pytest.approx(
+        13. / 13.3125)
