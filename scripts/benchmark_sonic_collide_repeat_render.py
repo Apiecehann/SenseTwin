@@ -17,22 +17,37 @@ def isolated_repeat_render(manifest, pcm_path, temporary):
     try:
         process.start()
         sender.close()
-        if not receiver.poll(REPEAT_TIMEOUT_S):
-            raise TimeoutError("repeat render worker timed out")
-        payload = receiver.recv()
-        if not payload.get("ok"):
-            raise RuntimeError(payload["error"])
-        return payload["sha256"]
+        return _repeat_result(receiver)
     finally:
+        sender.close()
         receiver.close()
-        if process.pid is not None:
-            process.join(timeout=5)
-            if process.is_alive():
-                process.terminate()
-                process.join(timeout=5)
-            if process.is_alive():
-                process.kill()
-                process.join(timeout=5)
+        _stop_process(process)
+
+
+def _repeat_result(receiver):
+    if not receiver.poll(REPEAT_TIMEOUT_S):
+        raise TimeoutError("repeat render worker timed out")
+    payload = receiver.recv()
+    if not payload.get("ok"):
+        raise RuntimeError(payload["error"])
+    return payload["sha256"]
+
+
+def _stop_process(process):
+    if process.pid is None:
+        return
+    _terminate_if_alive(process)
+    process.join(timeout=5)
+
+
+def _terminate_if_alive(process):
+    if not process.is_alive():
+        return
+    process.terminate()
+    process.join(timeout=5)
+    if process.is_alive():
+        process.kill()
+        process.join(timeout=5)
 
 
 def _repeat_worker(manifest, pcm_path, temporary, sender):
