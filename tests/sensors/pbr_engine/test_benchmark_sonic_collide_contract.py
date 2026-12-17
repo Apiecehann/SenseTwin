@@ -13,6 +13,7 @@ from scripts.benchmark_sonic_collide_checks import (
 )
 from scripts.benchmark_sonic_collide_metrics import PCMMetrics
 from scripts.benchmark_sonic_collide_render import bounded_evidence
+from pcm_metrics_reference import whole_and_split_metrics
 
 
 def _event_result(impact, push, event_count):
@@ -323,12 +324,7 @@ def test_pcm_correlation_is_streaming_and_block_invariant():
     positions = np.arange(2400, dtype=np.float64)
     pcm = np.vstack((np.sin(positions / 17.0),
                      .5 * np.cos(positions / 17.0)))
-    first = PCMMetrics(2, duration_s=.05)
-    second = PCMMetrics(2, duration_s=.05)
-    first.add(pcm)
-    second.add(pcm[:, :777])
-    second.add(pcm[:, 777:])
-    a, b = first.finish(), second.finish()
+    a, b = whole_and_split_metrics(pcm, duration_s=.05)
     expected = np.corrcoef(pcm)[0, 1]
     assert a["channel_correlation"] == pytest.approx(expected)
     assert a == b

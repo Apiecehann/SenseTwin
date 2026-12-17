@@ -72,7 +72,7 @@ def _assert_source_limits(path):
             assert length < 80, (path, node.name)
 
 
-def test_encoded_wav_metrics_are_streamed_and_block_invariant(tmp_path):
+def test_encoded_wav_metrics_preserve_channels_and_hashes(tmp_path):
     pcm = np.zeros((4800, 2), dtype="<i2")
     pcm[:2400, 0] = 12000
     pcm[2400:, 1] = -6000

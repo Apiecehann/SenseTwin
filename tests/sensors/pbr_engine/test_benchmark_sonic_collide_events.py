@@ -5,6 +5,7 @@ import pytest
 
 from scripts.benchmark_sonic_collide_events import audit_events
 from scripts.benchmark_sonic_collide_metrics import PCMMetrics
+from pcm_metrics_reference import whole_and_split_metrics
 
 
 def _impact(speed=.2, impulse=.1, force=1.):
@@ -221,12 +222,9 @@ def test_unrelated_pre_contact_noise_and_late_response_are_measured():
 def test_pcm_causal_response_is_block_invariant():
     pcm = np.zeros((2, 4800))
     pcm[:, 4325:] = .2
-    whole = PCMMetrics(2, event_start_s=.09)
-    split = PCMMetrics(2, event_start_s=.09)
-    whole.add(pcm)
-    split.add(pcm[:, :1000])
-    split.add(pcm[:, 1000:])
+    whole, split = whole_and_split_metrics(
+        pcm, split=1000, event_start_s=.09)
     expected = {"event_start_s": .09, "pre_event_peak": 0.,
                 "response_latency_s": pytest.approx(5. / 48000.)}
-    assert whole.finish()["causality"] == expected
-    assert split.finish()["causality"] == expected
+    assert whole["causality"] == expected
+    assert split["causality"] == expected

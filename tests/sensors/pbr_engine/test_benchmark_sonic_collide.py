@@ -16,6 +16,7 @@ from scripts.benchmark_sonic_collide_metrics import PCMMetrics
 from scripts.benchmark_sonic_collide_render import (
     REPO_ROOT, native_library_path, streaming_renderer,
 )
+from pcm_metrics_reference import whole_and_split_metrics
 
 
 def _result():
@@ -124,12 +125,7 @@ def test_pcm_blocks_are_order_continuous_and_channel_independent():
     pcm = np.zeros((2, 2400), dtype=np.float32)
     pcm[0, :1200] = .5
     pcm[1, 1200:] = .25
-    first = PCMMetrics(2, duration_s=.05)
-    second = PCMMetrics(2, duration_s=.05)
-    first.add(pcm)
-    second.add(pcm[:, :777])
-    second.add(pcm[:, 777:])
-    a, b = first.finish(), second.finish()
+    a, b = whole_and_split_metrics(pcm, duration_s=.05)
     assert a == b
     assert a["sha256"][0] != a["sha256"][1]
     assert a["per_channel"][0]["peak"] == .5
