@@ -17,7 +17,8 @@ flowchart LR
   P --> V["GPU voxel mean — static grid, dynamic keys"]
   V --> S["device-resident FPS to a fixed point budget"]
   V --> X["CPU voxel grid — sparse and dense"]
-  S --> B["one GPU pass, up to 64 clouds"]
+  S --> C["fixed-shape FPS CUDA Graph cache"]
+  C --> B["one FPS graph replay, up to 64 clouds"]
   V --> H["D2H only final XYZRGB + source IDs"]
   S --> H
   H --> W["PLY / NPZ writers"]
@@ -32,6 +33,7 @@ flowchart LR
 | CUDA fusion kernels and static/dynamic device packing | `pointcloud_batch_cuda.py` |
 | CPU voxel-mean reference and internal counts | `pointcloud_voxel.py` |
 | Device voxel mean and device FPS hand-off | `pointcloud_pipeline_cuda.py` |
+| Fixed-shape FPS CUDA Graph capture and replay | `fps_cuda_graph.py` |
 | Public fusion orchestration, voxelization, exports, studio renders | `geometry_3d.py` |
 | Batched FPS across environments | `fps_batch.py` |
 
@@ -51,7 +53,7 @@ flowchart LR
 
 **Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
 
-**Sampling to a fixed budget is seeded, deterministic and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points. Batched FPS defaults to `backend='cuda'` and executes the seeded prepool and all greedy selection iterations in one cached, parallel TorchScript launch. It preserves the reference initial-point choice, squared-distance minimum updates and lowest-index argmax tie rule; selected indices remain the public result rather than an approximate coverage score. `backend='reference'` explicitly selects the CPU implementation; CUDA execution never substitutes it automatically.
+**Sampling to a fixed budget is seeded, deterministic and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points. Batched FPS defaults to `backend='cuda'` and executes the seeded prepool and all greedy selection iterations in one cached, parallel TorchScript launch. The device pipeline captures that fixed-shape FPS chain as a CUDA Graph, warms it on a side stream, and caches the graph and its static input/output buffers by device, padded batch shape, point count and dtype. Each call patches dynamic points and validity into those buffers, replays on the current stream and returns an independent output clone; prepool mapping and host transfer stay outside the graph. It preserves the reference initial-point choice, squared-distance minimum updates and lowest-index argmax tie rule; selected indices remain the public result rather than an approximate coverage score. `backend='reference'` explicitly selects the CPU implementation; CUDA execution never substitutes it automatically.
 
 **Exports are plain files.** PLY and NPZ writers ship here, so a cloud or a grid can leave the process without a simulator attached. What a run then does with it — an observation, a diagnostic, an artefact — is the run's decision, not a format this tier invents.
 
@@ -67,4 +69,4 @@ A new representation is a new function over the same cloud plus its writer, not 
 
 ## Failure modes
 
-A depth convention stated wrongly is a silently wrong scale, which is why it is a required argument. A cloud fused without extrinsics is a cloud in the wrong frame, which is why the transforms are read from the calibration rather than assumed identity. A workspace box that excludes the object yields an empty cloud rather than a padded one, and the caller — `envs` — is what decides whether an empty observation is an error for its task. Batched fusion and FPS raise a contextual `RuntimeError`, chained to the original cause, when torch cannot be imported, CUDA is unavailable or its probe fails, or GPU execution fails, including out-of-memory errors. CPU sampling requires the caller to opt into `backend='reference'` explicitly. `envs` treats the scene's environment origins as declared capture input: a missing, unreadable, wrongly shaped or non-finite origin raises instead of substituting a zero origin, which would place the cloud in the wrong frame.
+A depth convention stated wrongly is a silently wrong scale, which is why it is a required argument. A cloud fused without extrinsics is a cloud in the wrong frame, which is why the transforms are read from the calibration rather than assumed identity. A workspace box that excludes the object yields an empty cloud rather than a padded one, and the caller — `envs` — is what decides whether an empty observation is an error for its task. Batched fusion and FPS raise a contextual `RuntimeError`, chained to the original cause, when torch cannot be imported, CUDA is unavailable or its probe fails, or GPU execution fails, including out-of-memory errors. CUDA Graph capture, replay, warm-up, buffer-copy and output-copy failures are hard failures under the same contract. CPU sampling requires the caller to opt into `backend='reference'` explicitly. `envs` treats the scene's environment origins as declared capture input: a missing, unreadable, wrongly shaped or non-finite origin raises instead of substituting a zero origin, which would place the cloud in the wrong frame.

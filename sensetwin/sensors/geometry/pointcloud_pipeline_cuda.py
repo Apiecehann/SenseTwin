@@ -6,7 +6,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from sensetwin.sensors.geometry.fps_batch import _batch_function
+from sensetwin.sensors.geometry.fps_cuda_graph import run_fps
 from sensetwin.sensors.geometry.pointcloud_voxel import validate_leaf
 
 BATCH_LIMIT = 64
@@ -203,10 +203,21 @@ def _prepool_fps(xyz: object, count: int, seed: int) -> tuple:
 
 
 def _run_fps(prepared: list, eligible: list[int], count: int) -> dict:
-    import torch
-
     if not eligible:
         return {}
+    try:
+        points, valid = _fps_padded_batch(prepared, eligible)
+    except Exception as error:
+        raise RuntimeError(
+            f"FPS CUDA graph: padded input preparation failed: {error}"
+        ) from error
+    selected = run_fps(points, valid, count)
+    return dict(zip(eligible, selected, strict=True))
+
+
+def _fps_padded_batch(prepared: list, eligible: list[int]) -> tuple:
+    import torch
+
     maximum = max(prepared[index][0].shape[0] for index in eligible)
     first = prepared[eligible[0]][0]
     points = first.new_zeros((len(eligible), maximum, 3))
@@ -217,8 +228,7 @@ def _run_fps(prepared: list, eligible: list[int], count: int) -> dict:
         cloud = prepared[index][0]
         points[row, :cloud.shape[0]] = cloud
         valid[row, :cloud.shape[0]] = True
-    selected = _batch_function()(points, valid, count)
-    return dict(zip(eligible, selected, strict=True))
+    return points, valid
 
 
 def _restore_fps(
