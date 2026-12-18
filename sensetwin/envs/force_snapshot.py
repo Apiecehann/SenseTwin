@@ -163,7 +163,7 @@ def _native_total(values: np.ndarray, num_envs: int) -> np.ndarray:
             "native total contact force must have shape "
             f"({num_envs},), got {values.shape}"
         )
-    return np.asarray(values, dtype=np.float32)
+    return values.astype(np.float32, copy=True)
 
 
 def _jaws_from_rigid(

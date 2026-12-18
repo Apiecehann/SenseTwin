@@ -151,6 +151,24 @@ def test_public_force_arrays_cannot_mutate_the_cache() -> None:
     assert contact_force_per_env(env)[0] > 12.0
 
 
+def test_native_total_snapshot_owns_its_buffer() -> None:
+    env, _, _ = _env()
+    native = np.array([3.0, 4.0], dtype=np.float32)
+    env.contact_force_per_env = lambda: native
+
+    snapshot = force_snapshot(env)
+
+    assert not np.shares_memory(snapshot.total, native)
+    assert not snapshot.total.flags.writeable
+    assert native.flags.writeable
+    np.testing.assert_array_equal(snapshot.total, [3.0, 4.0])
+
+    native[:] = [30.0, 40.0]
+
+    np.testing.assert_array_equal(snapshot.total, [3.0, 4.0])
+    assert force_snapshot(env) is snapshot
+
+
 def test_absent_undeclared_contact_source_is_nullable() -> None:
     env = SimpleNamespace(
         num_envs=2,
