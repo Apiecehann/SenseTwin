@@ -26,7 +26,8 @@ flowchart TD
 |---|---|
 | The pad asset, its grid, its mesh and topology | `pad.py`, `pad_mesh.py`, `pad_lattice.py`, `pad_topology.py`, `pad_constants.py` |
 | The gel as a soft body, its material and its attachment | `gel.py`, `gel_body.py`, `gel_material.py`, `gel_attachment.py` |
-| Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py` |
+| Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py`, `vbts_shapes.py` |
+| Calibrated Taxim optics, fixed-mask rendering and persistent device scratch | `taxim_optical.py`, `taxim_render.py`, `taxim_workspace.py`, `taxim_batch.py` |
 | The sensor entry, its read and its frame | `tactile.py`, `tactile_config.py`, `tactile_reads.py`, `tactile_frame.py`, `tactile_constants.py`, `tactile_viz.py` |
 | Contact forces | `contact.py` |
 | Newton coupling for pads, and the deformable specimen used by the audio-coupled tasks (`newton_audio*`) | `backends/` |
@@ -60,7 +61,21 @@ flowchart LR
 
 **The two shipped pads are calibrated data, not parameters.** GelSight Mini is `640 x 480` with left and right zero-load photographs, tricolor LED azimuths and a `7 x 9` marker grid under `assets/tactile/gelsight_mini/`. XenseWS is `400 x 700` with a polynomial LUT per unit (`OG000846` left, `OG001512` right), a dome thickness map and a `20 x 11` FOTS wedge marker grid under `assets/tactile/xense_ws/`. The tier reads those files; it does not regenerate them.
 
-**Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
+**Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. A single-environment read keeps its single-render path. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
+
+**ShapesSight casts one fused device pass per pad.** The pad ray grid is uploaded once. Each read transforms a ray into the selected world, queries the refitted shape BVH, converts the nearest hit to pad-frame height and clips it inside one Warp launch. The only device-to-host read is the final height plane; world transforms, distances and direction components stay on device. The launch plane retains its one-pixel mounting-face clearance, robot-link exclusions remain fixed, and a miss retains its sentinel through the epilogue before becoming a rest-state zero. Poses and the selected environment/world order are unchanged.
+
+**Taxim keeps contact decisions on device.** The optical model uses fixed-size masks and `where` selections instead of host-observing contact reductions or boolean-indexed gradients. Shape-specific workspaces persist across reads for indentation, deformed surfaces, images, gradients and marker intermediates, so repeated frames reuse their large device buffers. CUDA, calibration and rendering failures propagate; pseudo-RGB remains an explicit reference/test mode. Non-pre-deformed FEM marker flow retains the `1.85` shear factor and lateral bulge, while pre-deformed VBD flow remains a pass-through.
+
+```mermaid
+flowchart LR
+  G["cached pad rays + pose + world"] --> K["one ShapesSight kernel"]
+  B["refitted shape BVH"] --> K
+  K --> H["host height plane only"]
+  D["batched indentation + FEM flow"] --> M["Taxim fixed masks"]
+  M --> W["persistent shape workspace"]
+  W --> O["RGB / optional deformed / marker flow"]
+```
 
 **A control step owns one contact-force snapshot.** Rigid jaw forces and both soft-pad reactions are read together once after physics advances. Tactile pad metrics, audio ingestion and dataset force export consume that snapshot; reset and the next environment step invalidate it. The cache belongs to the environment, never to a sensor, and readers receive values that cannot mutate the cached snapshot.
 

@@ -45,6 +45,7 @@ every name a caller imported from ``sensetwin.sensors.tactile`` is still importa
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -642,10 +643,23 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         return self.read(env).frame.rgb.copy()
 
     def rgb_batch(self) -> np.ndarray:
+        if self._uses_taxim_batch():
+            rendered = self._taxim_render_envs(range(self.num_instances))
+            return np.stack([result[0] for result in rendered], axis=0)
         return np.stack([self.rgb(e) for e in range(int(self.num_instances))], axis=0)
 
     def depth_batch(self) -> np.ndarray:
+        if self._uses_taxim_batch():
+            rendered = self._taxim_render_envs(range(self.num_instances))
+            return np.stack([result[1] for result in rendered], axis=0)
         return np.stack([self.depth(e) for e in range(int(self.num_instances))], axis=0)
+
+    def _uses_taxim_batch(self) -> bool:
+        """Batch only real multi-environment Taxim reads."""
+        backend = str(
+            getattr(self.cfg, "optical_backend", "") or ""
+        ).strip().lower()
+        return backend == "taxim" and self.num_instances > 1
 
     def frames_rgb(self) -> np.ndarray:
         return self.rgb_batch()
