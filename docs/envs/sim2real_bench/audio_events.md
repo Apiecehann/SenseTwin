@@ -70,6 +70,8 @@ Under positive contact, activity is the maximum of the pair-relative tangential 
 
 The shared state machine and contact motion are the sole authority for contact-derived activity. Authored `custom_activity` cannot bypass that authority or create activity by itself: it may only amplify activity when measured pair-relative tangential slip or relative angular speed exceeds its activity threshold. When both relative sliding and relative rotation are absent, output remains strictly silent regardless of the authored value.
 
+In the analytic waveform fallback, the continuous contact-sound envelope is driven by measured contact force and activity. Global speed no longer determines rolling-friction loudness, so pure rolling remains audible when contact force and rolling activity are present. Impulse transients are unchanged.
+
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 
 ## Invariants
