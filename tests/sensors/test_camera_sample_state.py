@@ -119,7 +119,7 @@ def test_bvh_depth_is_cast_once_and_reused_until_refresh(
     assert calls == [4, 6]
 
 
-def test_bvh_depth_failure_remains_an_absent_measurement(
+def test_bvh_depth_failure_aborts_instead_of_absent_measurement(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sensor = _sensor(depth=False)
@@ -132,7 +132,21 @@ def test_bvh_depth_failure_remains_an_absent_measurement(
         "sensetwin.sensors.vision.bvh_depth.cast_bvh_depth",
         fail,
     )
-    assert sample_camera(sensor, _lens(), 1.0).depth is None
+    with pytest.raises(RuntimeError, match="no BVH"):
+        sample_camera(sensor, _lens(), 1.0)
+
+
+def test_bvh_depth_none_result_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sensor = _sensor(depth=False)
+    _frames(monkeypatch, sensor)
+    monkeypatch.setattr(
+        "sensetwin.sensors.vision.bvh_depth.cast_bvh_depth",
+        lambda *args, **kwargs: None,
+    )
+    with pytest.raises(RuntimeError, match="returned no measurement"):
+        sample_camera(sensor, _lens(), 1.0)
 
 
 def test_depth_availability_change_is_rejected(

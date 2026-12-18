@@ -42,6 +42,47 @@ def _scoped_stream(stream: Any | None) -> Any:
     return wp.ScopedStream(stream, sync_enter=False)
 
 
+def validate_ray_cache(
+    cache: DeviceRayCache,
+    env_count: int,
+    pixel_count: int,
+) -> None:
+    """Reject incomplete or mismatched resident allocations before launch."""
+    count = int(env_count) * int(pixel_count)
+    expected = (
+        ("origin_cam", pixel_count),
+        ("direction_cam", pixel_count),
+        ("cosine", pixel_count),
+        ("near_ray", pixel_count),
+        ("inside", pixel_count),
+        ("world", count),
+        ("origin_world", count),
+        ("direction_world", count),
+        ("distance", count),
+    )
+    for name, size in expected:
+        _validate_cache_array(cache, name, int(size))
+    _validate_cache_array(cache, "poses", int(env_count) * 7)
+    _validate_cache_metadata(cache, env_count, pixel_count)
+
+
+def _validate_cache_array(
+    cache: DeviceRayCache, name: str, size: int,
+) -> None:
+    array = getattr(cache, name, None)
+    if array is None or tuple(array.shape) != (size,):
+        raise RuntimeError(f"Device ray cache has invalid {name}")
+
+
+def _validate_cache_metadata(
+    cache: DeviceRayCache, env_count: int, pixel_count: int,
+) -> None:
+    expected = (("env_count", env_count), ("pixels", pixel_count))
+    for name, size in expected:
+        if getattr(cache, name, None) != int(size):
+            raise RuntimeError(f"Device ray cache {name} disagrees")
+
+
 @dataclass
 class DeviceRayCache:
     """Stable Device allocations for one lens, clip range and env layout."""

@@ -146,10 +146,12 @@ def _missing_depth(
     fresh: np.ndarray,
     need_init: bool,
     step_id: int | None,
-) -> np.ndarray | None:
+) -> np.ndarray:
     if any((need_init, np.any(fresh))):
         return _cast_depth(sensor, lens, pose, step_id)
-    return cache["depth"] if cache is not None else None
+    if cache is None or cache["depth"] is None:
+        raise RuntimeError("allowed BVH depth has no cached measurement")
+    return cache["depth"]
 
 
 def _cast_depth(
@@ -157,16 +159,16 @@ def _cast_depth(
     lens: LensModel,
     pose: np.ndarray,
     step_id: int | None,
-) -> np.ndarray | None:
-    try:
-        from sensetwin.sensors.vision.bvh_depth import cast_bvh_depth
+) -> np.ndarray:
+    from sensetwin.sensors.vision.bvh_depth import cast_bvh_depth
 
-        near_m, far_m = _clip_range(sensor)
-        return cast_bvh_depth(
-            lens, pose, near_m=near_m, far_m=far_m, step_id=step_id,
-        )
-    except Exception:
-        return None
+    near_m, far_m = _clip_range(sensor)
+    depth = cast_bvh_depth(
+        lens, pose, near_m=near_m, far_m=far_m, step_id=step_id,
+    )
+    if depth is None:
+        raise RuntimeError("allowed BVH depth cast returned no measurement")
+    return depth
 
 
 def _clip_range(sensor: Any) -> tuple[float, float]:

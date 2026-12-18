@@ -190,7 +190,8 @@ def test_device_cache_reuses_pose_only_and_invalidate_inputs_rebuild() -> None:
     assert caster._device_ray_cache is None
 
 
-def test_non_pinhole_cast_keeps_legacy_path(monkeypatch) -> None:
+def test_non_pinhole_cast_keeps_legacy_path(monkeypatch, caplog) -> None:
+    caplog.set_level("INFO", logger="sensetwin.sensors.vision.bvh_depth")
     caster = BvhDepthCaster()
     model = SimpleNamespace(device="cpu")
     monkeypatch.setattr(caster, "_ensure_bvh", lambda *a, **k: None)
@@ -204,8 +205,9 @@ def test_non_pinhole_cast_keeps_legacy_path(monkeypatch) -> None:
         focal_length=18.0, horizontal_aperture=24.0,
     )
     result = caster.cast(lens, _poses()[:1], model=model, state=object(),
-                         use_usd_visuals=False)
+                          use_usd_visuals=False)
     assert result == "legacy"
+    assert "lens=fisheye_equidistant rays=legacy" in caplog.text
 
 
 def test_legacy_world_rays_preserve_non_pinhole_formula() -> None:

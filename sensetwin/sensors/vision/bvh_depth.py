@@ -14,6 +14,7 @@ Breaks the OVRTX-vs-Depth deadlock with pixel-exact visual-to-geometry alignment
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 from typing import Any
@@ -28,6 +29,7 @@ from sensetwin.sensors.vision.bvh_ray_cache import (
     launch_depth_epilogue,
     launch_pose_rays,
     ray_cache_key,
+    validate_ray_cache,
 )
 from sensetwin.sensors.vision.lens import LensModel
 from sensetwin.sensors.vision.rays import ray_grid
@@ -230,7 +232,9 @@ def _sphere_tris(radius: float, stacks: int = 10, slices: int = 18) -> tuple[np.
     return np.asarray(verts, dtype=np.float64), np.asarray(tris, dtype=np.int32)
 
 
-def _triangulate_usd_gprim(prim: Any) -> tuple[np.ndarray, np.ndarray] | None:
+def _triangulate_usd_gprim(
+    prim: Any, *, strict: bool = False,
+) -> tuple[np.ndarray, np.ndarray] | None:
     """Return local `(verts (V,3) float64, tris (F,3) int32)` for a visible USD Gprim, or `None`."""
     from pxr import UsdGeom
 
@@ -240,6 +244,10 @@ def _triangulate_usd_gprim(prim: Any) -> tuple[np.ndarray, np.ndarray] | None:
         counts = mesh.GetFaceVertexCountsAttr().Get()
         idxs = mesh.GetFaceVertexIndicesAttr().Get()
         if not pts or not counts or not idxs:
+            if strict:
+                raise ValueError(
+                    f"USD mesh {prim.GetPath()} has no points or face arrays"
+                )
             return None
         verts = np.asarray(pts, dtype=np.float64)
         c_arr = np.asarray(counts, dtype=np.int32)
@@ -259,6 +267,10 @@ def _triangulate_usd_gprim(prim: Any) -> tuple[np.ndarray, np.ndarray] | None:
                         t_list.append((v0, i_arr[off + k], i_arr[off + k + 1]))
                 off += int(c)
             if not t_list:
+                if strict:
+                    raise ValueError(
+                        f"USD mesh {prim.GetPath()} has no triangles"
+                    )
                 return None
             tris = np.asarray(t_list, dtype=np.int32)
         return verts, tris
@@ -314,28 +326,54 @@ def _gprim_geom_sig(prim: Any) -> tuple:
     return (tname,)
 
 
-def _get_live_usd_stage() -> Any | None:
-    try:
-        from isaaclab.sim import SimulationContext
+def _simulation_stage() -> Any | None:
+    from isaaclab.sim import SimulationContext
 
-        sim = SimulationContext.instance()
-        if sim is not None and getattr(sim, "stage", None) is not None:
-            return sim.stage
-    except Exception:
-        pass
-    try:
-        from isaaclab.sim.utils.stage import get_current_stage
+    sim = SimulationContext.instance()
+    return getattr(sim, "stage", None)
 
-        st = get_current_stage()
-        if st is not None:
-            return st
-    except Exception:
-        pass
+
+def _current_stage() -> Any | None:
+    from isaaclab.sim.utils.stage import get_current_stage
+
+    return get_current_stage()
+
+
+def _symbol_stage() -> Any | None:
+    return resolve_symbol("get_current_stage")[0]()
+
+
+def _load_stage(loader) -> tuple[Any | None, Exception | None]:
     try:
-        fn = resolve_symbol("get_current_stage")[0]
-        return fn()
-    except Exception:
+        return loader(), None
+    except Exception as exc:
+        return None, exc
+
+
+def _discover_live_stage() -> tuple[Any | None, Exception | None]:
+    error = None
+    for loader in (_simulation_stage, _current_stage, _symbol_stage):
+        stage, error = _load_stage(loader)
+        if stage is not None:
+            return stage, error
+    return None, error
+
+
+def _missing_stage(strict: bool, error: Exception | None) -> None:
+    if not strict:
         return None
+    if error is not None:
+        raise RuntimeError("live USD stage discovery failed") from error
+    raise RuntimeError(
+        "live USD stage is required when USD visuals are enabled"
+    )
+
+
+def _get_live_usd_stage(*, strict: bool = False) -> Any | None:
+    stage, error = _discover_live_stage()
+    if stage is not None:
+        return stage
+    return _missing_stage(strict, error)
 
 
 class BvhDepthCaster:
@@ -552,7 +590,7 @@ class BvhDepthCaster:
                     loc_f: list[np.ndarray] = []
                     loc_off = 0
                     for _rel_p, prim, xf_loc, _gsig in entries:
-                        geom = _triangulate_usd_gprim(prim)
+                        geom = _triangulate_usd_gprim(prim, strict=strict)
                         if geom is None:
                             continue
                         verts_l, tris_l = geom
@@ -582,7 +620,7 @@ class BvhDepthCaster:
                     glb_f: list[np.ndarray] = []
                     glb_off = 0
                     for _p_str, prim, xf, _gsig in global_entries:
-                        geom = _triangulate_usd_gprim(prim)
+                        geom = _triangulate_usd_gprim(prim, strict=strict)
                         if geom is None:
                             continue
                         verts_l, tris_l = geom
@@ -689,7 +727,9 @@ class BvhDepthCaster:
             self._fallback_intersect(model, origins, directions, worlds,
                                      distance, stream)
             return
-        env_ids, env_origins = self._trace_env_arrays(env_count, dev)
+        env_ids, env_origins = self._trace_env_arrays(
+            env_count, dev, strict=strict,
+        )
         global_id = self._global_mesh_id()
         wp.launch(
             kernel=_get_visible_ray_kernel(),
@@ -716,13 +756,17 @@ class BvhDepthCaster:
             stream=stream,
         )
 
-    def _trace_env_arrays(self, env_count: int, dev: str):
-        env_ids = self._env_static_mesh_ids_wp
-        if env_ids is None:
-            env_ids = wp.zeros(max(1, env_count), dtype=wp.uint64, device=dev)
-        env_origins = self._env_origins_wp
-        if env_origins is None:
-            env_origins = wp.zeros(max(1, env_count), dtype=wp.vec3, device=dev)
+    def _trace_env_arrays(
+        self, env_count: int, dev: str, *, strict: bool = False,
+    ):
+        env_ids = _trace_array(
+            self._env_static_mesh_ids_wp, wp.uint64, env_count, dev,
+            strict, "static scene mesh ids",
+        )
+        env_origins = _trace_array(
+            self._env_origins_wp, wp.vec3, env_count, dev,
+            strict, "static scene environment origins",
+        )
         return env_ids, env_origins
 
     def _can_trace(self, model) -> bool:
@@ -753,6 +797,7 @@ class BvhDepthCaster:
     def _cast_device(self, lens, poses, single, near_m, far_m,
                      model, stage) -> np.ndarray:
         cache = self._device_rays(lens, poses, near_m, far_m, model, stage)
+        validate_ray_cache(cache, len(poses), lens.height * lens.width)
         stream = launch_pose_rays(cache, poses)
         self._trace(model, cache.origin_world, cache.direction_world,
                     cache.world, cache.distance, cache.distance.shape[0],
@@ -761,12 +806,17 @@ class BvhDepthCaster:
         return download_depth(cache, stream, single)
 
     def _cast_pinhole(self, lens, poses, single, near_m, far_m,
-                      step_id, model, state, stage) -> np.ndarray:
+                      step_id, model, state, stage,
+                      use_usd_visuals) -> np.ndarray:
         try:
-            self._prepare_cast(model, state, stage, len(poses), step_id,
-                               strict=True)
+            self._require_accelerator(model)
+            live_stage = _live_stage(
+                stage, use_usd_visuals, strict=True,
+            )
+            self._prepare_cast(model, state, live_stage, len(poses), step_id,
+                                strict=True)
             return self._cast_device(lens, poses, single, near_m, far_m,
-                                     model, stage)
+                                      model, live_stage)
         except Exception as exc:
             raise RuntimeError(
                 "BVH Device ray path failed "
@@ -774,6 +824,14 @@ class BvhDepthCaster:
                 f"envs={len(poses)}, device={model.device}, "
                 f"near={near_m}, far={far_m})"
             ) from exc
+
+    @staticmethod
+    def _require_accelerator(model) -> None:
+        if str(model.device).split(":", 1)[0].lower() == "cpu":
+            raise RuntimeError(
+                "pinhole Device rays require an accelerator; "
+                "use_device_rays=False explicitly selects the CPU reference"
+            )
 
     def _cast_legacy(self, lens, poses, single, near_m, far_m,
                      model) -> np.ndarray:
@@ -816,16 +874,22 @@ class BvhDepthCaster:
         use_device_rays: bool = True,
     ) -> np.ndarray:
         """Cast calibrated rays; Device failures never select the CPU path."""
+        device_rays = lens.mode == "perspective" and use_device_rays
+        logging.getLogger(__name__).info(
+            "BVH depth path: lens=%s rays=%s",
+            lens.mode, "device" if device_rays else "legacy",
+        )
         model = _resolve_model(model)
         state = _resolve_state(state)
         poses, single = _normalize_poses(pose_w)
-        live_stage = _live_stage(stage, use_usd_visuals)
-        if lens.mode != "perspective" or not use_device_rays:
+        if not device_rays:
+            live_stage = _live_stage(stage, use_usd_visuals)
             self._prepare_cast(model, state, live_stage, len(poses), step_id)
             return self._cast_legacy(lens, poses, single, near_m, far_m,
                                      model)
         return self._cast_pinhole(lens, poses, single, near_m, far_m,
-                                  step_id, model, state, live_stage)
+                                  step_id, model, state, stage,
+                                  use_usd_visuals)
 
     def _prepare_cast(self, model, state, stage, env_count, step_id,
                       strict: bool = False) -> None:
@@ -865,12 +929,22 @@ def _normalize_poses(pose_w: np.ndarray) -> tuple[np.ndarray, bool]:
     return poses, single
 
 
-def _live_stage(stage, use_usd_visuals: bool):
+def _live_stage(stage, use_usd_visuals: bool, *, strict: bool = False):
     if stage is not None:
         return stage
     if not use_usd_visuals:
         return None
-    return _get_live_usd_stage()
+    return _get_live_usd_stage(strict=strict)
+
+
+def _trace_array(
+    cached, dtype, env_count: int, dev: str, strict: bool, name: str,
+):
+    if cached is not None:
+        return cached
+    if strict:
+        raise RuntimeError(f"{name} are missing")
+    return wp.zeros(max(1, env_count), dtype=dtype, device=dev)
 
 
 def _world_rays_cpu(poses, o_cam, d_cam, t_near_ray):
