@@ -25,7 +25,9 @@ def farthest_point_sample_batch(
     count = int(num_points)
     _validate_sizes(count, batch_limit, backend)
     if backend == "reference":
-        return tuple(_reference_sample(xyz, count, seed) for xyz in pointclouds)
+        return tuple(
+            _reference_sample(xyz, count, seed) for xyz in pointclouds
+        )
     _require_cuda()
     output: list[np.ndarray] = []
     for start in range(0, len(pointclouds), int(batch_limit)):
@@ -35,14 +37,8 @@ def farthest_point_sample_batch(
 
 
 def _validate_sizes(count: int, batch_limit: int, backend: str) -> None:
-    if count < 1:
-        raise ValueError("num_points must be positive")
-    if int(batch_limit) < 1:
-        raise ValueError("batch_limit must be positive")
-    _validate_backend(backend)
-
-
-def _validate_backend(backend: str) -> None:
+    if count < 1 or int(batch_limit) < 1:
+        raise ValueError("num_points and batch_limit must be positive")
     if backend not in {"cuda", "reference"}:
         raise ValueError("backend must be 'cuda' or 'reference'")
 
@@ -51,10 +47,13 @@ def _sample_chunk(
     pointclouds: Sequence[np.ndarray], count: int, seed: int,
 ) -> list[np.ndarray]:
     prepared, mappings, eligible = _prepare_chunk(pointclouds, count, seed)
-    output = [np.zeros((count,), dtype=np.int64) for _ in pointclouds]
+    output = [
+        np.zeros((count if len(xyz) else 0,), dtype=np.int64)
+        for xyz in pointclouds
+    ]
     sampled = _gpu_sample(prepared, eligible, count)
     _apply_sampled(output, eligible, mappings, sampled)
-    _fill_ineligible(output, pointclouds, eligible, count, seed)
+    _fill_short_clouds(output, pointclouds, eligible, count, seed)
     return output
 
 
@@ -65,20 +64,26 @@ def _apply_sampled(
 ) -> None:
     for index, local_indices in zip(eligible, sampled, strict=True):
         mapping = mappings[index]
-        output[index] = (
-            local_indices
-            if mapping is None
-            else mapping[local_indices]
-        )
+        if mapping is not None:
+            local_indices = mapping[local_indices]
+        output[index] = local_indices
 
 
-def _fill_ineligible(
+def _fill_short_clouds(
     output: list[np.ndarray], pointclouds: Sequence[np.ndarray],
     eligible: Sequence[int], count: int, seed: int,
 ) -> None:
-    for index, xyz in enumerate(pointclouds):
-        if index not in eligible:
-            output[index] = _reference_sample(xyz, count, seed)
+    for index in eligible:
+        xyz = pointclouds[index]
+        if np.asarray(xyz).shape[0] <= count:
+            output[index] = _short_cloud_indices(xyz, count, seed)
+
+
+def _short_cloud_indices(xyz: np.ndarray, count: int, seed: int) -> np.ndarray:
+    size = int(np.asarray(xyz).shape[0])
+    rng = np.random.default_rng(seed)
+    padding = rng.choice(size, size=count - size, replace=True)
+    return np.concatenate([np.arange(size, dtype=np.int64), padding])
 
 
 def _prepare_chunk(
@@ -89,22 +94,26 @@ def _prepare_chunk(
     eligible: list[int] = []
     for index, xyz in enumerate(pointclouds):
         points = np.asarray(xyz, dtype=np.float32)
-        if points.shape[0] >= 512 and count >= 128 and points.shape[0] > count:
-            pooled, mapping = _prepool(points, count, seed)
-            prepared.append(pooled)
-            mappings.append(mapping)
-            eligible.append(index)
+        if points.shape[0] == 0:
+            prepared.append(points)
+            mappings.append(None)
             continue
-        prepared.append(points)
-        mappings.append(None)
+        pooled, mapping = _prepool(points, count, seed)
+        prepared.append(pooled)
+        mappings.append(mapping)
+        eligible.append(index)
     return prepared, mappings, eligible
+
+
+def _needs_prepool(points: np.ndarray, count: int) -> bool:
+    return points.shape[0] >= 512 and count >= 128 and points.shape[0] > count
 
 
 def _prepool(
     points: np.ndarray, count: int, seed: int,
 ) -> tuple[np.ndarray, np.ndarray]:
     limit = max(24000, count * 8)
-    if points.shape[0] <= limit:
+    if not _needs_prepool(points, count) or points.shape[0] <= limit:
         return points, np.arange(points.shape[0], dtype=np.int64)
     rng = np.random.default_rng(seed)
     selected = rng.choice(
@@ -127,10 +136,7 @@ def _gpu_sample(
         raise RuntimeError(
             f"FPS CUDA backend: GPU execution failed: {error}"
         ) from error
-    return [
-        selected_host[index].astype(np.int64, copy=False)
-        for index in eligible
-    ]
+    return [selected_host[index] for index in eligible]
 
 
 def _padded_batch(
@@ -139,11 +145,10 @@ def _padded_batch(
     maximum = max(prepared[index].shape[0] for index in eligible)
     points = np.zeros((len(prepared), maximum, 3), dtype=np.float32)
     valid = np.zeros((len(prepared), maximum), dtype=np.bool_)
-    eligible_set = set(eligible)
-    for index, cloud in enumerate(prepared):
-        if index in eligible_set:
-            points[index, : cloud.shape[0]] = cloud
-            valid[index, : cloud.shape[0]] = True
+    for index in eligible:
+        cloud = prepared[index]
+        points[index, : cloud.shape[0]] = cloud
+        valid[index, : cloud.shape[0]] = True
     return points, valid
 
 
@@ -163,11 +168,7 @@ def _run_batch(
             dtype=torch.bool,
             device="cuda",
         )
-        selected = _batch_function()(
-            device_points,
-            device_valid,
-            int(count),
-        )
+        selected = _batch_function()(device_points, device_valid, int(count))
         return selected.cpu().numpy()
 
 
@@ -265,9 +266,7 @@ def _reference_sample(xyz: np.ndarray, count: int, seed: int) -> np.ndarray:
     if size == 0 or count <= 0:
         return np.zeros((0,), dtype=np.int64)
     if size <= count:
-        rng = np.random.default_rng(seed)
-        padding = rng.choice(size, size=count - size, replace=True)
-        return np.concatenate([np.arange(size, dtype=np.int64), padding])
+        return _short_cloud_indices(xyz, count, seed)
     pooled, mapping = _cpu_pool(points, count, seed)
     return mapping[_reference_full(pooled, count)]
 

@@ -218,22 +218,69 @@ def test_batch_rejects_invalid_sizes_and_backend() -> None:
         fps_batch.farthest_point_sample_batch((), 1, backend="cpu")
 
 
+@pytest.mark.parametrize(
+    "size,count",
+    [(500, 64), (640, 128), (9, 16), (16, 16), (0, 16)],
+    ids=["small", "large", "padding", "equal", "empty"],
+)
+def test_default_cuda_samples_every_nonempty_cloud(
+    size: int, count: int, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_torch(monkeypatch)
+    monkeypatch.setattr(fps_batch, "_reference_sample", _unexpected_reference)
+    monkeypatch.setattr(fps_batch, "_reference_full", _unexpected_reference)
+    calls = []
+
+    def fake_run(points, valid, requested):
+        calls.append((points.copy(), valid.copy(), requested))
+        return np.zeros((len(points), requested), dtype=np.int64)
+
+    monkeypatch.setattr(fps_batch, "_run_batch", fake_run)
+    output = fps_batch.farthest_point_sample_batch(
+        (_cloud(8, size),), count, seed=7,
+    )
+
+    if size == 0:
+        expected = np.zeros((0,), dtype=np.int64)
+    elif size <= count:
+        padding = np.random.default_rng(7).choice(
+            size, size=count - size, replace=True,
+        )
+        expected = np.concatenate([np.arange(size), padding])
+    else:
+        expected = np.zeros((count,), dtype=np.int64)
+    np.testing.assert_array_equal(output[0], expected)
+    assert len(calls) == (size > 0)
+    if calls:
+        points, valid, requested = calls[0]
+        assert points.shape == (1, size, 3)
+        assert valid.all()
+        assert requested == count
+
+
 def test_batch_matches_reference_on_cuda() -> None:
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         pytest.skip("batched FPS GPU path requires CUDA")
-    clouds = (_cloud(3), _cloud(4, 700), _cloud(5, 800))
+    clouds = (
+        _cloud(3), _cloud(4, 700), _cloud(5, 800),
+        _cloud(6, 16), _cloud(7, 16),
+        np.zeros((0, 3), dtype=np.float32),
+        np.repeat(np.ones((1, 3), dtype=np.float32), 32, axis=0),
+    )
 
     output = fps_batch.farthest_point_sample_batch(
         clouds,
         128,
         batch_limit=2,
+        seed=7,
     )
     expected = fps_batch.farthest_point_sample_batch(
         clouds,
         128,
         batch_limit=2,
         backend="reference",
+        seed=7,
     )
 
     assert all(
