@@ -22,18 +22,44 @@ def analytic_audio(
     total_steps: int,
     seed: int,
 ) -> np.ndarray:
-    """Synthesizes a lightweight causal fallback waveform."""
+    """Returns lightweight causal fallback Log-Mel audio."""
+    wave = analytic_waveform(
+        audio_meta,
+        times,
+        forces,
+        speeds,
+        activities,
+        impulses,
+        duration_s,
+        seed,
+    )
+    return waveform_to_causal_logmel(
+        wave.astype(np.float32),
+        total_steps,
+        sr=48000,
+    )
+
+
+def analytic_waveform(
+    audio_meta,
+    times: np.ndarray,
+    forces: np.ndarray,
+    speeds: np.ndarray,
+    activities: np.ndarray,
+    impulses: list[tuple[float, float, str]],
+    duration_s: float,
+    seed: int,
+) -> np.ndarray:
+    """Returns fallback audio; speeds is kept for API compatibility only."""
     sr = 48000
     count = max(4800, int(round(duration_s * sr)))
     sample_times = np.arange(count, dtype=np.float64) / float(sr)
     rng = np.random.default_rng(int(seed) & 0xFFFFFFFF)
     force = _interpolate(times, forces, sample_times)
-    speed = _interpolate(times, speeds, sample_times)
     activity = _interpolate(times, activities, sample_times)
     envelope = (
-        np.clip(force / 25.0, 0.0, 1.5)
-        * np.clip(speed / 0.2, 0.05, 1.5)
-        * (activity > 0.02)
+        np.clip(force / 3.0, 0.0, 1.5)
+        * np.clip(activity, 0.0, 1.0)
     )
     wave = rng.standard_normal(count) * 0.03 * envelope
     base = 780.0 / max(
@@ -45,11 +71,7 @@ def analytic_audio(
     )
     for start_s, energy, _ in impulses:
         _add_impulse(wave, start_s, energy, base, decay, sr)
-    return waveform_to_causal_logmel(
-        wave.astype(np.float32),
-        total_steps,
-        sr=sr,
-    )
+    return wave
 
 
 def _add_impulse(
