@@ -30,7 +30,7 @@ flowchart LR
 | Appearance written into a backend | `appearance*.py`, `stage_appearance*.py` |
 | Image-signal path and stage rebuild | `isp.py`, `stage_reload.py` |
 | Depth realism | `realsense_depth.py` |
-| Metric depth traced through the scene BVH | `bvh_depth.py` |
+| Metric depth traced through the scene BVH | `bvh_depth.py`, `bvh_ray_cache.py` |
 
 ## Contracts
 
@@ -45,6 +45,20 @@ flowchart LR
 **One snapshot, one frame.** Pose, acquisition time and the pixels stay tied to the same render; a reader that selects a subset of environments changes what crosses into host memory, not what was drawn.
 
 **Depth sampling validates pixels without reconstructing geometry.** Reading a depth value publishes finite positive in-domain depth and its validity mask; it does not unproject the frame on the CPU. The point-cloud product still performs the metric reconstruction and owns any range clipping. This distinction keeps depth-only observations free of float64 point buffers without connecting a potentially misaligned non-pinhole depth frame to fused geometry.
+
+**Pinhole BVH depth keeps camera rays on the Device.** Camera-space origins, directions, axial clipping terms, pixel validity and environment ownership stay resident between casts. A cast patches only the environment poses, generates world rays in one GPU kernel, traces them through the visibility-filtered scene BVH, and applies the near/far/inside depth epilogue in a second GPU kernel. The returned host frame is copied after the current Torch/Warp stream completes; depth clipping and masking do not run on the CPU. CUDA Graph capture therefore owns only the stable Device work, while the host copy and reshape remain outside capture.
+
+```mermaid
+flowchart LR
+  P["per-step environment poses"] -->|small H2D patch| G["GPU world-ray kernel"]
+  T["resident o_cam / d_cam / cos / t_near / inside / world"] --> G
+  G --> B["visibility-filtered scene BVH"]
+  B --> E["GPU near/far/inside epilogue"]
+  E -->|graph-external D2H| D["float32 depth frame"]
+  I["lens / resolution / distortion / clipping / env count / USD stage / visibility"] -->|invalidate| T
+```
+
+The cache follows the singleton lifetime and the existing `invalidate_bvh_depth` boundary: dynamic-only invalidation retains ray templates, while full invalidation releases them together with visibility and static-scene resources. A key change also rebuilds the cache before the next launch. Non-pinhole BVH casting retains its CPU ray-assembly path, so their projection and depth semantics are unchanged. Callers that explicitly need the pinhole CPU reference may opt out of Device rays; a Device USD/static-mesh preparation, cache, stream, launch, trace or readback failure is reported with context and is never retried through that reference path.
 
 **Embellishments are opt-in.** The image-signal pipeline (exposure, per-channel vignetting, responsivity, a camera response curve) is off unless an entry or an entry's USD discovery asks for it, so existing datasets keep their path. `record_hdr` retains the pre-ISP radiance as a diagnostic and is excluded from training datasets. Segmentation, albedo, normals and motion vectors are renderer intermediates, not default camera signals.
 
