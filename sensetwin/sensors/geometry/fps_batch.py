@@ -4,13 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
-
-from sensetwin.sensors.geometry.geometry_3d import (
-    farthest_point_sample,
-)
 
 BATCH_LIMIT = 64
 _BATCH_FN = None
@@ -23,18 +19,16 @@ def farthest_point_sample_batch(
     *,
     seed: int = 0,
     batch_limit: int = BATCH_LIMIT,
+    backend: Literal["cuda", "reference"] = "cuda",
 ) -> tuple[np.ndarray, ...]:
-    """Samples multiple clouds while sharing each GPU launch batch."""
+    """Samples clouds on CUDA, or on CPU only when reference is explicit."""
     count = int(num_points)
-    if count < 1:
-        raise ValueError("num_points must be positive")
-    if int(batch_limit) < 1:
-        raise ValueError("batch_limit must be positive")
-    if not _cuda_available():
+    _validate_sizes(count, batch_limit, backend)
+    if backend == "reference":
         return tuple(
-            farthest_point_sample(xyz, count, seed=seed)
-            for xyz in pointclouds
+            _reference_sample(xyz, count, seed) for xyz in pointclouds
         )
+    _require_cuda()
     output: list[np.ndarray] = []
     for start in range(0, len(pointclouds), int(batch_limit)):
         chunk = pointclouds[start : start + int(batch_limit)]
@@ -42,55 +36,84 @@ def farthest_point_sample_batch(
     return tuple(output)
 
 
+def _validate_sizes(count: int, batch_limit: int, backend: str) -> None:
+    if count < 1 or int(batch_limit) < 1:
+        raise ValueError("num_points and batch_limit must be positive")
+    if backend not in {"cuda", "reference"}:
+        raise ValueError("backend must be 'cuda' or 'reference'")
+
+
 def _sample_chunk(
-    pointclouds: Sequence[np.ndarray],
-    count: int,
-    seed: int,
+    pointclouds: Sequence[np.ndarray], count: int, seed: int,
 ) -> list[np.ndarray]:
+    prepared, mappings, eligible = _prepare_chunk(pointclouds, count, seed)
+    output = [
+        np.zeros((count if len(xyz) else 0,), dtype=np.int64)
+        for xyz in pointclouds
+    ]
+    sampled = _gpu_sample(prepared, eligible, count)
+    _apply_sampled(output, eligible, mappings, sampled)
+    _fill_short_clouds(output, pointclouds, eligible, count, seed)
+    return output
+
+
+def _apply_sampled(
+    output: list[np.ndarray], eligible: Sequence[int],
+    mappings: Sequence[np.ndarray | None],
+    sampled: Sequence[np.ndarray],
+) -> None:
+    for index, local_indices in zip(eligible, sampled, strict=True):
+        mapping = mappings[index]
+        if mapping is not None:
+            local_indices = mapping[local_indices]
+        output[index] = local_indices
+
+
+def _fill_short_clouds(
+    output: list[np.ndarray], pointclouds: Sequence[np.ndarray],
+    eligible: Sequence[int], count: int, seed: int,
+) -> None:
+    for index in eligible:
+        xyz = pointclouds[index]
+        if np.asarray(xyz).shape[0] <= count:
+            output[index] = _short_cloud_indices(xyz, count, seed)
+
+
+def _short_cloud_indices(xyz: np.ndarray, count: int, seed: int) -> np.ndarray:
+    size = int(np.asarray(xyz).shape[0])
+    rng = np.random.default_rng(seed)
+    padding = rng.choice(size, size=count - size, replace=True)
+    return np.concatenate([np.arange(size, dtype=np.int64), padding])
+
+
+def _prepare_chunk(
+    pointclouds: Sequence[np.ndarray], count: int, seed: int,
+) -> tuple[list[np.ndarray], list[np.ndarray | None], list[int]]:
     prepared: list[np.ndarray] = []
     mappings: list[np.ndarray | None] = []
     eligible: list[int] = []
     for index, xyz in enumerate(pointclouds):
         points = np.asarray(xyz, dtype=np.float32)
-        if points.shape[0] >= 512 and count >= 128 and points.shape[0] > count:
-            pooled, mapping = _prepool(points, count, seed)
-            prepared.append(pooled)
-            mappings.append(mapping)
-            eligible.append(index)
+        if points.shape[0] == 0:
+            prepared.append(points)
+            mappings.append(None)
             continue
-        prepared.append(points)
-        mappings.append(None)
-    output = [np.zeros((count,), dtype=np.int64) for _ in pointclouds]
-    sampled = _gpu_sample(prepared, eligible, count)
-    if sampled is None:
-        return [
-            farthest_point_sample(xyz, count, seed=seed)
-            for xyz in pointclouds
-        ]
-    for index, local_indices in zip(eligible, sampled, strict=True):
-        mapping = mappings[index]
-        output[index] = (
-            local_indices
-            if mapping is None
-            else mapping[local_indices]
-        )
-    for index, xyz in enumerate(pointclouds):
-        if index not in eligible:
-            output[index] = farthest_point_sample(
-                xyz,
-                count,
-                seed=seed,
-            )
-    return output
+        pooled, mapping = _prepool(points, count, seed)
+        prepared.append(pooled)
+        mappings.append(mapping)
+        eligible.append(index)
+    return prepared, mappings, eligible
+
+
+def _needs_prepool(points: np.ndarray, count: int) -> bool:
+    return points.shape[0] >= 512 and count >= 128 and points.shape[0] > count
 
 
 def _prepool(
-    points: np.ndarray,
-    count: int,
-    seed: int,
+    points: np.ndarray, count: int, seed: int,
 ) -> tuple[np.ndarray, np.ndarray]:
     limit = max(24000, count * 8)
-    if points.shape[0] <= limit:
+    if not _needs_prepool(points, count) or points.shape[0] <= limit:
         return points, np.arange(points.shape[0], dtype=np.int64)
     rng = np.random.default_rng(seed)
     selected = rng.choice(
@@ -102,46 +125,51 @@ def _prepool(
 
 
 def _gpu_sample(
-    prepared: Sequence[np.ndarray],
-    eligible: Sequence[int],
-    count: int,
-) -> list[np.ndarray] | None:
+    prepared: Sequence[np.ndarray], eligible: Sequence[int], count: int,
+) -> list[np.ndarray]:
     if not eligible:
         return []
     try:
-        import torch
+        points, valid = _padded_batch(prepared, eligible)
+        selected_host = _run_batch(points, valid, count)
+    except Exception as error:
+        raise RuntimeError(
+            f"FPS CUDA backend: GPU execution failed: {error}"
+        ) from error
+    return [selected_host[index] for index in eligible]
 
-        maximum = max(prepared[index].shape[0] for index in eligible)
-        points = np.zeros((len(prepared), maximum, 3), dtype=np.float32)
-        valid = np.zeros((len(prepared), maximum), dtype=np.bool_)
-        eligible_set = set(eligible)
-        for index, cloud in enumerate(prepared):
-            if index in eligible_set:
-                points[index, : cloud.shape[0]] = cloud
-                valid[index, : cloud.shape[0]] = True
-        with torch.no_grad():
-            device_points = torch.as_tensor(
-                points,
-                dtype=torch.float32,
-                device="cuda",
-            )
-            device_valid = torch.as_tensor(
-                valid,
-                dtype=torch.bool,
-                device="cuda",
-            )
-            selected = _batch_function()(
-                device_points,
-                device_valid,
-                int(count),
-            )
-            selected_host = selected.cpu().numpy()
-    except Exception:
-        return None
-    return [
-        selected_host[index].astype(np.int64, copy=False)
-        for index in eligible
-    ]
+
+def _padded_batch(
+    prepared: Sequence[np.ndarray], eligible: Sequence[int],
+) -> tuple[np.ndarray, np.ndarray]:
+    maximum = max(prepared[index].shape[0] for index in eligible)
+    points = np.zeros((len(prepared), maximum, 3), dtype=np.float32)
+    valid = np.zeros((len(prepared), maximum), dtype=np.bool_)
+    for index in eligible:
+        cloud = prepared[index]
+        points[index, : cloud.shape[0]] = cloud
+        valid[index, : cloud.shape[0]] = True
+    return points, valid
+
+
+def _run_batch(
+    points: np.ndarray, valid: np.ndarray, count: int,
+) -> np.ndarray:
+    import torch
+
+    with torch.no_grad():
+        device_points = torch.as_tensor(
+            points,
+            dtype=torch.float32,
+            device="cuda",
+        )
+        device_valid = torch.as_tensor(
+            valid,
+            dtype=torch.bool,
+            device="cuda",
+        )
+        selected = _batch_function()(device_points, device_valid, int(count))
+        return selected.cpu().numpy()
 
 
 def _batch_function() -> Any:
@@ -172,9 +200,7 @@ def _batch_function() -> Any:
                     device=points.device,
                 )
                 counts = valid.sum(dim=1)
-                centroid = (
-                    points.sum(dim=1) / counts[:, None]
-                )
+                centroid = points.sum(dim=1) / counts[:, None]
                 difference = points - centroid[:, None, :]
                 initial = (difference * difference).sum(dim=-1)
                 current = torch.argmax(
@@ -208,10 +234,64 @@ def _batch_function() -> Any:
     return _BATCH_FN
 
 
-def _cuda_available() -> bool:
+def _require_cuda() -> None:
+    torch = _import_torch()
+    try:
+        available = bool(torch.cuda.is_available())
+    except Exception as error:
+        raise RuntimeError(
+            f"FPS CUDA backend: CUDA probe failed: {error}"
+        ) from error
+    if not available:
+        raise RuntimeError(
+            "FPS CUDA backend: CUDA is unavailable; "
+            "pass backend='reference' for CPU sampling"
+        )
+
+
+def _import_torch() -> Any:
     try:
         import torch
 
-        return bool(torch.cuda.is_available())
-    except Exception:
-        return False
+        return torch
+    except Exception as error:
+        raise RuntimeError(
+            f"FPS CUDA backend: torch import failed: {error}"
+        ) from error
+
+
+def _reference_sample(xyz: np.ndarray, count: int, seed: int) -> np.ndarray:
+    points = np.asarray(xyz, dtype=np.float32)
+    size = int(points.shape[0])
+    if size == 0 or count <= 0:
+        return np.zeros((0,), dtype=np.int64)
+    if size <= count:
+        return _short_cloud_indices(xyz, count, seed)
+    pooled, mapping = _cpu_pool(points, count, seed)
+    return mapping[_reference_full(pooled, count)]
+
+
+def _cpu_pool(
+    points: np.ndarray, count: int, seed: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    limit = max(4096, count * 4)
+    if points.shape[0] <= limit:
+        mapping = np.arange(points.shape[0], dtype=np.int64)
+        return points, mapping
+    rng = np.random.default_rng(seed)
+    pool = rng.choice(points.shape[0], size=limit, replace=False)
+    return points[pool], pool.astype(np.int64)
+
+
+def _reference_full(points: np.ndarray, count: int) -> np.ndarray:
+    selected = np.empty(count, dtype=np.int64)
+    dists = np.full(points.shape[0], np.inf, dtype=np.float32)
+    centroid = points.mean(axis=0, keepdims=True)
+    current = int(np.argmax(np.sum((points - centroid) ** 2, axis=-1)))
+    for index in range(count):
+        selected[index] = current
+        diff = points - points[current]
+        distance = np.einsum("ij,ij->i", diff, diff)
+        dists = np.minimum(dists, distance)
+        current = int(np.argmax(dists))
+    return selected

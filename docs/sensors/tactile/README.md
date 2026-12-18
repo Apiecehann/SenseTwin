@@ -26,7 +26,8 @@ flowchart TD
 |---|---|
 | The pad asset, its grid, its mesh and topology | `pad.py`, `pad_mesh.py`, `pad_lattice.py`, `pad_topology.py`, `pad_constants.py` |
 | The gel as a soft body, its material and its attachment | `gel.py`, `gel_body.py`, `gel_material.py`, `gel_attachment.py` |
-| Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py` |
+| Optical evaluation: rays, normals, the residual network, the picture | `vbts.py`, `vbts_cast.py`, `vbts_render.py`, `vbts_mlp.py`, `vbts_scene.py`, `vbts_shapes.py` |
+| Calibrated Taxim optics, fixed-mask rendering and persistent device scratch | `taxim_optical.py`, `taxim_render.py`, `taxim_workspace.py`, `taxim_batch.py` |
 | The sensor entry, its read and its frame | `tactile.py`, `tactile_config.py`, `tactile_reads.py`, `tactile_frame.py`, `tactile_constants.py`, `tactile_viz.py` |
 | Contact forces | `contact.py` |
 | Newton coupling for pads, and the deformable specimen used by the audio-coupled tasks (`newton_audio*`) | `backends/` |
@@ -60,13 +61,37 @@ flowchart LR
 
 **The two shipped pads are calibrated data, not parameters.** GelSight Mini is `640 x 480` with left and right zero-load photographs, tricolor LED azimuths and a `7 x 9` marker grid under `assets/tactile/gelsight_mini/`. XenseWS is `400 x 700` with a polynomial LUT per unit (`OG000846` left, `OG001512` right), a dome thickness map and a `20 x 11` FOTS wedge marker grid under `assets/tactile/xense_ws/`. The tier reads those files; it does not regenerate them.
 
-**Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
+**Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. A single-environment read keeps its single-render path. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
+
+**ShapesSight casts one fused device pass per pad.** The pad ray grid is uploaded once. Each read transforms a ray into the selected world, queries the refitted shape BVH, converts the nearest hit to pad-frame height and clips it inside one Warp launch. The only device-to-host read is the final height plane; world transforms, distances and direction components stay on device. The launch plane retains its one-pixel mounting-face clearance, robot-link exclusions remain fixed, and a miss retains its sentinel through the epilogue before becoming a rest-state zero. Poses and the selected environment/world order are unchanged.
+
+**Taxim keeps contact decisions on device.** The optical model uses fixed-size masks and `where` selections instead of host-observing contact reductions or boolean-indexed gradients. Shape-specific workspaces persist across reads for indentation, deformed surfaces, images, gradients and marker intermediates, so repeated frames reuse their large device buffers. CUDA, calibration and rendering failures propagate; pseudo-RGB remains an explicit reference/test mode. Non-pre-deformed FEM marker flow retains the `1.85` shear factor and lateral bulge, while pre-deformed VBD flow remains a pass-through.
+
+```mermaid
+flowchart LR
+  G["cached pad rays + pose + world"] --> K["one ShapesSight kernel"]
+  B["refitted shape BVH"] --> K
+  K --> H["host height plane only"]
+  D["batched indentation + FEM flow"] --> M["Taxim fixed masks"]
+  M --> W["persistent shape workspace"]
+  W --> O["RGB / optional deformed / marker flow"]
+```
+
+**A control step owns one contact-force snapshot.** Rigid jaw forces and both soft-pad reactions are read together once after physics advances. Tactile pad metrics, audio ingestion and dataset force export consume that snapshot; reset and the next environment step invalidate it. The cache belongs to the environment, never to a sensor, and readers receive values that cannot mutate the cached snapshot.
+
+**A declared force source must answer.** Missing declared contact or pad entities, unavailable force buffers, failed device-to-host conversions and incompatible force shapes are hard failures with the failing source named. An undeclared contact source that is absent contributes zero force; that is the only nullable-force case. CUDA allocation failures and out-of-memory errors propagate rather than becoming zero force or host-side substitutes.
+
+**Taxim may omit its unused deformed-indent download.** The optical renderer's optional return control defaults to returning that diagnostic, preserving the standalone API. Collection explicitly declines it because the recording contract keeps native depth, RGB and marker flow; the renderer still uses the deformed surface on device to produce those outputs. Pad world poses come from the pad frame alone, so asking for a pose does not download pad vertices.
+
+**Taxim calibration and device selection are explicit.** A missing or malformed calibration raises a calibration error naming the file and pad directory; a requested CUDA device is never replaced by CPU. Optical rendering requires the calibrated model. The depth-derived pseudo-RGB path exists only as an explicitly selected reference/test mode and is never a production substitute for missing calibration.
+
+**A declared tactile read carries its pad pose.** The sensed adapter requires the pad's world-pose source and refuses a missing pose or an incompatible pose shape instead of publishing an identity pose.
 
 ## Connections
 
 **Incoming.** `envs` states the entry — the pad, its grid, its renderer, its cast target — and the body it is glued to; `assets` supplies the calibration LUTs, the reference photograph and the network weights; `sim` supplies the Newton model the gel becomes part of.
 
-**Outgoing.** The tier publishes frames to `envs` for observation and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
+**Outgoing.** The tier publishes frames and the environment-scoped contact-force snapshot to `envs` for observation, audio and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
 
 ## Extending
 
@@ -78,4 +103,4 @@ A new attachment is a state of the gel attachment, not a flag on the sensor, bec
 
 ## Failure modes
 
-A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read.
+A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read. Declared force sources, Taxim calibration files and pad poses fail loudly when their reads, conversions or shapes are invalid.
