@@ -8,7 +8,11 @@ Within runtime, `execution.py` owns the control-step state machine every product
 
 Collection consumes the environment's contact-force snapshot rather than taking separate tactile, audio and export reads. The recorder gathers arm and finger joints together and target joints with gripper actions together, using device-resident column indices; its before-step state and after-step action timing are unchanged.
 
+Declared sensed streams fail loudly. Audio requires an end-effector speed source, tactile requires a pad world-pose source, and source reads, device-to-host conversions and output shapes cannot degrade to zeros or identity metadata. Showcase collection refuses a missing `audio:mic` reading when audio is enabled and the resolved sensor specification declares that microphone.
+
 Showcase voxel grids are derived lazily from a retained dense cloud only when that step becomes a best candidate or a 3D video frame. Dense voxel export remains independent and keeps its existing per-step contract. Candidate scoring, snapshot ordering and rendered video content do not depend on when the grid is derived.
+
+Reset invalidates camera freshness through the camera's declared outdated buffer. If that buffer cannot be converted or written, reset raises with the camera and environment ids in the error context instead of continuing with stale state.
 
 ## Incoming Connections
 

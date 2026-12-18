@@ -64,7 +64,13 @@ flowchart LR
 
 **A control step owns one contact-force snapshot.** Rigid jaw forces and both soft-pad reactions are read together once after physics advances. Tactile pad metrics, audio ingestion and dataset force export consume that snapshot; reset and the next environment step invalidate it. The cache belongs to the environment, never to a sensor, and readers receive values that cannot mutate the cached snapshot.
 
+**A declared force source must answer.** Missing declared contact or pad entities, unavailable force buffers, failed device-to-host conversions and incompatible force shapes are hard failures with the failing source named. An undeclared contact source that is absent contributes zero force; that is the only nullable-force case. CUDA allocation failures and out-of-memory errors propagate rather than becoming zero force or host-side substitutes.
+
 **Taxim may omit its unused deformed-indent download.** The optical renderer's optional return control defaults to returning that diagnostic, preserving the standalone API. Collection explicitly declines it because the recording contract keeps native depth, RGB and marker flow; the renderer still uses the deformed surface on device to produce those outputs. Pad world poses come from the pad frame alone, so asking for a pose does not download pad vertices.
+
+**Taxim calibration and device selection are explicit.** A missing or malformed calibration raises a calibration error naming the file and pad directory; a requested CUDA device is never replaced by CPU. Optical rendering requires the calibrated model. The depth-derived pseudo-RGB path exists only as an explicitly selected reference/test mode and is never a production substitute for missing calibration.
+
+**A declared tactile read carries its pad pose.** The sensed adapter requires the pad's world-pose source and refuses a missing pose or an incompatible pose shape instead of publishing an identity pose.
 
 ## Connections
 
@@ -82,4 +88,4 @@ A new attachment is a state of the gel attachment, not a flag on the sensor, bec
 
 ## Failure modes
 
-A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read.
+A pad entry that states no body to glue to is refused when its spec is resolved; a `bind` that names a body the model does not carry is refused at the pads' `MODEL_INIT`, after the scene is built. A grid that disagrees with the calibration files is refused rather than resampled. Depth clipped at the grid's range is a saturated depth, and a study that reads it as a contact depth is reading the clip. A pad that a renderer cannot draw is reported by the renderer registry's own name check instead of producing a black frame. Contact force without a declared body is refused by name — the entry names the bodies it may read. Declared force sources, Taxim calibration files and pad poses fail loudly when their reads, conversions or shapes are invalid.

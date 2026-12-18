@@ -76,20 +76,44 @@ def _rigid_forces(env: Any) -> tuple[np.ndarray | None, list[Any]]:
 def _read_rigid(sensor: Any) -> tuple[np.ndarray | None, list[Any]]:
     try:
         values = sensor.data.net_forces_w
-        if values is None:
-            return None, []
-        return _to_numpy(values), _sensor_names(sensor)
-    except Exception:
-        return None, []
+    except Exception as exc:
+        raise RuntimeError(
+            "failed to read declared contact sensor net_forces_w"
+        ) from exc
+    if values is None:
+        raise RuntimeError(
+            "declared contact sensor net_forces_w is unavailable"
+        )
+    rigid = _read_array(values, "contact sensor net_forces_w")
+    names = _sensor_names(sensor)
+    _check_rigid_shape(rigid)
+    return rigid, names
+
+
+def _check_rigid_shape(rigid: np.ndarray) -> None:
+    if rigid.ndim != 3 or rigid.shape[-1] != 3 or rigid.shape[1] == 0:
+        raise ValueError(
+            "contact net_forces_w must have shape (num_envs, bodies, 3), "
+            f"got {rigid.shape}"
+        )
 
 
 def _contact_sensor(env: Any) -> Any:
+    declared = bool(getattr(env.cfg.sensors, "force_observe", False))
+    if "contact" not in env.scene.keys():
+        return _missing_contact_sensor(declared)
     try:
-        if "contact" not in env.scene.keys():
-            return None
         return env.scene["contact"]
-    except Exception:
-        return None
+    except Exception as exc:
+        raise RuntimeError("failed to resolve contact force source") from exc
+
+
+def _missing_contact_sensor(declared: bool) -> None:
+    if declared:
+        raise RuntimeError(
+            "declared contact force source 'contact' is absent"
+        )
+    return None
 
 
 def _sensor_names(sensor: Any) -> list[Any]:
@@ -99,8 +123,10 @@ def _sensor_names(sensor: Any) -> list[Any]:
             or getattr(sensor, "body_names", [])
             or []
         )
-    except Exception:
-        return []
+    except Exception as exc:
+        raise RuntimeError(
+            "failed to read declared contact sensor body names"
+        ) from exc
 
 
 def _total_force(
@@ -110,8 +136,14 @@ def _total_force(
 ) -> np.ndarray:
     native = getattr(env, "contact_force_per_env", None)
     if callable(native):
-        values = _to_numpy(native())
-        return np.asarray(values, dtype=np.float32).reshape(int(env.num_envs))
+        try:
+            values = native()
+        except Exception as exc:
+            raise RuntimeError(
+                "failed to read native total contact force"
+            ) from exc
+        array = _read_array(values, "native total contact force")
+        return _native_total(array, int(env.num_envs))
     total = np.zeros((int(env.num_envs),), dtype=np.float32)
     total += _rigid_total(rigid)
     soft_norm = np.linalg.norm(soft[:, 0:3], axis=-1)
@@ -122,10 +154,16 @@ def _total_force(
 def _rigid_total(rigid: np.ndarray | None) -> np.ndarray:
     if rigid is None:
         return np.zeros(1, dtype=np.float32)
-    try:
-        return np.linalg.norm(rigid, axis=-1).sum(axis=-1).astype(np.float32)
-    except Exception:
-        return np.zeros(1, dtype=np.float32)
+    return np.linalg.norm(rigid, axis=-1).sum(axis=-1).astype(np.float32)
+
+
+def _native_total(values: np.ndarray, num_envs: int) -> np.ndarray:
+    if values.shape != (num_envs,):
+        raise ValueError(
+            "native total contact force must have shape "
+            f"({num_envs},), got {values.shape}"
+        )
+    return np.asarray(values, dtype=np.float32)
 
 
 def _jaws_from_rigid(
@@ -134,11 +172,20 @@ def _jaws_from_rigid(
     names: list[Any],
 ) -> np.ndarray:
     out = np.zeros((num_envs, 6), dtype=np.float32)
-    if rigid is None or rigid.ndim != 3 or rigid.shape[1] == 0:
+    if rigid is None:
         return out
+    _check_force_env_count(rigid, num_envs)
     if len(names) == rigid.shape[1]:
         return _named_jaws(rigid, names, out)
     return _positional_jaws(rigid, out)
+
+
+def _check_force_env_count(rigid: np.ndarray, num_envs: int) -> None:
+    if rigid.shape[0] != num_envs:
+        raise ValueError(
+            "contact force environment count does not match num_envs: "
+            f"{rigid.shape[0]} != {num_envs}"
+        )
 
 
 def _named_jaws(
@@ -183,11 +230,8 @@ def _positional_jaws(rigid: np.ndarray, out: np.ndarray) -> np.ndarray:
 def _soft_pad_forces_6d(env: Any) -> np.ndarray:
     num_envs = int(env.num_envs)
     out = np.zeros((num_envs, 6), dtype=np.float32)
-    try:
-        for name in getattr(env.cfg.sensors, "tactile_observe", ()):
-            _accumulate_pad_force(out, env, name, num_envs)
-    except Exception:
-        pass
+    for name in getattr(env.cfg.sensors, "tactile_observe", ()):
+        _accumulate_pad_force(out, env, name, num_envs)
     return out
 
 
@@ -209,15 +253,49 @@ def _one_pad_force(
     name: str,
     num_envs: int,
 ) -> np.ndarray | None:
+    sensor = _pad_force_sensor(env, name)
+    try:
+        raw = sensor.contact_force_w()
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to read tactile force source {name!r}"
+        ) from exc
+    values = _read_array(raw, f"tactile force source {name!r}")
+    return _pad_force(values, name, num_envs)
+
+
+def _pad_force_sensor(env: Any, name: str) -> Any:
     entity = tactile_entity_name(name)
     if entity not in env.scene.keys():
-        return None
+        raise RuntimeError(
+            f"declared tactile force source {name!r} is absent "
+            f"from scene entity {entity!r}"
+        )
     sensor = env.scene[entity]
     if not hasattr(sensor, "contact_force_w"):
-        return None
-    return np.asarray(
-        sensor.contact_force_w(), dtype=np.float32
-    ).reshape(num_envs, 3)
+        raise RuntimeError(
+            f"declared tactile force source {name!r} has no "
+            "contact_force_w read"
+        )
+    return sensor
+
+
+def _pad_force(values: np.ndarray, name: str, num_envs: int) -> np.ndarray:
+    if values.shape != (num_envs, 3):
+        raise ValueError(
+            f"tactile force source {name!r} must have shape "
+            f"({num_envs}, 3), got {values.shape}"
+        )
+    return np.asarray(values, dtype=np.float32)
+
+
+def _read_array(values: Any, source: str) -> np.ndarray:
+    try:
+        return _to_numpy(values)
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to convert {source} to a host array"
+        ) from exc
 
 
 def _to_numpy(values: Any) -> np.ndarray:

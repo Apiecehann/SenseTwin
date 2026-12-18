@@ -51,33 +51,116 @@ def _contact_force_for_pad(env, pad_name: str) -> np.ndarray:
 def _ee_speed_per_env(env) -> np.ndarray:
     """Read end-effector/robot peak linear speed [m/s] per environment for causal friction/impact audio."""
     num_envs = int(env.num_envs)
+    rdata = _audio_robot_data(env)
+    vel = _robot_velocity(rdata)
+    if vel is not None:
+        speed = _velocity_speed(vel, num_envs)
+        if float(speed.max()) > 1e-6:
+            return speed
+    return _position_speed(env, rdata, zero_without_pose=vel is not None)
+
+
+def _audio_robot_data(env) -> Any:
+    if "robot" not in env.scene.keys():
+        raise RuntimeError(
+            "declared audio source requires robot speed data, "
+            "but scene entity 'robot' is absent"
+        )
     try:
-        if "robot" in env.scene.keys():
-            rdata = env.scene["robot"].data
-            vel = getattr(rdata, "body_link_lin_vel_w", None)
-            if vel is None:
-                vel = getattr(rdata, "body_com_lin_vel_w", getattr(rdata, "body_lin_vel_w", None))
-            if vel is not None:
-                arr = _to_numpy(vel)
-                spd = np.linalg.norm(arr, axis=-1).max(axis=-1).astype(np.float32).reshape(num_envs)
-                if float(spd.max()) > 1e-6:
-                    return spd
-            # SolverMuJoCo fixed-base articulations update body_link_pos_w via FK without populating body_link_vel_w
-            pos_raw = getattr(rdata, "body_link_pos_w", None)
-            if pos_raw is not None:
-                pos = _to_numpy(pos_raw).astype(np.float32)  # (E, B, 3)
-                now = simulation_time(env)
-                prev = getattr(env, "_sensed_prev_robot_pos", None)
-                prev_t = float(getattr(env, "_sensed_prev_robot_t", -1.0))
-                env._sensed_prev_robot_pos = pos.copy()
-                env._sensed_prev_robot_t = float(now)
-                dt = float(now) - prev_t
-                if prev is not None and prev.shape == pos.shape and 1e-5 < dt < 1.0:
-                    disp = np.linalg.norm(pos - prev, axis=-1).max(axis=-1)
-                    return (disp / dt).astype(np.float32).reshape(num_envs)
-    except Exception:
-        pass
-    return np.zeros((num_envs,), dtype=np.float32)
+        return env.scene["robot"].data
+    except Exception as exc:
+        raise RuntimeError(
+            "failed to read robot data for declared audio speed"
+        ) from exc
+
+
+def _robot_velocity(rdata: Any) -> Any:
+    vel = getattr(rdata, "body_link_lin_vel_w", None)
+    if vel is not None:
+        return vel
+    vel = getattr(rdata, "body_com_lin_vel_w", None)
+    return vel if vel is not None else getattr(rdata, "body_lin_vel_w", None)
+
+
+def _velocity_speed(values: Any, num_envs: int) -> np.ndarray:
+    array = _sensed_array(values, "audio robot linear velocity")
+    _check_vector_source_shape(array, "audio robot linear velocity", num_envs)
+    return np.linalg.norm(array, axis=-1).max(axis=-1).astype(np.float32)
+
+
+def _position_speed(
+    env,
+    rdata: Any,
+    *,
+    zero_without_pose: bool,
+) -> np.ndarray:
+    num_envs = int(env.num_envs)
+    pos_raw = getattr(rdata, "body_link_pos_w", None)
+    if pos_raw is None:
+        return _missing_pose_speed(num_envs, zero_without_pose)
+    pos = _sensed_array(pos_raw, "audio robot body_link_pos_w")
+    _check_vector_source_shape(pos, "audio robot body_link_pos_w", num_envs)
+    pos = pos.astype(np.float32)
+    return _pose_speed(env, pos)
+
+
+def _missing_pose_speed(num_envs: int, zero_without_pose: bool) -> np.ndarray:
+    if zero_without_pose:
+        return np.zeros((num_envs,), dtype=np.float32)
+    raise RuntimeError(
+        "declared audio source requires robot speed data, "
+        "but neither linear velocity nor body_link_pos_w is available"
+    )
+
+
+def _pose_speed(env, pos: np.ndarray) -> np.ndarray:
+    num_envs = int(env.num_envs)
+    now = simulation_time(env)
+    prev = getattr(env, "_sensed_prev_robot_pos", None)
+    prev_t = float(getattr(env, "_sensed_prev_robot_t", -1.0))
+    env._sensed_prev_robot_pos = pos.copy()
+    env._sensed_prev_robot_t = float(now)
+    if prev is None:
+        return np.zeros((num_envs,), dtype=np.float32)
+    _check_cached_pose_shape(prev, pos)
+    dt = float(now) - prev_t
+    if not 1e-5 < dt < 1.0:
+        return np.zeros((num_envs,), dtype=np.float32)
+    disp = np.linalg.norm(pos - prev, axis=-1).max(axis=-1)
+    return (disp / dt).astype(np.float32)
+
+
+def _check_cached_pose_shape(prev: np.ndarray, pos: np.ndarray) -> None:
+    if prev.shape != pos.shape:
+        raise ValueError(
+            "cached audio robot pose shape does not match current pose: "
+            f"{prev.shape} != {pos.shape}"
+        )
+
+
+def _check_vector_source_shape(
+    array: np.ndarray,
+    source: str,
+    num_envs: int,
+) -> None:
+    if array.ndim != 3 or array.shape[-1] != 3 or array.shape[1] == 0:
+        raise ValueError(
+            f"{source} must have shape (num_envs, bodies, 3), "
+            f"got {array.shape}"
+        )
+    if array.shape[0] != num_envs:
+        raise ValueError(
+            f"{source} environment count {array.shape[0]} != {num_envs}"
+        )
+
+
+def _sensed_array(values: Any, source: str) -> np.ndarray:
+    try:
+        return _to_numpy(values)
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to convert {source} to a host array"
+        ) from exc
 
 
 def read_sensed(
@@ -101,7 +184,10 @@ def read_sensed(
 
     output: dict[str, dict] = {}
     default_timing = np.tile(np.array([[now, now, now, 1.0]], dtype=np.float64), (num_envs, 1))
-    default_pose = np.tile(np.array([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]], dtype=np.float32), (num_envs, 1))
+    audio_pose = np.tile(
+        np.array([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]], dtype=np.float32),
+        (num_envs, 1),
+    )
 
     cam_views_to_read = tuple(
         dict.fromkeys(
@@ -145,7 +231,7 @@ def read_sensed(
                     for env_index in range(num_envs)
                 ]
             sensor = tac_sensors[src]
-            pose = sensor.pose_w() if hasattr(sensor, "pose_w") else default_pose.copy()
+            pose = _tactile_pose(sensor, src, num_envs)
             if mod == "tactile_rgb":
                 vals = np.stack(
                     [item.frame.rgb for item in tac_reads[src]],
@@ -173,11 +259,36 @@ def read_sensed(
             output[key] = {
                 "values": sensor.frames_mel(),
                 "timing": default_timing.copy(),
-                "pose": default_pose.copy(),
+                "pose": audio_pose.copy(),
             }
         else:
             raise ValueError(f"unsupported sensed modality {mod!r} for key {key!r}")
     return output
+
+
+def _tactile_pose(sensor: Any, source: str, num_envs: int) -> np.ndarray:
+    values = _read_pose_source(sensor, source)
+    pose = _sensed_array(values, f"tactile pose source {source!r}")
+    if pose.shape != (num_envs, 7):
+        raise ValueError(
+            f"tactile pose source {source!r} must have shape "
+            f"({num_envs}, 7), got {pose.shape}"
+        )
+    return pose.astype(np.float32)
+
+
+def _read_pose_source(sensor: Any, source: str) -> Any:
+    pose_read = getattr(sensor, "pose_w", None)
+    if not callable(pose_read):
+        raise RuntimeError(
+            f"declared tactile source {source!r} has no pose_w read"
+        )
+    try:
+        return pose_read()
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to read pose for declared tactile source {source!r}"
+        ) from exc
 
 
 def _read_tactile(

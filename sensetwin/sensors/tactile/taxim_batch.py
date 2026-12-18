@@ -49,8 +49,9 @@ def render_batches(
     *,
     pre_deformed: bool,
     return_deformed: bool = True,
+    allow_reference_rgb: bool = False,
 ) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
-    """Renders compatible marker shapes together and restores input order."""
+    """Render calibrated batches; pseudo-RGB requires explicit reference mode."""
     _check_batch_size(len(depths_m), len(flows_mm))
     return _render_all(
         taxim,
@@ -58,6 +59,7 @@ def render_batches(
         flows_mm,
         pre_deformed=pre_deformed,
         return_deformed=return_deformed,
+        allow_reference_rgb=allow_reference_rgb,
     )
 
 
@@ -73,6 +75,7 @@ def _render_all(
     *,
     pre_deformed: bool,
     return_deformed: bool,
+    allow_reference_rgb: bool = False,
 ) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
     rgb_out: list[np.ndarray | None] = [None] * len(depths_m)
     flow_out: list[np.ndarray | None] = [None] * len(depths_m)
@@ -84,6 +87,7 @@ def _render_all(
             indices,
             pre_deformed=pre_deformed,
             return_deformed=return_deformed,
+            allow_reference_rgb=allow_reference_rgb,
         )
         _store_group(rgb_out, flow_out, indices, rgb, flow)
     return (
@@ -100,6 +104,7 @@ def _render_indices(
     *,
     pre_deformed: bool,
     return_deformed: bool,
+    allow_reference_rgb: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     depth_mm = np.stack(
         [np.asarray(depths_m[i], dtype=np.float32) * 1000.0
@@ -112,6 +117,7 @@ def _render_indices(
         flow_batch,
         pre_deformed=pre_deformed,
         return_deformed=return_deformed,
+        allow_reference_rgb=allow_reference_rgb,
     )
 
 
@@ -134,9 +140,10 @@ def _render_group(
     *,
     pre_deformed: bool,
     return_deformed: bool,
+    allow_reference_rgb: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     if taxim is None:
-        return _fallback_rgb(depth_mm), flow_batch
+        return _uncalibrated_rgb(depth_mm, flow_batch, allow_reference_rgb)
     expected = tuple(getattr(taxim, "default_marker_grid", ()))
     explicit = (
         flow_batch
@@ -150,10 +157,50 @@ def _render_group(
         explicit_marker_flow_mm=explicit,
         return_deformed=return_deformed,
     )
-    return np.asarray(rgb), np.asarray(flow)
+    return _checked_render_result(rgb, flow, depth_mm, flow_batch)
 
 
-def _fallback_rgb(depth_mm: np.ndarray) -> np.ndarray:
+def _uncalibrated_rgb(
+    depth_mm: np.ndarray,
+    flow_batch: np.ndarray,
+    allow_reference_rgb: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    if not allow_reference_rgb:
+        from sensetwin.sensors.tactile.taxim_optical import (
+            TaximCalibrationError,
+        )
+
+        raise TaximCalibrationError(
+            "Taxim optical rendering requires a calibrated model; "
+            "pseudo-RGB is available only with allow_reference_rgb=True"
+        )
+    return reference_rgb(depth_mm), flow_batch
+
+
+def _checked_render_result(
+    rgb: np.ndarray,
+    flow: np.ndarray,
+    depth_mm: np.ndarray,
+    flow_batch: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    rgb_array = np.asarray(rgb)
+    flow_array = np.asarray(flow)
+    expected_rgb = (len(depth_mm), *depth_mm.shape[1:], 3)
+    if rgb_array.shape != expected_rgb:
+        raise ValueError(
+            "Taxim RGB batch shape does not match depth input: "
+            f"{rgb_array.shape} != {expected_rgb}"
+        )
+    if flow_array.shape != flow_batch.shape:
+        raise ValueError(
+            "Taxim marker-flow batch shape does not match input: "
+            f"{flow_array.shape} != {flow_batch.shape}"
+        )
+    return rgb_array, flow_array
+
+
+def reference_rgb(depth_mm: np.ndarray) -> np.ndarray:
+    """Return non-hardware pseudo-RGB for explicit reference/test use only."""
     gy, gx = np.gradient(depth_mm, axis=(1, 2))
     nx = -gx * 1.4
     ny = -gy * 1.4

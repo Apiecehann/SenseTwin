@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,27 +136,151 @@ def test_incompatible_flows_are_grouped_without_reordering() -> None:
     assert rendered_flow[2][0, 0, 0] == 2
 
 
-def test_fallback_batch_matches_one_environment_render() -> None:
+def test_missing_taxim_requires_explicit_reference_mode() -> None:
     batch = _module()
+    from sensetwin.sensors.tactile.taxim_optical import TaximCalibrationError
+
     depth = np.linspace(0.0, 2.0, 12, dtype=np.float32).reshape(3, 4)
     flow = np.ones((2, 2, 2), dtype=np.float32)
+
+    with pytest.raises(TaximCalibrationError, match="requires a calibrated"):
+        batch.render_batches(
+            None,
+            [depth, depth],
+            [flow, flow],
+            pre_deformed=False,
+        )
 
     rgb_batch, flow_batch = batch.render_batches(
         None,
         [depth, depth],
         [flow, flow],
         pre_deformed=False,
+        allow_reference_rgb=True,
     )
     rgb_one, flow_one = batch.render_batches(
         None,
         [depth],
         [flow],
         pre_deformed=False,
+        allow_reference_rgb=True,
     )
 
     assert np.array_equal(rgb_batch[0], rgb_one[0])
     assert np.array_equal(rgb_batch[1], rgb_one[0])
     assert np.array_equal(flow_batch[0], flow_one[0])
+
+
+def test_taxim_render_failure_propagates_without_reference_rgb() -> None:
+    batch = _module()
+    failure = RuntimeError("CUDA out of memory")
+
+    class BrokenTaxim:
+        default_marker_grid = (1, 1)
+
+        def render_batch(self, *args, **kwargs):
+            raise failure
+
+    with pytest.raises(RuntimeError) as caught:
+        batch.render_batches(
+            BrokenTaxim(),
+            [np.ones((2, 3), dtype=np.float32)],
+            [np.zeros((1, 1, 2), dtype=np.float32)],
+            pre_deformed=True,
+        )
+    assert caught.value is failure
+
+
+def test_taxim_output_shape_failure_is_not_accepted() -> None:
+    batch = _module()
+
+    class WrongShapeTaxim:
+        default_marker_grid = (1, 1)
+
+        def render_batch(self, depths, **kwargs):
+            return (
+                np.zeros((len(depths), 2, 3), dtype=np.uint8),
+                None,
+                np.zeros((len(depths), 1, 1, 2), dtype=np.float32),
+            )
+
+    with pytest.raises(ValueError, match="RGB batch shape"):
+        batch.render_batches(
+            WrongShapeTaxim(),
+            [np.ones((2, 3), dtype=np.float32)],
+            [np.zeros((1, 1, 2), dtype=np.float32)],
+            pre_deformed=True,
+        )
+
+
+def test_missing_taxim_calibration_raises_calibration_error(
+    tmp_path, monkeypatch
+) -> None:
+    from sensetwin.sensors.tactile import taxim_optical
+
+    taxim_optical.get_cached_taxim_model.cache_clear()
+    monkeypatch.setattr(
+        taxim_optical,
+        "default_gelsight_calib_dir",
+        lambda: tmp_path,
+    )
+
+    with pytest.raises(
+        taxim_optical.TaximCalibrationError, match="polycalib.npz"
+    ):
+        taxim_optical.get_cached_taxim_model()
+
+
+def test_taxim_model_missing_params_raises_calibration_error(tmp_path) -> None:
+    from sensetwin.sensors.tactile.taxim_optical import TaximOpticalModel
+
+    (tmp_path / "polycalib.npz").touch()
+    (tmp_path / "gelmap.npy").touch()
+
+    with pytest.raises(
+        RuntimeError, match="params.json.*not found"
+    ):
+        TaximOpticalModel(tmp_path, device="cpu")
+
+
+def test_taxim_physical_grid_shape_failure_is_calibration_error(
+    tmp_path,
+) -> None:
+    from sensetwin.sensors.tactile.taxim_optical import TaximOpticalModel
+
+    np.save(tmp_path / "physical_grid_20x11_xy.npy", np.zeros((2, 2)))
+    model = object.__new__(TaximOpticalModel)
+    model.calib_dir = tmp_path
+    model.calib_w = 640
+    model.calib_h = 480
+    model.device = "cpu"
+    model.default_marker_grid = (7, 9)
+    model._physical_grid_norm_xy = None
+
+    with pytest.raises(RuntimeError, match="must have shape"):
+        model._load_physical_grid()
+
+
+def test_taxim_never_replaces_requested_cuda_with_cpu(monkeypatch) -> None:
+    from sensetwin.sensors.tactile import taxim_optical
+
+    monkeypatch.setattr(taxim_optical.torch.cuda, "is_available", lambda: False)
+
+    with pytest.raises(RuntimeError, match="CUDA is unavailable"):
+        taxim_optical._resolve_device("cuda:0")
+
+
+def test_malformed_optional_taxim_calibration_keeps_cause(tmp_path) -> None:
+    from sensetwin.sensors.tactile import taxim_optical
+
+    path = tmp_path / "marker_calib.json"
+    path.write_text("{", encoding="utf-8")
+
+    with pytest.raises(
+        taxim_optical.TaximCalibrationError, match="marker calibration"
+    ) as caught:
+        taxim_optical._optional_json(path, "marker")
+    assert isinstance(caught.value.__cause__, ValueError)
 
 
 def test_return_deformed_is_forwarded_without_changing_rgb_or_flow() -> None:

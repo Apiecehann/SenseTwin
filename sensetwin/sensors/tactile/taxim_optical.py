@@ -26,6 +26,10 @@ import torch.nn.functional as F
 from PIL import Image
 
 
+class TaximCalibrationError(RuntimeError):
+    """A required Taxim calibration file is missing or invalid."""
+
+
 def default_gelsight_calib_dir() -> Path:
     from sensetwin.paths import ASSETS_DIR
     return ASSETS_DIR / "tactile" / "gelsight_mini" / "calibs" / "640x480"
@@ -35,10 +39,57 @@ def default_xense_calib_dir(serial: str = "OG001512") -> Path:
     """Return the calibrated real XenseWS 400x700 Taxim directory for `serial` (`OG001512` or `OG000846`)."""
     from sensetwin.paths import ASSETS_DIR
     root = ASSETS_DIR / "tactile" / "xense_ws"
-    cand = root / serial / "calibs" / "400x700"
-    if (cand / "polycalib.npz").is_file():
-        return cand
-    return root / "OG001512" / "calibs" / "400x700"
+    return root / serial / "calibs" / "400x700"
+
+
+def _calibration_file(directory: Path, name: str) -> Path:
+    path = directory / name
+    if not path.is_file():
+        raise TaximCalibrationError(
+            f"Taxim calibration file {name!r} not found at {directory}"
+        )
+    return path
+
+
+def _resolve_device(device: str | torch.device) -> torch.device:
+    resolved = torch.device(device)
+    if resolved.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError(
+            f"Taxim requested CUDA device {resolved}, but CUDA is unavailable"
+        )
+    return resolved
+
+
+def _optional_json(path: Path, label: str) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim {label} calibration at {path}"
+        ) from exc
+
+
+def _required_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["simulator"]
+        value["sensor"]
+        return value
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim params calibration at {path}"
+        ) from exc
+
+
+def _load_grid_array(path: Path) -> np.ndarray:
+    try:
+        return np.load(str(path)).astype(np.float32)
+    except (OSError, ValueError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim physical grid at {path}"
+        ) from exc
 
 
 def _fast_conv2d_fft(x: torch.Tensor, kernel: torch.Tensor) -> torch.Tensor:
@@ -103,13 +154,12 @@ class TaximOpticalModel:
         device: str | torch.device = "cuda:0",
     ) -> None:
         self.calib_dir = Path(calib_dir) if calib_dir else default_gelsight_calib_dir()
-        if not (self.calib_dir / "polycalib.npz").is_file():
-            raise FileNotFoundError(f"Taxim calibration not found at {self.calib_dir}")
+        params_path = _calibration_file(self.calib_dir, "params.json")
+        _calibration_file(self.calib_dir, "polycalib.npz")
+        _calibration_file(self.calib_dir, "gelmap.npy")
+        self.device = _resolve_device(device)
 
-        dev = torch.device(device if (str(device).startswith("cpu") or torch.cuda.is_available()) else "cpu")
-        self.device = dev
-
-        params_raw = json.loads((self.calib_dir / "params.json").read_text(encoding="utf-8"))
+        params_raw = _required_json(params_path)
         self.sim_params: dict[str, Any] = params_raw["simulator"]
         self.sensor_params: dict[str, Any] = params_raw["sensor"]
         self.calib_w = int(self.sensor_params["w"])
@@ -129,80 +179,156 @@ class TaximOpticalModel:
         self.mechanics: dict[str, Any] = {}
         self._physical_grid_norm_xy: torch.Tensor | None = None
 
-        mk_path = self.calib_dir / "marker_calib.json"
-        if mk_path.is_file():
-            try:
-                mk = json.loads(mk_path.read_text(encoding="utf-8"))
-                # Keep pad_{w,h}_mm locked to calib_{w,h} * pixmm so photometric gradients, marker flow,
-                # and BVH ray grid share one exact physical scale (zero calibration/ray discrepancy).
-                if "nominal_grid_rows_cols" in mk and len(mk["nominal_grid_rows_cols"]) == 2:
-                    self.default_marker_grid = (int(mk["nominal_grid_rows_cols"][0]), int(mk["nominal_grid_rows_cols"][1]))
-                if "median_dot_radius_px" in mk and "width" in mk:
-                    self.dot_radius_rel = float(np.clip(float(mk["median_dot_radius_px"]) / max(float(mk["width"]), 1.0), 0.005, 0.018))
-                if "k_normal_mm_per_slope" in mk:
-                    self.k_normal = float(np.clip(float(mk["k_normal_mm_per_slope"]), 0.25, 0.85))
-                self.dot_opacity = 0.62
-            except Exception:
-                pass
-
-        mech_path = self.calib_dir / "mechanics_calib.json"
-        if mech_path.is_file():
-            try:
-                self.mechanics = json.loads(mech_path.read_text(encoding="utf-8"))
-                if "decoupled_k_normal_mm_per_slope" in self.mechanics:
-                    self.k_normal = float(np.clip(float(self.mechanics["decoupled_k_normal_mm_per_slope"]), 0.25, 1.15))
-                if "physical_grid_20x11_median_radius_px" in self.mechanics:
-                    self.dot_radius_rel = float(
-                        np.clip(float(self.mechanics["physical_grid_20x11_median_radius_px"]) / max(float(self.calib_w), 1.0), 0.005, 0.016)
-                    )
-            except Exception:
-                pass
-
-        grid_npy = self.calib_dir / "physical_grid_20x11_xy.npy"
-        if grid_npy.is_file():
-            try:
-                gxy = np.load(str(grid_npy)).astype(np.float32)  # (R, C, 2) in calib pixel coords [x, y]
-                if gxy.ndim == 3 and gxy.shape[-1] == 2:
-                    g_norm = np.stack(
-                        [gxy[..., 0] / float(self.calib_w), gxy[..., 1] / float(self.calib_h)], axis=-1
-                    )
-                    self._physical_grid_norm_xy = torch.from_numpy(g_norm).to(self.device)
-                    self.default_marker_grid = (int(gxy.shape[0]), int(gxy.shape[1]))
-            except Exception:
-                pass
-
+        self._load_marker_calibration()
+        self._load_mechanics_calibration()
+        self._load_physical_grid()
         with torch.no_grad():
-            poly = np.load(str(self.calib_dir / "polycalib.npz"))
-            # Taxim stores channels as BGR -> [grad_b, grad_g, grad_r] gives RGB ordering
-            self.poly_grad = (
-                torch.from_numpy(np.stack([poly["grad_b"], poly["grad_g"], poly["grad_r"]], axis=0) / 255.0)
-                .float()
-                .to(self.device)
-            )  # (3, bins, bins, 6)
-
-            gel_raw = torch.from_numpy(np.load(str(self.calib_dir / "gelmap.npy"))).float().to(self.device)
-            gel_sigma = self._rel_sigma("deform_final_sigma_rel", (gel_raw.shape[0], gel_raw.shape[1]))
-            gel_map = _gaussian_blur_2d(gel_raw.unsqueeze(0), gel_sigma)[0] * self.pixmm
-            self.gel_map_shift = float(gel_map.max().item())
-            self.gel_map_full_res = gel_map - self.gel_map_shift  # max == 0.0
-
-            clean_png = self.calib_dir / "0_clean.png"
-            if bg_override_path and Path(bg_override_path).is_file():
-                bg_np = np.asarray(Image.open(bg_override_path).convert("RGB"), dtype=np.float32) / 255.0
-                f0 = torch.from_numpy(bg_np).permute(2, 0, 1).to(self.device)
-            elif use_clean_bg and clean_png.is_file():
-                bg_np = np.asarray(Image.open(clean_png).convert("RGB"), dtype=np.float32) / 255.0
-                f0 = torch.from_numpy(bg_np).permute(2, 0, 1).to(self.device)
-            else:
-                dp = np.load(str(self.calib_dir / "dataPack.npz"), allow_pickle=True)
-                # dataPack['f0'] is BGR uint8 (H, W, 3)
-                f0_rgb = dp["f0"][..., ::-1].copy().astype(np.float32) / 255.0
-                f0 = torch.from_numpy(f0_rgb).permute(2, 0, 1).to(self.device)
-            self.bg_proc_full = self._process_initial_frame(f0)  # (3, Hc, Wc)
+            self._load_photometric_calibration()
+            f0 = self._load_background(
+                bg_override_path, bool(use_clean_bg)
+            )
+            self.bg_proc_full = self._process_initial_frame(f0)
 
         self._bg_cache: dict[tuple[int, int], torch.Tensor] = {}
         self._gel_cache: dict[tuple[int, int], torch.Tensor] = {}
         self._feat_cache: dict[tuple[int, int], torch.Tensor] = {}
+
+    def _load_marker_calibration(self) -> None:
+        path = self.calib_dir / "marker_calib.json"
+        mk = _optional_json(path, "marker")
+        if mk is None:
+            return
+        self._marker_grid(mk, path)
+        self._marker_radius(mk)
+        if "k_normal_mm_per_slope" in mk:
+            self.k_normal = float(np.clip(
+                float(mk["k_normal_mm_per_slope"]), 0.25, 0.85
+            ))
+        self.dot_opacity = 0.62
+
+    def _marker_grid(self, mk: dict[str, Any], path: Path) -> None:
+        grid = mk.get("nominal_grid_rows_cols")
+        if grid is not None:
+            if len(grid) != 2:
+                raise TaximCalibrationError(
+                    f"Taxim marker grid at {path} must have two values"
+            )
+            self.default_marker_grid = (int(grid[0]), int(grid[1]))
+
+    def _marker_radius(self, mk: dict[str, Any]) -> None:
+        if "median_dot_radius_px" in mk and "width" in mk:
+            ratio = float(mk["median_dot_radius_px"]) / max(
+                float(mk["width"]), 1.0
+            )
+            self.dot_radius_rel = float(np.clip(ratio, 0.005, 0.018))
+
+    def _load_mechanics_calibration(self) -> None:
+        path = self.calib_dir / "mechanics_calib.json"
+        mechanics = _optional_json(path, "mechanics")
+        if mechanics is None:
+            return
+        self.mechanics = mechanics
+        self._apply_mechanics(mechanics)
+
+    def _apply_mechanics(self, mechanics: dict[str, Any]) -> None:
+        if "decoupled_k_normal_mm_per_slope" in mechanics:
+            self.k_normal = float(np.clip(
+                float(mechanics["decoupled_k_normal_mm_per_slope"]),
+                0.25,
+                1.15,
+            ))
+        if "physical_grid_20x11_median_radius_px" in mechanics:
+            radius = float(mechanics["physical_grid_20x11_median_radius_px"])
+            ratio = radius / max(float(self.calib_w), 1.0)
+            self.dot_radius_rel = float(np.clip(ratio, 0.005, 0.016))
+
+    def _load_physical_grid(self) -> None:
+        path = self.calib_dir / "physical_grid_20x11_xy.npy"
+        if not path.is_file():
+            return
+        gxy = _load_grid_array(path)
+        if gxy.ndim != 3 or gxy.shape[-1] != 2:
+            raise TaximCalibrationError(
+                f"Taxim physical grid at {path} must have shape "
+                f"(rows, cols, 2), got {gxy.shape}"
+            )
+        g_norm = np.stack(
+            [gxy[..., 0] / float(self.calib_w),
+             gxy[..., 1] / float(self.calib_h)],
+            axis=-1,
+        )
+        self._physical_grid_norm_xy = torch.from_numpy(g_norm).to(self.device)
+        self.default_marker_grid = (int(gxy.shape[0]), int(gxy.shape[1]))
+
+    def _load_photometric_calibration(self) -> None:
+        poly_path = _calibration_file(self.calib_dir, "polycalib.npz")
+        gel_path = _calibration_file(self.calib_dir, "gelmap.npy")
+        try:
+            with np.load(str(poly_path)) as poly:
+                gradients = np.stack(
+                    [poly["grad_b"], poly["grad_g"], poly["grad_r"]],
+                    axis=0,
+                ) / 255.0
+            gel_raw = torch.from_numpy(
+                np.load(str(gel_path))
+            ).float().to(self.device)
+        except (OSError, ValueError, KeyError) as exc:
+            raise TaximCalibrationError(
+                "failed to load Taxim photometric calibration from "
+                f"{self.calib_dir}"
+            ) from exc
+        self.poly_grad = torch.from_numpy(gradients).float().to(self.device)
+        shape = (int(gel_raw.shape[0]), int(gel_raw.shape[1]))
+        gel_sigma = self._rel_sigma("deform_final_sigma_rel", shape)
+        gel_map = _gaussian_blur_2d(
+            gel_raw.unsqueeze(0), gel_sigma
+        )[0] * self.pixmm
+        self.gel_map_shift = float(gel_map.max().item())
+        self.gel_map_full_res = gel_map - self.gel_map_shift
+
+    def _load_background(
+        self,
+        bg_override_path: str | Path | None,
+        use_clean_bg: bool,
+    ) -> torch.Tensor:
+        if bg_override_path is not None:
+            return self._override_background(Path(bg_override_path))
+        clean_png = self.calib_dir / "0_clean.png"
+        if use_clean_bg:
+            return self._image_tensor(_calibration_file(
+                self.calib_dir, clean_png.name
+            ))
+        return self._data_pack_background()
+
+    def _override_background(self, path: Path) -> torch.Tensor:
+        if not path.is_file():
+            raise TaximCalibrationError(
+                f"Taxim background override not found at {path}"
+            )
+        return self._image_tensor(path)
+
+    def _data_pack_background(self) -> torch.Tensor:
+        data_path = _calibration_file(self.calib_dir, "dataPack.npz")
+        try:
+            with np.load(str(data_path), allow_pickle=True) as pack:
+                f0_rgb = pack["f0"][..., ::-1].copy().astype(np.float32)
+        except (OSError, ValueError, KeyError) as exc:
+            raise TaximCalibrationError(
+                f"failed to read Taxim background at {data_path}"
+            ) from exc
+        return torch.from_numpy(f0_rgb / 255.0).permute(2, 0, 1).to(
+            self.device
+        )
+
+    def _image_tensor(self, path: Path) -> torch.Tensor:
+        try:
+            image = Image.open(path).convert("RGB")
+            array = np.asarray(image, dtype=np.float32) / 255.0
+        except (OSError, ValueError) as exc:
+            raise TaximCalibrationError(
+                f"failed to read Taxim background image at {path}"
+            ) from exc
+        return torch.from_numpy(array).permute(2, 0, 1).to(self.device)
 
     def _rel_sigma(self, key: str, shape: tuple[int, int]) -> tuple[float, float]:
         val = self.sim_params[key]
@@ -493,11 +619,13 @@ def get_cached_taxim_model(
     bg_override_path: str = "",
     use_clean_bg: bool = False,
     device: str = "cuda:0",
-) -> TaximOpticalModel | None:
-    """Return a shared cached `TaximOpticalModel` (or `None` if calibration files are unavailable)."""
+) -> TaximOpticalModel:
+    """Return a shared calibrated model, failing when calibration is absent."""
     cdir = Path(calib_dir) if calib_dir else default_gelsight_calib_dir()
     if not (cdir / "polycalib.npz").is_file():
-        return None
+        raise TaximCalibrationError(
+            f"Taxim calibration file 'polycalib.npz' not found at {cdir}"
+        )
     return TaximOpticalModel(
         calib_dir=cdir,
         bg_override_path=bg_override_path or None,

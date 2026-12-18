@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 import sensetwin.sensors.geometry.geometry_3d as geometry
 from sensetwin.envs.pointcloud_capture import (
@@ -94,3 +95,42 @@ def test_retained_dense_cloud_has_no_voxel_without_export() -> None:
     assert result[0].dense is dense
     assert result[0].voxel is None
     assert result[0].voxel_volume is None
+
+
+def test_showcase_declared_microphone_missing_from_capture_fails() -> None:
+    mixin = object.__new__(ShowcaseMixin)
+    mixin.session = SimpleNamespace(
+        args=SimpleNamespace(no_audio=False),
+        cfg=SimpleNamespace(
+            sensors=SimpleNamespace(audio_observe=("mic",))
+        ),
+        ep0_scene_frames=[], ep0_time_trace=[], ep0_force_trace=[],
+        ep0_mel_cols=[],
+    )
+    capture = SimpleNamespace(
+        sensed={"camera:scene": {"values": np.zeros((1, 1, 1, 3))}},
+        now=0.1, forces_n=np.array([1.0]),
+    )
+
+    with pytest.raises(RuntimeError, match="audio:mic"):
+        mixin._showcase_common(capture)
+
+
+def test_showcase_no_audio_explicitly_allows_missing_microphone() -> None:
+    mixin = object.__new__(ShowcaseMixin)
+    mixin.session = SimpleNamespace(
+        args=SimpleNamespace(no_audio=True),
+        cfg=SimpleNamespace(
+            sensors=SimpleNamespace(audio_observe=("mic",))
+        ),
+        ep0_scene_frames=[], ep0_time_trace=[], ep0_force_trace=[],
+        ep0_mel_cols=[],
+    )
+    capture = SimpleNamespace(
+        sensed={"camera:scene": {"values": np.zeros((1, 1, 1, 3))}},
+        now=0.1, forces_n=np.array([1.0]),
+    )
+
+    mixin._showcase_common(capture)
+
+    assert mixin.session.ep0_mel_cols == []

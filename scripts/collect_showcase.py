@@ -51,10 +51,27 @@ class ShowcaseMixin:
         )
         self.session.ep0_time_trace.append(capture.now)
         self.session.ep0_force_trace.append(float(capture.forces_n[0]))
-        if self.session.args.no_audio or "audio:mic" not in capture.sensed:
+        self._showcase_audio(capture)
+
+    def _showcase_audio(self, capture: _Capture) -> None:
+        if self.session.args.no_audio:
             return
-        mel = capture.sensed["audio:mic"]["values"][0, :, -1, 0]
-        self.session.ep0_mel_cols.append(mel.copy())
+        if "audio:mic" in capture.sensed:
+            mel = capture.sensed["audio:mic"]["values"][0, :, -1, 0]
+            self.session.ep0_mel_cols.append(mel.copy())
+            return
+        self._require_declared_microphone()
+
+    def _require_declared_microphone(self) -> None:
+        if self._declares_microphone():
+            raise RuntimeError(
+                "showcase capture is missing declared sensed key "
+                "'audio:mic' while audio is enabled"
+            )
+
+    def _declares_microphone(self) -> bool:
+        sensors = self.session.cfg.sensors
+        return "mic" in getattr(sensors, "audio_observe", ())
 
     def _best_3d_step(self, step: int) -> bool:
         target = min(
