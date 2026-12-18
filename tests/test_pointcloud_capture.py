@@ -12,6 +12,7 @@ import pytest
 from sensetwin.envs import pointcloud_capture
 from sensetwin.envs.sensed import capture_multiview_3d
 from sensetwin.sensors.geometry.geometry_3d import FusedPointCloud
+from sensetwin.sensors.geometry.pointcloud_batch import CloudBatchResult
 from sensetwin.sensors.vision.lens import LensModel
 
 
@@ -144,15 +145,18 @@ def test_deferred_capture_fuses_once_in_environment_order(monkeypatch) -> None:
     def fake_fuse(groups, **kwargs):
         calls.append(groups)
         assert kwargs["backend"] == "reference"
-        return tuple(
+        assert kwargs["num_points"] is None
+        assert kwargs["use_fps"] is True
+        clouds = tuple(
             _dense(int(group[0].removeprefix("view-"))) for group in groups
         )
+        return CloudBatchResult(clouds, None)
 
     monkeypatch.setattr(
         pointcloud_capture, "capture_multiview_3d", fake_capture,
     )
     monkeypatch.setattr(
-        pointcloud_capture, "fuse_multiview_pointcloud_batch", fake_fuse,
+        pointcloud_capture, "fuse_pointcloud_batch", fake_fuse,
     )
     output = pointcloud_capture.capture_pointclouds(
         object(), (2, 0, 1), sensed={}, num_points=None,
@@ -179,6 +183,30 @@ def test_capture_worker_exception_propagates(monkeypatch) -> None:
         pointcloud_capture.capture_pointclouds(
             object(), (0, 1), sensed={}, num_points=None, max_workers=2,
         )
+
+
+def test_deferred_capture_requests_device_sampling(monkeypatch) -> None:
+    def fake_capture(env, *, env_index, **kwargs):
+        return (f"view-{env_index}",), None, None
+
+    def fake_fuse(groups, **kwargs):
+        assert kwargs["num_points"] == 3
+        assert kwargs["use_fps"] is True
+        assert kwargs["include_dense"] is False
+        clouds = tuple(_dense(int(group[0].removeprefix("view-")))
+                       for group in groups)
+        return CloudBatchResult(clouds, None)
+
+    monkeypatch.setattr(pointcloud_capture, "capture_multiview_3d",
+                        fake_capture)
+    monkeypatch.setattr(pointcloud_capture, "fuse_pointcloud_batch", fake_fuse)
+    output = pointcloud_capture.capture_pointclouds(
+        object(), (1, 0), sensed={}, num_points=3,
+        max_workers=1, backend="reference",
+    )
+
+    assert all(item.points.shape == (2, 6) for item in output)
+    assert all(item.dense is None for item in output)
 
 
 def _capture_env(origins):

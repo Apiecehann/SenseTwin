@@ -14,10 +14,13 @@ flowchart LR
   U --> M["validity + range + workspace mask"]
   M --> F["world transform + crop"]
   F --> P["environment-ordered XYZ + RGB + source IDs"]
-  P --> X["CPU voxel grid — sparse and dense"]
-  P --> S["FPS to a fixed point budget"]
+  P --> V["GPU voxel mean — static grid, dynamic keys"]
+  V --> S["device-resident FPS to a fixed point budget"]
+  V --> X["CPU voxel grid — sparse and dense"]
   S --> B["one GPU pass, up to 64 clouds"]
-  P --> W["PLY / NPZ writers"]
+  V --> H["D2H only final XYZRGB + source IDs"]
+  S --> H
+  H --> W["PLY / NPZ writers"]
 ```
 
 ## Source ownership
@@ -27,7 +30,9 @@ flowchart LR
 | Unprojection and explicit CPU reference | `pointcloud.py` |
 | Batched fusion dispatch and explicit CPU reference | `pointcloud_batch.py` |
 | CUDA fusion kernels and static/dynamic device packing | `pointcloud_batch_cuda.py` |
-| Fusion orchestration, voxelization, FPS, exports, studio renders | `geometry_3d.py` |
+| CPU voxel-mean reference and internal counts | `pointcloud_voxel.py` |
+| Device voxel mean and device FPS hand-off | `pointcloud_pipeline_cuda.py` |
+| Public fusion orchestration, voxelization, exports, studio renders | `geometry_3d.py` |
 | Batched FPS across environments | `fps_batch.py` |
 
 ## Contracts
@@ -38,9 +43,11 @@ flowchart LR
 
 **Fusion needs extrinsics, and they are tracked data.** The camera-to-world transforms come from the hand-eye calibration under `assets/`, so the scene and wrist views land in one world frame. Each view is cropped to the workspace box before it is fused, and the fused cloud is then down-sampled with a voxel leaf, so point density is a property of the leaf rather than of how many views happened to hit a surface.
 
-**Fusion is batched across views and environments.** A caller supplies environment-ordered groups of calibrated views. Rays, lens-domain masks, depth conventions, range limits and the workspace crop are static for a layout and stay on the selected CUDA device; depth, RGB and poses are packed into one host buffer and copied centrally on each call. GPU unprojection, quaternion world transformation and inclusive workspace cropping happen before any selected point returns to the host. Flattening is view-major within each environment, and outputs restore environment and view order. Public coordinates remain float32 metres, colours and source IDs remain uint8, and the source-name tuple and bounds are preserved. Voxel downsampling and fixed-budget sampling remain CPU post-processing in this stage. CUDA float32 arithmetic is compared with the explicit CPU float64 reference by tolerance rather than bit equality. CPU voxel keys snap coordinates within the float32 rounding bound of a cell boundary to that boundary, so equivalent points do not cross cells solely because of CUDA arithmetic order.
+**Fusion is batched across views and environments.** A caller supplies environment-ordered groups of calibrated views. Rays, lens-domain masks, depth conventions, range limits and the workspace crop are static for a layout and stay on the selected CUDA device; depth, RGB and poses are packed into one host buffer and copied centrally on each call. GPU unprojection, quaternion world transformation and inclusive workspace cropping happen before any selected point returns to the host. Flattening is view-major within each environment, and outputs restore environment and view order. Public coordinates remain float32 metres, colours and source IDs remain uint8, and the source-name tuple and bounds are preserved. CUDA float32 arithmetic is compared with the explicit CPU float64 reference by tolerance rather than bit equality. CPU voxel keys snap coordinates within the float32 rounding bound of a cell boundary to that boundary, so equivalent points do not cross cells solely because of CUDA arithmetic order.
 
-**The GPU backend is explicit about failure.** Fusion defaults to `backend='cuda'`; torch import failure, unavailable CUDA, probe failure, device allocation, out-of-memory and kernel/launch failure raise a contextual `RuntimeError`. `backend='reference'` is the only CPU path and reproduces the legacy per-view float64 calculation and output ordering. No GPU exception selects the reference path automatically.
+**Voxel mean stays on the selected device until final output.** The CPU reference uses stable lexicographic XYZ cell keys, inclusive float32 boundary snapping, float32 XYZ accumulation, round-half-to-even uint8 colour means, and the first source ID in input order within each cell. Stable ordering makes equal-key source selection independent of the backend's sort implementation. The CUDA path uses the same cell partition and ordering with static grid parameters cached on the device and dynamic selected coordinates, colours, source IDs and integer keys patched per call. Per-cell counts remain an internal validation result; the public cloud and dataset schemas are unchanged. When fixed-budget sampling follows voxel mean, FPS consumes the device voxel cloud directly through the existing batched FPS kernel. Only final required XYZRGB and source IDs cross device-to-host, never an intermediate voxel cloud followed by a host-to-device copy. Dense voxel-mean clouds are copied only when a caller retains diagnostics or requests the separate metric voxel grid.
+
+**The GPU backend is explicit about failure.** Fusion, voxel mean and fixed-budget sampling default to `backend='cuda'`; torch import failure, unavailable CUDA, probe failure, device allocation, out-of-memory and kernel/launch failure raise a contextual `RuntimeError`. `backend='reference'` is the only CPU path and reproduces the legacy per-view float64 calculation and output ordering. No GPU exception selects the reference path automatically.
 
 **Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
 

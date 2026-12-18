@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from sensetwin.sensors.vision.rays import ray_grid
+from sensetwin.sensors.geometry.pointcloud_pipeline_cuda import DeviceCloud
 
 _CACHE_SIZE = 8
 _CUDA_LOCK = Lock()
@@ -50,6 +51,20 @@ def fuse_cuda_depth_views(
     torch: Any,
 ) -> tuple[DenseCloudData, ...]:
     """Pack one dynamic patch, fuse once and restore environment order."""
+    clouds = fuse_cuda_depth_views_device(
+        views, groups, bounds=bounds, torch=torch,
+    )
+    return tuple(_host_group(cloud) for cloud in clouds)
+
+
+def fuse_cuda_depth_views_device(
+    views: tuple[CameraViewSample, ...],
+    groups: tuple[tuple[CameraViewSample, ...], ...],
+    *,
+    bounds: _BOUNDS,
+    torch: Any,
+) -> tuple[DeviceCloud, ...]:
+    """Fuse selected points while retaining their device tensors."""
     try:
         key = (
             tuple(_static_key(view) for view in views), _bounds_key(bounds),
@@ -59,7 +74,7 @@ def fuse_cuda_depth_views(
             batch = _cached_device_batch(key)
             _patch_dynamic(batch, views)
             points, mask = _unproject(batch)
-            return _selected_groups(batch, groups, points, mask)
+            return _device_groups(batch, groups, points, mask)
     except ValueError:
         raise
     except Exception as error:
@@ -189,31 +204,46 @@ def _view_pose(view: CameraViewSample) -> np.ndarray:
     return pose
 
 
-def _selected_groups(
+def _host_group(cloud: DeviceCloud) -> DenseCloudData:
+    return DenseCloudData(
+        cloud.xyz.cpu().numpy(), cloud.rgb.cpu().numpy(),
+        cloud.source_ids.cpu().numpy(), cloud.source_names,
+    )
+
+
+def _device_groups(
     batch: _DeviceBatch,
     groups: tuple[tuple[CameraViewSample, ...], ...],
     points: Any,
     mask: Any,
-) -> tuple[DenseCloudData, ...]:
-    xyz, rgb, source = _selected_arrays(
-        batch, mask, points, groups,
-    )
+) -> tuple[DeviceCloud, ...]:
+    import torch
+
+    selected_xyz = points[mask]
+    selected_rgb = batch.rgb[mask]
+    selected_source = _selected_source(groups, mask, points.device)
     counts = mask.sum(dim=(1, 2)).cpu().tolist()
     outputs = []
-    view_offset = 0
     point_offset = 0
     for group in groups:
-        size = len(group)
-        view_counts = counts[view_offset : view_offset + size]
-        point_count = sum(view_counts)
+        point_count = sum(counts[:len(group)])
+        counts = counts[len(group):]
         selected = slice(point_offset, point_offset + point_count)
-        outputs.append(DenseCloudData(
-            xyz[selected], rgb[selected], source[selected],
-            tuple(view.name for view in group),
+        outputs.append(DeviceCloud(
+            selected_xyz[selected], selected_rgb[selected],
+            selected_source[selected], tuple(view.name for view in group),
         ))
-        view_offset += size
         point_offset += point_count
     return tuple(outputs)
+
+
+def _selected_source(groups: tuple, mask: Any, device: Any) -> Any:
+    import torch
+
+    local_ids = [index for group in groups for index in range(len(group))]
+    view_ids = torch.tensor(local_ids, dtype=torch.uint8, device=device)
+    source = view_ids[:, None, None].expand_as(mask)
+    return source[mask]
 
 
 def _unproject(batch: _DeviceBatch) -> tuple:
@@ -250,20 +280,3 @@ def _world_points(batch: _DeviceBatch, distance: Any) -> Any:
         + torch.linalg.cross(vector, cross, dim=-1)
     )
     return rotated + batch.pose[:, None, None, :3]
-
-
-def _selected_arrays(
-    batch: _DeviceBatch, mask: Any, points: Any,
-    groups: tuple,
-) -> tuple:
-    import torch
-
-    local_ids = [index for group in groups for index in range(len(group))]
-    view_ids = torch.tensor(local_ids, dtype=torch.uint8, device="cuda")
-    source = view_ids[:, None, None].expand_as(mask)
-    selected = (
-        points[mask].cpu().numpy(),
-        batch.rgb[mask].cpu().numpy(),
-        source[mask].cpu().numpy(),
-    )
-    return selected

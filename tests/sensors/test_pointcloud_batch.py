@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -122,6 +123,15 @@ def test_reference_empty_group_keeps_contract() -> None:
     assert cloud.source_names == ()
 
 
+def test_reference_pipeline_never_imports_torch(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", None)
+    clouds = fuse_multiview_pointcloud_batch(
+        _groups(), bounds=BOUNDS, voxel_leaf_m=0.15, num_points=4,
+        use_fps=True, backend="reference",
+    )
+    assert [cloud.num_points for cloud in clouds] == [4, 4]
+
+
 def test_default_gpu_failure_never_falls_back(monkeypatch) -> None:
     def fail():
         raise RuntimeError("CUDA unavailable")
@@ -155,6 +165,30 @@ def test_invalid_backend_is_rejected() -> None:
         fuse_multiview_pointcloud(
             (), bounds=BOUNDS, backend="auto",
         )
+
+
+def test_gpu_voxel_failure_is_contextual(monkeypatch) -> None:
+    error = RuntimeError("voxel kernel failed")
+    monkeypatch.setattr(
+        pointcloud_batch, "_require_cuda",
+        lambda: SimpleNamespace(cuda=SimpleNamespace(current_device=lambda: 0)),
+    )
+
+    def fake_fuse(*args, **kwargs):
+        return (object(),)
+
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(
+        pointcloud_batch, "fuse_cuda_depth_views_device", fake_fuse,
+    )
+    monkeypatch.setattr(pointcloud_batch, "_device_voxel", fail)
+    with pytest.raises(RuntimeError, match="voxel/sampling failed") as caught:
+        fuse_multiview_pointcloud_batch(
+            ((_view("scene", 0),),), bounds=BOUNDS, voxel_leaf_m=0.15,
+        )
+    assert caught.value.__cause__ is error
 
 
 def _cuda_available() -> bool:
@@ -208,3 +242,54 @@ def test_cuda_batch_matches_reference_and_reuses_static_rays() -> None:
         )
         _assert_cloud(cuda_cloud, cpu_cloud)
     assert pointcloud_batch_cuda._cached_device_batch.cache_info().hits == 1
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="CUDA is unavailable")
+def test_cuda_voxel_then_fps_matches_reference() -> None:
+    groups = _groups()
+    expected = fuse_multiview_pointcloud_batch(
+        groups, bounds=BOUNDS, voxel_leaf_m=0.15, num_points=4,
+        use_fps=True, backend="reference",
+    )
+    actual = fuse_multiview_pointcloud_batch(
+        groups, bounds=BOUNDS, voxel_leaf_m=0.15, num_points=4,
+        use_fps=True,
+    )
+    for cuda_cloud, cpu_cloud in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(cuda_cloud.xyz, cpu_cloud.xyz,
+                                   rtol=2e-6, atol=2e-6)
+        _assert_cloud(cuda_cloud, cpu_cloud)
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="CUDA is unavailable")
+def test_cuda_empty_views_match_reference_with_sampling() -> None:
+    empty = replace(_view("empty", 0), depth=np.zeros((3, 4), np.float32))
+    expected = fuse_multiview_pointcloud(
+        (empty,), bounds=BOUNDS, voxel_leaf_m=0.15, num_points=8,
+        use_fps=True, backend="reference",
+    )
+    actual = fuse_multiview_pointcloud(
+        (empty,), bounds=BOUNDS, voxel_leaf_m=0.15, num_points=8,
+        use_fps=True,
+    )
+    assert actual.num_points == expected.num_points == 0
+    _assert_cloud(actual, expected)
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="CUDA is unavailable")
+def test_cuda_sampling_copies_only_final_clouds(monkeypatch) -> None:
+    copied = []
+    original = pointcloud_batch.host_cloud
+
+    def record(cloud):
+        copied.append(cloud.xyz.shape[0])
+        return original(cloud)
+
+    monkeypatch.setattr(pointcloud_batch, "host_cloud", record)
+    clouds = fuse_multiview_pointcloud_batch(
+        _groups(), bounds=BOUNDS, voxel_leaf_m=0.15, num_points=4,
+        use_fps=True,
+    )
+
+    assert [cloud.num_points for cloud in clouds] == [4, 4]
+    assert copied == [4, 4]

@@ -22,7 +22,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from sensetwin.sensors.vision.lens import LensModel
-from sensetwin.sensors.geometry.pointcloud_batch import fuse_depth_views_batch
+from sensetwin.sensors.geometry.pointcloud_batch import (
+    fuse_pointcloud_batch,
+)
+from sensetwin.sensors.geometry.pointcloud_voxel import voxel_mean
 
 __all__ = [
     "CameraViewSample",
@@ -128,40 +131,11 @@ def _voxel_downsample(
     src: np.ndarray,
     leaf_size_m: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fast vectorized voxel-grid uniform density merging (averages xyz & rgb per leaf cell)."""
-    if xyz.shape[0] == 0 or leaf_size_m <= 0.0:
+    """Compatibility wrapper over the deterministic voxel-mean reference."""
+    if leaf_size_m <= 0.0:
         return xyz, rgb, src
-    inv = 1.0 / float(leaf_size_m)
-    scaled = xyz * inv
-    nearest = np.rint(scaled)
-    tolerance = (
-        8 * np.finfo(np.float32).eps * np.maximum(1.0, np.abs(scaled))
-    )
-    stable = np.where(
-        np.abs(scaled - nearest) <= tolerance, nearest, scaled,
-    )
-    ijk = np.floor(stable).astype(np.int64)
-    # Shift to non-negative keys for fast 1D lexsort hashing
-    mins = ijk.min(axis=0)
-    shifted = ijk - mins
-    spans = shifted.max(axis=0) + 1
-    keys = shifted[:, 0] + spans[0] * (shifted[:, 1] + spans[1] * shifted[:, 2])
-    order = np.argsort(keys)
-    keys_s = keys[order]
-    xyz_s = xyz[order]
-    rgb_s = rgb[order].astype(np.float32)
-    src_s = src[order]
-
-    change = np.empty(len(keys_s), dtype=bool)
-    change[0] = True
-    change[1:] = keys_s[1:] != keys_s[:-1]
-    starts = np.flatnonzero(change)
-    counts = np.diff(np.append(starts, len(keys_s))).astype(np.float32)
-
-    xyz_avg = np.add.reduceat(xyz_s, starts, axis=0) / counts[:, None]
-    rgb_avg = np.clip(np.round(np.add.reduceat(rgb_s, starts, axis=0) / counts[:, None]), 0, 255).astype(np.uint8)
-    src_first = src_s[starts]
-    return xyz_avg.astype(np.float32), rgb_avg, src_first
+    means = voxel_mean(xyz, rgb, src, leaf_size_m)
+    return means.xyz, means.rgb, means.source_ids
 
 
 
@@ -291,61 +265,22 @@ def fuse_multiview_pointcloud_batch(
     seed: int = 0,
     backend: str = "cuda",
 ) -> tuple[FusedPointCloud, ...]:
-    """Fuse ordered view groups in one GPU launch per packed batch."""
+    """Fuse, voxel-reduce and sample ordered groups as one device pipeline."""
     groups = tuple(tuple(group) for group in view_groups)
-    dense = fuse_depth_views_batch(groups, bounds=bounds, backend=backend)
+    result = fuse_pointcloud_batch(
+        groups, bounds=bounds, voxel_leaf_m=voxel_leaf_m,
+        num_points=num_points, use_fps=use_fps, seed=seed, backend=backend,
+    )
     return tuple(
-        _finalize_cloud(
-            item, bounds=bounds, voxel_leaf_m=voxel_leaf_m,
-            num_points=num_points, use_fps=use_fps, seed=seed,
-        )
-        for item in dense
+        _public_cloud(item, bounds) for item in result.clouds
     )
 
 
-def _finalize_cloud(
-    data: Any,
-    *,
-    bounds: tuple,
-    voxel_leaf_m: float,
-    num_points: int | None,
-    use_fps: bool,
-    seed: int,
-) -> FusedPointCloud:
-    xyz, rgb, source = data.xyz, data.rgb, data.source_ids
-    if voxel_leaf_m > 0.0:
-        xyz, rgb, source = _voxel_downsample(
-            xyz, rgb, source, leaf_size_m=voxel_leaf_m,
-        )
-    xyz, rgb, source = _sample_cloud(
-        xyz, rgb, source, num_points=num_points,
-        use_fps=use_fps, seed=seed,
-    )
+def _public_cloud(data: Any, bounds: tuple) -> FusedPointCloud:
     return FusedPointCloud(
-        xyz=xyz, rgb=rgb, source_ids=source,
+        xyz=data.xyz, rgb=data.rgb, source_ids=data.source_ids,
         source_names=data.source_names, bounds=bounds,
     )
-
-
-def _should_sample(xyz: np.ndarray, num_points: int | None) -> bool:
-    return num_points is not None and num_points > 0 and xyz.shape[0] > 0
-
-
-def _sample_cloud(
-    xyz: np.ndarray, rgb: np.ndarray, source: np.ndarray,
-    *, num_points: int | None, use_fps: bool, seed: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    if not _should_sample(xyz, num_points):
-        return xyz, rgb, source
-    if use_fps:
-        selected = farthest_point_sample(xyz, num_points, seed=seed)
-        return xyz[selected], rgb[selected], source[selected]
-    rng = np.random.default_rng(seed)
-    replace = xyz.shape[0] < num_points
-    selected = rng.choice(
-        xyz.shape[0], size=int(num_points), replace=replace,
-    )
-    return xyz[selected], rgb[selected], source[selected]
 
 
 def voxelize_pointcloud(

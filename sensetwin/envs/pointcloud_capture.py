@@ -17,12 +17,15 @@ from sensetwin.sensors.geometry.geometry_3d import (
     DEFAULT_WORKSPACE_BOUNDS,
     FusedPointCloud,
     VoxelGrid3D,
-    farthest_point_sample,
-    fuse_multiview_pointcloud_batch,
     voxelize_pointcloud,
 )
-from sensetwin.sensors.geometry.fps_batch import (
-    farthest_point_sample_batch,
+from sensetwin.sensors.geometry.pointcloud_batch import (
+    fuse_pointcloud_batch,
+)
+from sensetwin.envs.pointcloud_capture_batch import (
+    as_fused_clouds,
+    capture_point_arrays,
+    sample_captured_clouds,
 )
 
 DEFAULT_WORKERS = 4
@@ -135,11 +138,12 @@ def _finish_batch(
     voxel_leaf_m: float,
     backend: str = "cuda",
 ) -> list[PointCloudCapture]:
-    dense_clouds = _dense_clouds(captures, bounds, voxel_leaf_m, backend)
-    samples = _sample_points(
-        dense_clouds,
-        num_points,
+    dense_clouds, sampled = _fuse_batch(
+        captures, bounds, voxel_leaf_m, num_points, voxel_size_m, backend,
     )
+    if sampled is None:
+        sampled = sample_captured_clouds(dense_clouds, num_points, backend)
+    samples = capture_point_arrays(sampled, num_points)
     output = []
     for item, dense, points in zip(
         captures,
@@ -181,61 +185,43 @@ def _retained_dense(
     return cloud if item.retain_dense else None
 
 
-def _dense_clouds(
-    captures: Sequence[PointCloudCapture], bounds: tuple,
-    voxel_leaf_m: float, backend: str,
-) -> list[FusedPointCloud]:
+def _fuse_batch(
+    captures: Sequence[PointCloudCapture], bounds: tuple, leaf: float,
+    num_points: int | None, voxel_size_m: float | None, backend: str,
+) -> tuple[list[FusedPointCloud], tuple[FusedPointCloud, ...] | None]:
+    retained = _prefused_clouds(captures)
+    if retained is not None:
+        return retained, None
+    need_dense = _needs_dense(captures, voxel_size_m)
+    result = fuse_pointcloud_batch(
+        [item.views for item in captures],
+        bounds=bounds,
+        voxel_leaf_m=leaf,
+        num_points=num_points,
+        use_fps=True,
+        seed=0,
+        backend=backend,
+        include_dense=need_dense,
+    )
+    dense = result.dense or result.clouds
+    return as_fused_clouds(dense, bounds), tuple(as_fused_clouds(
+        result.clouds, bounds,
+    ))
+
+
+def _prefused_clouds(captures: Sequence[PointCloudCapture]):
     retained = [item.dense for item in captures]
     if all(cloud is not None for cloud in retained):
         return retained
     if any(cloud is not None for cloud in retained):
         raise RuntimeError("capture mixed pre-fused and deferred clouds")
-    return list(fuse_multiview_pointcloud_batch(
-        [item.views for item in captures],
-        bounds=bounds,
-        voxel_leaf_m=voxel_leaf_m,
-        backend=backend,
-    ))
+    return None
 
 
-def _sample_points(
-    dense_clouds: Sequence[FusedPointCloud],
-    num_points: int | None,
-) -> tuple[np.ndarray | None, ...]:
-    if num_points is None:
-        return tuple(None for _ in dense_clouds)
-    count = int(num_points)
-    if count < 1:
-        raise ValueError("num_points must be positive or None")
-    nonempty = [
-        index
-        for index, dense in enumerate(dense_clouds)
-        if dense.num_points > 0
-    ]
-    sampled = farthest_point_sample_batch(
-        [dense_clouds[index].xyz for index in nonempty],
-        count,
-        seed=0,
+def _needs_dense(captures, voxel_size_m) -> bool:
+    return voxel_size_m is not None or any(
+        item.retain_dense for item in captures
     )
-    by_index = dict(zip(nonempty, sampled, strict=True))
-    output: list[np.ndarray] = []
-    for index, dense in enumerate(dense_clouds):
-        if dense.num_points == 0:
-            output.append(
-                np.zeros((count, 6), dtype=np.float32)
-            )
-            continue
-        selected = by_index[index]
-        output.append(
-            np.concatenate(
-                [
-                    dense.xyz[selected].astype(np.float32),
-                    dense.rgb[selected].astype(np.float32) / 255.0,
-                ],
-                axis=-1,
-            )
-        )
-    return tuple(output)
 
 
 def _voxel_volume(
@@ -263,16 +249,30 @@ def _ordered_map(
 ) -> list[PointCloudCapture]:
     if workers == 1:
         return [function(item) for item in items]
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return _submit_bounded(executor, items, function, workers)
+
+
+def _submit_bounded(
+    executor: ThreadPoolExecutor, items: Sequence[int],
+    function: Callable[[int], PointCloudCapture], workers: int,
+) -> list[PointCloudCapture]:
     pending: deque[Future[PointCloudCapture]] = deque()
     results: list[PointCloudCapture] = []
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        for item in items:
-            pending.append(executor.submit(function, item))
-            if len(pending) >= workers * 2:
-                results.append(pending.popleft().result())
-        while pending:
+    for item in items:
+        pending.append(executor.submit(function, item))
+        if len(pending) >= workers * 2:
             results.append(pending.popleft().result())
+    _drain(pending, results)
     return results
+
+
+def _drain(
+    pending: deque[Future[PointCloudCapture]],
+    results: list[PointCloudCapture],
+) -> None:
+    while pending:
+        results.append(pending.popleft().result())
 
 
 def _unique_indices(env_indices: Sequence[int]) -> tuple[int, ...]:
@@ -290,6 +290,10 @@ def _worker_count(requested: int | None, count: int) -> int:
         return 1
     if requested is None:
         return min(DEFAULT_WORKERS, count, os.cpu_count() or 1)
+    return _requested_workers(requested, count)
+
+
+def _requested_workers(requested: int, count: int) -> int:
     if int(requested) < 1:
         raise ValueError("max_workers must be positive")
     return min(int(requested), count)
