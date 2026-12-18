@@ -9,6 +9,7 @@ import numpy as np
 
 from sensetwin.envs.sim2real_bench.collector_record import (
     impact_export,
+    friction_json,
     impulse_payload,
 )
 
@@ -39,6 +40,7 @@ class PreviewState:
         self.best_score = -1.0
         self.pointcloud_count = 0
         self.impulses: list[tuple[float, float, str]] = []
+        self.friction: list[Any] = []
         self.contact_impacts: list[Any] = []
 
     def append_driver(
@@ -87,6 +89,8 @@ class PreviewState:
             ),
             duration_s=np.asarray([self.total_steps / 30.0], dtype=np.float64),
             **impact_export(self.contact_impacts),
+            audio_seed=42,
+            friction_json=friction_json(self.friction),
         )
         if self.best_tactile is not None:
             self._write_tactile(output)

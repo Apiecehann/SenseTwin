@@ -10,23 +10,30 @@ from .automatic_contact_motion import MotionRecord, MemberMotion
 def batch_from_dict(item):
     from .automatic_contact_io import AutomaticContactBatch
 
-    item.setdefault("pair_summary_occupancy", [])
+    _require_fields(item)
+    rows = item["numeric_rows"]
+    if rows["pair_impact_runs"] and item["member_motion"] is None:
+        raise ValueError("automatic-contact impact requires member_motion")
 
     maps = {name: {int(key): value for key, value in _items(item[name])}
             for name in ("shape_labels", "body_labels", "shape_body",
                          "shape_world", "body_world")}
-    rows = item.get("numeric_rows", {})
-    contacts = tuple(contact(row) for row in rows.get("contacts", ()))
+    contacts = tuple(contact(row) for row in rows["contacts"])
     return AutomaticContactBatch(
         item["sample_index"], item["capture_sequence"], item["time_s"],
         item["duration_s"], contacts,
-        tuple(pose(row) for row in rows.get("contact_poses", ())),
-        tuple(pose(row) for row in rows.get("event_poses", ())), **maps,
+        tuple(pose(row) for row in rows["contact_poses"]),
+        tuple(pose(row) for row in rows["event_poses"]), **maps,
         dropped_samples=item["dropped_samples"],
-        pair_summaries=summaries(item, rows.get("pair_summaries", ())),
-        pair_impact_runs=impacts(rows.get("pair_impact_runs", ()),
-                                 legacy=item.get("schema_version") == 4),
-        member_motion=motion(item.get("member_motion")))
+        pair_summaries=summaries(item, rows["pair_summaries"]),
+        pair_impact_runs=impacts(rows["pair_impact_runs"]),
+        member_motion=motion(item["member_motion"]))
+
+
+def _require_fields(item):
+    for name in ("pair_summary_occupancy", "member_motion", "numeric_rows"):
+        if name not in item:
+            raise ValueError(f"missing automatic-contact batch {name}")
 
 
 def motion(value):

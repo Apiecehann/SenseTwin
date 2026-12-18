@@ -1,11 +1,14 @@
 """Aggregate manifold work cannot be bounded by its net tangent vector."""
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
-from sensetwin.sensors.audio.automatic_contact_io import open_automatic_contacts
+from sensetwin.sensors.audio.automatic_contact_io import (
+    open_automatic_contacts,
+)
 from tests.sensors.audio.test_automatic_contact_acoustics import (
     capture, summary,
 )
@@ -15,8 +18,9 @@ from tests.sensors.audio.test_automatic_contact_substep_friction import (
 
 
 def _cancelling_summary():
-    return summary(impulse=0.02, tangent=(1.0e-6, 0.0, 0.0),
+    pair = summary(impulse=0.02, tangent=(1.0e-6, 0.0, 0.0),
                    work=6.954e-5, slip=0.0478, substeps=6, last=5)
+    return replace(pair, rolling_work_j=0.0, spin_work_j=0.0)
 
 
 def test_aggregate_tangent_cancellation_keeps_positive_measured_work(tmp_path):
@@ -63,5 +67,6 @@ def test_zero_excitation_outside_friction_span_is_not_unconsumed_work():
     row = SimpleNamespace(shape_pairs=((0, 1),), shape0=0, shape1=1)
     record = _Substep(
         0, 1, 0, 0.0, 1.0e-3, 1.0e-3, 0.0, (0.0, 0.0, 0.0),
-        0.0, 1.0e-12, (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+        0.0, 1.0e-12, (0.0, 0.0, 1.0), (0.0, 0.0, 0.0),
+        0., 0., 0., 0., 0.)
     _reject_unconsumed((row,), (record,), set())

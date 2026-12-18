@@ -1,4 +1,4 @@
-"""Schema-v4 model, IO, runtime, and evidence-propagation contracts."""
+"""Schema-v6 model, IO, runtime, and evidence-propagation contracts."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,14 +12,16 @@ import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from tests.sensors.audio.automatic_contact_reader_fixtures import (
-    load_automatic_contacts, save_automatic_contacts_v4,
+    _summary, load_automatic_contacts,
+)
+from sensetwin.sensors.audio.automatic_contact_io import (
+    save_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_io_schema import (
-    PAIR_IMPACT_RUN_UNITS, SCHEMA_VERSION, WIDTHS,
-    V4_PAIR_IMPACT_RUN_UNITS,
+    PAIR_IMPACT_RUN_UNITS,
 )
 from sensetwin.sensors.audio.automatic_contact_model import (
-    PairAcousticSummary, PairImpactRun,
+    PairImpactRun,
 )
 from sensetwin.sensors.audio.automatic_contact_ports import pose_source
 from sensetwin.sensors.audio.automatic_contact_runtime import (
@@ -30,19 +32,6 @@ from tests.sensors.audio.automatic_contact_fixtures import DT, batch, contact
 from tests.sensors.audio.test_automatic_contact_apply import cfg
 
 
-def _summary(**changes):
-    values = dict(
-        world=0, shape0=0, shape1=1, substep_count=4, occupied_substeps=3,
-        first_occupied_substep=0, last_occupied_substep=2,
-        longest_absent_substeps=1, normal_impulse_ns=0.2,
-        tangential_impulse_ns=(0.1, -0.2, 0.3), friction_work_j=0.01,
-        slip_distance_m=0.02, first_closing_speed_m_s=1.5,
-        first_midpoint_world_m=(1.0, 2.0, 3.0),
-        first_normal_a_to_b=(0.0, 0.0, 1.0), occupancy_packed_bits=0b111)
-    values.update(changes)
-    return PairAcousticSummary(**values)
-
-
 def _impact(**changes):
     values = dict(
         sample_index=0, world=0, shape0=0, shape1=1,
@@ -51,6 +40,10 @@ def _impact(**changes):
         midpoint_world_m=(1.0, 2.0, 3.0), normal_a_to_b=(0.0, 0.0, 1.0),
         peak_substep_normal_impulse_ns=0.2, peak_substep_index=2,
         rise_normal_impulse_ns=0.25,
+        first_positive_relative_normal_speed_m_s=1.5,
+        post_peak_relative_velocity_m_s=(0.0, 0.0, 0.0),
+        post_peak_relative_angular_velocity_rad_s=(0.0, 0.0, 0.0),
+        substep_time_s=0.0,
         peak_normal_force_n=0.2 / (DT / 4))
     values.update(changes)
     return PairImpactRun(**values)
@@ -59,13 +52,17 @@ def _impact(**changes):
 def _capture():
     item = batch(0, (contact(),))
     item.pair_summaries = (_summary(),)
+    from tests.sensors.audio.automatic_contact_v4_fixtures import (
+        legacy_motion,
+    )
+    item.member_motion = legacy_motion(item.pair_summaries)
     item.pair_impact_runs = (_impact(),)
     return item
 
 
 def _roundtrip(tmp_path, captures=None, settings=None):
     path = tmp_path / "v4.sensetwin"
-    save_automatic_contacts_v4(settings or cfg(), captures or (_capture(),),
+    save_automatic_contacts(settings or cfg(), captures or (_capture(),),
                                path)
     return path, load_automatic_contacts(path)
 
@@ -79,6 +76,10 @@ def _rewrite(path, manifest=None, arrays=None):
         stream = BytesIO()
         np.savez_compressed(stream, **arrays)
         content["arrays.npz"] = stream.getvalue()
+    _write_content(path, content)
+
+
+def _write_content(path, content):
     with ZipFile(path, "w") as archive:
         for name, payload in content.items():
             archive.writestr(name, payload)
@@ -92,12 +93,12 @@ def _read(path):
     return manifest, arrays
 
 
-def test_v4_roundtrip_preserves_exact_seventeen_impact_columns(tmp_path):
+def test_v6_roundtrip_preserves_exact_25_impact_columns(tmp_path):
     path, artifact = _roundtrip(tmp_path)
     restored = artifact.batches[0]
-    assert artifact.manifest["schema_version"] == 4
-    assert WIDTHS["pair_summaries"] == 23
-    assert artifact.manifest["array_widths"]["pair_impact_runs"] == 17
+    assert artifact.manifest["schema_version"] == 6
+    assert artifact.manifest["array_widths"]["pair_summaries"] == 28
+    assert artifact.manifest["array_widths"]["pair_impact_runs"] == 25
     assert restored.pair_summaries == (_summary(),)
     assert restored.pair_impact_runs == (_impact(),)
     assert artifact.manifest["row_counts"] == {
@@ -105,17 +106,17 @@ def test_v4_roundtrip_preserves_exact_seventeen_impact_columns(tmp_path):
         "event_poses": len(restored.event_body_poses),
         "pair_summaries": 1, "pair_impact_runs": 1}
     assert artifact.manifest["pair_impact_run_units"] == (
-        V4_PAIR_IMPACT_RUN_UNITS)
+        PAIR_IMPACT_RUN_UNITS)
     assert artifact.manifest["array_keys"]["sequence"] == [
         "contacts", "pair_summaries"]
     with ZipFile(path) as archive:
         with np.load(BytesIO(archive.read("arrays.npz"))) as arrays:
-            assert arrays["pair_summaries"].shape == (1, 23)
-            assert arrays["pair_impact_runs"].shape == (1, 17)
+            assert arrays["pair_summaries"].shape == (1, 28)
+            assert arrays["pair_impact_runs"].shape == (1, 25)
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
-def test_v1_to_v3_are_rejected_without_compatibility_maps(tmp_path, version):
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5])
+def test_older_versions_are_rejected(tmp_path, version):
     path, _ = _roundtrip(tmp_path)
     manifest, _arrays = _read(path)
     manifest["schema_version"] = version
@@ -124,7 +125,7 @@ def test_v1_to_v3_are_rejected_without_compatibility_maps(tmp_path, version):
         load_automatic_contacts(path)
 
 
-def test_v4_requires_both_evidence_arrays_and_exact_row_counts(tmp_path):
+def test_v6_requires_both_evidence_arrays_and_exact_row_counts(tmp_path):
     path, _ = _roundtrip(tmp_path)
     manifest, arrays = _read(path)
     arrays.pop("pair_impact_runs")
@@ -168,7 +169,7 @@ def test_run_and_summary_capacities_roundtrip_and_bound_save(tmp_path):
     item.pair_impact_runs = (
         _impact(), _impact(first_positive_substep=3, peak_substep_index=3))
     with pytest.raises(ValueError, match="impact_run_capacity"):
-        save_automatic_contacts_v4(settings, (item,), tmp_path / "v4")
+        save_automatic_contacts(settings, (item,), tmp_path / "v4")
     _, artifact = _roundtrip(tmp_path, settings=settings)
     assert artifact.cfg.impact_run_capacity == 1
 

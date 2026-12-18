@@ -22,7 +22,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.group.model import GroupObject
 from sensetwin.sensors.audio.pbr_engine.render.statistical_friction import (
     StatisticalFrictionRenderer, StatisticalFrictionSink,
 )
-from sensetwin.sensors.audio.pbr_engine.render import statistical_friction_plans
+from sensetwin.sensors.audio.pbr_engine.render import (
+    statistical_friction_plans,
+)
 
 PORT = PortSpec("p", "point", radius_m=0.01)
 ELEMENT = ElementSpec("e", "solid", "wood", (0.03, 0.01, 0.01),
@@ -40,8 +42,7 @@ def _row(start=0.0, end=0.5, power=None, load=1.0, speed=0.1,
          force=None, source="pair", segment="seg"):
     if force is None:
         force = power / speed if power is not None else 0.01 * load
-    if power is None:
-        power = float(force) * speed
+    power = _power(force, speed, power)
     return SimpleNamespace(
         source_id=source, segment_id=segment, start_s=start, end_s=end,
         port_a="specimen.e.p", port_b="table.t.p",
@@ -51,6 +52,10 @@ def _row(start=0.0, end=0.5, power=None, load=1.0, speed=0.1,
         material_a="wood", material_b="wood",
         member_a_poses_xyzw=(0., 0., 0., 0., 0., 0., 1.),
         member_b_poses_xyzw=(0., 0., 0., 0., 0., 0., 1.))
+
+
+def _power(force, speed, power):
+    return float(force) * speed if power is None else power
 
 
 def _chunk(rows, start=0, stop=24000, index=0):
@@ -72,6 +77,8 @@ def test_interval_start_keeps_last_and_single_row_sampleable():
         port_b="B.e.p", occupied_duration_s=0.5, occupied=True,
         tangential_impulse_ns=(0.01, 0., 0.), normal_world=(0., 0., 1.),
         normal_impulse_ns=1., slip_distance_m=0.1, friction_work_j=1.e-4,
+        slip_speed_m_s=0.2, rolling_work_j=0., spin_work_j=0.,
+        rolling_speed_rad_s=0., spin_speed_rad_s=0.,
         position_world_m=(0., 0., 0.), material_a="wood",
         material_b="wood", member_a_poses_xyzw=(0., 0., 0., 0., 0., 0., 1.),
         member_b_poses_xyzw=(0., 0., 0., 0., 0., 0., 1.))

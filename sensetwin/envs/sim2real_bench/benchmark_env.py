@@ -70,7 +70,8 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             raise
 
     def _configure_automatic_contacts(self, automatic_cfg):
-        if automatic_cfg is None:
+        work = getattr(self.cfg, "benchmark_contact_work", False)
+        if automatic_cfg is None and not work:
             return None
         from sensetwin.sim.backends.newton_contact_force import configure
         from sensetwin.sim.backends.newton_contact_snapshot import (
@@ -85,23 +86,32 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             automatic_cfg, "summary_capacity", 4096),
             impact_run_capacity=getattr(
                 automatic_cfg, "impact_run_capacity", 4096),
-            capture_substeps=getattr(
+            capture_substeps=work or getattr(
                 automatic_cfg, "capture_substeps", False),
             substep_force_capacity=getattr(
-                automatic_cfg, "substep_force_capacity", 262144))
+                automatic_cfg, "substep_force_capacity", 16384))
         self._automatic_contact_recorder = recorder
         return recorder
 
     def _start_automatic_contacts(self, automatic_cfg, recorder) -> None:
+        if recorder is None:
+            return
+        recorder.bind_ready()
         if automatic_cfg is None:
             return
         from sensetwin.sensors.audio.automatic_contact_runtime import (
             AutomaticContactRuntime,
         )
 
-        recorder.bind_ready()
         self._automatic_contact_runtime = AutomaticContactRuntime(
             automatic_cfg, recorder)
+
+    def close(self) -> None:
+        recorder = getattr(self, "_automatic_contact_recorder", None)
+        if recorder is not None and self._automatic_contact_runtime is None:
+            recorder.close()
+        self._automatic_contact_recorder = None
+        super().close()
 
     def _build(self, cfg: Any) -> None:
         self.task = task_from_cfg(cfg)

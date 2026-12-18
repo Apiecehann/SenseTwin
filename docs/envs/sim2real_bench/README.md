@@ -2,11 +2,27 @@
 
 `sensetwin.envs.sim2real_bench` owns the 26 Bench task definitions and the native batch environment that executes them. A task definition supplies scene assets, episode sampling, success semantics, scripted demonstration behavior and sensor metadata. `BenchmarkEnv` owns the live scene, robot state, observations, actions, partial resets, success latches and episode records.
 
+## Contact materials
+
+Bench task definitions associate material profiles with each object’s collision shapes. The hanging task starts with a ceramic mug and a wooden rack. The initial mixed rolling resistance length of 0.05 mm is an engineering target for this pair. Task assembly provides collider settings to [simulation](../../sim/README.md#solved-contact-work) and [pair strikes and work](audio_events.md) to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
+
+```mermaid
+flowchart LR
+    P[Content profiles] --> T[Task assembly] --> S[Simulation]
+    C[Ceramic mug sweep] --> T
+    C --> V[Bench preview] --> D[Contact driver] --> R[PBR replay]
+    V --> M[Video with sound]
+    R --> M
+    S --> O[Bench observer] --> D
+```
+
+## Batch execution
+
 The environment uses one Newton `InteractiveSceneWarp` with `num_envs` worlds. It does not compose several single-environment runtimes and does not require an evaluation-only observation or action wrapper. Batch model inference, batch physics and per-environment episode completion therefore remain on one control path. `BenchmarkEnvCfg` adds variant selection, tactile enablement, tactile resolution and the benchmark render statement to the normal manipulation config.
 
 ```mermaid
 flowchart LR
-  TASK[BenchTaskDef] --> ENV[BenchmarkEnv]
+  TASK[BenchTaskDef] --> CFG
   CFG[BenchmarkEnvCfg] --> ENV
   RENDER[BenchmarkRenderCfg] --> CFG
   ENV --> SCENE[InteractiveSceneWarp]
@@ -26,6 +42,12 @@ flowchart LR
 The render statement separates the dataset grid from the observer grid. The collector builds its cameras at the dataset resolution; the preview builds its observer cameras at the presentation resolution and writes a montage of the camera views and, when the task has pads, the tactile views. Neither channel rewrites a camera after the environment is built.
 
 ## Incoming Connections
+
+The configuration retains the selected task definition through scene construction. The registered PINYU task and the ceramic mug sweep share an identifier. The sweep supplies its own materials and timed controller directly so that the registered task stays independent.
+
+Run `python -m sensetwin.envs.sim2real_bench.run_hang_mug --out-dir OUTPUT` to capture the four ceramic mug resistance settings with the same initial conditions and audio seed. Use `--rolling-mm 0.05` to select one setting or `--headless` to omit video. The sweep uses episode seed 0 and audio seed 42. Each case retains the raw mix and stems, a render report and WAV files. One gain covers every track across the selected cases, so separate invocations do not preserve relative playback levels. Video runs also mux the mix into `showcase.mp4`. A failed task returns a nonzero exit status even when rendering completes.
+
+`run_hang_mug.py` applies one gain across all selected mixes and stems, setting the largest sample peak to −3 dBFS. Compare WAV levels within the same sweep. Each setting retains unscaled waveforms in `raw.npz`, the gain in `audio_render.json` and, when rendered, the dubbed montage in `showcase.mp4`.
 
 Runtime entry points supply a Bench task id, a batch width, the requested simulation device and reset seeds. They also supply the benchmark render statement: the dataset camera resolution, the presentation camera resolution, the observer render mode and its samples. The collector supplies scripted controller targets through the environment's common `advance` path. Policy evaluation supplies absolute joint and gripper targets with one row per environment.
 
@@ -59,7 +81,7 @@ Camera and tactile data use the normal sensor configuration and `read_sensed` pa
 - The observer channel uses the OVRTX backend and a RenderProduct on the existing native renderer; it is not a second rendering stack.
 - Contact-derived impact and activity decisions have one authority shared by collection and preview; `force_n` and `speed_m_s` remain compatibility diagnostics rather than decision inputs.
 - A canonical contact pair emits at most one impact while latched, rearms only after sustained pair-relative normal settling, and is not suppressed by a global cooldown.
-- Stable contact without pair-relative tangential slip is silent, even when a body has nonzero global speed.
+- Stable contact can dissipate energy through rolling or spin even at zero slip. Motion alone supplies no friction energy.
 
 ## Rendering
 

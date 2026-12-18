@@ -55,6 +55,12 @@ class ContinuousFrictionSource:
     member_b_poses_xyzw: np.ndarray | None = None
     member_pose_frame: str = "world"
 
+    rolling_power_w: np.ndarray | None = None
+    spin_power_w: np.ndarray | None = None
+    rolling_speed_rad_s: np.ndarray | None = None
+    spin_speed_rad_s: np.ndarray | None = None
+    time_origin_s: float = 0.0
+
     def __post_init__(self) -> None:
         _validate_identity(self)
         _validate_span(self)
@@ -63,6 +69,7 @@ class ContinuousFrictionSource:
         _validate_geometry(self)
         _validate_member_poses(self)
         _validate_force(self)
+        _validate_motion(self)
 
     @property
     def pair(self) -> tuple[str, str]:
@@ -156,6 +163,27 @@ def _validate_tracks(source: ContinuousFrictionSource) -> None:
         values = _track(source, name, source.n_samples)
         if np.any(values < 0.0):
             raise ContinuousFrictionSourceError(f"{name} must be non-negative")
+
+
+def _validate_motion(source):
+    from .friction_motion import ANGULAR
+
+    if all(getattr(source, name) is None for name in ANGULAR):
+        return
+    for name in ANGULAR:
+        _nonnegative_track(source, name)
+    _validate_total(source)
+
+
+def _validate_total(source):
+    total = source.rolling_power_w + source.spin_power_w
+    if np.any(total > source.power_w + 1.e-12):
+        raise ContinuousFrictionSourceError("Excess angular power")
+
+
+def _nonnegative_track(source, name):
+    if np.any(_track(source, name, source.n_samples) < 0.0):
+        raise ContinuousFrictionSourceError(f"{name} must be non-negative")
 
 
 def _check_chronological(times: np.ndarray) -> None:

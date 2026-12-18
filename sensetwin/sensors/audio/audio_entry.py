@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 AUDIO_ENTITY_PREFIX: str = "audio_"
-AUDIO_RENDERERS: tuple[str, ...] = ("worldsonus", "pbr")
+AUDIO_RENDERERS: tuple[str, ...] = ("pbr",)
 
 
 def audio_entity_name(name: str) -> str:
@@ -18,9 +18,9 @@ def audio_entity_name(name: str) -> str:
 
 
 def resolve_audio_renderer(value: str | None) -> str:
-    """Resolve an audio entry's renderer, defaulting to WorldSonus."""
+    """Resolve an audio entry's renderer, defaulting to PBR."""
     if value is None or value == "":
-        return "worldsonus"
+        return "pbr"
     if value not in AUDIO_RENDERERS:
         raise ValueError(
             f"unknown audio renderer {value!r}; choose one of "

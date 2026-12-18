@@ -612,10 +612,18 @@ def _apply_mug_and_rack_finish(stage: Usd.Stage):
                 UsdShade.MaterialBindingAPI.Apply(prim).Bind(glaze_mat)
 
 
-def task_3d_02_hang_mug() -> BenchTaskDef:
-    from sensetwin.content.daily_product_assets import build_product, mug_geometry
+def task_3d_02_hang_mug(*, rolling_mm: float | None = None) -> BenchTaskDef:
+    from sensetwin.content.daily_product_assets import (
+        build_product,
+        mug_geometry,
+    )
+    from sensetwin.sim.backends.newton_materials import bind_materials
+    from .hang_mug_materials import hang_mug_materials
+
+    materials = hang_mug_materials(rolling_mm)
     rack_usd = build_product("rack", "", 1.0)
-    mug_usd = build_product("mug", "white", 0.55)
+    mass_scale = 0.55
+    mug_usd = build_product("mug", "white", mass_scale)
     mg = mug_geometry("white")
     ap_local = tuple(float(v) for v in mg["aperture"])
 
@@ -623,6 +631,7 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
     def_mug_start = (0.46, -0.11, 0.043)
 
     def entities():
+        bind_materials(materials)
         return {
             "rack": rigid_cfg("MugRack", rack_usd, def_rack_pos, kinematic=True),
             "mug": rigid_cfg(
@@ -748,6 +757,7 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
 
     return BenchTaskDef(
         task_id="3d_02_hang_mug",
+        timed_waypoints=True,
         modality="3d",
         robot_mode="franka_robotiq",
         title_en="Hang Sculpted Ceramic Mug onto Walnut Mug Tree Peg",
@@ -762,7 +772,7 @@ def task_3d_02_hang_mug() -> BenchTaskDef:
             material="ceramic_2",
             mechanism="impact",
             prompt="A robotic gripper lifts a glazed ceramic mug, threads its curved handle onto a wooden mug tree peg with a clear ceramic clink, and releases it to hang steadily.",
-            mass_kg=0.24,
+            mass_kg=0.18 * mass_scale,
             damping_scale=0.85,
         ),
         contact_pairs=[

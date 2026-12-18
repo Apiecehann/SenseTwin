@@ -2,6 +2,18 @@
 
 One-sentence responsibility: turn authored telemetry, scene evidence and material hints into a prefix-causal observation, including granular event scheduling.
 
+## Recorded contact evidence
+
+When recorded impacts are supplied, retain their time, location and energy through extraction. Preserve simultaneous measured friction and its mechanism coverage in the [core observation](../core/README.md#mechanism-evidence). Keep motion-based authored effects separate from measured contact evidence.
+
+```mermaid
+flowchart LR
+    D[Recorded events] --> O[Observation]
+    F[Measured friction] --> O
+```
+
+## Extraction ownership
+
 ```mermaid
 flowchart TD
     CTX[context] --> SETUP[setup]

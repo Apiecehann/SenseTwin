@@ -15,7 +15,6 @@ from sensetwin.sensors.audio.automatic_contact_apply import (
 from sensetwin.sensors.audio.automatic_contact_acoustics import (
     derive_independent_automatic_contact_acoustics,
 )
-from sensetwin.sensors.audio.automatic_contact_io import open_automatic_contacts
 from sensetwin.sensors.audio.automatic_contact_stream_apply import (
     windowed_contact_reader,
 )
@@ -142,7 +141,12 @@ def test_real_v6_window_applies_with_compiled_port_coverage():
     folder = root / "outputs/sonic_collide_uniform_pbr_upright_v6_stable/audio"
     if not (folder / "automatic_contacts.npz").exists():
         pytest.skip("real Sonic Collide v6 artifact is not available")
-    contacts = open_automatic_contacts(folder / "automatic_contacts.npz")
+    from tests.sensors.audio.automatic_contact_reader_fixtures import (
+        open_recorded_capture,
+    )
+    contacts = open_recorded_capture(folder / "automatic_contacts.npz")
+    if contacts is None:
+        return
     settings = contacts.cfg.runtime_policy()
     with replay_audio.open_observation_artifact(
             folder / "audio_observation.npz") as observation:

@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Iterable
 
 import numpy as np
 
 from sensetwin.envs.sim2real_bench.audio_impact import (
     ContactImpactDetector,
-    ContactPairSample,
 )
 from sensetwin.envs.sim2real_bench.audio_contact_history import (
     ApproachHistory,
-    contact_motion as _contact_motion,
-    rotate as _rotate,
     unit as _unit,
 )
 from sensetwin.envs.sim2real_bench.audio_activity import (
@@ -27,6 +25,7 @@ from sensetwin.envs.sim2real_bench.collector_entities import (
     index_values,
     valid_body_state,
 )
+from .audio_contact_geometry import _canonical_contact, _world_point
 
 
 class ContactAudioObserver:
@@ -44,6 +43,7 @@ class ContactAudioObserver:
         self.detector_type = ContactImpactDetector
         self.detectors: dict[tuple[int, str], Any] = {}
         self.events = {world: [] for world in range(self.num_envs)}
+        self.friction = {world: [] for world in range(self.num_envs)}
         self.activities = np.zeros(self.num_envs, dtype=np.float64)
         self.pre_step: tuple[np.ndarray, np.ndarray] | None = None
         self.history = ApproachHistory()
@@ -61,6 +61,7 @@ class ContactAudioObserver:
             if key[0] != world
         }
         self.events[world].clear()
+        self.friction[world].clear()
         self.activities[world] = 0.0
         self.history.reset(int(world))
         self._baseline_times.pop(world, None)
@@ -102,7 +103,7 @@ class ContactAudioObserver:
         self.activities[world] = 0.0
         return events, activity
 
-    def _sample_world(self, world: int, time_s: float, contacts: dict) -> None:
+    def _sample_world(self, world: int, time_s: float, contacts: dict):
         rows = contact_world_rows(world, contacts, self.world)
         poses, twists = self.pre_step
         initial = world not in self._baseline_times
@@ -114,12 +115,12 @@ class ContactAudioObserver:
                 rows, first, second, self.body, poses, twists, self.com,
                 contacts, self.history, world, name, time_s,
             )
+            values, point = aggregate or ((0.0,) * 4, None)
             self._observe_pair(
-                world, name, aggregate or (0.0, 0.0, 0.0, 0.0),
-                time_s, initial,
+                world, name, values, time_s, initial, point,
             )
 
-    def _observe_pair(self, world, name, values, time_s, first=False) -> None:
+    def _observe_pair(self, world, name, values, time_s, first, point):
         load, closing, slip, rolling = values
         sample = _pair_sample(
             name, load, time_s, closing, slip, rolling, first,
@@ -130,7 +131,7 @@ class ContactAudioObserver:
         detector = self._detector(key)
         impact = detector.observe(sample)
         if impact is not None:
-            self.events[world].append(impact)
+            self.events[world].append(replace(impact, position_m=point))
         self.activities[world] = max(
             self.activities[world], float(detector.activity(sample)),
         )
@@ -161,7 +162,13 @@ def _aggregate_pair(rows, first, second, body, poses, twists, com, contacts,
         _apply_approach_history(valid, history, world, name, time_s, com)
         aggregate = _aggregate_contacts(valid, weighted, unweighted)
     history.observe_pair(world, name, time_s, positive)
-    return aggregate
+    return aggregate, _midpoint(weighted)
+
+
+def _midpoint(weighted):
+    if weighted[9] > 0:
+        return tuple((weighted[3:6] + weighted[6:9]) / (2 * weighted[9]))
+    return None
 
 
 def _aggregate_contacts(valid, weighted, unweighted):
@@ -213,86 +220,3 @@ def _weight_source(weighted, unweighted, count, load):
     if load > 0.0:
         return weighted, load
     return unweighted, float(count)
-
-
-def _canonical_contact(row, first, second, body, poses, twists, com, contacts):
-    pair = _canonical_bodies(row, first, second, body, poses, twists, contacts)
-    if pair is None:
-        return None
-    body_a, body_b, reverse = pair
-    return _body_contact(
-        row, body_a, body_b, reverse, poses, twists, com, contacts,
-    )
-
-
-def _canonical_bodies(row, first, second, body, poses, twists, contacts):
-    endpoints = _contact_endpoints(
-        int(contacts["rigid_contact_shape0"][row]),
-        int(contacts["rigid_contact_shape1"][row]), first, second,
-    )
-    if endpoints is None:
-        return None
-    bodies = _valid_endpoints(*endpoints[:2], body, poses, twists)
-    if bodies is None:
-        return None
-    return *bodies, endpoints[2]
-
-
-def _body_contact(row, body_a, body_b, reverse, poses, twists, com, contacts):
-    geometry = _contact_geometry(row, body_a, body_b, poses, contacts)
-    if geometry is None:
-        return None
-    geometry = _canonical_geometry(geometry, reverse, body_a, body_b)
-    motion = _contact_motion(geometry, poses, twists, com)
-    if motion is None:
-        return None
-    normal, point_a, point_b, load, body_a, body_b = geometry
-    rolling = np.linalg.norm(twists[body_a, 3:] - twists[body_b, 3:])
-    return point_a, point_b, normal, load, *motion, body_a, body_b, rolling
-
-
-def _canonical_geometry(geometry, reverse, body_a, body_b):
-    normal, point_a, point_b, load = geometry
-    if reverse:
-        return -normal, point_b, point_a, load, body_b, body_a
-    return normal, point_a, point_b, load, body_a, body_b
-
-
-def _contact_endpoints(a, b, first, second):
-    forward, reverse = (a in first and b in second, a in second and b in first)
-    if forward == reverse:
-        return None
-    return a, b, reverse
-
-
-def _valid_endpoints(body_a, body_b, body, poses, twists):
-    first, second = _body_index(body_a, body), _body_index(body_b, body)
-    valid = (0 <= first < len(poses) and 0 <= second < len(poses))
-    valid = valid and 0 <= first < len(twists) and 0 <= second < len(twists)
-    return (first, second) if valid else None
-
-
-def _body_index(index, body):
-    return int(body[index]) if 0 <= index < len(body) else -1
-
-
-def _contact_geometry(row, body_a, body_b, poses, contacts):
-    normal = _unit(contacts["rigid_contact_normal"][row])
-    point_a = _world_point(body_a, contacts["rigid_contact_point0"][row],
-                           poses)
-    point_b = _world_point(body_b, contacts["rigid_contact_point1"][row],
-                           poses)
-    if any(value is None for value in (normal, point_a, point_b)):
-        return None
-    load = abs(float(np.dot(contacts["force"][row, :3], normal)))
-    if not np.isfinite(load):
-        return None
-    return normal, point_a, point_b, load
-
-
-def _world_point(body: int, local: np.ndarray, poses: np.ndarray):
-    quaternion = _unit(poses[body, 3:7])
-    local = np.asarray(local, dtype=np.float64)
-    if quaternion is None or not np.isfinite(local).all():
-        return None
-    return poses[body, :3] + _rotate(quaternion, local)

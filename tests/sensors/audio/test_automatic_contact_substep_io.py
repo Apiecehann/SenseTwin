@@ -36,7 +36,7 @@ def _forces(count=2, start=0):
     return PairSubstepForces(arrays)
 
 
-def test_sidecar_roundtrip_is_pickle_free_and_streams_multiple_chunks(tmp_path):
+def test_sidecar_pickle_free_roundtrip_streams_multiple_chunks(tmp_path):
     assert ROW_BYTES == sum(
         np.dtype(DTYPES[name]).itemsize * WIDTHS[name] for name in FIELD_ORDER)
     writer = ContactSubstepWriter(tmp_path)
@@ -48,7 +48,7 @@ def test_sidecar_roundtrip_is_pickle_free_and_streams_multiple_chunks(tmp_path):
     with ZipFile(path) as archive:
         assert set(archive.namelist()) == {"arrays.npz", "manifest.json"}
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["schema_version"] == 1
+        assert manifest["schema_version"] == 2
         assert manifest["row_count"] == 3
         assert manifest["row_bytes"] == ROW_BYTES
     with open_contact_substeps(path, batch_rows=2) as reader:
@@ -166,7 +166,8 @@ def test_runtime_streams_sidecar_and_reset_cleans_unpublished_spool(
     path = tmp_path / "contact_substeps.npz"
     assert path.is_file()
     with open_contact_substeps(path) as reader:
-        assert next(reader.iter_batches())["sequence"].tolist() == [[200], [200]]
+        sequence = next(reader.iter_batches())["sequence"]
+        assert sequence.tolist() == [[200], [200]]
     runtime.capture(None, 0.04, 0.02)
     spool = runtime._substep_writer.root
     runtime.reset()

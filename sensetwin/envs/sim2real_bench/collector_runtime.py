@@ -8,7 +8,8 @@ from typing import Any
 
 import numpy as np
 
-from .episode_appearance import prepare_episode_views
+from .benchmark_scripted import controller_step, outcome, set_context
+from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
 from sensetwin.envs.sensed import read_sensed, sensed_specs
 from sensetwin.envs.sim2real_bench.benchmark_render import render_metadata
@@ -17,15 +18,10 @@ from sensetwin.envs.sim2real_bench.collector_entities import (
     activity,
     entity_positions,
     force_peaks,
-    is_divergence,
     object_speed,
 )
 from sensetwin.envs.sim2real_bench.collector_hdf5 import EpisodeCapture
-from sensetwin.envs.sim2real_bench.collector_record import (
-    enable_contact_audio,
-    read_contact_audio,
-    record_success,
-)
+from .collector_record import record_success
 from sensetwin.envs.sim2real_bench.collector_runtime_report import (
     attempt_summary,
     print_attempt,
@@ -152,13 +148,10 @@ def _run_attempt(
 ) -> dict[str, Any]:
     started = time.monotonic()
     env.reset(seed=seed, env_ids=[0])
-    ctx = env.context(0)
-    ctx.scripted = True
-    if not headless:
-        prepare_episode_views(env, ctx.ep_spec)
+    ctx = prepare_script(env, headless)
     controller = task.controller_factory(ctx)
     env.settle(8)
-    enable_contact_audio(env)
+    env.enable_contact_audio()
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(
@@ -175,10 +168,7 @@ def _run_attempt(
     diverged = False
     total_steps = int(round(task.duration_s * CONTROL_HZ))
     for step in range(total_steps):
-        ctx.step_idx = step
-        ctx.time_s = step / float(CONTROL_HZ)
-        ctx.custom_activity = 0.0
-        ctx.custom_speed = 0.0
+        set_context(ctx, step)
         diverged = _run_step(
             env,
             controller,
@@ -199,13 +189,7 @@ def _run_attempt(
         audit.motion.sample(ctx.phase)
         if diverged or step >= getattr(ctx, "episode_end_step", total_steps):
             break
-    success, metrics = _outcome(
-        env,
-        task,
-        ctx,
-        diverged,
-        controller,
-    )
+    success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
     return {
         "success": bool(success),
@@ -217,6 +201,7 @@ def _run_attempt(
         "speeds": np.asarray(speeds, dtype=np.float64),
         "activities": np.asarray(activities, dtype=np.float64),
         "impacts": impacts,
+        "friction": env.drain_contact_work(),
         "events": list(ctx.custom_events),
         "seed": seed,
         "spec": ctx.ep_spec,
@@ -241,10 +226,10 @@ def _run_step(
     record_tactile: bool,
     step: int,
 ) -> bool:
-    if _controller_step(controller, ctx):
+    if controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
-    step_impacts, slip = read_contact_audio(env)
+    step_impacts, slip = env.drain_contact_audio()
     impacts.extend(step_impacts)
     peak_pair, peak_pad = force_peaks(env)
     speed = object_speed(env, previous)
@@ -267,16 +252,6 @@ def _run_step(
         pc_points=pc_points,
     )
     return False
-
-
-def _controller_step(controller: Any, ctx: Any) -> bool:
-    try:
-        controller.step(ctx)
-    except (ValueError, RuntimeError) as error:
-        if is_divergence(error):
-            return True
-        raise
-    return bool(getattr(controller, "failed", False))
 
 
 def _capture_after_step(
@@ -307,26 +282,3 @@ def _capture_after_step(
         pc_points=pc_points,
         record_tactile=record_tactile,
     )
-
-
-def _outcome(
-    env: Any,
-    task: Any,
-    ctx: Any,
-    diverged: bool,
-    controller: Any,
-) -> tuple[bool, dict[str, Any]]:
-    if getattr(controller, "failed", False):
-        return False, {
-            "controller_failed": True,
-            "reason": str(controller.failure),
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    if diverged:
-        return False, {
-            "sim_diverged": True,
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    return task.check_success(ctx)

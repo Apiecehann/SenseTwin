@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from sensetwin.envs.sim2real_bench.audio_contact_samples import (
-    ContactAudioObserver,
-)
+from .audio_contact_samples import ContactAudioObserver
+from .audio_work import append_work
 
 
 class ContactAudioLifecycle:
@@ -20,23 +19,52 @@ class ContactAudioLifecycle:
     def capture_automatic_contacts(self) -> None:
         """Drain solved contacts outside physics after one control advance."""
         runtime = getattr(self, "_automatic_contact_runtime", None)
-        if runtime is None:
+        recorder = getattr(self, "_automatic_contact_recorder", None)
+        if not any((runtime, recorder)):
             return
-        steps = int(self.sim.get_physics_step_count())
-        duration = float(self.cfg.sim.dt) * int(self.cfg.decimation)
-        runtime.capture(self.sim.physics_manager, steps * duration, duration)
+        dt = float(self.cfg.sim.dt)
+        end = int(self.sim.get_physics_step_count()) * dt
+        duration = dt * int(self.cfg.decimation)
+        if runtime is not None:
+            self._capture_runtime(runtime, end, duration)
+            return
+        summary = recorder.read_acoustic_summary(end)
+        self._read_work(summary)
+
+    def _capture_runtime(self, runtime, end, duration):
+        index = getattr(runtime, "sample_index", None)
+        runtime.capture(self.sim.physics_manager, end, duration)
+        if index != getattr(runtime, "sample_index", None):
+            self._append_work(runtime.live_forces)
+
+    def _read_work(self, summary):
+        from sensetwin.sensors.audio import automatic_contact_runtime_summary
+
+        automatic_contact_runtime_summary._reject_incomplete(summary)
+        count = self.cfg.sim.physics.num_substeps
+        if summary.substep_count != count * self.cfg.decimation:
+            raise RuntimeError("Bench solver substep capture incomplete")
+        self._append_work(summary.substep_forces)
+
+    def _append_work(self, forces):
+        observer = getattr(self, "_contact_audio_observer", None)
+        if observer is None or forces is None:
+            return
+        dt = self.cfg.sim.dt / self.cfg.sim.physics.num_substeps
+        append_work(observer, self._episodes, forces.arrays, dt)
 
     def prepare_automatic_contacts(self) -> None:
         """Anchor exact substep clocks before physics advances."""
         runtime = getattr(self, "_automatic_contact_runtime", None)
         recorder = getattr(self, "_automatic_contact_recorder", None)
-        if runtime is None or recorder is None:
+        if recorder is None:
             return
         if not getattr(recorder, "capture_substeps", False):
             return
         steps = int(self.sim.get_physics_step_count())
-        recorder.seek_acoustic_clock(steps * float(self.cfg.sim.dt),
-                                     runtime.sample_index)
+        recorder.seek_acoustic_clock(
+            steps * self.cfg.sim.dt, getattr(runtime, "sample_index", 0),
+        )
 
     def save_automatic_contacts(self, path) -> None:
         """Save automatic-contact evidence when this scene enabled it."""
@@ -61,6 +89,9 @@ class ContactAudioLifecycle:
                 self.task.contact_pairs,
                 self.num_envs,
             )
+            recorder = getattr(self, "_automatic_contact_recorder", None)
+            if recorder is not None:
+                recorder.reset()
             self._contact_audio_observer = observer
         else:
             observer.reset()
@@ -70,6 +101,15 @@ class ContactAudioLifecycle:
         if observer is None:
             return [], 0.0
         return observer.drain(env_id)
+
+    def drain_contact_work(self, env_id: int = 0) -> list:
+        """Return each dissipative pair interval once."""
+        observer = getattr(self, "_contact_audio_observer", None)
+        if observer is None:
+            return []
+        records = observer.friction[env_id]
+        observer.friction[env_id] = []
+        return records
 
     def _advance_physics(
         self, steps: int, *, render: bool, sample_contacts: bool = False,

@@ -47,6 +47,17 @@ def test_zero_power_row_is_not_active_friction():
     assert not active_friction(_window(_chunk((row,))))
 
 
+@pytest.mark.parametrize("kind", ["rolling", "spin"])
+def test_angular_work_without_slip_is_active(kind):
+    row = _row(speed=0., force=0., power=1.e-4)
+    setattr(row, kind + "_power_w", row.power_w)
+    setattr(row, kind + "_speed_rad_s", 2.)
+    assert active_friction(_window(_chunk((row,))))
+    setattr(row, kind + "_power_w", 0.)
+    row.power_w = 0.
+    assert not active_friction(_window(_chunk((row,))))
+
+
 def test_positive_load_slip_power_and_force_are_active_friction():
     row = _row(start=0.5, end=1.0, load=2.0, speed=0.2, force=0.02)
     assert active_friction(_window(_chunk((row,))))

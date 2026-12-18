@@ -4,7 +4,7 @@ from __future__ import annotations
 import warp as wp
 
 from .newton_contact_accumulator_schema import (
-    SUBSTEP_PACK_ORDER, SUBSTEP_SPECS,
+    F32, SUBSTEP_PACK_ORDER, SUBSTEP_SPECS,
 )
 
 
@@ -17,10 +17,12 @@ def pack_substep_forces(
     source_body1: wp.array(dtype=int),
     source_time: wp.array(dtype=wp.float64),
     source_index: wp.array(dtype=int), source_normal: wp.array(dtype=float),
-    source_tangent: wp.array(dtype=wp.vec3), source_work: wp.array(dtype=float),
+    source_tangent: wp.array(dtype=wp.vec3), source_work: F32,
     source_slip: wp.array(dtype=float),
     source_direction: wp.array(dtype=wp.vec3),
     source_midpoint: wp.array(dtype=wp.vec3),
+    source_roll: F32, source_spin: F32, source_speed: F32,
+    source_roll_speed: F32, source_spin_speed: F32,
     capture_sequence: wp.array(dtype=int), capacity: int, count: int,
     target_sequence: wp.array(dtype=int), target_sample: wp.array(dtype=int),
     target_world: wp.array(dtype=int), target_shape0: wp.array(dtype=int),
@@ -28,10 +30,12 @@ def pack_substep_forces(
     target_body1: wp.array(dtype=int),
     target_time: wp.array(dtype=wp.float64),
     target_index: wp.array(dtype=int), target_normal: wp.array(dtype=float),
-    target_tangent: wp.array(dtype=wp.vec3), target_work: wp.array(dtype=float),
+    target_tangent: wp.array(dtype=wp.vec3), target_work: F32,
     target_slip: wp.array(dtype=float),
     target_direction: wp.array(dtype=wp.vec3),
     target_midpoint: wp.array(dtype=wp.vec3),
+    target_roll: F32, target_spin: F32, target_speed: F32,
+    target_roll_speed: F32, target_spin_speed: F32,
 ):
     i = wp.tid()
     if i >= count:
@@ -52,6 +56,11 @@ def pack_substep_forces(
     target_slip[source] = source_slip[source]
     target_direction[source] = source_direction[source]
     target_midpoint[source] = source_midpoint[source]
+    target_roll[source] = source_roll[source]
+    target_spin[source] = source_spin[source]
+    target_speed[source] = source_speed[source]
+    target_roll_speed[source] = source_roll_speed[source]
+    target_spin_speed[source] = source_spin_speed[source]
 
 
 class SubstepForceStaging:

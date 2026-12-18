@@ -1,165 +1,64 @@
-"""Causal audio synthesis helpers for Sim2Real Bench collection."""
+"""One physical Bench synthesis path for collection and driver replay."""
 
 from __future__ import annotations
 
-import os
-import sys
-from pathlib import Path
+import json
+from collections import Counter
 
 import numpy as np
 
-from sensetwin.paths import REPO_ROOT
-from sensetwin.envs.sim2real_bench.collector_audio_fallback import (
-    analytic_audio,
-)
-from sensetwin.envs.sim2real_bench.collector_audio_mel import (
-    waveform_to_causal_logmel,
+from .audio_impact import ContactImpact
+from .audio_work import ContactWork
+from .collector_audio_mel import waveform_to_causal_logmel
+from .collector_audio_pbr import (
+    CENTER,
+    render_contacts,
 )
 
-WS_ROOT = Path(
-    os.environ.get(
-        "WORLDSONUS_ROOT",
-        str(REPO_ROOT / "third-party" / "worldsonus-physics"),
+
+def _impact(row):
+    return ContactImpact(
+        row["time"], row["energy"], row["pair"], row["closing"],
+        row["slip"], row["kind"], row["source"], row["position_m"],
     )
-)
-MAPPER_ROOT = Path(
-    os.environ.get(
-        "PHYSICAL_MAPPER_ROOT",
-        str(REPO_ROOT / "third-party" / "physical-mapper"),
-    )
-)
-if WS_ROOT.is_dir() and str(WS_ROOT) not in sys.path:
-    sys.path.insert(0, str(WS_ROOT))
+
+
+def _events(impulses, impacts):
+    remaining = Counter((event.time_s, event.energy_j) for event in impacts)
+    events = list(impacts)
+    for time, energy, *_ in impulses:
+        key = time, energy
+        if remaining[key]:
+            remaining[key] -= 1
+            continue
+        events.append(ContactImpact(
+            time, energy, "authored", 0, 0, source="authored",
+            position_m=CENTER,
+        ))
+    return sorted(events, key=lambda event: event.time_s)
+
+
+def render_driver(path, audio_meta, seed=None):
+    """Read a preview or collector NPZ and return mix, stems and metadata."""
+    with np.load(path, allow_pickle=False) as data:
+        rows = json.loads(data["friction_json"].item())
+        recorded = int(data["audio_seed"].item())
+        work = [ContactWork(**row) for row in rows]
+        records = json.loads(str(data.get("impact_events_json", "[]")))
+        impacts = [_impact(row) for row in records]
+        impulses = zip(
+            data["impulse_times"], data["impulse_energy_j"], strict=True,
+        )
+        events = _events(impulses, impacts)
+        duration = float(data["duration_s"].item())
+    chosen = recorded if seed is None else seed
+    return render_contacts(audio_meta, duration, chosen, events, work)
 
 
 def synthesize_fast_audio_mel(
-    audio_meta,
-    times: np.ndarray,
-    forces: np.ndarray,
-    speeds: np.ndarray,
-    activities: np.ndarray,
-    impulses: list[tuple[float, float, str]],
-    duration_s: float,
-    total_steps: int,
-    seed: int,
+    audio_meta, impulses, duration_s, total_steps, seed, *, friction, impacts,
 ) -> np.ndarray:
-    """Synthesizes the collector's causal WorldSonus Log-Mel driver."""
-    available = _worldsonus_available()
-    if not available:
-        return analytic_audio(
-            audio_meta,
-            times,
-            forces,
-            speeds,
-            activities,
-            impulses,
-            duration_s,
-            total_steps,
-            seed,
-        )
-    return _synthesize_world(
-        audio_meta,
-        times,
-        forces,
-        speeds,
-        activities,
-        impulses,
-        duration_s,
-        total_steps,
-        seed,
-    )
-
-
-def _worldsonus_available() -> bool:
-    try:
-        from worldsonus.physical_synthesis import SR
-
-        del SR
-        return MAPPER_ROOT.is_dir()
-    except Exception:
-        return False
-
-
-def _synthesize_world(
-    audio_meta,
-    times: np.ndarray,
-    forces: np.ndarray,
-    speeds: np.ndarray,
-    activities: np.ndarray,
-    impulses: list[tuple[float, float, str]],
-    duration_s: float,
-    total_steps: int,
-    seed: int,
-) -> np.ndarray:
-    from worldsonus.physical_synthesis import (
-        SR,
-        PhysicalSynthesizer,
-        SynthesisConfig,
-        causal_hold,
-        impulse_train,
-    )
-
-    chunks = (int(round(duration_s * SR)) + 4799) // 4800
-    count = chunks * 4800
-    sample_times = np.arange(count, dtype=np.float64) / float(SR)
-    held_force = causal_hold(
-        times,
-        forces,
-        sample_times,
-        end_time=duration_s,
-    )
-    held_speed = causal_hold(
-        times,
-        speeds,
-        sample_times,
-        end_time=duration_s,
-    )
-    held_activity = causal_hold(
-        times,
-        activities,
-        sample_times,
-        end_time=duration_s,
-    )
-    inputs = np.zeros((count, 4), dtype=np.float64)
-    inputs[:, 0] = np.where(held_activity > 0.05, held_force, 0.0)
-    inputs[:, 1] = np.where(held_activity > 0.05, held_speed, 0.0)
-    inputs[:, 2] = held_activity
-    inputs[:, 3] = 0.0002
-    event_train = impulse_train(_valid_impulses(impulses, duration_s), count)
-    synth = PhysicalSynthesizer(
-        MAPPER_ROOT,
-        SynthesisConfig(
-            material=audio_meta.material,
-            mechanism=audio_meta.mechanism,
-            seed=int(seed),
-            mass_kg=float(audio_meta.mass_kg),
-            damping_scale=float(audio_meta.damping_scale),
-            source_gain=1.2,
-            shaker_preset=int(audio_meta.shaker_preset),
-            texture_cutoff_hz=float(audio_meta.texture_cutoff_hz),
-        ),
-    )
-    try:
-        wave = np.concatenate(
-            [
-                synth.push(
-                    event_train[index : index + 4800],
-                    inputs[index : index + 4800],
-                )
-                for index in range(0, count, 4800)
-            ]
-        )
-    finally:
-        synth.close()
-    return waveform_to_causal_logmel(wave, total_steps, sr=SR)
-
-
-def _valid_impulses(
-    impulses: list[tuple[float, float, str]],
-    duration_s: float,
-) -> list[tuple[float, float]]:
-    return [
-        (float(time_s), float(energy))
-        for time_s, energy, _ in impulses
-        if 0.0 <= time_s < duration_s and energy > 0.0
-    ]
+    """Convert the same PBR listener waveform used in preview to Log-Mel."""
+    events = _events(impulses, impacts)
+    wave, *_ = render_contacts(audio_meta, duration_s, seed, events, friction)
+    return waveform_to_causal_logmel(wave, total_steps)

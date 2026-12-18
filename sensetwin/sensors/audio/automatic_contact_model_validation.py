@@ -141,6 +141,14 @@ def summary_vectors(summary):
 
 
 def summary_scalars(summary):
+    from .automatic_contact_measures import measures
+
+    for name, value in measures(summary).items():
+        nonnegative(value, f"summary {name}")
+    _required_scalars(summary)
+
+
+def _required_scalars(summary):
     for name in ("normal_impulse_ns", "friction_work_j", "slip_distance_m"):
         nonnegative(getattr(summary, name), f"summary {name}")
 

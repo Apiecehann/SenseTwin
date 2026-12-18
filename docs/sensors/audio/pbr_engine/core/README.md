@@ -2,6 +2,18 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
+## Mechanism evidence
+
+Each canonical pair carries time-aligned sliding, rolling and spin evidence. Relative translational speed and angular speeds describe motion. Nonnegative dissipated work bounds excitation. The three contributions are additive and their total is a summary. Impact energy belongs to a separate event. Supply independent tracks and events to [render](../render/README.md#contact-drive).
+
+```mermaid
+flowchart LR
+    W[Work and speed tracks] --> O[Observation]
+    E[Impact events] --> O --> R[Render]
+```
+
+## Core ownership
+
 ```mermaid
 flowchart LR
     CONST[constants] --> ALL[every engine module]
@@ -69,7 +81,7 @@ flowchart LR
 
 The observation may additionally carry independent `ContinuousFrictionSource` records. Each source names one acoustic contact pair, its causal sample-aligned contact geometry, measured normal load, tangential traction and power, slip and material identity. A stable `source_id` follows the canonical pair across recontacts; `segment_id` identifies the producer segment, including a change of acoustic port or compiled graph. Each `(source_id, segment_id)` identifies exactly one emitted source, so `source_id` alone is not unique. Positions and forces remain world-space evidence, while member and port identities address group-space acoustic geometry.
 
-Schema-v5 automatic batches additionally carry per-member start/end linear and angular motion. That evidence qualifies impacts before strike construction: known closing motion and passive-member change are required, while sustained velocity without a transient change remains a `push_onset`. The producer classifies explicit passive, static and actuated member roles and projects their motion along the canonical port-A-to-port-B normal. Core treats this as producer evidence crossing the observation boundary; it does not infer motion from force or synthesize missing v4 motion. Bounded render windows retain absolute sample time and only the configured pre-roll/tail needed by physics and retarded listener evaluation.
+Automatic batches carry per-member start/end linear and angular motion. That evidence qualifies impacts before strike construction: known closing motion and passive-member change are required, while sustained velocity without a transient change remains a `push_onset`. The producer classifies explicit passive, static and actuated member roles and projects their motion along the canonical port-A-to-port-B normal. Core treats this as producer evidence crossing the observation boundary; it does not infer motion from force or synthesize missing motion. Bounded render windows retain absolute sample time and only the configured pre-roll/tail needed by physics and retarded listener evaluation.
 
 ```mermaid
 flowchart LR
@@ -78,7 +90,7 @@ flowchart LR
     OBS --> REN["render<br/>automatic pairwise modal ledger<br/>legacy/statistical pressure budget"]
 ```
 
-A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force and the source normal act on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Render adapts an authored hold to that source orientation even when its port pair is stored in reverse order; a missing hold normal falls back to the source normal. Source geometry declares exactly one world or body-local position track, and render reuses the shared contact-position adapter rather than assuming world coordinates. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. The active render span retains the union of positive sampled power and nonzero sampled traction, so leading or terminal zero-power force remains visible to the renderer's funding audit instead of being trimmed away. Core does not classify contacts, join materials, compile graphs, choose material fallbacks or own energy accounting. The [render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) assigns automatic pairwise work to object-level modal ledgers and treats microphones as pure readout; legacy/statistical pressure-budget behavior is unchanged. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
+A stable `source_id` may span several recontact segments; each `(source_id, segment_id)` pair is unique. Tangential force and the source normal act on `member_b`/`port_b`, with the opposite reaction on `member_a`/`port_a`, matching the existing contact-record drive convention. Render adapts an authored hold to that source orientation even when its port pair is stored in reverse order; a missing hold normal falls back to the source normal. Source geometry declares exactly one world or body-local position track, and render reuses the shared contact-position adapter rather than assuming world coordinates. Optional member pose tracks state their frame explicitly; automatic producers use group-frame acoustic member poses, while other callers may provide world poses. Core owns immutable track validation and prefix-causal zero-order-hold resampling. The active render span retains the union of positive sampled power and nonzero sampled traction, so leading or terminal zero-power force remains visible to the renderer's funding audit instead of being trimmed away. Core does not classify contacts, join materials, compile graphs, choose material fallbacks or own energy accounting. The [render boundary](../render/README.md#automatic-pairwise-modal-energy-ledger) assigns automatic pairwise work to object-level modal ledgers and treats microphones as pure readout; legacy/statistical pressure-budget behavior is unchanged. The legacy global continuous channels remain available for older observations; they are not a substitute for pair identity in automatic acoustic mode.
 
 The audio automatic-contact producer and render share the bounded friction chunk and canonical pair-evidence contract in `core/friction_stream.py`. Core owns row adaptation and aggregation; the producer owns window grouping, while render consumes only the shared contract. This keeps render independent of the audio producer and preserves one aggregation authority.
 

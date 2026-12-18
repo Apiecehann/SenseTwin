@@ -13,6 +13,7 @@ from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
 
 from ...core.flow import StageFinished
+from ..listener import active_listener
 
 
 def _stage_slide_fields(self, state):
@@ -114,3 +115,16 @@ def _stage_slide_render(self, state):
         state.speed = np.where(trav > 0.0, trav, state.slip_48k)
     elif not state.measured_power and state.has_load and len(state.speed) == state.n:
         state.power = np.maximum(0., state.friction_mu * state.load_48k * state.speed)
+
+
+def surface_work(work, plan, apply_share):
+    return work * plan.plate_work_share if apply_share else work
+
+
+def surface_pressure(state, work, friction):
+    """Keep delayed arrivals from a metered rolling source."""
+    spatial = active_listener.get() is not None
+    delayed = state.measured_power and spatial
+    if state.rolling and not delayed:
+        return np.where(work > 0., friction, 0.)
+    return friction

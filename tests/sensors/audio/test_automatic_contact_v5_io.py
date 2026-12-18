@@ -1,4 +1,4 @@
-"""Version-5 bounded roundtrip, replay and framed-spool recovery tests."""
+"""Version-6 bounded roundtrip, replay and framed-spool recovery tests."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -18,9 +18,7 @@ from sensetwin.runtime.telemetry import (
 from sensetwin.sensors.audio.automatic_contact_io import (
     open_automatic_contacts, save_automatic_contacts,
 )
-from tests.sensors.audio.automatic_contact_reader_fixtures import (
-    save_automatic_contacts_v4,
-)
+from tests.sensors.audio.test_automatic_contact_v4_io import _read, _rewrite
 from sensetwin.sensors.audio.automatic_contact_motion import (
     build_state_motion_record,
 )
@@ -34,12 +32,12 @@ from tests.sensors.audio.test_automatic_contact_v4_io import _capture, _impact
 from tests.sensors.audio.test_automatic_contact_streaming import Batch
 
 
-def test_v5_roundtrip_and_reopen_are_bounded(tmp_path):
+def test_v6_roundtrip_and_reopen_are_bounded(tmp_path):
     captures = (batch(0), batch(1, (contact(),)), batch(2, (contact(),)))
-    path = tmp_path / "v5.npz"
+    path = tmp_path / "v6.npz"
     save_automatic_contacts(cfg(), captures, path)
     reader = open_automatic_contacts(path)
-    assert reader.schema_version == 5
+    assert reader.schema_version == 6
     assert len(reader.manifest["policy_hash"]) == 64
     assert len(reader.manifest["code_hash"]) == 64
     assert "source_observation_hash" in reader.manifest
@@ -50,8 +48,8 @@ def test_v5_roundtrip_and_reopen_are_bounded(tmp_path):
     assert len(reader.iter_batches().__next__().contacts) == 0
 
 
-def test_v5_empty_and_single_last_row_roundtrip(tmp_path):
-    path = tmp_path / "v5.npz"
+def test_v6_empty_and_single_last_row_roundtrip(tmp_path):
+    path = tmp_path / "v6.npz"
     save_automatic_contacts(cfg(), (), path)
     assert tuple(open_automatic_contacts(path).iter_batches()) == ()
     save_automatic_contacts(cfg(), (batch(7, (contact(),)),), path)
@@ -61,7 +59,7 @@ def test_v5_empty_and_single_last_row_roundtrip(tmp_path):
     assert restored[0].contacts[0].shape0 == 0
 
 
-def test_v5_member_motion_includes_static_body_and_real_delta(tmp_path):
+def test_v6_member_motion_includes_static_body_and_real_delta(tmp_path):
     states = {"A": {"v_m_s": (1, 0, 0), "omega_rad_s": (0, 0, 0)},
               "B": {"v_m_s": (0, 0, 0), "omega_rad_s": (0, 0, 0)}}
     record = build_state_motion_record(states, states, 0.02)
@@ -73,7 +71,7 @@ def test_v5_member_motion_includes_static_body_and_real_delta(tmp_path):
     assert len(restored.member_motion.members) == 2
 
 
-def test_v5_impact_motion_columns_roundtrip(tmp_path):
+def test_v6_impact_motion_columns_roundtrip(tmp_path):
     run = _impact()
     changed = replace(
         run, first_positive_relative_normal_speed_m_s=1.25,
@@ -90,25 +88,28 @@ def test_v5_impact_motion_columns_roundtrip(tmp_path):
     assert restored.pair_impact_runs == (changed,)
 
 
-def test_v4_reader_is_lazy_and_marks_missing_motion(tmp_path):
+def test_v4_reader_rejects_missing_motion(tmp_path):
     path = tmp_path / "v4.npz"
-    save_automatic_contacts_v4(cfg(), (batch(0), batch(1)), path)
-    reader = open_automatic_contacts(path)
-    assert reader.schema_version == 4
-    assert all(item.member_motion is None for item in reader.iter_batches())
-    assert reader.manifest["schema_version"] == 4
+    save_automatic_contacts(cfg(), (batch(0), batch(1)), path)
+    header, rows = _read(path)
+    header["schema_version"] = 4
+    for item in header["batches"]:
+        item.pop("member_motion")
+    _rewrite(path, header, rows)
+    with pytest.raises(ValueError, match="schema_version"):
+        open_automatic_contacts(path)
 
 
-def test_v4_dict_motion_is_preserved_and_marked_pose_fd(tmp_path):
+def test_v6_dict_motion_preserves_source(tmp_path):
     states = {"A": {"v_m_s": (1, 0, 0), "omega_rad_s": (0, 0, 0)}}
     record = build_state_motion_record(states, states, 0.02)
     from dataclasses import asdict
     original = SimpleNamespace(**{**vars(batch(0)),
                                   "member_motion": asdict(record)})
     path = tmp_path / "v4-motion.npz"
-    save_automatic_contacts_v4(cfg(), (original,), path)
+    save_automatic_contacts(cfg(), (original,), path)
     restored = next(open_automatic_contacts(path).iter_batches())
-    assert restored.member_motion.source == "pose_fd"
+    assert restored.member_motion.source == record.source
     assert restored.member_motion.members[0].end_v_m_s == (1, 0, 0)
 
 
@@ -189,7 +190,7 @@ def test_runtime_spool_save_recovers_sequence(tmp_path):
 
 
 @pytest.mark.parametrize("include_occupancy", (True, False))
-def test_production_batch_member_motion_survives_spool_and_v5(
+def test_production_batch_member_motion_survives_spool_and_v6(
         tmp_path, include_occupancy):
     from dataclasses import replace
     from sensetwin.sensors.audio.automatic_contact_motion import (
@@ -215,7 +216,9 @@ def test_production_batch_member_motion_survives_spool_and_v5(
         1.0, 0.0, 0.01, "body_state"),))
     summary = PairAcousticSummary(
         0, 0, 1, 1, 1, 0, 0, 0, 1.0, (0.0, 0.0, 0.0),
-        0.0, 0.0, 1.0, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), 1)
+        0.0, 0.0, 1.0, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), 1,
+        rolling_work_j=0.0, spin_work_j=0.0, slip_speed_m_s=0.0,
+        rolling_speed_rad_s=0.0, spin_speed_rad_s=0.0)
     captured = replace(
         batch, member_motion=motion, pair_summaries=(summary,))
     payload = record_batch_payload(captured)
@@ -231,6 +234,10 @@ def test_production_batch_member_motion_survives_spool_and_v5(
         "event", "automatic_contact.batch", seq=0,
         fields=tuple(payload.items())))
     spool.close()
+    if not include_occupancy:
+        with pytest.raises(ValueError, match="pair_summary_occupancy"):
+            tuple(spool_batches(root, iter_spool_records))
+        return
     recovered = tuple(spool_batches(root, iter_spool_records))
     assert recovered[0].member_motion == motion
     assert recovered[0].pair_summaries[0].occupancy_packed_bits == 1

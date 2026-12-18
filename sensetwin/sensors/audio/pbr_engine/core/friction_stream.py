@@ -6,10 +6,12 @@ import math
 
 import numpy as np
 
+from .friction_motion import AngularMotion, angular_fields, validate_power
+
 _BOUNDARY_TOLERANCE_S = 1.e-12
 
 @dataclass(frozen=True)
-class MemberFrictionRow:
+class MemberFrictionRow(AngularMotion):
     """Normalized immutable friction evidence with interval semantics."""
     source_id: str
     segment_id: str
@@ -30,6 +32,7 @@ class MemberFrictionRow:
     member_a_poses_xyzw: tuple | None = None
     member_b_poses_xyzw: tuple | None = None
     power_evidence: str = "point"
+    texture_cutoff_hz: float = 0.0
 
     @property
     def pair(self) -> tuple[str, str]:
@@ -114,7 +117,9 @@ def _normalized_row(row) -> MemberFrictionRow:
         port_a=ports[0], port_b=ports[1],
         member_a_poses_xyzw=_value(row, "member_a_poses_xyzw", None),
         member_b_poses_xyzw=_value(row, "member_b_poses_xyzw", None),
-        power_evidence=_value(row, "power_evidence", "point"))
+        power_evidence=_value(row, "power_evidence", "point"),
+        texture_cutoff_hz=_value(row, "texture_cutoff_hz", 0.0),
+        **angular_fields(row))
 
 
 def _validate_row(row):
@@ -125,7 +130,7 @@ def _validate_row(row):
     for vector in vectors:
         _validate_vector(vector)
     _validate_poses(row)
-    _validate_power(row)
+    validate_power(row)
 
 
 def _validate_interval(row):
@@ -141,34 +146,6 @@ def _validate_scalars(row):
         if not math.isfinite(value) or value < 0.0:
             raise ValueError(
                 "Friction scalars must be finite and non-negative")
-
-
-def _validate_power(row):
-    _validate_power_evidence(row.power_evidence)
-    if row.power_evidence == "interval_integrated":
-        _validate_integrated_power(row)
-        return
-    traction = math.sqrt(sum(value * value
-                             for value in row.tangential_force_world_n))
-    work = traction * row.slip_speed_m_s
-    if row.power_w > 0.0 and not math.isclose(
-            row.power_w, work, rel_tol=1.e-3, abs_tol=1.e-12):
-        raise ValueError(
-            "Friction power must equal tangential force times slip")
-
-
-def _validate_power_evidence(marker):
-    if marker not in ("point", "interval_integrated"):
-        raise ValueError("Unknown friction power evidence marker")
-
-def _validate_integrated_power(row):
-    if row.power_w <= 0.0:
-        return
-    traction = math.sqrt(sum(value * value
-                             for value in row.tangential_force_world_n))
-    if traction <= 0.0 or row.slip_speed_m_s <= 0.0:
-        raise ValueError(
-            "Integrated friction power requires traction and slip")
 
 
 def _validate_vector(vector):

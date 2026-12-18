@@ -6,6 +6,8 @@ import math
 
 import numpy as np
 
+from .automatic_contact_friction_motion import block_motion
+
 _TIME_TOLERANCE_S = 1.0e-9
 
 
@@ -70,7 +72,8 @@ def _extend_inert(first, second):
     return replace(
         first, end_s=second.end_s, power_w=0.0, normal_load_n=load / duration,
         tangential_force_world_n=tuple(value / duration for value in tangent),
-        slip_speed_m_s=slip / duration, slip_distance_m=slip)
+        slip_speed_m_s=slip / duration, slip_distance_m=slip,
+        **block_motion((first, second), duration))
 
 
 def _contiguous(first, second):
@@ -99,8 +102,9 @@ def _block_row(group):
         first, end_s=last.end_s, sample_time_s=first.start_s,
         power_w=work / duration, normal_load_n=load / duration,
         tangential_force_world_n=tuple(value / duration for value in tangent),
-        slip_speed_m_s=slip / duration, slip_distance_m=slip,
-        normal_world=normal, position_world_m=position)
+        slip_speed_m_s=_row_sum(group, "slip_speed_m_s") / duration,
+        slip_distance_m=slip, normal_world=normal, position_world_m=position,
+        **block_motion(group, duration))
 
 
 def _row_sum(group, name, axis=None):

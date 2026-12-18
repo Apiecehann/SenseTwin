@@ -8,6 +8,7 @@ import numpy as np
 from ..core.friction_stream import (
     FrictionChunk, aggregate_pair, row_from_contact,
 )
+from .friction_motion import statistical_groups
 from .listener import active_listener
 from .statistical_friction_activity import (
     activity_mask, position_track, row_tracks,
@@ -68,7 +69,8 @@ class StatisticalFrictionRenderer:
         aggregate_pair(chunk)
         rows = tuple(row_from_contact(row) for row in chunk.rows)
         for group in contact_groups(rows).values():
-            self._render_contact(chunk, tuple(group), start, stop, pcm)
+            for part in statistical_groups(self.objects, tuple(group)):
+                self._render_contact(chunk, part, start, stop, pcm)
         return pcm
 
     def _render_contact(self, chunk, rows, start, stop, pcm):
@@ -231,7 +233,7 @@ def _fragment_texture(renderer, contact, evidence, plan, tracks, start,
     seed = source_seed(
         contact.source_id, contact.segment_id, evidence.member_a,
         evidence.member_b, evidence.port_a, evidence.port_b) ^ renderer.seed
-    cutoff = _texture_cutoff(plan)
+    cutoff = _texture_cutoff(plan, tracks["cutoff"][first])
     origin = renderer._sample_origin
     values = texture_window(
         seed, start + origin - _CONTEXT, start + origin + stop - first,
@@ -239,9 +241,9 @@ def _fragment_texture(renderer, contact, evidence, plan, tracks, start,
     return amplitude * math.sqrt(float(tracks["P"][first])) * values
 
 
-def _texture_cutoff(plan):
+def _texture_cutoff(plan, cutoff=0.0):
     """Spatial correlation sets the band; measured slip sets sqrt(P)."""
-    return max(20.0, float(plan.cutoff_hz))
+    return max(20.0, min(float(plan.cutoff_hz), cutoff or np.inf))
 
 
 def _context_positions(contact, start, stop, sample_rate, renderer):

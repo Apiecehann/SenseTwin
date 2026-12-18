@@ -6,6 +6,7 @@ import numpy as np
 from ...physics.bodies import BodyGeometrySpec
 from ...core.constants import SR
 from ..listener import active_listener
+from .slide import surface_pressure, surface_work
 from ..pressure_budget import pcm_samples
 from ...physics.slide import compile_two_body_slide_plan
 from ...physics.impact import compile_two_body_impact_plan
@@ -201,8 +202,7 @@ def _surface_plans(state):
 def _render_surface(self, state, surface_plan, work, apply_pw_share,
                     normal_share):
     """Render one slide surface and unload at a seam crossing."""
-    if apply_pw_share:
-        work = work * surface_plan.plate_work_share
+    work = surface_work(work, surface_plan, apply_pw_share)
     if not np.any(work > 0.):
         return
     friction = self._principled_slide(
@@ -211,10 +211,7 @@ def _render_surface(self, state, surface_plan, work, apply_pw_share,
     if state.is_seam_cross:
         overlap = 1.-state.seam_before
         friction = _seam_unload(state, friction, overlap, surface_plan)
-    if state.rolling:
-        state.audio += np.where(work > 0., friction, 0.)
-    else:
-        state.audio += friction
+    state.audio += surface_pressure(state, work, friction)
 
 
 def _finalize_rail(self, state):

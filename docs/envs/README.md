@@ -54,7 +54,7 @@ Read [sim2real_bench/rendering.md](sim2real_bench/rendering.md) for the dataset 
 
 ## Optional device audio source
 
-`SensorsCfg.audio_source` is `None` by default. An `AudioSourceCfg` opts one observed `kind: audio` sensor into the [bounded source coordinator](../sim/audio/README.md#bounded-step-coordinator); this integration deliberately supports one source-to-sensor binding rather than inventing multi-microphone routing. Its material and impulse-threshold settings default to `None`, which inherits the selected sensor's `audio_material` and `impulse_force_threshold_n`; an explicit value overrides only that setting. The policy group, recording read and environment step explicitly demand preparation for the current physics step. The first demand acquires pre-step device force, speed and world pose once; later demands reuse its `(step id, reset generation)` cache. The policy's native audio group returns the Torch view, while `read_sensed` explicitly consumes the coordinator's host view for recording. Legacy `AudioSensor.ingest` remains the default path and keeps its existing NumPy behavior, including the shared excitation and numerical-boundary contract.
+`SensorsCfg.audio_source` is `None` by default. An `AudioSourceCfg` opts one observed `kind: audio` sensor into the [bounded source coordinator](../sim/audio/README.md#bounded-step-coordinator); this integration deliberately supports one source-to-sensor binding rather than inventing multi-microphone routing. Its material and impulse-threshold settings default to `None`, which inherits the selected sensor's `audio_material` and `impulse_force_threshold_n`; an explicit value overrides only that setting. This pre-step source feeds diagnostics. The [live observer](../sensors/audio/README.md#contact-audio) supplies pressure-derived features to both policy and recording.
 
 ```mermaid
 flowchart LR
@@ -63,9 +63,7 @@ flowchart LR
     PRE --> RT["AudioStepRuntime<br/>step id + reset generation"]
     RT --> SRC["sim.audio source"]
     SRC --> MIC["AudioSensor device sampler"]
-    MIC --> POL["policy native audio group<br/>Torch view · no D2H"]
-    MIC --> HOST["explicit host_view"]
-    HOST --> REC["read_sensed recording values"]
+    MIC --> DIAG[Diagnostic views]
     RESET["environment reset"] --> RT
 ```
 
@@ -88,7 +86,7 @@ flowchart LR
     RT --> ART["episode artifact<br/>manifest + raw numeric evidence"]
     RT --> TEL["injected telemetry<br/>ordered event · friction · motion · cache"]
     ART --> AUDIO["offline automatic-contact producer"]
-    OBSART["observation artifact format v3<br/>forward-only event/frame streams"] --> OBS
+    OBSART["observation artifact format v4<br/>forward-only event/frame streams"] --> OBS
     AUDIO --> OBS["acoustic observation<br/>holds · supports · preloads · pair sources · diagnostics"]
     OBS --> ENV["environment observations and recording"]
     OBS --> PBR["offline automatic pairwise render<br/>modal energy ledger → microphone readout"]
@@ -174,3 +172,15 @@ flowchart LR
 The optional task setting `grasp_contact_force_max` caps measured contact force. When absent, Panda retains the corresponding hardware effort ceiling as its contact fallback; Robotiq does not inherit an effort ceiling as a contact limit. An explicit ceiling must be finite and greater than the derived grasp threshold. Actual computed finger effort is checked against the active finger's hardware effort ceiling; fake and legacy environments without computed torque use spring load for that comparison. Non-finite contact, spring-load, or effort measurements and invalid published limits fail closed immediately. A single jaw must exceed its contact ceiling for three consecutive control steps before that violation opens the gripper; a safe sample clears that jaw's debounce count without clearing the other jaw's count. The trip opens the gripper on its triggering control step, latches a reason, and marks the close complete; later safe samples cannot clear it.
 
 An all-failed batch terminates at the open close without entering lift. In a mixed batch, successful environments may continue through the shared phase schedule while failed environments hold their measured arm pose and remain open. Close entry and reset clear the per-jaw contact-seen latch, contact history, contact-limit debounce count, failure reasons, and resolved safety limits. Pad-equipped runs retain the existing per-pad depth criterion without an endpoint gate and do not take the bare-finger safety-trip path.
+
+## Online contact audio
+
+`sensed.py` dispatches observations. `sensed_geometry.py` owns multiview fusion and `audio_sensed.py` owns live microphone routing. The Sonic Collide observer binds a single Newton world to the [audio sensor](../sensors/audio/) before collection. Training and recording share the current causal result. A different scene needs its own observer before requesting audio.
+
+```mermaid
+flowchart LR
+    N[Solved interval] --> A[Contact audio]
+    O[Scene observer] --> A
+    A --> R[Recording]
+    A --> P[Policy]
+```

@@ -10,9 +10,6 @@ from .newton_contact_accumulator_schema import (
 )
 from .newton_contact_accumulator_substep_staging import SubstepForceStaging
 
-_SCRATCH = {"normal": wp.float32, "tangent": wp.vec3,
-            "work": wp.float32, "slip": wp.float32}
-
 
 class SubstepCaptureMixin:
     """Generate pair-substep records without per-substep host sync."""
@@ -22,10 +19,6 @@ class SubstepCaptureMixin:
             name: wp.zeros(self.substep_force_capacity, dtype=dtype,
                            device=self.device)
             for name, dtype, _fill in SUBSTEP_SPECS}
-        self._substep_scratch = {
-            name: wp.zeros(self.pair_capacity, dtype=dtype,
-                           device=self.device)
-            for name, dtype in _SCRATCH.items()}
         self._substep_count = wp.zeros(1, dtype=wp.int32, device=self.device)
         self._substep_order = wp.zeros(
             self.substep_force_capacity, dtype=wp.int32, device=self.device)
@@ -33,7 +26,8 @@ class SubstepCaptureMixin:
             1, dtype=wp.float64, device=self.device)
         self._substep_sample = wp.full(
             1, -1, dtype=wp.int32, device=self.device)
-        self._substep_overflow = wp.zeros(1, dtype=wp.int32, device=self.device)
+        self._substep_overflow = wp.zeros(
+            1, dtype=wp.int32, device=self.device)
         self._substep_staging = SubstepForceStaging(
             self.device, self.substep_force_capacity)
 
@@ -47,35 +41,7 @@ class SubstepCaptureMixin:
         self._substep_start.zero_()
         self._substep_sample.fill_(-1)
 
-    def _capture_substeps(self, contacts, state, substep_index, dt):
-        self._clear_substep_values()
-        self._accumulate_substep_rows(contacts, state, dt)
-        self._record_substep_pairs(contacts, state, substep_index, dt)
-
-    def _clear_substep_values(self):
-        wp.launch(
-            substeps.clear_substep_pair_values, dim=self.pair_capacity,
-            inputs=list(self._substep_scratch.values()), device=self.device,
-        )
-
-    def _accumulate_substep_rows(self, contacts, state, dt):
-        wp.launch(
-            substeps.accumulate_substep_rows,
-            dim=contacts.rigid_contact_max,
-            inputs=[
-                contacts.rigid_contact_count, contacts.rigid_contact_shape0,
-                contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
-                contacts.rigid_contact_point1, contacts.rigid_contact_normal,
-                contacts.force, self.shape_body, self.shape_world,
-                state.body_q, state.body_qd, self.pair_capacity, dt,
-                self.states, *(self._arrays[name] for name in (
-                    "world", "shape0", "shape1")),
-                *self._substep_scratch.values(),
-            ],
-            device=self.device,
-        )
-
-    def _record_substep_pairs(self, contacts, state, substep_index, dt):
+    def _record_substep_pairs(self, contacts, state, dt):
         wp.launch(
             substeps.record_substep_pairs, dim=self.pair_capacity,
             inputs=[
@@ -88,7 +54,7 @@ class SubstepCaptureMixin:
                 contacts.rigid_contact_normal, contacts.force,
                 self.shape_body, self.shape_world,
                 state.body_q, state.body_qd, self.first_row,
-                *self._substep_scratch.values(),
+                self._substep_impulse, *self._motion,
                 self.substep_force_capacity, self._substep_count,
                 self._substep_overflow,
                 *(self._substep_arrays[name]

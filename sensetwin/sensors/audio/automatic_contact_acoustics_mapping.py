@@ -1,6 +1,10 @@
 """Map and aggregate current shape-pair summaries onto bilateral ports."""
 from dataclasses import dataclass, replace
 
+from .automatic_contact_event_merge import (
+    merge_automatic_contact_events as merge_automatic_contact_events,
+)
+from .automatic_contact_measures import measures, merge_measures
 from .automatic_contact_impact_evidence import impact_candidates
 from .automatic_contact_geometry import dot, member_frame, scale, unit
 from .automatic_contact_mapping import (
@@ -47,6 +51,11 @@ class MappedPairSummary:
     material_b: str
     member_a_poses_xyzw: tuple[float, ...]
     member_b_poses_xyzw: tuple[float, ...]
+    rolling_work_j: float
+    spin_work_j: float
+    slip_speed_m_s: float
+    rolling_speed_rad_s: float
+    spin_speed_rad_s: float
     impact_candidates: tuple[object, ...] = ()
     mass_a: float = 0.0
     mass_b: float = 0.0
@@ -93,6 +102,12 @@ def _map_or_diagnose(summary, placed, registry, policy, batch, rows,
         _append_summary_row(summary, placed, registry, policy, batch,
                             unresolved, ignored, unsupported, objects, rows)
         return
+    _map_occupied_runs(summary, runs, placed, registry, policy, batch, rows,
+                       unresolved, ignored, unsupported, objects)
+
+
+def _map_occupied_runs(summary, runs, placed, registry, policy, batch, rows,
+                       unresolved, ignored, unsupported, objects):
     mapped, representative = map_runs(
         summary, runs, _map_one, placed, registry, policy, batch)
     if mapped is None:
@@ -178,7 +193,7 @@ def _record(summary, shapes, match, batch, first, registry, policy):
         representative_duration(occupancy), "", "",
         _member_pose(batch, registry, a.member_id, policy),
         _member_pose(batch, registry, b.member_id, policy),
-        ())
+        **measures(summary))
 def _member_pose(batch, reg, member, policy):
     bodies = {b for b, n in reg.body_members.items() if n == member}
     poses = tuple(pose for pose in batch.event_body_poses
@@ -237,7 +252,7 @@ def _merge(first, second):
         friction_work_j=first.friction_work_j + second.friction_work_j,
         slip_distance_m=first.slip_distance_m + second.slip_distance_m,
         last_offset=max(first.last_offset, second.last_offset),
-        occupancy=occupancy,
+        occupancy=occupancy, **merge_measures(first, second),
         impact_candidates=first.impact_candidates + second.impact_candidates)
 
 def material_hints(objects, port_a, port_b):
@@ -256,52 +271,3 @@ def _material(objects, reference):
     if not isinstance(material, str) or not material.strip():
         raise ValueError(f"port {reference!r} has no acoustic material")
     return material
-
-def merge_automatic_contact_events(existing, generated, sustained,
-                                   diagnostics=None):
-    """Replace measured matches and suppress only unique sustained jitter."""
-    diagnostics = {} if diagnostics is None else diagnostics
-    outcomes = {"keep": [], "replace": [], "suppress": [], "ambiguous": []}
-    for event in existing:
-        outcomes[_event_action(event, generated, sustained)].append(event)
-    diagnostics.update(
-        replaced_events=outcomes["replace"],
-        suppressed_events=outcomes["suppress"],
-        ambiguous_events=outcomes["ambiguous"])
-    return tuple(sorted((*outcomes["keep"], *outcomes["ambiguous"],
-                         *generated), key=lambda event: event.time_s))
-
-def _event_action(event, generated, sustained):
-    action = _unique_action(_generated_matches(event, generated), "replace")
-    if action != "keep":
-        return action
-    return _unique_action(_sustained_matches(event, sustained), "suppress")
-
-def _unique_action(matches, unique):
-    return (unique if len(matches) == 1 else
-            "ambiguous" if len(matches) > 1 else "keep")
-
-def _generated_matches(event, generated):
-    pair = _event_pair(event)
-    if pair is None:
-        return ()
-    return tuple(item for item in generated
-                 if tuple(sorted((item.contact.port_a,
-                                  item.contact.port_b))) == pair
-                 and abs(item.time_s - event.time_s) <= (
-                     item.contact.duration_s or 1.0e-9) + 1.0e-12)
-
-def _sustained_matches(event, sustained):
-    pair = _event_pair(event)
-    if pair is None:
-        return ()
-    return tuple(item for item in sustained
-                 if (item.port_a, item.port_b) == pair
-                 and item.start_s - 1.0e-12 <= event.time_s
-                 <= item.end_s + 1.0e-12)
-
-def _event_pair(event):
-    contact = event.contact
-    if contact is None or not contact.port_a or not contact.port_b:
-        return None
-    return tuple(sorted((contact.port_a, contact.port_b)))

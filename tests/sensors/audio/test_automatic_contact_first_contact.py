@@ -19,7 +19,9 @@ from sensetwin.sensors.audio.automatic_contact_impact_closing import (
 from sensetwin.sensors.audio.automatic_contact_impact_motion import (
     MotionView, batch_motion,
 )
-from sensetwin.sensors.audio.automatic_contact_io import open_automatic_contacts
+from sensetwin.sensors.audio.automatic_contact_io import (
+    open_automatic_contacts,
+)
 from sensetwin.sensors.audio.automatic_contact_impact_stream import (
     MotionImpactDetector,
 )
@@ -34,6 +36,12 @@ from tests.sensors.audio.automatic_contact_v4_fixtures import member
 from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
     Sink, impact_events, moving,
 )
+
+
+def test_impact_detection_requires_motion():
+    error = "v6 impact detection requires member_motion"
+    with pytest.raises(ValueError, match=error):
+        batch_motion(SimpleNamespace())
 
 
 def _zero_speed(item):

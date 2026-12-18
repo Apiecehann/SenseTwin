@@ -2,6 +2,23 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
+## Contact drive
+
+Measured rolling power gates excitation at emission time. Listener pressure can arrive after a short powered interval has ended because propagation and modal decay take time.
+
+Render measured friction alongside accepted impacts. Advance existing vibration through unpowered intervals without fresh friction drive. A retained force sample can support auditing but cannot fund excitation. Preserve state across windows and apply each impact once. Microphones share the same source energy budget.
+
+```mermaid
+flowchart LR
+    W[Measured dissipation] --> F[Powered friction]
+    F --> B[Modal state]
+    E[Impact] --> B
+    B -->|decay| B
+    B --> P[Listener pressure]
+```
+
+## Spatial rendering
+
 `render_spatial_48k` returns `(n_mics, n_samples)` in stable microphone order. That public signature, float32 output and metadata remain unchanged by the approved oneTBB refactor and uniform-push optimization. Each channel serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including listener `ContextVar`, registered-source and `ComponentRadiationCache` dependencies, before native submission. The renderer binds its `NativeBatch` through `native_batch_scope` so moving retarded geometry also uses the production C++/oneTBB path. Prepared observations continue to reuse read-only source plans. Automatic pairwise rendering keeps its modal energy ledger and native forced SI drive rather than the legacy pressure budget. The production native boundary is the generic synchronous `sdt_pbr_run_jobs` ABI described below; the 13 legacy production exports are removed.
 
 ```mermaid
@@ -256,7 +273,7 @@ flowchart LR
 
 The allowance is reserved before PCM commit from the compiled plan's texture-branch efficiency and the chunk's measured work. After microphone projection, the ledger measures the samples' actual full-space radiated energy and scales them only if they exceed the pair's remaining acoustic allowance; release-held samples consume that same allowance. The [rendering formulas](physics.md#material-pair-pressure-calibration-and-allowance) define the calibration, PCM energy and cap.
 
-Activity is causal and measured. Excitation turns on only when sampled power, tangential force, normal load and slip all satisfy their thresholds; explicit no-slip grip evidence can suppress a finger/specimen pair. Zero power with nonzero force remains visible to the energy audit. A render window counts as active friction only when its flattened measured source rows report positive `active_samples`; chunk presence or a default active flag is insufficient. Before this aggregation, render-window classification excludes rows with power at or below `1e-12 W` or slip speed at or below `1e-6 m/s`; the existing strictly positive normal-load and tangential-force conditions still apply. These floors apply only to active-window metrics, not the friction energy ledger or impact thresholds. Release and contiguous-run accounting remain the responsibility of the incremental render-session metrics. Active-friction acceptance requires at least two active windows, one contiguous active run and an active-window digital-silence fraction no greater than 0.25. Active RMS and peak are reported for diagnosis without loudness bands; these are engineering evidence gates, not absolute-pressure calibration.
+Measured activity follows the powered mechanism. Rolling and spin can contribute with zero slip. Keep nonzero force at zero power visible to the audit. Release and contiguous-run accounting remain the responsibility of the incremental render-session metrics. Active-friction acceptance requires at least two active windows, one contiguous active run and an active-window digital-silence fraction no greater than 0.25. Active RMS and peak are reported for diagnosis without loudness bands; these are engineering evidence gates, not absolute-pressure calibration.
 
 ### Non-periodic statistical texture
 
@@ -280,7 +297,7 @@ Membership weights distribute each incumbent or entering group's share from comp
 
 ```mermaid
 flowchart LR
-    ROWS["measured source rows<br/>power · load · slip"] --> MEMBERSHIP["bounded active membership<br/>onset + duration + power"]
+    ROWS["measured mechanism power and motion"] --> MEMBERSHIP["bounded active membership"]
     POWER["measured row power × duration"] --> MEMBERSHIP
     MEMBERSHIP --> STATES["incumbent / entering states"]
     STATES --> BLEND["raised-cosine membership blend"]
@@ -349,7 +366,7 @@ Isolated measured impacts compile only the contact components reachable from the
 
 Energy accounting follows the modal ledger rather than a shared source pressure budget. Native forced SI drive, scalar summaries and cumulative-work checkpoints use the generic job ABI. Legacy slides without pair sources keep their previous pressure-budget accounting.
 
-Offline automatic-contact application accepts one bounded window and caches authored support-port placements per exact member pose within that apply. Repeated snapshots with unchanged pose reuse those placements; changed poses rebuild them. Production consumes sequential windows; schema-v4 writing is confined to bounded test fixtures while the production reader remains lazy. Replay audio observation artifact format v3 moves events, droplets, group-object frames and microphone frames into ordered `streams.jsonl` records and exposes a forward-only cursor with fixed overlap retention. Writers require explicit stream and audio-block iterators and exclude streaming history from the fixed manifest. Readers reject fixed microphone-frame manifests and older formats explicitly; the benchmark does not silently materialize legacy stream rows into memory. These producer and replay details do not change the renderer's observation boundary.
+Offline automatic-contact application accepts one bounded window and caches authored support-port placements per exact member pose within that apply. Repeated snapshots with unchanged pose reuse those placements; changed poses rebuild them. Production reads sequential windows lazily. Replay audio observation artifact format v4 moves events, droplets, group-object frames and microphone frames into ordered `streams.jsonl` records and exposes a forward-only cursor with fixed overlap retention. Writers require explicit stream and audio-block iterators and exclude streaming history from the fixed manifest. Readers reject fixed microphone-frame manifests and older formats explicitly; the benchmark does not silently materialize legacy stream rows into memory. These producer and replay details do not change the renderer's observation boundary.
 
 ### Bounded native friction submission
 
@@ -381,7 +398,7 @@ The benchmark requires every native distance to match the CPU reference at `rtol
 
 ### Per-step rendering boundary
 
-The current evaluation control path consumes the causal online audio features and does not invoke PBR at every control step. Online feature production therefore has no dependency on acoustic render completion. When a caller requests current-core PBR alongside control, `RenderSession.render_core` renders only the step's core without waiting for pre-roll or a future decay tail; the caller advances the absolute cursor and can submit the bounded render work asynchronously. Offline full-clip acceptance still uses the streaming window/session path below.
+Current-core rendering uses only the available control interval. The caller preserves the absolute sample cursor and modal state. Offline collection and replay share the same causal source clock across streaming windows.
 
 ```mermaid
 flowchart LR
@@ -426,7 +443,7 @@ The render manifest binds the apply manifest by path/hash and reports sample/cha
 
 ### Sonic Collide setup and full-render benchmark
 
-`scripts/benchmark_sonic_collide.py` opens lazy v4/v5 contact and observation artifacts, streams automatic-contact application into ordered telemetry, and either reports setup metrics, performs an apply-only long-duration run, or performs the bounded full render. It does not call whole-clip contact loaders, event/friction array oracles, or `render_spatial_48k`. A worker process enforces a configurable `--cap-seconds` limit, **300 s by default**, while the parent samples CPU and GPU use; the report records the configured limit. Timed work ends when the parent receives the worker's result queue payload, not when process teardown. After receipt, cleanup allows 5 seconds for normal exit, then terminates and finally kills a lingering worker; that cleanup grace is outside measured elapsed time. A worker that exits without a payload fails, and a payload received exactly at the cap is accepted.
+`scripts/benchmark_sonic_collide.py` opens lazy versioned contact and observation artifacts, streams automatic-contact application into ordered telemetry, and either reports setup metrics, performs an apply-only long-duration run, or performs the bounded full render. It does not call whole-clip contact loaders, event/friction array oracles, or `render_spatial_48k`. A worker process enforces a configurable `--cap-seconds` limit, **300 s by default**, while the parent samples CPU and GPU use; the report records the configured limit. Timed work ends when the parent receives the worker's result queue payload, not when process teardown. After receipt, cleanup allows 5 seconds for normal exit, then terminates and finally kills a lingering worker; that cleanup grace is outside measured elapsed time. A worker that exits without a payload fails, and a payload received exactly at the cap is accepted.
 
 Full-render reports use schema `sensetwin.sonic_collide_benchmark.v6`. Metrics are measured from encoded PCM16 WAV blocks with fixed-size per-channel scalar accumulators updated incrementally over 25 ms blocks. `per_channel_sha256` identifies each channel's PCM bytes in the primary render; `repeat_run_sha256` carries the same per-channel identities from the independent repeat render. The legacy `wav.sha256` and `repeat_pcm_sha256` names remain aliases. The final remainder is shorter than 25 ms; no per-window diagnostics or duration-sized arrays are retained. The explicit path validates independent stereo peaks, motion-first impact evidence, sustained-push `push_onset` counts, positive source energy, active-friction continuity/silence, finite energy balance, explicit funding, artifact provenance, sample continuity, repeat-render determinism and the window/state ABI. Loudness, full RMS, gated RMS and active-friction levels are diagnostics without acceptance bands.
 

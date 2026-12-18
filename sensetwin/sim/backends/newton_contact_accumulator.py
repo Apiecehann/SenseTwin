@@ -19,11 +19,10 @@ from .newton_contact_accumulator_validation import (
 from .newton_contact_accumulator_schema import INVALID_NORMAL_FIELDS
 from .newton_contact_accumulator_substep_capture import SubstepCaptureMixin
 from . import newton_contact_accumulator_run_drain as run_drain
+from .newton_contact_accumulator_launch import CaptureLaunchMixin
 
-_NEXT_DEVICE_SUBSTEP = -1
 
-
-class PairAcousticAccumulator(SubstepCaptureMixin):
+class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
     """Accumulate solved contacts without host work until a summary drain."""
 
     def __init__(self, device, pair_capacity: int,
@@ -57,6 +56,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
             raise RuntimeError("acoustic pair accumulator needs shape maps")
         self.shape_body = model.shape_body
         self.shape_world = model.shape_world
+        self.body_com = getattr(model, "body_com", None)
         self.ready = True
 
     def _allocate(self):
@@ -77,6 +77,9 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
                                         device=self.device)
         self._substep_impulse = wp.zeros(
             self.pair_capacity, dtype=wp.float32, device=self.device)
+        self._motion = tuple(
+            wp.zeros(self.pair_capacity, dtype=wp.vec3, device=self.device)
+            for _ in range(3))
         self._run_arrays = {
             name: wp.full(self.impact_run_capacity, fill, dtype=dtype,
                           device=self.device)
@@ -90,11 +93,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
         self._run_indices = wp.full(
             1, 0, dtype=wp.int32, device=self.device)
         self._next_substep = None
-        self._staging = (
-            staging.PinnedPairStaging(
-                self.device, self.pair_capacity, self.impact_run_capacity)
-            if self.device.is_cuda else None
-        )
+        self._staging = self._make_staging()
         if self.capture_substeps:
             try:
                 self._allocate_substeps()
@@ -103,8 +102,23 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
                     "substep force capacity allocation failed; reduce "
                     "substep_force_capacity") from error
 
+    def _make_staging(self):
+        if self.device.is_cuda:
+            return staging.PinnedPairStaging(
+                self.device, self.pair_capacity, self.impact_run_capacity)
+        return None
+
     def capture(self, contacts, state_pre, substep_index=None, dt=0.0):
         """Capture the next device substep or an explicit sparse index."""
+        self._check_capture(contacts, state_pre, substep_index, dt)
+        self._launch_begin(contacts, substep_index, dt)
+        self._launch_rows(contacts, state_pre, dt)
+        if self.capture_substeps:
+            self._record_substep_pairs(contacts, state_pre, dt)
+        self._launch_finish(contacts, state_pre, dt)
+        self._next_substep = substep_index
+
+    def _check_capture(self, contacts, state_pre, substep_index, dt):
         if not self.ready:
             raise RuntimeError("acoustic pair accumulator is not bound")
         _checked_dt(dt)
@@ -113,12 +127,6 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
             _checked_sequence(substep_index, self._next_substep,
                               self.occupancy_substep_capacity)
         _checked_inputs(contacts, state_pre)
-        self._launch_begin(contacts, substep_index, dt)
-        self._launch_rows(contacts, state_pre, dt)
-        if self.capture_substeps:
-            self._capture_substeps(contacts, state_pre, substep_index, dt)
-        self._launch_finish(contacts, state_pre, dt)
-        self._next_substep = substep_index
 
     def seek(self, time_s, sample_index):
         """Set the exact control-interval start clock without device sync."""
@@ -126,86 +134,6 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
         if isinstance(sample_index, bool) or sample_index < 0:
             raise ValueError("sample_index must be a non-negative integer")
         self._seek_substeps(time_s, sample_index)
-
-    def _launch_begin(self, contacts, substep_index, dt):
-        clock = (_NEXT_DEVICE_SUBSTEP
-                 if substep_index is None else substep_index)
-        wp.launch(
-            kernels.begin_pair_capture, dim=self.pair_capacity,
-            inputs=[contacts.rigid_contact_max, dt, clock,
-                    self.first_row, self.first_positive_row,
-                    self.pair_capacity],
-            outputs=[*(self._drain_arrays[name] for name in (
-                "substep_count", "capture_sequence", "duration_s")),
-                self.current_substep, self._substep_impulse],
-            device=self.device,
-        )
-
-    def _launch_rows(self, contacts, state_pre, dt):
-        arrays = self._arrays
-        inputs = [
-            contacts.rigid_contact_count, contacts.rigid_contact_shape0,
-            contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
-            contacts.rigid_contact_point1, contacts.rigid_contact_normal,
-            contacts.force, self.shape_body, self.shape_world,
-            state_pre.body_q, state_pre.body_qd, self.pair_capacity, dt,
-            self.states, self.first_row, self._drain_arrays["overflowed"],
-            self._drain_arrays["dropped_contact_rows"],
-            self._substep_impulse,
-            *(self._drain_arrays[name] for name in INVALID_NORMAL_FIELDS),
-        ]
-        outputs = [
-            arrays["world"], arrays["shape0"], arrays["shape1"],
-            arrays["normal_impulse_ns"], arrays["tangential_impulse_ns"],
-            arrays["friction_work_j"], arrays["slip_distance_m"],
-            self.first_positive_row,
-        ]
-        wp.launch(
-            kernels.accumulate_pair_rows,
-            dim=contacts.rigid_contact_max,
-            inputs=inputs, outputs=outputs, device=self.device,
-        )
-
-    def _launch_finish(self, contacts, state_pre, dt):
-        arrays = self._arrays
-        inputs = [
-            contacts.rigid_contact_max, self.impact_run_capacity,
-            self.current_substep,
-            contacts.rigid_contact_count, contacts.rigid_contact_shape0,
-            contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
-            contacts.rigid_contact_point1, contacts.rigid_contact_normal,
-            contacts.force, self.shape_body, self.shape_world,
-            state_pre.body_q, state_pre.body_qd, self.first_row,
-            self.first_positive_row, dt,
-            self.mask_words, self._substep_impulse,
-        ]
-        outputs = [
-            arrays["first_occupied"], arrays["last_occupied"],
-            arrays["occupied_substeps"], arrays["longest_absent_substeps"],
-            arrays["first_closing_speed_m_s"],
-            arrays["first_midpoint_world_m"], arrays["first_normal_a_to_b"],
-            *(arrays[f"occupancy_word_{index}"] for index in range(8)),
-            *(arrays[name] for name in ("world", "shape0", "shape1")),
-            *(self._run_scratch[name]
-              for name in ("active_substep", "first_positive_substep",
-                           "first_positive_normal_impulse_ns",
-                           "first_positive_closing_speed_m_s",
-                            "midpoint_world_m", "normal_a_to_b",
-                            "peak_substep_normal_impulse_ns",
-                            "peak_substep_index", "rise_normal_impulse_ns",
-                            "peak_normal_force_n",
-                            "positive_run_impulse_ns",
-                            "post_peak_relative_velocity_m_s",
-                            "post_peak_relative_angular_velocity_rad_s")),
-            self._run_states, self._run_indices,
-            *(self._run_arrays[name] for name in kernels.RUN_FIELDS),
-            self._drain_arrays["overflowed"],
-            self._drain_arrays["dropped_impact_runs"],
-        ]
-        wp.launch(
-            kernels.finish_pair_capture, dim=self.pair_capacity,
-            inputs=inputs, outputs=outputs, device=self.device,
-        )
 
     def read_summary(self, time_s=None) -> PairAcousticDrain:
         """Destructively copy summaries to CPU and reset the fixed table."""
@@ -262,15 +190,18 @@ class PairAcousticAccumulator(SubstepCaptureMixin):
         return views
 
     def reset(self):
+        self._reset_drain()
         self._reset_buffers()
         self._reset_scratch()
         self._next_substep = None
 
-    def _reset_buffers(self):
+    def _reset_drain(self):
         for name, dtype, fill in kernels.DRAIN_SPECS:
             _reset_array(self._drain_arrays[name], dtype, fill)
         for name in INVALID_NORMAL_FIELDS[1:5]:
             _reset_array(self._drain_arrays[name], wp.int32, -1)
+
+    def _reset_buffers(self):
         for name, dtype, fill in kernels.PAIR_SPECS:
             _reset_array(self._arrays[name], dtype, fill)
         self.first_row.zero_()

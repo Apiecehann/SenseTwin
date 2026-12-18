@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from .automatic_contact_measures import FIELDS, WORK
 from .automatic_contact_substep_schema import FIELD_ORDER
 from .automatic_contact_substep_blocks import (
     compact_substep_rows, validate_block_size,
@@ -28,6 +29,15 @@ class _Substep:
     slip_distance_m: float
     normal_a_to_b: tuple
     midpoint_world_m: tuple
+    rolling_work_j: float
+    spin_work_j: float
+    slip_speed_m_s: float
+    rolling_speed_rad_s: float
+    spin_speed_rad_s: float
+
+    @property
+    def work_j(self):
+        return self.friction_work_j + self.rolling_work_j + self.spin_work_j
 
     @property
     def key(self):
@@ -40,7 +50,8 @@ def expand_friction_rows(rows, captures, registry, world, diagnostics,
     validate_block_size(block_size)
     mode = _friction_mode(captures)
     if mode == "mixed":
-        raise ValueError("cannot mix substep and control-rate friction sources")
+        raise ValueError(
+            "cannot mix substep and control-rate friction sources")
     if mode == "control":
         diagnostics["friction_source"] = "control_pair_summary"
         return tuple(rows)
@@ -55,7 +66,7 @@ def _expand_substep_rows(rows, captures, registry, world, diagnostics,
         result.extend(_expand_capture(
             rows, capture, registry, world, audit, block_size))
     diagnostics.update({
-        "friction_source": "contact_substeps_v1",
+        "friction_source": "contact_substeps_v2",
         "substep_friction_rows": audit["rows"],
         "substep_friction_work_j": audit["work_j"],
         "substep_unrendered_work_j": audit["unrendered_work_j"],
@@ -97,10 +108,10 @@ def _expand_capture(rows, capture, registry, world, audit, block_size):
     for row in selected:
         result.extend(_expand_row(row, by_shape, consumed, audit, block_size))
     _reject_unconsumed(selected, records, consumed)
-    rendered = math.fsum(record.friction_work_j for record in records
+    rendered = math.fsum(record.work_j for record in records
                          if record.key in consumed)
-    total = float(np.sum(capture.substep_forces["friction_work_j"],
-                         dtype=np.float64))
+    total = math.fsum(np.sum(capture.substep_forces[key], dtype=np.float64)
+                      for key in ("friction_work_j", *WORK))
     audit["unrendered_work_j"] += max(0.0, total - rendered)
     return result
 
@@ -129,7 +140,7 @@ def _expand_index(row, group, consumed, audit):
     result = _substep_row(row, group)
     consumed.update(record.key for record in group)
     audit["rows"] += 1
-    audit["work_j"] += math.fsum(record.friction_work_j for record in group)
+    audit["work_j"] += math.fsum(record.work_j for record in group)
     return result
 
 
@@ -153,21 +164,37 @@ def _substep_row(row, group):
     normal, position = tuple(row.normal_world), tuple(row.position_world_m)
     tangent = _project_tangent(tangent, normal)
     first = group[0]
+    speeds = _weighted_speeds(group, load)
+    angular = {}
+    for key in WORK:
+        angular[key.replace("work_j", "power_w")] = math.fsum(
+            getattr(item, key) for item in group) / dt
+    speed = speeds.pop("slip_speed_m_s")
+    angular.update(speeds)
     return AutomaticContactFrictionSource(
         row.source_id, row.segment_id, row.world, row.shape0, row.shape1,
         row.port_a, row.port_b, first.start_s, first.end_s, first.start_s,
-        work / dt, tuple(value / dt for value in tangent), slip / dt, slip,
+        work / dt, tuple(value / dt for value in tangent), speed, slip,
         position, normal, load / dt, row.material_a, row.material_b, True,
         row.member_a_poses_xyzw, row.member_b_poses_xyzw,
         evidence_source="automatic_substep_measured",
-        shape_pairs=row.shape_pairs)
+        shape_pairs=row.shape_pairs, **angular)
+
+
+def _weighted_speeds(group, load):
+    from .automatic_contact_measures import SPEED
+
+    if load <= 0:
+        return {key: 0.0 for key in SPEED}
+    return {key: math.fsum(getattr(item, key) * item.normal_impulse_ns
+                           for item in group) / load for key in SPEED}
 
 
 def _aggregate_measures(group):
     load = math.fsum(record.normal_impulse_ns for record in group)
     tangent = tuple(math.fsum(record.tangential_impulse_ns[axis]
                               for record in group) for axis in range(3))
-    work = math.fsum(record.friction_work_j for record in group)
+    work = math.fsum(record.work_j for record in group)
     slip = math.fsum(record.slip_distance_m for record in group)
     return load, tangent, work, slip
 
@@ -178,8 +205,14 @@ def _project_tangent(tangent, normal):
     return tuple(values - axial * np.asarray(normal))
 
 
+def _require_fields(arrays):
+    if not set(FIELD_ORDER).issubset(arrays):
+        raise ValueError("Incomplete contact_substeps_v2 evidence")
+
+
 def _records(capture, registry):
     arrays = capture.substep_forces
+    _require_fields(arrays)
     summaries = {(row.world, row.shape0, row.shape1): row
                  for row in capture.pair_summaries}
     result = []
@@ -210,14 +243,16 @@ def _record(values, dt, registry):
         shape0, shape1, _scalar(values, "substep_index"), end - dt, end, dt,
         _scalar(values, "normal_impulse_ns"), tuple(-sign * raw),
         _scalar(values, "friction_work_j"), _scalar(values, "slip_distance_m"),
-        tuple(normal), tuple(float(x) for x in values["midpoint_world_m"]))
+        tuple(normal), tuple(float(x) for x in values["midpoint_world_m"]),
+        **{key: _scalar(values, key) for key in FIELDS})
 
 
 def _records_by_shape(records):
     result = {}
     for record in records:
         if record is not None:
-            result.setdefault((record.shape0, record.shape1), []).append(record)
+            key = record.shape0, record.shape1
+            result.setdefault(key, []).append(record)
     return result
 
 
@@ -240,7 +275,7 @@ def _unconsumed_excitation(records, consumed, mapped):
 def _has_excitation(record):
     return (record.normal_impulse_ns != 0.0
             or any(record.tangential_impulse_ns)
-            or record.friction_work_j != 0.0)
+            or record.work_j != 0.0)
 
 
 def _unit(values):

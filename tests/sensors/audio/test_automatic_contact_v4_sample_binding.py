@@ -84,12 +84,16 @@ def test_runtime_binds_multiple_runs_to_each_batch_and_roundtrips(tmp_path):
     assert [[run.first_positive_substep for run in item.pair_impact_runs]
             for item in captured] == [[0, 2], [0, 2], [0, 2]]
 
+    from tests.sensors.audio.automatic_contact_v4_fixtures import (
+        legacy_motion,
+    )
     io_batches = []
     for item in captured:
         restored = batch(item.sample_index, (contact(),),
                          sequence=item.capture_sequence, time_s=item.time_s)
         restored.pair_summaries = item.pair_summaries
         restored.pair_impact_runs = item.pair_impact_runs
+        restored.member_motion = legacy_motion(item.pair_summaries)
         io_batches.append(restored)
     path = tmp_path / "sample-binding.sensetwin"
     save_automatic_contacts(cfg(), io_batches, path)

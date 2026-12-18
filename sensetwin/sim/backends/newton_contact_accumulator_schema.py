@@ -17,7 +17,8 @@ PAIR_SPECS = (
     ("longest_absent_substeps", wp.int32, 0),
     ("normal_impulse_ns", wp.float32, 0.0),
     ("tangential_impulse_ns", wp.vec3, 0.0),
-    ("friction_work_j", wp.float32, 0.0),
+    ("work_j", wp.vec3, 0.0),
+    ("weighted_speeds", wp.vec3, 0.0),
     ("slip_distance_m", wp.float32, 0.0),
     ("first_closing_speed_m_s", wp.float32, 0.0),
     ("first_midpoint_world_m", wp.vec3, 0.0),
@@ -54,8 +55,10 @@ RUN_SPECS = (
 )
 
 
-# One row is 78 bytes once stored: 62 bytes of numeric arrays and
-# 16 bytes of float64 clock/sample metadata.
+MECHANISM_FIELDS = (
+    "rolling_work_j", "spin_work_j", "slip_speed_m_s",
+    "rolling_speed_rad_s", "spin_speed_rad_s",
+)
 SUBSTEP_SPECS = (
     ("substep_time_s", wp.float64, 0.0),
     ("sequence", wp.int32, 0),
@@ -72,20 +75,16 @@ SUBSTEP_SPECS = (
     ("slip_distance_m", wp.float32, 0.0),
     ("normal_a_to_b", wp.vec3, 0.0),
     ("midpoint_world_m", wp.vec3, 0.0),
+    *((name, wp.float32, 0.0) for name in MECHANISM_FIELDS),
 )
 SUBSTEP_FIELDS = tuple(name for name, _dtype, _fill in SUBSTEP_SPECS)
 SUBSTEP_RECORD_ORDER = (
     "sequence", "sample_index", "world", "shape0", "shape1", "body0",
     "body1", "substep_time_s", "substep_index", "normal_impulse_ns",
     "tangential_impulse_ns", "friction_work_j", "slip_distance_m",
-    "normal_a_to_b", "midpoint_world_m",
+    "normal_a_to_b", "midpoint_world_m", *MECHANISM_FIELDS,
 )
-SUBSTEP_PACK_ORDER = (
-    "sequence", "sample_index", "world", "shape0", "shape1", "body0",
-    "body1", "substep_time_s", "substep_index", "normal_impulse_ns",
-    "tangential_impulse_ns", "friction_work_j", "slip_distance_m",
-    "normal_a_to_b", "midpoint_world_m",
-)
+SUBSTEP_PACK_ORDER = SUBSTEP_RECORD_ORDER
 RUN_SCRATCH_SPECS = (
     ("active_substep", wp.int32, -1),
     *((name, dtype, fill) for name, dtype, fill in RUN_SPECS[3:]),

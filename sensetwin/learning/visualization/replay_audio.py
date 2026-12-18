@@ -44,11 +44,10 @@ def _recording_inputs(recording):
 
 
 def _automatic_path(args, run_dir):
-    if args.automatic_contacts:
-        return Path(args.automatic_contacts)
-    candidate = run_dir / "automatic_contacts.npz"
-    use = not args.no_automatic_contacts and candidate.is_file()
-    return candidate if use else None
+    path = args.automatic_contacts or run_dir / "automatic_contacts.npz"
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"missing automatic contacts: {path}")
+    return Path(path)
 
 
 def _renderer(path):
@@ -149,7 +148,6 @@ def parse_args(argv: Sequence[str] | None = None):
     for name in ("observation", "automatic-contacts", "sdt-library"):
         parser.add_argument(f"--{name}")
     parser.add_argument("--world", type=int)
-    parser.add_argument("--no-automatic-contacts", action="store_true")
     return parser.parse_args(argv)
 
 

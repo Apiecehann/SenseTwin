@@ -55,11 +55,11 @@ class AutomaticContactBatch:
 def save_automatic_contacts(cfg, batches, path) -> None:
     if not isinstance(cfg, AutomaticContactCfg):
         raise ValueError("automatic-contact cfg must be AutomaticContactCfg")
-    save_v5(cfg, batches, path)
+    save_v6(cfg, batches, path)
 
 
 def open_automatic_contacts(path) -> AutomaticContactReader:
-    """Open lazy bounded replay; v4 remains replay-only and marked pose_fd."""
+    """Open lazy bounded replay for current archives."""
     return AutomaticContactReader(path)
 
 
@@ -75,9 +75,9 @@ def batch_capacity(cfg, batch):
         raise ValueError("impact run count exceeds impact_run_capacity")
 
 
-def save_v5(cfg, batches_factory, path, *,
+def save_v6(cfg, batches_factory, path, *,
             source_observation_hash=None) -> None:
-    """Write v5 in three sequential passes with O(batch) peak memory."""
+    """Write v6 in three sequential passes with O(batch) peak memory."""
     from .automatic_contact_io_manifest_stream import ManifestAccumulator
 
     if not callable(batches_factory):
@@ -88,7 +88,7 @@ def save_v5(cfg, batches_factory, path, *,
         counts.accept(batch)
         batch_capacity(cfg, batch)
     _write_arrays(cfg, batches_factory, Path(path), counts.header())
-    _write_v5_manifest(batches_factory, Path(path), counts.header())
+    _write_v6_manifest(batches_factory, Path(path), counts.header())
 
 
 def _write_arrays(cfg, batches_factory, path, header):
@@ -106,7 +106,7 @@ def _write_arrays(cfg, batches_factory, path, header):
 
 def _write_npy(stream, cfg, batches_factory, header, name):
     np.lib.format.write_array_header_1_0(stream, {
-        "descr": np.dtype(np.float64).descr,
+        "descr": np.dtype(np.float64).str,
         "fortran_order": False,
         "shape": (header["row_counts"][name], WIDTHS[name]),
     })
@@ -116,7 +116,7 @@ def _write_npy(stream, cfg, batches_factory, header, name):
         stream.write(encoded.tobytes())
 
 
-def _write_v5_manifest(batches_factory, path, header):
+def _write_v6_manifest(batches_factory, path, header):
     with ZipFile(path, "a", ZIP_DEFLATED) as archive:
         with archive.open("manifest.json", "w") as stream:
             stream.write(b"{")

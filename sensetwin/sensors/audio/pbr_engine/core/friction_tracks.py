@@ -193,8 +193,10 @@ def _alignment_fields(n_samples: int, sr: int, query):
 
 
 def _resampled_tracks(source, query):
+    from .friction_motion import ANGULAR
+
     active = (query >= source.start_s) & (query < source.end_s)
-    names = _VECTOR_TRACKS + _SCALAR_TRACKS + _GEOMETRY_TRACKS
+    names = _VECTOR_TRACKS + _SCALAR_TRACKS + _GEOMETRY_TRACKS + ANGULAR
     fields = {}
     for name in names:
         values = _resample_track(source, name, query, active)

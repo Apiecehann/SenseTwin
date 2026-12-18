@@ -182,11 +182,19 @@ def _bench(runtime):
 def test_bench_advance_captures_without_audio_read():
     calls = []
     bench = _bench(SimpleNamespace(capture=lambda *args: calls.append(args)))
+    starts = []
+    bench._automatic_contact_recorder = SimpleNamespace(
+        capture_substeps=True,
+        seek_acoustic_clock=lambda t, i: starts.append(t))
+    clock = iter([3, 5, 5, 7])
+    bench.sim.get_physics_step_count = lambda: next(clock)
     bench.advance()
+    bench.advance()
+    assert starts == pytest.approx([0.06, 0.10])
     manager, time_s, duration = calls[0]
     assert manager is bench.sim.physics_manager
-    assert (time_s, duration) == pytest.approx((0.2, 0.04))
-    assert len(calls) == 1
+    assert (time_s, duration) == pytest.approx((0.1, 0.04))
+    assert calls[1][1:] == pytest.approx((0.14, 0.04))
 
 
 def test_bench_repeated_capture_does_not_drain_twice():

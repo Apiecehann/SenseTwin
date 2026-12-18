@@ -43,6 +43,8 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
             tuple[str, ...], tuple[str, ...]] | None = None
         self._substep_writer = None
         self._substep_root = substep_root
+        self.live_audio = None
+        self.live_forces = None
         self.sample_index = 0
 
     @property
@@ -63,6 +65,17 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         self.sample_index += 1
         self._diagnostic("automatic_contact.capture_duration_s", duration_s)
         return batch
+
+    def live_batch(self):
+        """Expose one captured batch without serializing raw forces twice."""
+        from .automatic_contact_io_reconstruct import batch_from_dict
+        from .automatic_contact_runtime_records import record_batch_payload
+        if self._last_batch is None:
+            return None
+        batch = batch_from_dict(record_batch_payload(self._last_batch))
+        if self.live_forces is None:
+            return batch
+        return replace(batch, substep_forces=self.live_forces.arrays)
 
     def _append(self, batch) -> None:
         if self._spool_factory is None:
@@ -150,6 +163,7 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         raw = drain(time_s)
         summary = summary_batch(batch, raw, self.cfg)
         self._append_substeps(raw, getattr(batch, "capture_sequence", 0))
+        self.live_forces = getattr(raw, "substep_forces", None)
         return summary
 
     def _resolve(self, batch) -> None:
@@ -184,6 +198,8 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         self.resolved_registry = None
         self._registry_labels = None
         self._close_substeps()
+        self.live_audio = None
+        self.live_forces = None
         self.sample_index = 0
         self.recorder.reset()
 
@@ -202,7 +218,7 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
             self._snapshot = None
 
     def _save_spooled(self, path) -> None:
-        from .automatic_contact_io import save_v5
+        from .automatic_contact_io import save_v6
         from .automatic_contact_runtime_records import spool_batches
         from .automatic_contact_provenance import file_sha256
 
@@ -212,7 +228,7 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         self._close_spool()
         source = self._source_observation_path
         digest = file_sha256(source) if source is not None else None
-        save_v5(self.cfg, lambda: spool_batches(
+        save_v6(self.cfg, lambda: spool_batches(
             root, self._record_reader), path, source_observation_hash=digest)
 
     def close(self) -> None:

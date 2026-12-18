@@ -2,6 +2,20 @@
 
 One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz listener pressure directly at true microphone poses, with an object-level modal energy ledger for automatic pairwise audio, plan-derived per-pair allowance caps for statistical friction and unchanged legacy pressure-budget accounting, without task identifiers or variant-letter branches in the physics.
 
+## Contact synthesis
+
+The engine accepts independent event and continuous evidence from [audio](../README.md#contact-audio). The [core](core/README.md#mechanism-evidence) observation preserves both on a common clock. [Physics](physics/README.md#friction-excitation) supplies excitation plans to [render](render/README.md#contact-drive), which returns ordered listener pressure and energy diagnostics.
+
+```mermaid
+flowchart LR
+    E[Accepted impacts] --> O[Observation]
+    W[Measured friction] --> O
+    O --> P[Physics] --> R[Render]
+    O --> R
+```
+
+## Engine organization
+
 The engine is organized by domain. Each domain may import only the domains below it; the module-level import graph is enforced by `tests/sensors/pbr_engine/test_architecture.py`. Extraction is the one consumer of a physics helper: it calls `resolve_strike_kinematics` to complete event speeds and contact times, but it never compiles a plan and never imports render.
 
 ```mermaid
@@ -174,7 +188,7 @@ Ordinary canaries use the **current pinned golden**, selected by [tests/sensors/
 
 ## Automatic-contact production boundary
 
-The engine continues to consume objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The implemented producer lives in the audio tier and crosses the existing observation boundary. `AutomaticContactRuntime` resolves configured labels against each control-step batch, retains bounded CPU capture state and saves a versioned artifact or streams complete chunks. Offline loading and application select one Newton world, map shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregate manifold points by canonical port pair, and classify candidate, sustained and released states with hysteresis before constructing records. Schema v5 adds measured member motion: impacts are motion-first, using passive change or directed sustained passive velocity, while tangential pushing emits `push_onset`; stationary body-state members use bounded event-pose finite differences. V4 remains readable without that evidence but cannot claim v5 impact detection.
+The engine continues to consume objects, holds, events and measured preload evidence; it does not import simulation or classify Newton contacts inside physics or render. The implemented producer lives in the audio tier and crosses the existing observation boundary. `AutomaticContactRuntime` resolves configured labels against each control-step batch, retains bounded CPU capture state and saves a versioned artifact or streams complete chunks. Offline loading and application select one Newton world, map shape/body identities to acoustic members, external kinematic supports or ignored ground, aggregate manifold points by canonical port pair, and classify candidate, sustained and released states with hysteresis before constructing records. The [audio producer](../README.md#contact-audio) requires closing motion and measured passive-member change for automatic impacts. Bench supplies independent voices for each pair and mechanism, with measured strikes and continuous work on the same clock.
 
 The audio producer and render both consume the bounded friction chunk, row-adaptation and pair-aggregation contract in `core/friction_stream.py`. The producer retains window grouping and render retains statistical pressure synthesis; neither direction imports the other. A chunk owns one canonical pair's current half-open applied interval under a stable producer segment, while source identity and cumulative activity/work continuity survive window boundaries. Render does not infer a new contact or restart its accounting merely because transport split the interval.
 

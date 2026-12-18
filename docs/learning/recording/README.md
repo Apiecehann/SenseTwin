@@ -8,6 +8,18 @@ Camera recording distinguishes the run's environments from the frame batch it re
 
 Audio replay sidecars use a streaming observation archive: fixed scene metadata and ordered event/frame records remain separate from one stored continuous-sample member per audio field. The writer streams audio blocks directly into those members, keeps fixed scene arrays in an in-memory NPZ member, and rejects arrays in stream records without history-sized temporary spools. A reader materializes only a bounded core window and its pre-roll and tail, with a maximum combined duration of eight seconds; older observation archive versions require re-export. Legacy contact-driver NPZ products retain their existing schemas and step alignment. Long-running producers may first stream complete scientific records through runtime-owned chunk storage, then materialize the compatibility NPZ at an explicit save boundary. RRD diagnostics remain per-step; neither bounded diagnostic retention nor optional streaming changes recording rows. Missing scientific chunks are errors, whereas diagnostic sink failures remain isolated from control and recording results.
 
+## Contact evidence
+
+Store complete [contact evidence](../../sensors/audio/README.md#contact-audio) aligned with the episode clock for [visualization](../visualization/README.md#contact-replay). Reject obsolete contact formats independently of observation archive validation.
+
+```mermaid
+flowchart LR
+    A[Audio evidence] --> D[Episode storage] --> V[Replay]
+    F[Causal Log-Mel] --> D
+```
+
+## Sensor storage
+
 Image sensors have one storage path. Camera and tactile colour frames are declared as `frame` and written through the camera/frame schema; numeric values and metadata are declared as `scalar` and written through the sensed-schema path. `RunRecorder` refuses a frame declaration in its scalar sensor mapping so one image cannot be copied into both schemas.
 
 Camera products are classified by role. `rgb` is the LDR sensor observation and `depth` remains the existing metric sensor sample. `rgb_hdr` is a diagnostic RRD product enabled per camera by `record_hdr`; it preserves float32, uses the same lens transform as the LDR frame and carries the normalized ISP summary in the camera schema. It is deliberately absent from `Episode`, `Row`, HDF5, Zarr and LeRobot.

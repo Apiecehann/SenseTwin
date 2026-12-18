@@ -177,7 +177,7 @@ def test_multiple_shapes_use_each_twist_then_load_weight_contacts() -> None:
                              (3.0, 0.0, 0.0, 0.0, 0.0, 0.0))),
     }
 
-    load, closing, slip, rolling = _aggregate_pair(
+    (load, closing, slip, rolling), _ = _aggregate_pair(
         (0, 1), (0, 2), (1, 3), np.arange(4), poses, twists,
         np.zeros((4, 3)), contacts, ApproachHistory(), 0, "pair", 0.02,
     )

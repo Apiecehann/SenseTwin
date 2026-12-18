@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,6 +10,7 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.physics import (
     posed_radiation,
     radiation_batch,
+    radiation_batch_cache,
     radiation_track_device,
     radiation_track_wrappers,
     radiation_warp,
@@ -26,7 +26,19 @@ from sensetwin.sensors.audio.pbr_engine.physics.listener import (
 from sensetwin.sensors.audio.pbr_engine.physics.posed_radiation import (
     PosedRadiationSource,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.radiation import SurfaceAperture
+from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
+    SurfaceAperture,
+)
+
+
+def _component_poses(count):
+    poses = np.tile(np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]),
+                    (6, count, 1))
+    for component in range(6):
+        for seam in range(1, 4):
+            start = component * 7 + seam * 80
+            poses[component, start:, 0] = 0.001 * (component + seam)
+    return poses
 
 
 def _problem(moving=False):
@@ -44,16 +56,12 @@ def _problem(moving=False):
     blocks = tuple(random.normal(size=(3, 3))
                    + 1j * random.normal(size=(3, 3)) for _ in apertures)
     base = AssemblyRadiationSource(
-        apertures=apertures, offsets={}, blocks=blocks, frequencies=frequencies,
+        apertures=apertures, offsets={}, blocks=blocks,
+        frequencies=frequencies,
         fallback_amplitudes=(np.zeros(3),) * 6, anchors=(None,) * 6,
         mode_count=3, scale=np.asarray([0.5, 1.25, 2.0]))
     count = 320
-    poses = np.tile(np.asarray([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]),
-                    (6, count, 1))
-    for component in range(6):
-        for seam in range(1, 4):
-            start = component * 7 + seam * 80
-            poses[component, start:, 0] = 0.001 * (component + seam)
+    poses = _component_poses(count)
     receivers = np.broadcast_to([0.31, -0.17, 0.94], (count, 3)).copy()
     times = np.arange(count) / 1000.0
     if moving:
@@ -151,52 +159,42 @@ def test_component_batch_auto_failure_is_not_silent(monkeypatch):
         source.gain_track(receivers, receiver_at, 1000.0)
 
 
-class _Sink:
-    def write_event(self, _event):
-        pass
+def _current_window(tmp_path):
+    import test_automatic_contact_end_to_end as capture
+    from test_prepared_group import _with_listeners
 
-    def write_chunk(self, _chunk):
-        pass
+    batches = tuple(capture._batch(i, empty=i == 0) for i in range(16))
+    artifact = capture._artifact(tmp_path, capture._cfg(), batches)
+    objects = (
+        capture.cases.member("bench", capture.cases.plate_scene()),
+        capture.cases.member("A", capture.cases.port_scene()),
+    )
+    event = capture._event("bench.plate.p0", "A.plate.p0")
+    obs = capture._observation(objects, event)
+    obs = replace(obs, duration_s=1.0, n_samples=48000,
+                  power_w_48k=np.ones(48000))
+    applied, _ = capture.apply_automatic_contact_window(obs, artifact)
+    frame = applied.group_object_frames[0]
+    frames = tuple(_moved_frame(frame, i) for i in range(16))
+    return _with_listeners(replace(applied, group_object_frames=frames))
 
 
-def _real_window_audio(monkeypatch):
-    artifacts = (Path(__file__).resolve().parents[3]
-                 / "outputs/sonic_collide_uniform_pbr_upright_v3/audio")
-    if not (artifacts / "automatic_contacts.npz").is_file():
-        pytest.skip("real v3 artifacts are unavailable")
+def _moved_frame(frame, index):
+    shift = (index // 2) * 0.001
+    pose = replace(frame.objects[0].pose, position=(shift, 0.0, 0.0))
+    objects = tuple(replace(obj, pose=pose) for obj in frame.objects)
+    return replace(frame, time_s=frame.time_s + 0.01 * index, objects=objects)
+
+
+@pytest.mark.gpu
+@pytest.mark.serial
+def test_current_window_keeps_pcm_and_constant_submission_count(
+        monkeypatch, tmp_path):
+    from fixtures import make_renderer
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         pytest.skip("CUDA is unavailable")
-    from sensetwin.sensors.audio import automatic_contact_apply  # noqa: F401
-    from sensetwin.sensors.audio.automatic_contact_io import (
-        open_automatic_contacts,
-    )
-    from sensetwin.sensors.audio.automatic_contact_stream import (
-        ContactBatchReader, WindowReader,
-    )
-    from sensetwin.sensors.audio.automatic_contact_apply_stream import (
-        StreamingApplyTransformer,
-    )
-    from sensetwin.learning.visualization.observation_reader import (
-        ObservationReader,
-    )
-    from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
-    from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
-        without_structural_friction,
-    )
-    from sensetwin.sensors.audio.pbr_engine.physics import radiation_batch_cache
-    from scripts.benchmark_sonic_collide_render import streaming_renderer
-
-    contacts = open_automatic_contacts(artifacts / "automatic_contacts.npz")
-    windows = WindowReader(ContactBatchReader(contacts.iter_batches),
-                           core_s=1, pre_roll_s=2, tail_s=4, max_batches=256)
-    windows.cfg, windows.manifest = contacts.cfg, contacts.manifest
-    observations = ObservationReader(
-        artifacts / "audio_observation.npz", core_s=1, pre_roll_s=2, tail_s=4)
-    transformer = StreamingApplyTransformer(
-        observations, windows, _Sink(), _Sink())
-    applied = next(window for index, window in enumerate(
-        transformer.iter_windows()) if index == 14)
+    observation = _current_window(tmp_path)
     calls = []
     original = radiation_batch.execute_window
 
@@ -206,35 +204,15 @@ def _real_window_audio(monkeypatch):
 
     monkeypatch.setattr(radiation_batch, "execute_window", capture)
     radiation_batch_cache.clear_cache()
-    root = Path(__file__).resolve().parents[3]
-    session = RenderSession(streaming_renderer(root), root / "unused.wav",
-                            channels=2)
-    session.bilateral_modal = True
-    session.statistical_friction = False
-    session.seek(672000, state={})
-    observation = without_structural_friction(session, applied.observation)
-    try:
-        audio = session.render_window(
-            observation, 672000, pre_roll_samples=96000, core_count=48000)
-    finally:
-        session.stop()
-        observations.close()
-    return audio, calls
-
-
-@pytest.mark.gpu
-@pytest.mark.serial
-def test_real_v3_window_keeps_pcm_and_constant_submission_count(monkeypatch):
-    audio, calls = _real_window_audio(monkeypatch)
+    audio, _ = make_renderer().render_stream_window(observation)
     assert audio.shape == (2, 48000)
-    assert len(calls) == 86
-    assert sum(calls) == 8886
+    assert calls == [2]
     digest = hashlib.sha256(np.ascontiguousarray(audio, "<f8").tobytes())
     assert digest.hexdigest() == (
-        "ba326240affd661eb8c196b8ee752b2c1da9e7fd88c9798d733f66500a763b6d")
+        "6d4910b9a85a5065a4008b26ce3510e22e2cb7b202eed2c80a83b83b33117db4")
     pcm = np.asarray(np.clip(np.rint(audio * 32767), -32768, 32767), "<i2")
     assert [hashlib.sha256(np.ascontiguousarray(channel).tobytes()).hexdigest()
              for channel in pcm] == [
-        "aaad2acdfea08bec27049fe661a64d76908a0f35ec755d30b87ba18111b2bd62",
-        "6c07b0ffe9895fd02f57c2d7718c20d5dbb3d8f4b562aa9b41015805491d8277",
+        "a3708be8205cd0f3c0e4f744f6719cc8f69182efd5b184429abf06b0affcb2b5",
+        "c2ff05c6140016590103c0332b96c9f612946ef2a865f645848d58d228b47649",
     ]

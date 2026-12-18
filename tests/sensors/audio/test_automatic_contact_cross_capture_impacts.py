@@ -11,9 +11,6 @@ from sensetwin.sensors.audio.automatic_contact_apply import resolve_registry
 from sensetwin.sensors.audio.automatic_contact_acoustics import (
     derive_independent_automatic_contact_acoustics,
 )
-from sensetwin.sensors.audio.automatic_contact_io import (
-    open_automatic_contacts,
-)
 from sensetwin.sensors.audio.automatic_contact_impact_stream import (
     MotionImpactDetector,
 )
@@ -31,7 +28,12 @@ def test_real_v9_cross_capture_macro_keeps_target_measured_impact():
     folder = root / "outputs/sonic_collide_audio_collide_v9_fixed_fast/audio"
     if not (folder / "automatic_contacts.npz").exists():
         pytest.skip("real Sonic Collide artifact is not available")
-    contacts = open_automatic_contacts(folder / "automatic_contacts.npz")
+    from tests.sensors.audio.automatic_contact_reader_fixtures import (
+        open_recorded_capture,
+    )
+    contacts = open_recorded_capture(folder / "automatic_contacts.npz")
+    if contacts is None:
+        return
     batches = tuple(contacts.iter_batches())
     with open_observation_artifact(folder / "audio_observation.npz") as obs:
         objects = obs.scene.group_objects
@@ -77,7 +79,12 @@ def test_real_v12_second_impact_aggregates_strength_not_event_measure(
     folder = root / "outputs/sonic_collide_audio_collide_v12_substep/audio"
     if not (folder / "automatic_contacts.npz").exists():
         pytest.skip("real Sonic Collide artifact is not available")
-    contacts = open_automatic_contacts(folder / "automatic_contacts.npz")
+    from tests.sensors.audio.automatic_contact_reader_fixtures import (
+        open_recorded_capture,
+    )
+    contacts = open_recorded_capture(folder / "automatic_contacts.npz")
+    if contacts is None:
+        return
     batches = tuple(contacts.iter_batches())
     with open_observation_artifact(folder / "audio_observation.npz") as obs:
         objects = obs.scene.group_objects

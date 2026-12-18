@@ -15,8 +15,14 @@ def row_tracks(chunk, start_sample, stop_sample, sr):
     count = stop_sample - start_sample
     tracks = {name: np.zeros(count) for name in ("P", "N", "v")}
     tracks["F"] = np.zeros((count, 3))
+    tracks["cutoff"] = np.zeros(count)
     starts, ends = _track_events(chunk, start_sample, stop_sample, sr)
     _expand_events(tracks, starts, ends)
+    for row in chunk.rows:
+        first, last = _row_bounds(row, start_sample, stop_sample, sr)
+        if last > first:
+            section = slice(first - start_sample, last - start_sample)
+            tracks["cutoff"][section] = getattr(row, "texture_cutoff_hz", 0)
     return tracks
 
 
@@ -148,7 +154,16 @@ def _metric_row(row, sr, result):
     result["allowance_work_j"] += power * duration
 
 
+def angular_active(row, floor=0.0):
+    """Only the speed of a powered angular channel counts as motion."""
+    return any(getattr(row, kind + "_power_w", 0) > floor and
+               getattr(row, kind + "_speed_rad_s", 0) > 0
+               for kind in ("rolling", "spin"))
+
+
 def _row_on(row):
+    if angular_active(row):
+        return row.normal_load_n > N_ON
     force = np.linalg.norm(row.tangential_force_world_n)
     return (row.normal_load_n > N_ON and row.slip_speed_m_s > V_ON
             and row.power_w > P_ON and force > 0.0)

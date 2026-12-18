@@ -216,6 +216,7 @@ def test_cli_prints_metadata_without_loading_simulator(
     monkeypatch.setattr(replay_audio, "_renderer", lambda path: FakeRenderer())
     monkeypatch.setattr(replay_audio, "_native_path", lambda path: Path("lib"))
     out = tmp_path / "out.wav"
+    monkeypatch.setattr(replay_audio, "_automatic_path", lambda *_: None)
     code = replay_audio.main([
         "--recording", str(run), "--task-config", str(config),
         "--out", str(out), "--observation", str(artifact)])
@@ -249,3 +250,9 @@ def test_recording_duration_validation_is_preserved(tmp_path):
                 recording(rows=30), reader, tmp_path / "mismatch.wav",
                 renderer=FakeRenderer())
     assert not (tmp_path / "mismatch.wav").exists()
+
+
+def test_contact_replay_requires_sidecar(tmp_path):
+    args = SimpleNamespace(automatic_contacts=None)
+    with pytest.raises(FileNotFoundError, match="missing automatic contacts"):
+        replay_audio._automatic_path(args, tmp_path)

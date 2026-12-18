@@ -2,6 +2,31 @@
 
 The ordinary canaries are pinned to the **current pinned golden** as reference PCM, with a same-process determinism check and exact float32 comparison. [tests/sensors/pbr_engine/golden.py](../../../../tests/sensors/pbr_engine/golden.py) is the version authority through `GOLDEN_VERSION`; documentation does not own a parallel version number. The shared comparator's analytic tolerance supports diagnostics, while the ordinary-canary gate requires exact sample equality. The canary debt ledger must be empty.
 
+## Contact acceptance
+
+These checks define acceptance criteria. Record results with input identity, hardware, backend and sample rate.
+
+```mermaid
+flowchart LR
+    S[Solver fixtures] --> A[Archive round trip] --> R[Render comparisons]
+    R --> E[Energy and timing]
+    R --> P[Performance]
+```
+
+| Fixture | Required evidence |
+| --- | --- |
+| Ceramic mug and wood rack | Inspect the mixed six-dimensional contact and rolling resistance length in the solver. |
+| Sliding, rolling, spin and mixed motion | Isolate each work contribution, reverse pair order, vary manifold loads and compare substep sums with independent pointwise calculations. |
+| Stationary or unloaded pair | No fresh friction excitation. A previously excited bank can decay. |
+| Overlapping impact and friction | Keep one event at the original time, location and energy. Check totals across window splits. |
+| Older archive and damaged current archive | Reject obsolete versions and missing required evidence before rendering. |
+| Stereo contact window | Generate a current archive in the test, then check radiation submissions, task count and exact stereo PCM. |
+| Modal impact on a separate CUDA stream | Order input and output consumers on their producer streams. Check launch placement and numerical parity while forbidding host transfers and global synchronization during evaluation. |
+| Live, collection, training, replay and export | Compare causal feature prefixes, aligned pressure, channel order and work. Force a renderer failure and verify no substitute audio is published. |
+| Representative short and long runs | Compare warmed capture cost per step, render time per audio second and peak host and device memory against the same workload before the change. Report cold preparation separately. |
+
+## Authored groups
+
 The legacy/statistical authored `group_impact` path has a separate representation contract: every interval group renders a complete unfinalized clip, those clips are summed linearly, and one finalizer applies gain, float32 conversion, finite-value rejection and normalized PCM clipping to the completed clip. No interval group is individually limited or normalized. The automatic pairwise path instead uses its object-level modal energy ledger, with microphones as pure pressure readout. The real desktop 562 Hz load-removal measurement and real external SDT runtime validation remain separate physical-validation work.
 
 ## Pinned inputs and authorities

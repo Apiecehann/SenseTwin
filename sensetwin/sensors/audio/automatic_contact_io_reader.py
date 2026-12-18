@@ -1,4 +1,4 @@
-"""Lazy v4/v5 automatic-contact artifact readers."""
+"""Lazy v6 automatic-contact artifact readers."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,7 +11,7 @@ from .automatic_contact_io_reconstruct import batch_from_dict
 from .automatic_contact_io_schema import WIDTHS
 from .automatic_contact_io_schema import (
     ARRAY_KEYS, PAIR_IMPACT_RUN_UNITS, PAIR_SUMMARY_UNITS,
-    V4_WIDTHS, V4_PAIR_IMPACT_RUN_UNITS,
+    SCHEMA_VERSION,
 )
 from .automatic_contact_io_zip import NestedNpyReader
 from .automatic_contact_io_manifest_reader import read_manifest, read_batches
@@ -26,7 +26,7 @@ class AutomaticContactReader:
             self.manifest, self._batch_location = read_manifest(archive)
         self.manifest.pop("batches", None)
         version = self.manifest.get("schema_version")
-        if version not in (4, 5):
+        if version != SCHEMA_VERSION:
             raise ValueError("unsupported automatic-contact schema_version")
         self.schema_version = version
         self._select_schema()
@@ -41,27 +41,25 @@ class AutomaticContactReader:
             validate_substep_path(self.substep_path)
 
     def _select_schema(self):
-        self.widths = WIDTHS if self.schema_version == 5 else V4_WIDTHS
-        units = PAIR_IMPACT_RUN_UNITS if self.schema_version == 5 else (
-            V4_PAIR_IMPACT_RUN_UNITS)
+        self.widths = WIDTHS
         _schema_value(self.manifest, "array_widths", self.widths,
                       "array widths")
         _schema_value(self.manifest, "array_keys", ARRAY_KEYS, "array keys")
         _schema_value(self.manifest, "pair_summary_units",
                       PAIR_SUMMARY_UNITS, "pair-summary units")
-        _schema_value(self.manifest, "pair_impact_run_units", units,
+        _schema_value(self.manifest, "pair_impact_run_units",
+                      PAIR_IMPACT_RUN_UNITS,
                       "impact-run units")
 
     def iter_batches(self):
         """Reopen and scan ZIP/NPY members in order with bounded memory."""
-        from .automatic_contact_substep_replay import SubstepReplayCursor
-
         sidecar = _sidecar_cursor(self.substep_path)
         try:
             with ZipFile(self.path) as archive:
                 batches = read_batches(archive, self._batch_location)
                 nested = NestedNpyReader(archive)
-                cursors = {name: iter(nested.rows(name)) for name in self.widths}
+                cursors = {name: nested.rows(name, width=width)
+                           for name, width in self.widths.items()}
                 lookahead = dict.fromkeys(self.widths)
                 previous = None
                 first = {}
@@ -78,8 +76,7 @@ class AutomaticContactReader:
             if sidecar is not None:
                 sidecar.finish()
         finally:
-            if sidecar is not None:
-                sidecar.close()
+            _close_sidecar(sidecar)
 
     def _finish(self, lookahead, totals, first, last):
         if any(value is not None for value in lookahead.values()):
@@ -93,10 +90,6 @@ class AutomaticContactReader:
         rows = {name: self._take(name, item, cursors[name], lookahead)
                 for name in self.widths}
         _row_counts(item, rows)
-        if self.schema_version == 4:
-            item["member_motion"] = _legacy_motion(
-                item.get("member_motion"))
-            item["schema_version"] = 4
         batch = batch_from_dict({**item, "numeric_rows": rows})
         self._validate_batch(batch, item)
         return batch
@@ -158,19 +151,15 @@ def _sidecar_cursor(path):
     return SubstepReplayCursor(path)
 
 
+def _close_sidecar(sidecar):
+    if sidecar is not None:
+        sidecar.close()
+
+
 def _attach_sidecar(batch, sidecar):
     if sidecar is None:
         return batch
     return replace(batch, substep_forces=sidecar.take(batch))
-
-
-def _legacy_motion(value):
-    if value is None:
-        return None
-    value["source"] = "pose_fd"
-    for member in value["members"]:
-        member["source"] = "pose_fd"
-    return value
 
 
 def _account_batch(batch, first, last, totals):

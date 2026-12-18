@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 
 from .automatic_contact_substep_io import open_contact_substeps
-from .automatic_contact_substep_schema import DTYPES, FIELD_ORDER, WIDTHS
+from .automatic_contact_substep_schema import DTYPES, WIDTHS
+from .automatic_contact_measures import FIELDS, WORK
 
 _TIME_TOLERANCE_S = 1.0e-9
 _VALUE_TOLERANCE = 5.0e-5
@@ -28,7 +29,8 @@ def validate_substep_path(path):
         with open_contact_substeps(path):
             pass
     except Exception as error:
-        raise ValueError(f"invalid contact substep sidecar: {path}") from error
+        message = f"invalid contact substep sidecar: {path}: {error}"
+        raise ValueError(message) from error
 
 
 class SubstepReplayCursor:
@@ -41,13 +43,14 @@ class SubstepReplayCursor:
         self._index = 0
 
     def take(self, control):
-        """Consume exactly one control sample and validate its measured sums."""
-        rows = {name: [] for name in FIELD_ORDER}
+        """Validate the measured sums of a single control sample."""
+        fields = self.reader.fields
+        rows = {name: [] for name in fields}
         seen = set()
         while self._next_sample() == control.sample_index:
-            values = {name: self._value(name) for name in FIELD_ORDER}
+            values = {name: self._value(name) for name in fields}
             self._validate_row(values, control, seen)
-            for name in FIELD_ORDER:
+            for name in fields:
                 rows[name].append(values[name])
             self._index += 1
         arrays = _stack_rows(rows)
@@ -108,22 +111,12 @@ def attach_substeps_to_batches(path, batches):
 
 
 def _stack_rows(rows):
-    if not rows["sequence"]:
-        return _empty_arrays()
     return {name: np.asarray(rows[name], dtype=np.dtype(DTYPES[name])).reshape(
-        -1, WIDTHS[name]) for name in FIELD_ORDER}
-
-
-def _empty_arrays():
-    return {name: np.empty((0, WIDTHS[name]), dtype=np.dtype(DTYPES[name]))
-            for name in FIELD_ORDER}
+        -1, WIDTHS[name]) for name in rows}
 
 
 def _validate_finite(row):
-    names = ("substep_time_s", "normal_impulse_ns", "tangential_impulse_ns",
-             "friction_work_j", "slip_distance_m", "normal_a_to_b",
-             "midpoint_world_m")
-    if not all(np.all(np.isfinite(row[name])) for name in names):
+    if not all(np.all(np.isfinite(value)) for value in row.values()):
         raise ValueError("substep sidecar contains non-finite measurements")
 
 
@@ -141,7 +134,8 @@ def _validate_sequence(row, control):
 
 def _validate_shapes(row):
     if int(row["world"]) < 0 or int(row["shape0"]) >= int(row["shape1"]):
-        raise ValueError("substep world or canonical shape identity is invalid")
+        raise ValueError(
+            "substep world or canonical shape identity is invalid")
     if int(row["substep_index"]) < 0:
         raise ValueError("substep index must be non-negative")
 
@@ -179,7 +173,7 @@ def _validate_measures(row):
 
 def _validate_nonnegative(row):
     names = ("normal_impulse_ns", "friction_work_j", "slip_distance_m")
-    for name in names:
+    for name in (*names, *FIELDS):
         if row[name] < 0.0:
             raise ValueError(f"substep {name} must be non-negative")
 
@@ -217,6 +211,7 @@ def _validate_capture_totals(control, arrays):
                  for row in control.pair_summaries}
     for identity, summary in summaries.items():
         selected = _identity_mask(arrays, identity)
+        _compare_work(arrays, selected, summary)
         _compare_total("normal impulse",
                        arrays["normal_impulse_ns"][selected].sum(),
                        summary.normal_impulse_ns)
@@ -229,6 +224,12 @@ def _validate_capture_totals(control, arrays):
         _compare_total(
             "slip distance", arrays["slip_distance_m"][selected].sum(),
             summary.slip_distance_m)
+
+
+def _compare_work(arrays, selected, summary):
+    for name in WORK:
+        total = arrays[name][selected].sum(dtype=np.float64)
+        _compare_total(name, total, getattr(summary, name))
 
 
 def _identity_mask(arrays, identity):

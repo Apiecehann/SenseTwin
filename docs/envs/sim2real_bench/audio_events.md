@@ -1,13 +1,13 @@
 # Bench Audio Events
 
-The Bench audio-event boundary owns generic contact-derived impact and activity decisions for scripted collection and preview. It replaces duplicated global-speed and force-difference heuristics with one canonical contact-pair observer and one shared pure causal state machine, while leaving task controllers, acoustic backends and PBR rendering unchanged.
+The Bench audio-event boundary owns generic contact-derived impact and activity decisions for scripted collection and preview. The contact driver combines these decisions with measured work for physical rendering.
 
 ```mermaid
 flowchart LR
   ENV["Bench environment<br/>pre-step body COM twists<br/>raw contact points and normals"] --> OBS["canonical contact-pair observer<br/>stable pair identity · causal evidence"]
   OBS --> STATE["shared pure causal state machine<br/>ARMED / APPROACH / LATCHED per pair"]
   STATE --> IMPACT["contact impact events<br/>time · energy · source · pair · closing · slip"]
-  STATE --> ACTIVITY["pair-relative tangential slip activity"]
+  STATE --> ACTIVITY["relative motion diagnostics"]
   OBS --> DIAG["compatibility diagnostics<br/>force_n · speed_m_s"]
   COLLECT["Bench collector"] -->|"advance and capture"| ENV
   PREVIEW["Bench preview"] -->|"advance and capture"| ENV
@@ -30,7 +30,7 @@ Task-authored events remain a separate explicit event source. The three authored
 
 ## Incoming Connections
 
-The Bench environment supplies pre-step body center-of-mass twists together with raw contact points and normals at the physics-substep boundary. Each sample uses the time context `context.time_s + sub * dt`. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
+The Bench observer samples pre-step body motion and contact geometry once per simulation step. In parallel the Newton recorder captures solved impulses and motion at every rigid solver step, including internal subdivisions. At the control boundary Bench checks the expected solver-step count and combines collider work by task pair and solver interval. An incomplete capture fails. The impact observer uses the simulation clock. Each sample uses the time context `context.time_s + sub * dt`. The observer evaluates relative motion at each contact point: the normal component supplies candidate closing speed, and the tangential component supplies slip activity. A positive contact is required before a closing candidate can produce an impact. The impact gate uses occupied positive-load contact and the closing candidate; the `0.25 N` contact-force threshold is not an impact gate and applies only to continuous slip activity.
 
 A first positive-load contact can appear abruptly without a preceding zero-load contact row. The observer therefore retains each world's most recent `0.25 s` of pre-step body pose and twist history and evaluates that history at the current contact point and normal. For the first-touch candidate it considers only past samples strictly later than the previous positive-load sample, when one exists, and takes their maximum closing speed; with no history it uses the current closing speed. This lookup is current/past-only, never reads future samples and does not rely on force delta. When contact rows are absent, unoccupied/zero samples advance the approach-candidate expiry; missing arrays supply no sample.
 
@@ -40,7 +40,23 @@ Collection and preview drive the same environment advance and capture path and c
 
 ## Outgoing Connections
 
-On the same physics-substep cadence, with sample time `context.time_s + sub * dt`, the boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
+The driver stores the collection audio seed or the fixed preview seed of 42. Replay requires this archive revision and uses its seed unless a caller requests a new realization. Training extracts causal features from the same mix.
+
+```mermaid
+flowchart LR
+  N[Each rigid solver step] --> W[Pair work by solver interval] --> Driver
+  O[Simulation-step impact observer] --> Driver
+  Driver[Seed and pair evidence] --> I[Pair strikes]
+  Driver --> F[Pair slip, rolling and spin work]
+  I --> P[Independent PBR voices]
+  F --> P
+  P --> S[Impact and friction stems]
+  S --> M[Linear sum] --> T[Training and preview]
+```
+
+Each pair and mechanism derives a reproducible seed from the archived realization, pair identity and mechanism. Each voice spans the episode so that gaps preserve decay. Strikes use measured positions. Continuous voices use the first active contact as a fixed radiation anchor, preserving causal placement without reconstructing an unobserved body trajectory. Rolling uses surface travel and spin uses equivalent tangential travel. Work remains measured in each case. The ceramic sweep models an open cup on a fixed hardwood support or the table. Where detailed geometry is unavailable the adapter estimates an equivalent solid from mass and material density and uses a representative wooden tabletop. Render metadata records these approximations.
+
+On the simulation-step cadence, with sample time `context.time_s + sub * dt`, the boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
 
 Compatibility force and speed diagnostics continue to their existing consumers. They are descriptive channels only: changing either channel cannot create, suppress or retime an impact, and cannot activate a stable silent contact.
 
@@ -68,9 +84,9 @@ There is no global `0.12 s` cooldown. Independent pairs retain independent state
 
 Under positive contact, activity is the maximum of the pair-relative tangential slip score and the pair-relative angular speed score. The slip score keeps its `0.025 m/s` threshold and `0.15 m/s` scale. The rolling score uses a default relative angular speed threshold of `0.002 rad/s` and scale of `0.04 rad/s`, so `0.008 rad/s` maps to `0.2`. Pure rolling can therefore drive activity even when contact-point tangential slip is approximately zero. A stable contact with neither relative sliding nor relative angular motion remains silent even if global entity speed is nonzero; this is generic relative-motion behavior and introduces no held-object semantics.
 
-The shared state machine and contact motion are the sole authority for contact-derived activity. Authored `custom_activity` cannot bypass that authority or create activity by itself: it may only amplify activity when measured pair-relative tangential slip or relative angular speed exceeds its activity threshold. When both relative sliding and relative rotation are absent, output remains strictly silent regardless of the authored value.
+The shared state machine owns activity diagnostics. Authored activity may amplify an existing motion score. It supplies no energy to contact synthesis.
 
-In the analytic waveform fallback, the continuous contact-sound envelope is driven by measured contact force and activity. Global speed no longer determines rolling-friction loudness, so pure rolling remains audible when contact force and rolling activity are present. Impulse transients are unchanged.
+The detector preserves the original time, position and energy of each accepted impact. The impact latch suppresses duplicate impacts while friction may continue through the same substep. Send both kinds of evidence to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
 
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 
@@ -87,7 +103,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 - `force_n` and `speed_m_s` remain compatibility diagnostics and cannot alter impact or activity.
 - Collection and preview use the same observer and state-machine implementation.
 - The optional impact sidecar reproduces authoritative events and cannot create a second event stream.
-- The change leaves PBR, acoustic backends and controllers unchanged, and removes authored emits only from the mug-hanging task.
+- Collection and preview preserve event identity when a friction interval overlaps an impact.
 
 ## Failure Modes
 
@@ -99,7 +115,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
 | A stable contact moves with nonzero global speed but has neither pair-relative slip nor pair-relative angular motion | Keep activity silent. |
-| Pure rolling has approximately zero contact-point tangential slip but sustained pair-relative angular speed | Drive activity from the angular speed score; do not treat zero slip as silence. |
+| Pure rolling has negligible slip and sustained relative angular speed | Report motion activity and allow friction excitation only from measured dissipation. |
 | Authored `custom_activity` is positive but neither measured slip nor relative angular speed exceeds its activity threshold | Keep the authoritative activity unchanged; amplification requires above-threshold measured motion, and zero relative motion remains strict silence. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
 | A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |

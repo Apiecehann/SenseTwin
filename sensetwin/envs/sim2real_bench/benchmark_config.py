@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import field
-from typing import Any
 
 from sensetwin.envs.cfg_manipulation import ManipulationTaskCfg
 from sensetwin.envs.sim2real_bench.benchmark_render import BenchmarkRenderCfg
@@ -25,6 +24,10 @@ from sensetwin.sim.backends import configclass
 class BenchmarkEnvCfg(ManipulationTaskCfg):
     """Normal manipulation config plus native Bench episode controls."""
 
+    benchmark_task: BenchTaskDef | None = field(
+        default=None, repr=False, compare=False,
+    )
+    benchmark_contact_work: bool = False
     benchmark_variant_id: int = 0
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int | tuple[int, int] = 128
@@ -59,6 +62,7 @@ def benchmark_cfg(
     """Builds the normal task config consumed by evaluation and collection."""
     tactile_kind = normalize_tactile_type(tactile_type)
     cfg = BenchmarkEnvCfg()
+    cfg.benchmark_task = task
     cfg.meta.task_id = task.task_id
     cfg.meta.version = "1.0.0"
     cfg.meta.description = task.title_en
@@ -68,27 +72,12 @@ def benchmark_cfg(
     cfg.episode_length_s = float(task.duration_s)
     cfg.scene.num_envs = max(1, int(num_envs))
     cfg.sim.device = str(device)
-    from . import all_tasks
-
-    # Direct task factories and registry launches use the same locked physics.
-    if task.timed_waypoints or task.task_id in all_tasks():
-        cfg.decimation = 8
-        cfg.sim.dt = 1.0 / 240.0
-        cfg.sim.physics.num_substeps = task.physics_substeps
-        solver = cfg.sim.physics.solver_cfg
-        solver.impratio = 10.0
-        solver.iterations = 80
-        solver.nconmax = max(solver.nconmax or 0, 2048)
-        solver.njmax = max(solver.njmax or 0, 8192)
-        cfg.sim.physics.collision_cfg.rigid_contact_max = max(
-            cfg.sim.physics.collision_cfg.rigid_contact_max or 0, 4096
-        )
+    _configure_physics(cfg, task)
     cfg.benchmark_variant_id = int(variant_id)
     cfg.benchmark_tactile_enabled = (
         False if tactile_kind == "none" else tactile_enabled
     )
-    cfg.benchmark_tactile_res = (tuple(max(16, int(v)) for v in tactile_res)
-                                 if isinstance(tactile_res, tuple) else max(16, int(tactile_res)))
+    cfg.benchmark_tactile_res = _resolution(tactile_res)
     cfg.benchmark_render = BenchmarkRenderCfg(
         dataset_width=int(width),
         dataset_height=int(height),
@@ -230,7 +219,8 @@ def _wrist_entries(
     *,
     dual: bool,
 ) -> tuple[SensorCfg, ...]:
-    sides = ("left", "right") if dual and robot_mode == "aloha_bimanual" else ("left",)
+    both = dual and robot_mode == "aloha_bimanual"
+    sides = ("left", "right") if both else ("left",)
     return tuple(
         wrist_camera_entry(
             f"wrist_{side}" if len(sides) > 1 else "wrist",
@@ -240,9 +230,32 @@ def _wrist_entries(
     )
 
 
-def task_from_cfg(cfg: Any) -> BenchTaskDef:
-    """Looks up the task definition named by a Bench config."""
-    from sensetwin.envs.sim2real_bench import all_tasks
+def task_from_cfg(cfg: BenchmarkEnvCfg) -> BenchTaskDef:
+    """Keep the caller's scene, controller and material closures together."""
+    if cfg.benchmark_task is None:
+        raise ValueError("Build the task configuration with benchmark_cfg")
+    return cfg.benchmark_task
 
-    task_id = str(cfg.meta.task_id)
-    return all_tasks()[task_id]
+
+def _resolution(value):
+    if isinstance(value, tuple):
+        return tuple(max(16, int(v)) for v in value)
+    return max(16, int(value))
+
+
+def _configure_physics(cfg: BenchmarkEnvCfg, task: BenchTaskDef) -> None:
+    from . import all_tasks
+
+    # Direct task factories and registry launches use the same locked physics.
+    if task.timed_waypoints or task.task_id in all_tasks():
+        cfg.decimation = 8
+        cfg.sim.dt = 1.0 / 240.0
+        cfg.sim.physics.num_substeps = task.physics_substeps
+        solver = cfg.sim.physics.solver_cfg
+        solver.impratio = 10.0
+        solver.iterations = 80
+        solver.nconmax = max(solver.nconmax or 0, 2048)
+        solver.njmax = max(solver.njmax or 0, 8192)
+        cfg.sim.physics.collision_cfg.rigid_contact_max = max(
+            cfg.sim.physics.collision_cfg.rigid_contact_max or 0, 4096
+        )

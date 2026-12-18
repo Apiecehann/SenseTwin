@@ -9,6 +9,7 @@ from ..core.constants import C_AIR, PI
 from .radiation_budget import Budget
 from .radiation_batch_cache import _CACHE, dynamic_payload, window_key
 from .radiation_batch_layout import META_COLUMNS as _META_COLUMNS, _Layout
+from .radiation_batch_layout import metadata_row
 from .radiation_warp_context import ensure_warp_context
 
 _NODE_BLOCK = 64
@@ -45,42 +46,29 @@ def _layout(tasks):
     cursor = 0
     has_geometry = any(task.geometry_kind for task in tasks)
     for task in tasks:
-        block_count, partial_count, output_count, geometry_count = _counts(task)
-        row = [task.nodes, task.samples, len(task.frequencies), task.rows,
-               block_count, int(task.mode_kind == "frequency")]
+        nblocks, npartial, nout, ngeom = _counts(task)
         offsets = _task_offsets(task, cursor)
-        # Direct distances occupy column 6; other geometry columns follow.
-        if task.distances is not None:
-            row += [offsets[0], offsets[1], offsets[2], offsets[3],
-                    -1, -1, -1, -1, 0, 0, offsets[4]]
-        else:
-            row += [geometry[-1], offsets[4], offsets[5], offsets[6],
-                    offsets[0], offsets[1], offsets[2], offsets[3] // 7,
-                    task.geometry_kind, 0,
-                    offsets[7]]
-        if task.track is not None:
-            row[15] = len(task.track)
-        rows.append(row)
+        rows.append(metadata_row(task, nblocks, geometry[-1], offsets))
         cursor = offsets[-1]
-        blocks.append(blocks[-1] + task.samples * block_count)
-        geometry.append(geometry[-1] + geometry_count)
-        partial.append(partial[-1] + partial_count)
-        output.append(output[-1] + output_count)
+        blocks.append(blocks[-1] + task.samples * nblocks)
+        geometry.append(geometry[-1] + ngeom)
+        partial.append(partial[-1] + npartial)
+        output.append(output[-1] + nout)
     meta = np.asarray(rows, dtype=np.int32).reshape(len(tasks), _META_COLUMNS)
     int_bytes = (meta.nbytes + 4 * (len(blocks) + len(geometry)
                                   + len(partial) + len(output)))
     total = cursor + 3 * len(tasks)
     float_bytes = 8 * (total + (-total) % 7)
-    device = float_bytes + int_bytes + 16 * output[-1] + 16 * partial[-1]
-    if has_geometry:
-        device += 8 * geometry[-1]
-    Budget(host=2 * float_bytes + int_bytes, device=device).checked()
-    return _Layout(meta, np.asarray(blocks, dtype=np.int32),
-                   np.asarray(geometry, dtype=np.int32),
-                   np.asarray(partial, dtype=np.int32),
-                   np.asarray(output, dtype=np.int32), float_bytes,
-                   int_bytes, output[-1], partial[-1], geometry[-1],
-                   blocks[-1], has_geometry)
+    layout = _Layout(
+        meta, np.asarray(blocks, dtype=np.int32),
+        np.asarray(geometry, dtype=np.int32),
+        np.asarray(partial, dtype=np.int32),
+        np.asarray(output, dtype=np.int32), float_bytes,
+        int_bytes, output[-1], partial[-1], geometry[-1],
+        blocks[-1], has_geometry)
+    Budget(host=2 * float_bytes + int_bytes,
+           device=layout.working_bytes).checked()
+    return layout
 
 
 def _task_values(task, cursor):
@@ -117,7 +105,8 @@ def _pack(tasks, layout):
 def _metadata(layout):
     metadata = np.concatenate([
         layout.task_meta.reshape(-1), layout.block_offsets,
-        layout.geometry_offsets, layout.partial_offsets, layout.output_offsets])
+        layout.geometry_offsets, layout.partial_offsets,
+        layout.output_offsets])
     return np.ascontiguousarray(metadata, dtype=np.int32)
 
 
@@ -131,6 +120,10 @@ def _payload_bytes(host, dynamic, hit):
     return 0 if dynamic is None else dynamic.nbytes
 
 
+def _has_overlay(dynamic, destinations):
+    return dynamic is not None and bool(destinations)
+
+
 def _cached_upload(torch, device, cache, key, host, dynamic, destinations):
     cached = cache.get(key)
     if cached is None:
@@ -139,14 +132,18 @@ def _cached_upload(torch, device, cache, key, host, dynamic, destinations):
         return values, 0, 1
     # Parallel channels may share the key but never the mutable input buffer.
     values = cached.clone()
-    if dynamic is None or not destinations:
+    if not _has_overlay(dynamic, destinations):
         return values, 1, 0
+    _overlay(torch, device, values, dynamic, destinations)
+    return values, 1, 0
+
+
+def _overlay(torch, device, values, dynamic, destinations):
     uploaded = _upload(torch, dynamic, torch.float64, device)
     source = 0
     for target, count in destinations:
         values[target:target + count].copy_(uploaded[source:source + count])
         source += count
-    return values, 1, 0
 
 
 def _warp_view(wp, tensor):
@@ -175,34 +172,26 @@ def _launch(wp, torch, kernels, device, layout, values, metadata, geometry,
     partial_imag = _warp_view(wp, partial[layout.partial_count:])
     out_real = _warp_view(wp, output)
     out_imag = _warp_view(wp, output[layout.output_count:])
-    launches = 0
-    stream = torch.cuda.current_stream(device)
     ensure_warp_context(wp, device.index)
-    with wp.ScopedStream(wp.stream_from_torch(stream),
-                         sync_enter=False, sync_exit=False):
-        if layout.has_geometry and layout.geometry_count:
-            wp.launch(kernels.prepare_geometry, dim=layout.geometry_count,
-                      inputs=[points, receivers, times, tracks,
-                               distance,
-                              arrays["task_meta"], arrays["geometry_offsets"],
-                              scalars], device=f"cuda:{device.index}")
-            launches += 1
-        if layout.block_count:
-            wp.launch(kernels.accumulate_partials, dim=layout.block_count,
-                      inputs=[values, distance, frequency, weight,
-                              mode_real, mode_imag,
-                              partial_real, partial_imag, arrays["task_meta"],
-                              arrays["block_offsets"],
-                              arrays["partial_offsets"], 2.0 * PI / C_AIR],
-                      device=f"cuda:{device.index}")
-            launches += 1
-        if layout.output_count:
-            wp.launch(kernels.reduce_partials, dim=layout.output_count,
-                      inputs=[partial_real, partial_imag, out_real, out_imag,
-                              arrays["task_meta"], arrays["output_offsets"],
-                              arrays["partial_offsets"]],
-                      device=f"cuda:{device.index}")
-            launches += 1
+    stream = wp.stream_from_torch(torch.cuda.current_stream(device))
+
+    def submit(kernel, count, inputs):
+        if not count:
+            return 0
+        wp.launch(kernel, dim=count, inputs=inputs, stream=stream)
+        return 1
+
+    count = layout.geometry_count if layout.has_geometry else 0
+    launches = submit(kernels.prepare_geometry, count, [
+        points, receivers, times, tracks, distance, arrays["task_meta"],
+        arrays["geometry_offsets"], scalars])
+    launches += submit(kernels.accumulate_partials, layout.block_count, [
+        values, distance, frequency, weight, mode_real, mode_imag,
+        partial_real, partial_imag, arrays["task_meta"],
+        arrays["block_offsets"], arrays["partial_offsets"], 2.0 * PI / C_AIR])
+    launches += submit(kernels.reduce_partials, layout.output_count, [
+        partial_real, partial_imag, out_real, out_imag, arrays["task_meta"],
+        arrays["output_offsets"], arrays["partial_offsets"]])
     return launches
 
 
@@ -231,6 +220,15 @@ def _split_output(tasks, flat):
     return result
 
 
+def _inputs(tasks, key, layout):
+    cached = _CACHE.get(key)
+    protected = key if cached is not None else None
+    _CACHE.reserve(layout.working_bytes, protected=protected)
+    if cached is None:
+        return *_pack(tasks, layout), None, []
+    return None, _metadata(layout), *dynamic_payload(tasks, layout)
+
+
 def _run_window(tasks):
     from . import radiation_batch_kernels as kernels
     from .radiation_device import _load_runtime
@@ -245,21 +243,9 @@ def _run_window(tasks):
     device = torch.device("cuda", torch.cuda.current_device())
     with torch.cuda.device(device):
         key = window_key(tasks, layout, device.index)
-        working_bytes = (layout.float_bytes + layout.int_bytes
-                         + 16 * layout.output_count + 16 * layout.partial_count
-                         + (8 * layout.geometry_count
-                            if layout.has_geometry else 0))
-        cached = _CACHE.get(key)
-        protected = key if cached is not None else None
-        _CACHE.reserve(working_bytes, protected=protected)
-        destinations = []
-        if cached is None:
-            host_values, host_metadata = _pack(tasks, layout)
-            dynamic = None
-        else:
-            host_values = None
-            host_metadata = _metadata(layout)
-            dynamic, destinations = dynamic_payload(tasks, layout)
+        working_bytes = layout.working_bytes
+        host_values, host_metadata, dynamic, destinations = _inputs(
+            tasks, key, layout)
         transfer_started = perf_counter()
         values, hit, miss = _cached_upload(
             torch, device, _CACHE, key, host_values, dynamic, destinations)
@@ -284,7 +270,7 @@ def _run_window(tasks):
         flat = output.cpu().numpy()
         d2h_ms = (perf_counter() - copy_started) * 1e3
     result = _split_output(tasks, flat)
-    h2d_count = 2 if not hit or (dynamic is not None and destinations) else 1
+    h2d_count = 1 + int(miss or _has_overlay(dynamic, destinations))
     metrics = dict(launch_count=launches, h2d_count=h2d_count, d2h_count=1,
                    h2d_ms=h2d_ms, kernel_ms=kernel_ms, d2h_ms=d2h_ms,
                    host_bytes=payload_bytes + host_metadata.nbytes,

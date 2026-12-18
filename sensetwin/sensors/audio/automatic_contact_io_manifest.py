@@ -1,4 +1,4 @@
-"""Manifest serialization for version-4 automatic-contact artifacts."""
+"""Manifest serialization for automatic-contact artifacts."""
 from __future__ import annotations
 
 import math
@@ -124,6 +124,9 @@ def policy_from_values(values):
 
 
 def batch_values(batch):
+    motion = getattr(batch, "member_motion", None)
+    if batch.pair_impact_runs and motion is None:
+        raise ValueError("automatic-contact impact requires member_motion")
     return {
         "sample_index": int(batch.sample_index),
         "capture_sequence": int(batch.capture_sequence),
@@ -139,7 +142,7 @@ def batch_values(batch):
         "pair_impact_run_count": len(batch.pair_impact_runs),
         "pair_summary_occupancy": [
             row.occupancy_packed_bits for row in batch.pair_summaries],
-        "member_motion": motion_values(getattr(batch, "member_motion", None)),
+        "member_motion": motion_values(motion),
     }
 
 

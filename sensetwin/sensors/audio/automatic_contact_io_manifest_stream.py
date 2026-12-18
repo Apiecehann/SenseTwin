@@ -1,4 +1,4 @@
-"""Constant-memory v5 manifest accumulation for sequential capture."""
+"""Constant-memory v6 manifest accumulation for sequential capture."""
 from __future__ import annotations
 
 from .automatic_contact_io_manifest import (

@@ -139,7 +139,7 @@ def test_disabled_env_step_does_not_construct_or_prepare_audio(monkeypatch):
     assert events == ["step"]
 
 
-def test_consumers_and_step_share_pre_step_frame_then_advance(monkeypatch):
+def test_diagnostic_step_cannot_supply_policy(monkeypatch):
     from sensetwin.envs import sensed
 
     fake = _env(monkeypatch)
@@ -165,14 +165,10 @@ def test_consumers_and_step_share_pre_step_frame_then_advance(monkeypatch):
         sensed, "_ee_speed_per_env",
         lambda env: pytest.fail("legacy host speed read"),
     )
-    policy_before = env.sensed_group("audio")
-    recorded_before = read_sensed(env, {
-        "audio:mic": {"modality": "audio_mel", "source": "mic"}
-    })
+    with pytest.raises(RuntimeError, match="PBR"):
+        env.sensed_group("audio")
+    runtime.prepare(0)
     assert samples == [0]
-    np.testing.assert_array_equal(
-        recorded_before["audio:mic"]["values"], policy_before[:, 0]
-    )
 
     def physics_step(self, action):
         env.scene["contact"].data.net_forces_w.fill_(99.0)
@@ -189,7 +185,7 @@ def test_consumers_and_step_share_pre_step_frame_then_advance(monkeypatch):
     assert frame.force.tolist() == [5.0, 1.0]
     assert frame.speed.tolist() == [5.0, 2.0]
     assert frame.pose[0, :3].tolist() == [1.0, 2.0, 3.0]
-    env.sensed_group("audio")
+    runtime.prepare(1)
     assert samples == [0, 1]
     assert frame.step_id == 1
     assert frame.force[0].item() == pytest.approx(99.0 * 3.0 ** 0.5)
@@ -197,7 +193,7 @@ def test_consumers_and_step_share_pre_step_frame_then_advance(monkeypatch):
     assert frame.pose[0, 0].item() == 9.0
 
 
-def test_recording_reuses_view_without_legacy_force_reads(monkeypatch):
+def test_recording_rejects_diagnostic_view(monkeypatch):
     from sensetwin.envs import sensed
 
     env = _env(monkeypatch)
@@ -205,7 +201,6 @@ def test_recording_reuses_view_without_legacy_force_reads(monkeypatch):
     runtime = env._audio_source_runtime
     env.sim = SimpleNamespace(get_physics_step_count=lambda: 2)
     runtime.prepare(2)
-    expected = runtime.view().clone()
     samples = []
     original = runtime.sensor.ingest_device
 
@@ -222,10 +217,10 @@ def test_recording_reuses_view_without_legacy_force_reads(monkeypatch):
         sensed, "_ee_speed_per_env",
         lambda env: pytest.fail("legacy host speed read"),
     )
-    result = read_sensed(env, {
-        "audio:mic": {"modality": "audio_mel", "source": "mic"}
-    })
-    np.testing.assert_array_equal(result["audio:mic"]["values"], expected)
+    with pytest.raises(RuntimeError, match="PBR"):
+        read_sensed(env, {
+            "audio:mic": {"modality": "audio_mel", "source": "mic"}
+        })
     assert samples == []
 
 
@@ -242,7 +237,8 @@ def test_online_acquisition_and_sampling_avoid_host_reads(monkeypatch):
         pose = resolve_audio_poses_device(
             env, bind="Fixture", device="cpu"
         )
-        group = audio_source_group(env, "audio")
+        env._audio_source_runtime.prepare(0)
+        group = env._audio_source_runtime.view().unsqueeze(1)
     assert pose.shape == (2, 7)
     assert pose[0, :3].tolist() == [1.0, 2.0, 3.0]
     assert group.shape == (2, 1, 4, 3, 1)
@@ -252,7 +248,7 @@ def test_recording_d2h_is_isolated_from_policy(monkeypatch):
     env = _env(monkeypatch)
     start_audio_source(env, env.cfg.sensors.audio_source)
     runtime = env._audio_source_runtime
-    audio_source_group(env, "audio")
+    runtime.prepare(0)
     pointer = runtime.view().untyped_storage().data_ptr()
     original = torch.Tensor.cpu
     reads = []
@@ -263,11 +259,10 @@ def test_recording_d2h_is_isolated_from_policy(monkeypatch):
         return original(tensor, *args, **kwargs)
 
     monkeypatch.setattr(torch.Tensor, "cpu", counted)
-    audio_source_group(env, "audio")
+    runtime.prepare(0)
     assert reads == []
-    read_sensed(env, {
-        "audio:mic": {"modality": "audio_mel", "source": "mic"}
-    })
+    from sensetwin.sim.audio.host import audio_host_view
+    audio_host_view(runtime)
     assert reads == [torch.device("cpu")]
 
 
@@ -284,7 +279,7 @@ def test_environment_reset_invalidates_selected_lanes(monkeypatch):
     assert runtime.sensor._device_sampler.generation == 1
     assert torch.count_nonzero(runtime.sensor._device_sampler.ring[0] + 8) == 0
     assert torch.equal(runtime.sensor._device_sampler.ring[1], retained)
-    audio_source_group(env, "audio")
+    runtime.prepare(0)
     assert runtime.key == (0, 1)
 
 

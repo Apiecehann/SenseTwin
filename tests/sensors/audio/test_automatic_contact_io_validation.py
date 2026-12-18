@@ -1,4 +1,4 @@
-"""Focused schema-v4 pair-summary evidence validation."""
+"""Focused schema-v6 pair-summary evidence validation."""
 from __future__ import annotations
 
 from io import BytesIO
@@ -10,7 +10,10 @@ import pytest
 
 from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
 from tests.sensors.audio.automatic_contact_reader_fixtures import (
-    load_automatic_contacts, save_automatic_contacts_v4,
+    load_automatic_contacts,
+)
+from sensetwin.sensors.audio.automatic_contact_io import (
+    save_automatic_contacts,
 )
 from sensetwin.sensors.audio.automatic_contact_io_validation import (
     SCHEMA_VERSION,
@@ -29,7 +32,7 @@ def _capture():
 
 def _save(tmp_path, captures=None, settings=None):
     path = tmp_path / "contacts.sensetwin"
-    save_automatic_contacts_v4(settings or cfg(), captures or (_capture(),),
+    save_automatic_contacts(settings or cfg(), captures or (_capture(),),
                                path)
     return path
 
@@ -83,13 +86,17 @@ def _reorder_batches(path, captures, permutation):
             offset += count
         arrays[name] = np.concatenate(
             [chunks[index] for index in permutation], axis=0)
+    _update_order(manifest, captures, permutation)
+    _write(path, manifest, arrays)
+
+
+def _update_order(manifest, captures, permutation):
     manifest["batches"] = [manifest["batches"][index]
                            for index in permutation]
     ordered = [captures[index] for index in permutation]
     for name in ("sample_index", "capture_sequence"):
         manifest[f"first_{name}"] = getattr(ordered[0], name)
         manifest[f"last_{name}"] = getattr(ordered[-1], name)
-    _write(path, manifest, arrays)
 
 
 @pytest.mark.parametrize("permutation", [(1, 0, 2), (2, 1, 0)])
@@ -114,8 +121,8 @@ def test_artifact_endpoint_metadata_must_match_batches(
         load_automatic_contacts(path)
 
 
-def test_v4_schema_and_policy_are_explicit():
-    assert SCHEMA_VERSION == 5
+def test_v6_schema_and_policy_are_explicit():
+    assert SCHEMA_VERSION == 6
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -218,7 +225,7 @@ def test_pair_summary_capacity_is_validated_on_load(tmp_path):
         load_automatic_contacts(path)
 
 
-def test_v4_requires_pair_summary_array(tmp_path):
+def test_v6_requires_pair_summary_array(tmp_path):
     path = _save(tmp_path)
     manifest, arrays = _read(path)
     arrays.pop("pair_summaries")

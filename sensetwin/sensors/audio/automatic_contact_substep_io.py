@@ -22,7 +22,8 @@ class ContactSubstepWriter:
     def __init__(self, root=None):
         root = Path(root) if root is not None else _default_root()
         root.mkdir(parents=True, exist_ok=True)
-        self.root = Path(tempfile.mkdtemp(prefix="contact-substeps-", dir=root))
+        self.root = Path(tempfile.mkdtemp(
+            prefix="contact-substeps-", dir=root))
         self.counts = {name: 0 for name in FIELD_ORDER}
         self.chunks = []
         self.closed = False
@@ -30,7 +31,8 @@ class ContactSubstepWriter:
     def append(self, forces) -> None:
         _check_open(self)
         if forces.overflowed:
-            raise RuntimeError("substep force capacity exceeded; capture reset")
+            raise RuntimeError(
+                "substep force capacity exceeded; capture reset")
         arrays = forces.arrays
         count = len(arrays["sequence"])
         self._validate(arrays, count)
@@ -43,7 +45,7 @@ class ContactSubstepWriter:
 
     def _validate(self, arrays, count):
         if set(arrays) != set(FIELD_ORDER):
-            raise ValueError("substep force fields do not match schema v1")
+            raise ValueError("substep force fields do not match schema v2")
         for name in FIELD_ORDER:
             _validate_array(name, arrays[name], count)
 
@@ -106,34 +108,44 @@ class ContactSubstepWriter:
 
 
 class ContactSubstepReader:
-    """Lazy bounded batches from the independent v1 sidecar."""
+    """Lazy bounded batches from the independent sidecar."""
 
     def __init__(self, path, batch_rows=65536):
         self.archive = ZipFile(path)
+        try:
+            self._load_manifest(batch_rows)
+        except Exception:
+            self.archive.close()
+            raise
+
+    def _load_manifest(self, batch_rows):
         self.manifest = json.loads(self.archive.read("manifest.json"))
-        if self.manifest.get("schema_version") != SCHEMA_VERSION:
+        version = self.manifest.get("schema_version")
+        if version != SCHEMA_VERSION:
             raise ValueError("unsupported contact substep schema")
         if batch_rows <= 0:
             raise ValueError("batch_rows must be positive")
+        self.fields = FIELD_ORDER
         self.batch_rows = batch_rows
         self.row_count = int(self.manifest["row_count"])
         self._validate_manifest()
 
     def _validate_manifest(self):
         fields = self.manifest.get("fields", {})
-        if set(fields) != set(FIELD_ORDER):
-            raise ValueError("contact substep manifest fields do not match v1")
+        if set(fields) != set(self.fields):
+            raise ValueError("contact substep manifest fields do not match")
         _validate_manifest_dimensions(self)
-        for name in FIELD_ORDER:
+        for name in self.fields:
             _validate_manifest_field(name, fields[name])
 
     def iter_batches(self):
         nested = ZipFile(self.archive.open("arrays.npz"))
         try:
+            _validate_members(nested, self.fields)
             streams = {name: nested.open(name + ".npy")
-                       for name in FIELD_ORDER}
+                       for name in self.fields}
             headers = {name: _header(streams[name], name)
-                       for name in FIELD_ORDER}
+                       for name in self.fields}
             if any(count != self.row_count for count in headers.values()):
                 raise ValueError("substep array row counts disagree")
             rows = 0
@@ -187,6 +199,12 @@ def _validate_manifest_field(name, record):
             or record.get("width") != WIDTHS[name]
             or record.get("units") != UNITS[name]):
         raise ValueError(f"invalid contact substep field {name}")
+
+
+def _validate_members(nested, fields):
+    names = sorted(name + ".npy" for name in fields)
+    if sorted(nested.namelist()) != names:
+        raise ValueError("contact substep arrays disagree with manifest")
 
 
 def _header(stream, name):

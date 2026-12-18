@@ -4,7 +4,7 @@ from __future__ import annotations
 import warp as wp
 
 from .newton_contact_accumulator_geometry import (
-    _canonical_row, _record_invalid_normal, _relative_velocity, _row_is_valid,
+    _canonical_row, _record_invalid_normal,
 )
 from .newton_contact_accumulator_occupancy import (
     _finish_absent, _finish_occupied,
@@ -15,18 +15,7 @@ from .newton_contact_accumulator_schema import (
     RUN_COLUMNS, RUN_FIELDS, RUN_SCRATCH_SPECS, RUN_SPECS, Spatial, V3, Xform,
 )
 from .newton_contact_accumulator_staging import _find_or_insert
-
-
-@wp.func
-def _row_impulse(relative: wp.vec3, normal: wp.vec3, force: wp.vec3,
-                 dt: float):
-    normal_force = wp.dot(force, normal)
-    tangent_force = force - normal_force * normal
-    tangent_velocity = relative - wp.dot(relative, normal) * normal
-    impulse = max(0.0, -normal_force) * dt
-    work = max(0.0, -wp.dot(tangent_force, relative)) * dt
-    slip = wp.length(tangent_velocity) * dt
-    return impulse, tangent_force * dt, work, slip
+from .newton_contact_accumulator_work import mean_speeds, point_evidence
 
 
 @wp.kernel(enable_backward=False)
@@ -37,12 +26,15 @@ def begin_pair_capture(
     capture_sequence: I32,
     duration_s: F32,
     current_substep: I32,
-    out_substep_impulse: F32,
+    out_substep_impulse: F32, tangent: V3, work: V3, weighted: V3,
 ):
     i = wp.tid()
     first_row[i] = contact_max
     first_positive_row[i] = contact_max
     out_substep_impulse[i] = 0.0
+    tangent[i] = wp.vec3()
+    work[i] = wp.vec3()
+    weighted[i] = wp.vec3()
     if i == 0:
         if substep_index < 0:
             current_substep[0] = substep_count[0]
@@ -63,38 +55,40 @@ def accumulate_pair_rows(
     overflowed: I32, dropped_rows: I32, out_substep_impulse: F32,
     invalid_count: I32, invalid_row: I32, invalid_world: I32,
     invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
-    out_world: I32, out_shape0: I32, out_shape1: I32,
-    out_normal_impulse: F32, out_tangent_impulse: V3,
-    out_work: F32, out_slip: F32, first_positive_row: I32,
+    com: V3, out_world: I32, out_shape0: I32, out_shape1: I32,
+    tangent: V3, work: V3, weighted: V3, first_positive_row: I32,
 ):
     i = wp.tid()
     world, a, b, p0, p1, normal, force = _canonical_row(
         i, count[0], shapes_a, shapes_b, points_a, points_b, normals,
         forces, shape_body, shape_world, body_q)
     if a < 0:
-        if _row_is_valid(i, count[0], shapes_a[i], shapes_b[i]) != 0:
-            _record_invalid_normal(
-                i, normals[i], shapes_a, shapes_b, shape_world,
-                invalid_count, invalid_row, invalid_world,
-                invalid_shape0, invalid_shape1, invalid_normal)
+        _record_invalid_normal(
+            i, count[0], normals[i], shapes_a, shapes_b, shape_world,
+            invalid_count, invalid_row, invalid_world,
+            invalid_shape0, invalid_shape1, invalid_normal)
         return
     slot = _find_or_insert(
         world, a, b, capacity, states, out_world, out_shape0, out_shape1)
+    if _overflow(slot, overflowed, dropped_rows):
+        return
+    wp.atomic_min(first_row, slot, i)
+    impulse, shear, loss, speeds = point_evidence(
+        a, b, 0.5 * (p0 + p1), normal, force, forces[i], shapes_a[i],
+        shape_body, body_q, body_qd, com, dt)
+    wp.atomic_add(out_substep_impulse, slot, impulse)
+    _mark_positive(first_positive_row, slot, i, impulse)
+    wp.atomic_add(tangent, slot, shear)
+    wp.atomic_add(work, slot, loss)
+    wp.atomic_add(weighted, slot, speeds)
+
+
+@wp.func
+def _overflow(slot: int, overflowed: I32, dropped_rows: I32):
     if slot < 0:
         overflowed[0] = 1
         wp.atomic_add(dropped_rows, 0, 1)
-        return
-    wp.atomic_min(first_row, slot, i)
-    relative = _relative_velocity(
-        a, b, p0, p1, shape_body, body_q, body_qd)
-    normal_impulse, tangent_impulse, work, slip = _row_impulse(
-        relative, normal, force, dt)
-    wp.atomic_add(out_normal_impulse, slot, normal_impulse)
-    wp.atomic_add(out_substep_impulse, slot, normal_impulse)
-    _mark_positive(first_positive_row, slot, i, normal_impulse)
-    wp.atomic_add(out_tangent_impulse, slot, tangent_impulse)
-    wp.atomic_add(out_work, slot, work)
-    wp.atomic_add(out_slip, slot, slip)
+    return slot < 0
 
 
 @wp.func
@@ -111,6 +105,9 @@ def finish_pair_capture(
     normals: V3, forces: Spatial, shape_body: I32, shape_world: I32,
     body_q: Xform, body_qd: Spatial, first_row: I32, first_positive_row: I32,
     dt: float, mask_words: int, substep_impulse: F32,
+    tangent: V3, work: V3, weighted: V3,
+    total_normal: F32, total_tangent: V3, total_work: V3,
+    total_weighted: V3, distance: F32,
     out_first_occupied: I32, out_last_occupied: I32, out_occupied: I32,
     out_longest_absent: I32, out_closing: F32,
     out_midpoint: V3, out_normal: V3,
@@ -134,6 +131,11 @@ def finish_pair_capture(
     row = first_row[i]
     occupied = row >= 0 and row < contact_max
     if occupied:
+        total_normal[i] += substep_impulse[i]
+        total_tangent[i] += tangent[i]
+        total_work[i] += work[i]
+        total_weighted[i] += weighted[i]
+        distance[i] += dt * mean_speeds(weighted[i], substep_impulse[i])[0]
         _finish_occupied(
             i, row, substep_index, dt, mask_words, count,
             shapes_a, shapes_b, points_a, points_b, normals, forces,
@@ -167,7 +169,7 @@ def pack_pair_summary(
     world: I32,
     shape0: I32, shape1: I32, first_occupied: I32, last_occupied: I32,
     occupied: I32, longest_absent: I32, normal_impulse: F32,
-    tangent_impulse: V3, work: F32, slip: F32,
+    tangent_impulse: V3, work: V3, weighted: V3, slip: F32,
     closing: F32, midpoint: V3, normal: V3,
     w0: I32, w1: I32, w2: I32, w3: I32,
     w4: I32, w5: I32, w6: I32, w7: I32,
@@ -182,7 +184,7 @@ def pack_pair_summary(
     out_world: I32, out_shape0: I32, out_shape1: I32,
     out_first_occupied: I32, out_last_occupied: I32,
     out_occupied: I32, out_longest_absent: I32, out_normal_impulse: F32,
-    out_tangent_impulse: V3, out_work: F32, out_slip: F32,
+    out_tangent_impulse: V3, out_work: V3, out_weighted: V3, out_slip: F32,
     out_closing: F32, out_midpoint: V3, out_normal: V3,
     ow0: I32, ow1: I32, ow2: I32, ow3: I32,
     ow4: I32, ow5: I32, ow6: I32, ow7: I32,
@@ -211,6 +213,7 @@ def pack_pair_summary(
     out_normal_impulse[i] = normal_impulse[i]
     out_tangent_impulse[i] = tangent_impulse[i]
     out_work[i] = work[i]
+    out_weighted[i] = weighted[i]
     out_slip[i] = slip[i]
     out_closing[i] = closing[i]
     out_midpoint[i] = midpoint[i]

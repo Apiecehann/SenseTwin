@@ -48,6 +48,7 @@ def _configure_regular_task(
     cfg.sensors.force_observe = True
     cfg.sensors.depth_profile = str(args.depth_profile)
     cfg.sensors.pad_coupling = PAD_COUPLING_PROXY
+    microphones = _evaluation_audio(cfg, args)
     cfg.sensors.entries = lab_real2sim_entries(
         robot=str(args.robot),
         renderer=str(args.renderer),
@@ -56,11 +57,11 @@ def _configure_regular_task(
         include_wrist=not args.no_wrist,
         include_second_scene=not args.no_second_scene,
         include_tactile=not getattr(args, "no_tactile", False),
-        include_audio=not getattr(args, "no_audio", False),
+        include_audio=False,
         tactile_renderer="vbts",
         tactile_width=int(args.tactile_width),
         tactile_height=int(args.tactile_height),
-        audio_renderer=getattr(args, "audio_renderer", "worldsonus"),
+        audio_renderer=getattr(args, "audio_renderer", None) or "pbr",
         audio_material=getattr(args, "audio_material", "plastic_hard_2"),
         audio_mechanism=getattr(args, "audio_mechanism", "impact"),
         audio_prompt=getattr(
@@ -69,8 +70,23 @@ def _configure_regular_task(
             "A robotic arm manipulates objects on a matte laboratory "
             "workbench.",
         ),
-    )
+    ) + microphones
     return cfg
+
+
+def _evaluation_audio(cfg, args):
+    if getattr(args, "no_audio", False):
+        return ()
+    if type(cfg).__module__ != "sensetwin.envs.audio_motion.collide":
+        return ()
+    return _task_microphones(cfg)
+
+
+def _task_microphones(cfg):
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+    if cfg.sensors.automatic_contacts is None:
+        cfg.sensors.automatic_contacts = AutomaticContactCfg()
+    return cfg.sensors.audio_entries()
 
 
 def _benchmark_tactile_type(args: argparse.Namespace) -> str:
@@ -79,8 +95,10 @@ def _benchmark_tactile_type(args: argparse.Namespace) -> str:
     robot = str(args.robot).lower()
     if "gelsight" in robot:
         return "gelsight"
-    if "xense" in robot:
-        return "xense"
+    return _default_pad(robot)
+
+
+def _default_pad(robot):
     if robot in ("franka_robotiq", "aloha_vx300s"):
         return "none"
     return "xense"

@@ -13,6 +13,8 @@ def _env(enabled):
         cfg=SimpleNamespace(sensors=SimpleNamespace(
             automatic_contacts=object() if enabled else None)),
         reset=lambda **kwargs: None,
+        enable_contact_audio=lambda: None,
+        drain_contact_work=lambda: [],
         settle=lambda steps, render=False: None,
         context=lambda index: SimpleNamespace(custom_events=[]),
         save_automatic_contacts=lambda path: path,
@@ -80,7 +82,9 @@ def test_preview_finish_saves_sidecar_when_enabled(
     env = _env(enabled)
     env.save_automatic_contacts = saved.append
     finished = []
-    state = SimpleNamespace(times=[], finish=lambda *a: finished.append(a))
+    state = SimpleNamespace(
+        times=[], writer=None, finish=lambda *a: finished.append(a),
+    )
     audit = SimpleNamespace(finish=lambda success, metrics: success)
     monkeypatch.setattr(harness_run, "EpisodeAudit", lambda ctx: audit)
     monkeypatch.setattr(harness_run, "PreviewState", lambda **kw: state)

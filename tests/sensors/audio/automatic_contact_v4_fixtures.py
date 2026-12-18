@@ -1,4 +1,4 @@
-"""Synthetic version-4 pair evidence and acoustic scenes."""
+"""Synthetic current pair evidence and acoustic scenes."""
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -55,7 +55,9 @@ def measured(mask, *, impulse=0.02, shapes=(0, 1), speed=1.0,
     return PairAcousticSummary(
         0, *shapes, count, len(indices), indices[0], indices[-1],
         longest, impulse, (0.0, 0.0, 0.0), 0.0, 0.0,
-        speed, midpoint, normal, occupancy_packed_bits=mask)
+        speed, midpoint, normal, occupancy_packed_bits=mask,
+        rolling_work_j=0.0, spin_work_j=0.0, slip_speed_m_s=0.0,
+        rolling_speed_rad_s=0.0, spin_speed_rad_s=0.0)
 
 
 def occupancy_measurements(mask, count):
@@ -72,12 +74,16 @@ def longest_absence(mask, count):
     return longest
 
 
+def _chosen(value, default):
+    return default if value is None else value
+
+
 def run(summary, *, first=None, impulse=None, speed=None, peak=None,
         peak_index=None, midpoint=None, normal=None, sample_index=None,
         sequence=None, rise=None, peak_force=None, duration=DT):
-    first = summary.first_occupied_substep if first is None else first
-    impulse = summary.normal_impulse_ns if impulse is None else impulse
-    peak = summary.normal_impulse_ns if peak is None else peak
+    first = _chosen(first, summary.first_occupied_substep)
+    impulse = _chosen(impulse, summary.normal_impulse_ns)
+    peak = _chosen(peak, summary.normal_impulse_ns)
     if peak_force is None:
         peak = max(peak, 20.0 * duration / summary.substep_count)
     values = dict(
@@ -89,11 +95,12 @@ def run(summary, *, first=None, impulse=None, speed=None, peak=None,
         midpoint_world_m=summary.first_midpoint_world_m,
         normal_a_to_b=summary.first_normal_a_to_b,
         peak_substep_normal_impulse_ns=peak,
-        peak_substep_index=first if peak_index is None else peak_index,
-        rise_normal_impulse_ns=impulse if rise is None else rise,
-        peak_normal_force_n=(20.0 if peak_force is None else peak_force),
+        peak_substep_index=_chosen(peak_index, first),
+        rise_normal_impulse_ns=_chosen(rise, impulse),
+        peak_normal_force_n=_chosen(peak_force, 20.0),
         post_peak_relative_velocity_m_s=tuple(summary.first_normal_a_to_b),
-        first_positive_relative_normal_speed_m_s=1.0)
+        post_peak_relative_angular_velocity_rad_s=(0.0, 0.0, 0.0),
+        substep_time_s=0.0, first_positive_relative_normal_speed_m_s=1.0)
     values.update(provided(
         sample_index=sample_index, first_positive_substep=first,
         first_positive_normal_impulse_ns=impulse,
@@ -142,7 +149,8 @@ def legacy_motion(summaries, duration=DT):
     delta = impulse / 0.2 if moving else 0.0
     representative = max(summaries, key=lambda item: item.normal_impulse_ns,
                          default=None)
-    if representative is not None and representative.first_normal_a_to_b[2] < 0:
+    if (representative is not None
+            and representative.first_normal_a_to_b[2] < 0):
         delta = -delta
     members = tuple(motion_member(name, delta)
                     for name in ("A", "B", "C", "D"))

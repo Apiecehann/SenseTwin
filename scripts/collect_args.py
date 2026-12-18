@@ -90,20 +90,25 @@ def resolve_controller_and_horizon(
 
 
 def audio_renderer(args: argparse.Namespace) -> str:
-    """Return the offline audio strategy with legacy argument defaults."""
-    return str(getattr(args, "audio_renderer", "worldsonus"))
+    """Resolve automatic selection after task canonicalization."""
+    return getattr(args, "audio_renderer", None) or "auto"
 
 
-def validate_audio_renderer(
-    args: argparse.Namespace,
-    canonical: str,
-) -> None:
-    """Refuse unsupported PBR collection combinations before building env."""
-    if audio_renderer(args) == "pbr":
+def validate_audio_renderer(args, canonical):
+    renderer = audio_renderer(args)
+    if renderer not in ("pbr", "auto"):
+        raise ValueError("contact audio requires PBR")
+    explicit = renderer == "pbr" or getattr(args, "dub_audio", False)
+    _select_audio(args, canonical, explicit)
+
+
+def _select_audio(args, canonical, explicit):
+    requested = explicit or getattr(args, "substep_forces", False)
+    if requested:
         _validate_pbr_collection(args, canonical)
-    if getattr(args, "substep_forces", False):
-        if audio_renderer(args) != "pbr":
-            raise ValueError("--substep-forces requires --audio-renderer pbr")
+    supported = canonical == "SenseTwin-Sonic-Collide-v0"
+    args.no_audio = getattr(args, "no_audio", False) or not supported
+    args.audio_renderer = "off" if args.no_audio else "pbr"
 
 
 def _validate_pbr_collection(
@@ -117,10 +122,6 @@ def _validate_pbr_collection(
     if getattr(args, "no_audio", False):
         raise ValueError(
             "--audio-renderer pbr cannot be combined with --no-audio"
-        )
-    if getattr(args, "dub_audio", False):
-        raise ValueError(
-            "--audio-renderer pbr cannot be combined with --dub-audio"
         )
 
 

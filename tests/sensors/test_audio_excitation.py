@@ -87,7 +87,8 @@ def test_nonfinite_force_and_speed_are_sanitized_but_valid(make_sensor):
     assert sensor.valid_mask.tolist() == [True, True, True]
     np.testing.assert_array_equal(sensor.data.force_n, 0.0)
     np.testing.assert_array_equal(sensor.data.speed_m_s, 0.0)
-    assert np.isfinite(sensor.frames_mel()).all()
+    with pytest.raises(RuntimeError, match="PBR"):
+        sensor.frames_mel()
 
 
 def test_nonfinite_pose_lane_is_invalid_without_host_clock_change(

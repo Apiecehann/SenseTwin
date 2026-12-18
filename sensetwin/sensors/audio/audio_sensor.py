@@ -1,8 +1,4 @@
-"""Contact-driven spatial audio sensor (``kind: audio``).
-The online causal Log-Mel algorithm is unchanged. Each named sensor also
-resolves a world or scene-bound microphone pose and exports it with the exact
-WorldSonus contact driver.
-"""
+"""Contact microphones publish causal PBR features and scalar telemetry."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
@@ -15,6 +11,10 @@ from sensetwin.sensors.audio.audio_driver import (
 from sensetwin.sensors.audio.audio_entry import (
     AUDIO_ENTITY_PREFIX, AUDIO_RENDERERS, audio_entity_name,
     resolve_audio_renderer,
+)
+from sensetwin.sensors.audio.audio_diagnostics import (
+    diagnostic_vector as _vector,
+    valid_diagnostic_envs as _valid_envs,
 )
 from sensetwin.sensors.audio.audio_pose import (
     validate_audio_pose, validate_world_poses,
@@ -36,18 +36,6 @@ __all__ = [
 _DEFAULT_PROMPT = (
     "A robotic arm manipulates objects on a matte laboratory workbench."
 )
-def _vector(value: Any, count: int) -> np.ndarray:
-    values = np.asarray(value, dtype=np.float32)
-    return np.broadcast_to(values, (count,)).copy()
-def _valid_envs(pose: np.ndarray, env_mask: np.ndarray | None,
-                time_valid: bool) -> np.ndarray:
-    valid = np.isfinite(pose).all(axis=1)
-    if env_mask is not None:
-        mask = np.asarray(env_mask, dtype=bool)
-        if mask.shape != valid.shape:
-            raise ValueError("env_mask has an invalid shape")
-        valid &= mask
-    return valid & time_valid
 @configclass
 class AudioSensorCfg(SensorBaseCfg):
     """Configuration for one placed contact-physics audio sensor."""
@@ -59,7 +47,7 @@ class AudioSensorCfg(SensorBaseCfg):
     audio_material: str = "plastic_hard_2"
     audio_mechanism: str = "impact"
     audio_prompt: str = _DEFAULT_PROMPT
-    renderer: str = "worldsonus"
+    renderer: str = "pbr"
     sample_rate: int = 48000
     n_mels: int = 64
     n_frames: int = 16
@@ -140,7 +128,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._mel_ring = np.full(
             (e, int(self.cfg.n_mels), int(self.cfg.n_frames)),
             -8.0, dtype=np.float32)
-        self._data.mel_patch = self._mel_ring.copy()
+        self._data.mel_patch = None
         self._data.force_n = np.zeros((e,), dtype=np.float32)
         self._data.speed_m_s = np.zeros((e,), dtype=np.float32)
         self._data.impulse_j = np.zeros((e,), dtype=np.float32)
@@ -156,6 +144,8 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         if self._valid_mask is not None:
             mask = trace_mask(env_mask, int(self._num_envs))
             self._valid_mask[mask] = False
+            if mask.all():
+                self._data.mel_patch = None
     def set_trace_intent(self, enabled=True, env_mask=None) -> None:
         """Opt selected environments into contact-driver trace capture."""
         self._trace_mask[:] = trace_mask(env_mask, int(self._num_envs))
@@ -175,8 +165,16 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         except Exception:
             return
     def _update_buffers_impl(self, env_mask: Any) -> None:
-        if self._data.mel_patch is None and self._mel_ring is not None:
-            self._data.mel_patch = self._mel_ring.copy()
+        # Pressure is published by the shared scene session after physics.
+        return None
+
+    def publish_pressure_features(self, patch) -> None:
+        """Publish a complete single-world patch for one microphone."""
+        expected = (self.cfg.n_mels, self.cfg.n_frames)
+        if self.num_instances != 1 or patch.shape != expected:
+            raise ValueError("PBR microphone patch shape mismatch")
+        self._data.mel_patch = patch[None].copy()
+
     def _duration(self, sim_time_s: float) -> tuple[np.ndarray, bool]:
         current = float(sim_time_s)
         time_valid = bool(np.isfinite(current))
@@ -191,7 +189,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         *,
         env_mask: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Ingest one sample; invalid lanes freeze history and publish zero."""
+        """Sample scalar diagnostics independently of pressure features."""
         pose = self.pose_w()
         count = int(self._num_envs)
         force = sanitize_excitation(_vector(force_n, count), np)
@@ -223,7 +221,6 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         if time_valid:
             self._prev_time = float(sim_time_s)
         zero = np.zeros_like(force)
-        np.copyto(self._data.mel_patch, self._mel_ring)
         self._data.force_n = np.where(valid, force, zero)
         self._data.speed_m_s = np.where(valid, speed, zero)
         self._data.impulse_j = impulse
@@ -233,7 +230,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         )
         if self._telemetry is not None:
             self._diagnostic("audio.force_sum", float(force.sum()))
-        return self._data.mel_patch
+        return self._mel_ring.copy()
     def _record_valid(
         self, valid, time_s, force, speed, fill, activity, impulse, pose
     ) -> None:
@@ -247,9 +244,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
     def frames_mel(self) -> np.ndarray:
         """Return ``(E, n_mels, n_frames, 1)`` float32 Log-Mel frames."""
         if self._data.mel_patch is None:
-            return np.full(
-                (self._num_envs, int(self.cfg.n_mels),
-                 int(self.cfg.n_frames), 1), -8.0, dtype=np.float32)
+            raise RuntimeError("audio requires a solved PBR interval")
         return self._data.mel_patch[..., None].astype(np.float32)
     def save_contact_driver(
         self, path: str | Path, *, env: int = 0,

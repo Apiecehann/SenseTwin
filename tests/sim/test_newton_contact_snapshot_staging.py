@@ -13,7 +13,9 @@ import warp as wp
 
 from sensetwin.sim.backends import newton_contact_snapshot as snapshot
 from sensetwin.sim.backends import newton_contact_snapshot_kernels as kernels
-from sensetwin.sim.backends.newton_contact_snapshot import LatestContactRecorder
+from sensetwin.sim.backends.newton_contact_snapshot import (
+    LatestContactRecorder,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -96,7 +98,8 @@ def _copy_spy(monkeypatch, staging, calls):
     def copy(tensor, source, *args, **kwargs):
         if tensor is staging.host_buffer:
             assert kwargs.get("non_blocking") is True
-            calls.append((tensor, source))
+            # Avoid retaining the pinned buffer past its drain stream.
+            calls.append(True)
         return original(tensor, source, *args, **kwargs)
 
     monkeypatch.setattr(staging._torch.Tensor, "copy_", copy)

@@ -201,10 +201,10 @@ def test_driver_export_preserves_order_dtype_and_empty_defaults(
 def test_reset_discards_trace_and_restores_window(sensor_factory) -> None:
     sensor = sensor_factory()
     sensor.ingest(1.0, 2.0, 0.5, 0.25)
-    published = sensor.data.mel_patch.copy()
+    assert sensor.data.mel_patch is None
     sensor.reset_traces()
 
-    np.testing.assert_array_equal(sensor.data.mel_patch, published)
+    assert sensor.data.mel_patch is None
     np.testing.assert_array_equal(sensor._mel_ring, -8.0)
     values = sensor._traces[0].driver_arrays()
     np.testing.assert_array_equal(values["times"], [0.0])

@@ -93,18 +93,11 @@ def test_all_force_consumers_share_one_rigid_and_pad_read() -> None:
         ),
         pose_w=lambda: np.zeros((2, 7), np.float32),
     )
-    ingested = []
-    audio = _audio_sensor(
-        ingest=lambda now, force, speed: ingested.append(force.copy()),
-        frames_mel=lambda: np.zeros((2, 1, 1, 1), np.float32),
-    )
     env.scene["tactile_pad_left"] = tactile
-    env.scene["audio_mic"] = audio
     specs = {
         "tactile:pad_left": {
             "modality": "tactile_rgb", "source": "pad_left"
         },
-        "audio:mic": {"modality": "audio_mel", "source": "mic"},
     }
 
     read_sensed(env, specs)
@@ -118,7 +111,6 @@ def test_all_force_consumers_share_one_rigid_and_pad_read() -> None:
     np.testing.assert_allclose(
         total, np.full(2, expected_total, np.float32)
     )
-    np.testing.assert_array_equal(ingested[0], total)
     assert {key: len(value) for key, value in reads.items()} == {
         "rigid": 1, "left": 1, "right": 1
     }
@@ -244,43 +236,6 @@ def test_pad_force_read_failure_keeps_cause() -> None:
     assert caught.value.__cause__ is failure
 
 
-def test_declared_audio_without_robot_speed_source_fails() -> None:
-    env, _, _ = _env()
-    del env.scene["robot"]
-    env.scene["audio_mic"] = _audio_sensor()
-    specs = {"audio:mic": {"modality": "audio_mel", "source": "mic"}}
-
-    with pytest.raises(RuntimeError, match="robot speed data"):
-        read_sensed(env, specs)
-
-
-def test_audio_velocity_conversion_failure_keeps_cause() -> None:
-    env, _, _ = _env()
-    failure = RuntimeError("CUDA out of memory")
-
-    class BrokenArray:
-        def detach(self):
-            raise failure
-
-    env.scene["robot"].data.body_link_lin_vel_w = BrokenArray()
-    env.scene["audio_mic"] = _audio_sensor()
-    specs = {"audio:mic": {"modality": "audio_mel", "source": "mic"}}
-
-    with pytest.raises(RuntimeError, match="convert audio robot") as caught:
-        read_sensed(env, specs)
-    assert caught.value.__cause__ is failure
-
-
-def test_declared_audio_without_velocity_or_pose_fails() -> None:
-    env, _, _ = _env()
-    env.scene["robot"].data = SimpleNamespace()
-    env.scene["audio_mic"] = _audio_sensor()
-    specs = {"audio:mic": {"modality": "audio_mel", "source": "mic"}}
-
-    with pytest.raises(RuntimeError, match="neither linear velocity"):
-        read_sensed(env, specs)
-
-
 def test_declared_tactile_without_pose_source_fails() -> None:
     env, reads, _ = _env()
     sensor = SimpleNamespace(
@@ -324,24 +279,3 @@ def test_tactile_pose_shape_failure_is_not_identity_pose() -> None:
     )
     with pytest.raises(ValueError, match="must have shape"):
         _tactile_pose(sensor, "pad_left", 2)
-
-
-def test_audio_velocity_shape_failure_is_not_zero_speed() -> None:
-    env, _, _ = _env()
-    env.scene["robot"].data.body_link_lin_vel_w = np.zeros(
-        (2, 3), dtype=np.float32
-    )
-    env.scene["audio_mic"] = _audio_sensor()
-    specs = {"audio:mic": {"modality": "audio_mel", "source": "mic"}}
-
-    with pytest.raises(ValueError, match="must have shape"):
-        read_sensed(env, specs)
-
-
-def _audio_sensor(**kwargs):
-    return SimpleNamespace(
-        cfg=SimpleNamespace(bind="world", pos=(0, 0, 0), rot=(0, 0, 0, 1)),
-        set_pose_w=lambda pose: None,
-        pose_w=lambda: np.zeros((2, 7), np.float32),
-        **kwargs,
-    )

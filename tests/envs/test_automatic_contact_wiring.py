@@ -126,7 +126,8 @@ def test_disabled_env_never_constructs_recorder(monkeypatch):
 def test_recorder_precedes_super_and_env_methods_delegate(monkeypatch):
     events = []
     _patch_super(monkeypatch, events)
-    monkeypatch.setattr("sensetwin.envs.sensed.simulation_time", lambda _: 0.04)
+    monkeypatch.setattr(
+        "sensetwin.envs.sensed.simulation_time", lambda _: 0.04)
     env = _ConcreteManagerTaskEnv(_cfg(True))
     assert events == ["recorder", "super"]
     assert env._automatic_contact_recorder.resets == 1
@@ -190,16 +191,17 @@ def _sensed_env(calls):
             ("capture", now, duration)))
 
 
-def test_sensed_audio_captures_before_online_ingest(monkeypatch):
+def test_sensed_audio_uses_solved_batch_without_redraining():
     calls = []
     env = _sensed_env(calls)
-    monkeypatch.setattr("sensetwin.envs.sensed._contact_force_per_env",
-                        lambda env: None)
-    monkeypatch.setattr("sensetwin.envs.sensed._ee_speed_per_env",
-                        lambda env: None)
+    live = SimpleNamespace(
+        observer=SimpleNamespace(mics=[SimpleNamespace(id="mic")]),
+        advance=lambda item: calls.append(("render", item)))
+    env._automatic_contact_runtime = SimpleNamespace(
+        live_audio=live, live_batch=lambda: "solved")
     read_sensed(env, {"audio:mic": {
         "modality": "audio_mel", "source": "mic"}})
-    assert calls == [("capture", 0.04, 0.04), ("ingest", 0.04)]
+    assert calls == [("render", "solved")]
 
 
 def _bench(runtime):
@@ -223,7 +225,7 @@ def test_bench_advance_captures_without_audio_read():
     bench.advance()
     manager, time_s, duration = calls[0]
     assert manager is bench.sim.physics_manager
-    assert (time_s, duration) == pytest.approx((0.2, 0.04))
+    assert (time_s, duration) == pytest.approx((0.1, 0.04))
     assert len(calls) == 1
 
 

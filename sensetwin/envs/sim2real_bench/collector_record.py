@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -32,18 +33,17 @@ def record_success(
     forces = result["forces"]
     speeds = result["speeds"]
     activities = result["activities"]
-    impacts = result.get("impacts", [])
+    impacts = result["impacts"]
+    friction = result["friction"]
     impulses = impulse_payload(result["events"], impacts)
     audio = synthesize_fast_audio_mel(
         task.audio_meta,
-        times,
-        forces,
-        speeds,
-        activities,
         impulses,
         task.duration_s,
         len(times),
         int(result["seed"]),
+        impacts=impacts,
+        friction=friction,
     )
     np.savez(
         driver_dir / f"ep_{index:04d}_driver.npz",
@@ -61,6 +61,8 @@ def record_success(
         ),
         duration_s=np.asarray([task.duration_s], dtype=np.float64),
         **impact_export(impacts),
+        audio_seed=int(result["seed"]),
+        friction_json=friction_json(friction),
     )
     write_episode(
         writer,
@@ -74,6 +76,10 @@ def record_success(
         audio_mel=audio,
         impulses=len(impulses),
     )
+    _write_visuals(capture, out_dir, index)
+
+
+def _write_visuals(capture, out_dir, index):
     if capture.scene:
         last = capture.scene[len(capture.scene) // 2]
         Image.fromarray(last).save(
@@ -130,6 +136,7 @@ def impact_export(impacts: Iterable) -> dict[str, str]:
             "kind": str(event.kind),
             "source": str(event.source),
             "pair": str(event.pair_id),
+            "position_m": event.position_m,
             "closing": float(event.closing_speed_m_s),
             "slip": float(event.slip_speed_m_s),
         }
@@ -140,16 +147,6 @@ def impact_export(impacts: Iterable) -> dict[str, str]:
     return {"impact_events_json": json.dumps(records, ensure_ascii=False)}
 
 
-def enable_contact_audio(env: Any) -> None:
-    """Enable the optional observer on a Bench environment when supported."""
-    enable = getattr(env, "enable_contact_audio", None)
-    if enable is not None:
-        enable()
-
-
-def read_contact_audio(env: Any, env_id: int = 0) -> tuple[list, float]:
-    """Drain observer outputs, failing closed when audio is not enabled."""
-    drain = getattr(env, "drain_contact_audio", None)
-    if drain is None:
-        return [], 0.0
-    return drain(env_id)
+def friction_json(records: Iterable) -> str:
+    """Serialize sparse per-pair work without a pickle dependency."""
+    return json.dumps([asdict(row) for row in records], allow_nan=False)

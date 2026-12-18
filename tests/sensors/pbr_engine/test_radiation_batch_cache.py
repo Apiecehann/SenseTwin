@@ -211,7 +211,17 @@ def test_direct_distances_do_not_alias_later_geometry_output(cuda_runtime):
 
 def test_parallel_cache_hits_keep_dynamic_payloads_isolated(
         cuda_runtime, monkeypatch):
-    torch, _warp = cuda_runtime
+    torch, warp = cuda_runtime
+    device = f"cuda:{torch.cuda.current_device()}"
+    previous = warp.get_stream(device)
+    launch = warp.launch
+
+    def check_stream(kernel, **kwargs):
+        assert warp.get_stream(device) is previous
+        caller = torch.cuda.current_stream()
+        assert kwargs["stream"].cuda_stream == caller.cuda_stream
+        return launch(kernel, **kwargs)
+
     first, second = _task(1), _task(1)
     second["receiver_track"] += 0.05
     radiation_batch.execute_window([first], backend="warp")
@@ -228,12 +238,16 @@ def test_parallel_cache_hits_keep_dynamic_payloads_isolated(
         barrier.wait(timeout=10)
         return original_launch(*args, **kwargs)
 
+    def render(task):
+        with torch.cuda.stream(torch.cuda.Stream(device=device)):
+            return radiation_batch.execute_window([task], backend="warp")
+
     monkeypatch.setattr(radiation_warp_batch, "_launch", synchronized_launch)
+    monkeypatch.setattr(warp, "launch", check_stream)
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(
-            radiation_batch.execute_window, [task], backend="warp")
-            for task in (first, second)]
+        futures = [executor.submit(render, task) for task in (first, second)]
         actual = [future.result(timeout=30) for future in futures]
+    assert warp.get_stream(device) is previous
     np.testing.assert_array_equal(retained.cpu().numpy(),
                                   snapshot.cpu().numpy())
     for task, values in zip((first, second), actual):

@@ -24,7 +24,9 @@ from sensetwin.runtime.telemetry import (
 from sensetwin.sensors.audio.automatic_contact_runtime import (
     AutomaticContactRuntime,
 )
-from sensetwin.sensors.audio.pbr_engine.core.contact_record import ContactRecord
+from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
+    ContactRecord,
+)
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
@@ -158,7 +160,7 @@ def _artifact(tmp_path, cfg, batches):
     assert len(artifact.batches) == len(batches)
     assert [bool(batch.contacts) for batch in artifact.batches] == [
         bool(batch.contacts) for batch in batches]
-    assert artifact.manifest["schema_version"] == 5
+    assert artifact.manifest["schema_version"] == 6
     assert artifact.manifest["time_semantics"]["batch_time"] == "control_end"
     assert not artifact.manifest["missing"]["capture_gap_count"]
     return artifact

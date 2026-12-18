@@ -182,12 +182,15 @@ def test_no_d2h_global_sync_and_current_stream(cuda_runtime, monkeypatch):
         assert current.cuda_stream == expected.cuda_stream
         return original(kernel, **kwargs)
 
+    caller = torch.cuda.current_stream(modes.device)
+    stream.wait_stream(caller)
     with torch.cuda.stream(stream):
         with _forbid_transfer_or_global_sync(monkeypatch, torch, warp):
             monkeypatch.setattr(warp, "launch", record)
             out = impact.impact_channels_device(modes, drive, seating,
                                                 48000.0)
         assert torch.cuda.current_stream(modes.device) == stream
+    caller.wait_stream(stream)
     assert launches == [("impact_channels", modes.shape[0])]
     _finish(out, _reference(*_inputs(), seating.cpu().numpy(), 48000.0))
 

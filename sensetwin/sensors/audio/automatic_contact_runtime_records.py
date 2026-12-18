@@ -11,16 +11,7 @@ def spool_batches(root, record_reader):
         if record.name != "automatic_contact.batch":
             raise ValueError("unexpected automatic-contact spool record")
         fields = dict(record.fields)
-        _restore_occupancy(fields)
         yield batch_from_dict(fields)
-
-
-def _restore_occupancy(fields):
-    if "pair_summary_occupancy" in fields:
-        return
-    fields["pair_summary_occupancy"] = [
-        row["occupancy_packed_bits"]
-        for row in fields.get("pair_summaries", ())]
 
 
 def record_batch_payload(batch) -> dict:

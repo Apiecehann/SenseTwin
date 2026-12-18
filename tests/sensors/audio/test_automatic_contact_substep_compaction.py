@@ -1,10 +1,14 @@
 """Zero-gap compaction and optional energy-preserving substep blocks."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from sensetwin.sensors.audio.automatic_contact_io import open_automatic_contacts
+from sensetwin.sensors.audio.automatic_contact_io import (
+    open_automatic_contacts,
+)
 from tests.sensors.audio.test_automatic_contact_acoustics import (
     capture, summary,
 )
@@ -23,6 +27,9 @@ def _replay(tmp_path, captures, block_size=1):
 def test_inert_substep_run_collapses_to_one_zero_span(tmp_path):
     pair = summary(impulse=0.02, tangent=(0.2, 0.0, 0.0),
                    work=0.0, slip=0.01, substeps=6, last=5)
+    pair = replace(pair, rolling_work_j=0.0, spin_work_j=0.0,
+                   slip_speed_m_s=1.0, rolling_speed_rad_s=0.0,
+                   spin_speed_rad_s=0.0)
     result = _replay(tmp_path, (capture(0, pair),))
     assert len(result.friction_sources) == 1
     row = result.friction_sources[0]

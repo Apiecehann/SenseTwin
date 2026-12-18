@@ -51,10 +51,12 @@ def _unit_contact_normal(normal: wp.vec3):
 
 @wp.func
 def _record_invalid_normal(
-    row: int, normal: wp.vec3, shapes_a: I32, shapes_b: I32,
+    row: int, count: int, normal: wp.vec3, shapes_a: I32, shapes_b: I32,
     shape_world: I32, invalid_count: I32, first_row: I32, first_world: I32,
     first_shape0: I32, first_shape1: I32, first_normal: V3,
 ):
+    if _row_is_valid(row, count, shapes_a[row], shapes_b[row]) == 0:
+        return
     if wp.atomic_add(invalid_count, 0, 1) == 0:
         first_row[0] = row
         first_world[0] = _contact_world(shape_world, shapes_a[row],
@@ -78,15 +80,20 @@ def _canonical_row(
     normal = normals[i]
     if not _contact_normal_is_valid(normal):
         return -1, -1, -1, wp.vec3(), wp.vec3(), wp.vec3(), wp.vec3()
-    normal = _unit_contact_normal(normal)
-    force = wp.spatial_top(forces[i])
+    return _ordered_row(
+        world, a, b, points_a[i], points_b[i], _unit_contact_normal(normal),
+        wp.spatial_top(forces[i]), shape_body, body_q)
+
+
+@wp.func
+def _ordered_row(world: int, a: int, b: int, pa: wp.vec3, pb: wp.vec3,
+                 normal: wp.vec3, force: wp.vec3, shape_body: I32,
+                 body_q: Xform):
+    point0 = _endpoint(a, pa, shape_body, body_q)
+    point1 = _endpoint(b, pb, shape_body, body_q)
     if a <= b:
-        point0 = _endpoint(a, points_a[i], shape_body, body_q)
-        point1 = _endpoint(b, points_b[i], shape_body, body_q)
         return world, a, b, point0, point1, normal, force
-    point0 = _endpoint(b, points_b[i], shape_body, body_q)
-    point1 = _endpoint(a, points_a[i], shape_body, body_q)
-    return world, b, a, point0, point1, -normal, -force
+    return world, b, a, point1, point0, -normal, -force
 
 
 @wp.func

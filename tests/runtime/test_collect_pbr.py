@@ -54,13 +54,15 @@ def _session(audio, *, only_success=False, num_envs=1):
 
 def _setup(audio, tmp_path: Path):
     return SimpleNamespace(
-        args=SimpleNamespace(no_audio=False, task="SenseTwin-Sonic-Collide-v0"),
+        args=SimpleNamespace(
+            no_audio=False, task="SenseTwin-Sonic-Collide-v0"),
         paths=SimpleNamespace(audio=tmp_path / "audio"),
         cfg=SimpleNamespace(sensors=SimpleNamespace(
             automatic_contacts=object(), audio_observe=("left", "right"))),
         specs={},
         env=SimpleNamespace(
-            drain_episodes=lambda: [], save_automatic_contacts=lambda _p: None),
+            drain_episodes=lambda: [],
+            save_automatic_contacts=lambda _p: None),
         ep_recorder=SimpleNamespace(discard=lambda _env: None),
         controller=SimpleNamespace(reset=lambda: None),
         trial_plan=SimpleNamespace(seed_of=lambda trial: 100 + trial),
@@ -181,7 +183,7 @@ def test_pbr_export_uses_sidecars_and_muxes_without_worldsonus(
     monkeypatch.setattr(collect_audio.subprocess, "run", run)
     monkeypatch.setattr(collect_audio, "_ffmpeg_executable", lambda: "ffmpeg")
     monkeypatch.setattr(
-        collect_audio, "_dub_audio",
+        "scripts.dub_audio.dub_episode",
         lambda *_args: pytest.fail("PBR called WorldSonus"),
     )
 
@@ -284,12 +286,8 @@ def test_pbr_mux_failure_propagates(tmp_path, monkeypatch):
             setup, SimpleNamespace(), tmp_path / "video_silent.mp4")
 
 
-def test_worldsonus_missing_driver_keeps_existing_noop(tmp_path, monkeypatch):
+def test_reject_scalar_renderer(tmp_path):
     setup = _export_setup(tmp_path, renderer="worldsonus")
-    monkeypatch.setattr(
-        collect_audio, "_pbr_audio_artifacts",
-        lambda *_args: pytest.fail("WorldSonus dispatched to PBR"),
-    )
-
-    assert collect_audio.export_audio(
-        setup, SimpleNamespace(), tmp_path / "video_silent.mp4") == {}
+    with pytest.raises(ValueError, match="PBR"):
+        collect_audio.export_audio(
+            setup, SimpleNamespace(), tmp_path / "video_silent.mp4")

@@ -6,19 +6,18 @@ from types import SimpleNamespace
 import numpy as np
 
 from .automatic_contact_io_manifest import map_values, samples
-from .automatic_contact_io_schema import WIDTHS, V4_WIDTHS
+from .automatic_contact_io_schema import WIDTHS
+from .automatic_contact_measures import FIELDS, measures
 from .automatic_contact_model import PairAcousticSummary, PairImpactRun
 
 
-def rows(batches, name, widths=None):
-    widths = widths or WIDTHS
+def rows(batches, name):
     values = []
     for batch in batches:
         base = capture_base(batch, name)
-        values.extend(tuple(base) + _bounded_row(
-            sample, name, batch, widths[name])
+        values.extend(tuple(base) + row(sample, name, batch)
             for sample in samples(batch, name))
-    return np.asarray(values, dtype=np.float64).reshape(-1, widths[name])
+    return np.asarray(values, dtype=np.float64).reshape(-1, WIDTHS[name])
 
 
 def capture_base(batch, name):
@@ -29,11 +28,6 @@ def capture_base(batch, name):
         "pair_impact_runs": (),
     }.get(name, ("sample_index",))
     return tuple(getattr(batch, field) for field in fields)
-
-
-def _bounded_row(sample, name, batch, width):
-    values = row(sample, name, batch)
-    return values[:width] if len(values) > width else values
 
 
 def row(sample, name, batch):
@@ -98,7 +92,8 @@ def summary(row, bits):
     values = (*map(int, row[2:10]), float(row[10]), point(row[11:14]),
               float(row[14]), float(row[15]), float(row[16]),
               point(row[17:20]), point(row[20:23]), bits)
-    return PairAcousticSummary(**dict(zip(names, values)))
+    extra = dict(zip(FIELDS, map(float, row[23:]), strict=True))
+    return PairAcousticSummary(**dict(zip(names, values)), **extra)
 
 
 def summary_row(sample):
@@ -108,27 +103,21 @@ def summary_row(sample):
             sample.normal_impulse_ns, *sample.tangential_impulse_ns,
             sample.friction_work_j, sample.slip_distance_m,
             sample.first_closing_speed_m_s, *sample.first_midpoint_world_m,
-            *sample.first_normal_a_to_b)
+            *sample.first_normal_a_to_b, *measures(sample).values())
 
 
-def impacts(rows, legacy=False):
+def impacts(rows):
     names = PairImpactRun.__dataclass_fields__
-    values = tuple(_impact_values(row, legacy) for row in rows)
+    values = tuple(_impact_values(row) for row in rows)
     return tuple(PairImpactRun(**dict(zip(names, row))) for row in values)
 
 
-def _impact_values(row, legacy):
-    if not legacy:
-        return (
+def _impact_values(row):
+    return (
         *map(int, row[:5]), float(row[5]), float(row[6]),
         point(row[7:10]), point(row[10:13]), float(row[13]),
         int(row[14]), float(row[15]), float(row[16]), float(row[17]),
         point(row[18:21]), point(row[21:24]), float(row[24]))
-    return (
-        *map(int, row[:5]), float(row[5]), float(row[6]),
-        point(row[7:10]), point(row[10:13]), float(row[13]),
-        int(row[14]), float(row[15]), float(row[16]), 0.0,
-        (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0)
 
 
 def impact_row(sample):
@@ -139,12 +128,10 @@ def impact_row(sample):
             *sample.midpoint_world_m, *sample.normal_a_to_b,
             sample.peak_substep_normal_impulse_ns, sample.peak_substep_index,
             sample.rise_normal_impulse_ns, sample.peak_normal_force_n,
-            getattr(sample, "first_positive_relative_normal_speed_m_s", 0.0),
-            *getattr(sample, "post_peak_relative_velocity_m_s",
-                     (0.0, 0.0, 0.0)),
-            *getattr(sample, "post_peak_relative_angular_velocity_rad_s",
-                     (0.0, 0.0, 0.0)),
-            getattr(sample, "substep_time_s", 0.0))
+            sample.first_positive_relative_normal_speed_m_s,
+            *sample.post_peak_relative_velocity_m_s,
+            *sample.post_peak_relative_angular_velocity_rad_s,
+            sample.substep_time_s)
 
 
 def point(values):

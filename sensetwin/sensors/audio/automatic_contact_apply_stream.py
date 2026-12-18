@@ -13,7 +13,9 @@ from .automatic_contact_apply_validation import (
     row_overlaps as _row_overlaps,
     reject_mixed_authored_friction as _reject_mixed_authored_friction,
 )
-from .automatic_contact_event_merge import merge_events as _merge_events
+from .automatic_contact_event_merge import (
+    WindowEvents as _WindowEvents, merge_events as _merge_events,
+)
 from .automatic_contact_derive_cache import DerivationCache
 from .automatic_contact_friction_sources import (
     localize_continuous_friction_sources as localize_friction_sources,
@@ -43,14 +45,6 @@ class AppliedWindow:
     batches: tuple
     diagnostics: dict
     metrics: dict
-
-class _WindowEvents:
-    def __init__(self):
-        self.records = []
-
-    def append(self, record):
-        if record.payload["kind"] in ("impact", "push_onset"):
-            self.records.append(record)
 
 class StreamingApplyTransformer:
     """Apply persistent contact state to sequential bounded windows."""
@@ -130,6 +124,7 @@ class StreamingApplyTransformer:
         generated = tuple(record.payload["event"]
                           for record in events.records
                           if record.payload["kind"] == "impact")
+        acoustics = replace(acoustics, strikes=generated)
         offset = window_offset(observed)
         authored = shift_events(observation.events, offset)
         merged = _merge_events(authored, generated)

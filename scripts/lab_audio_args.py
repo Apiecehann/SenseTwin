@@ -21,8 +21,8 @@ def add_lab_audio_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--audio-renderer",
-        choices=("worldsonus", "pbr"),
-        default="worldsonus",
+        choices=("pbr",),
+        default=None,
         help=(
             "Microphone rendering strategy for audio sensors; independent "
             "of the camera --renderer option."

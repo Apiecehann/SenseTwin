@@ -1,4 +1,4 @@
-"""Causal waveform conversion shared by Bench audio synthesizers."""
+"""Causal Bench features with one trailing spectrum every 200 samples."""
 
 from __future__ import annotations
 
@@ -63,11 +63,11 @@ def waveform_to_causal_logmel(
 ) -> np.ndarray:
     """Converts a waveform to causal ``(steps, mels, frames, 1)`` frames."""
     _, _, spectrum = scipy.signal.stft(
-        wave_48k,
+        np.pad(wave_48k, (1024 - 200, 0)),
         fs=sr,
         nperseg=1024,
         noverlap=1024 - 200,
-        boundary="zeros",
+        boundary=None,
     )
     mel = np.log10(_MEL_FB @ (np.abs(spectrum) ** 2) + 1e-8)
     output = np.full(

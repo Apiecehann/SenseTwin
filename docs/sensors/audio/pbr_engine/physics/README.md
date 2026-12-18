@@ -2,6 +2,26 @@
 
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
+## Radiation batch concurrency
+
+Each window submits geometry, accumulation and reduction to its calling Torch stream. Concurrent channels share immutable cache entries and keep window inputs private. The Warp device's current stream remains unchanged so other consumers can still capture graphs after parallel rendering.
+
+## Friction excitation
+
+Measured sliding, rolling and spin dissipation fund material texture and bilateral modal excitation. Use the matching motion to shape texture. Rolling and spin remain independent of sliding speed. Share the available work across responses and both bodies so that neither texture nor a second body duplicates the budget. Supply plans to [render](../render/README.md#contact-drive).
+
+```mermaid
+flowchart LR
+    W[Mechanism work] --> B[Shared energy budget]
+    M[Material and motion] --> T[Texture]
+    B --> T
+    B --> G[Bilateral modes]
+    T --> R[Render]
+    G --> R
+```
+
+## Physics ownership
+
 ```mermaid
 flowchart TD
     BODIES[bodies] --> BODY[body/ mode stage]

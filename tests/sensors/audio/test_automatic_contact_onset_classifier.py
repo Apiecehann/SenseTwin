@@ -181,7 +181,8 @@ def test_friction_continues_after_push_onset_latch():
         item = moving(index, delta=0.0)
         summary = replace(
             item.pair_summaries[0], friction_work_j=0.001,
-            slip_distance_m=0.05, tangential_impulse_ns=(0.01, 0.0, 0.0))
+            slip_distance_m=0.05, slip_speed_m_s=0.05 / item.duration_s,
+            tangential_impulse_ns=(0.01, 0.0, 0.0))
         item.pair_summaries = (summary,)
         items.append(item)
     result = derive(items)

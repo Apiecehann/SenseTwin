@@ -1,7 +1,9 @@
-"""Join version-4 impact runs to exact substep occupancy evidence."""
+"""Join impact runs to exact substep occupancy evidence."""
 from dataclasses import dataclass
 import math
 from types import SimpleNamespace
+
+from .automatic_contact_measures import measures
 
 from .automatic_contact_geometry import scale
 
@@ -68,21 +70,10 @@ def joined_run(run, batch):
         "first_positive_closing_speed_m_s", "midpoint_world_m",
         "normal_a_to_b", "peak_substep_normal_impulse_ns",
         "peak_substep_index", "rise_normal_impulse_ns",
-        "peak_normal_force_n")})
-    values.update(_motion_fields(run))
+        "peak_normal_force_n", "first_positive_relative_normal_speed_m_s",
+        "post_peak_relative_velocity_m_s",
+        "post_peak_relative_angular_velocity_rad_s", "substep_time_s")})
     return SimpleNamespace(**values)
-
-
-def _motion_fields(run):
-    return {
-        "first_positive_relative_normal_speed_m_s": getattr(
-            run, "first_positive_relative_normal_speed_m_s", 0.0),
-        "post_peak_relative_velocity_m_s": getattr(
-            run, "post_peak_relative_velocity_m_s", (0.0, 0.0, 0.0)),
-        "post_peak_relative_angular_velocity_rad_s": getattr(
-            run, "post_peak_relative_angular_velocity_rad_s", (0.0, 0.0, 0.0)),
-        "substep_time_s": getattr(run, "substep_time_s", 0.0),
-    }
 
 
 def matching_summary(run, batch):
@@ -207,14 +198,16 @@ def summary_sample(summary, batch):
         tangential_impulse_ns=summary.tangential_impulse_ns,
         friction_work_j=summary.friction_work_j,
         slip_distance_m=summary.slip_distance_m,
-        occupancy=occupancy,
+        occupancy=occupancy, **measures(summary),
         absence_s=occupancy.absence_s, source="newton_pair_summary")
 
 
 def unloaded_summary(summary):
     """Return whether a summary has no normal or tangential excitation."""
     measures = (summary.normal_impulse_ns, *summary.tangential_impulse_ns,
-                summary.friction_work_j)
+                summary.friction_work_j,
+                summary.rolling_work_j,
+                summary.spin_work_j)
     return not any(measures)
 
 

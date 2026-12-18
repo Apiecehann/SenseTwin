@@ -2,13 +2,24 @@
 
 One-sentence responsibility: turn recorded or same-run causal observations and automatic-contact evidence into duration-bounded, atomically published PBR audio and additive replay reports without rerunning simulation.
 
+## Contact replay
+
+Replay and same-run export align the observation clock and contact evidence before requesting [contact audio](../../sensors/audio/README.md#contact-audio). Reject incomplete or obsolete contact evidence before rendering. A failed render must leave the published product intact.
+
+```mermaid
+flowchart LR
+    D[Recording] --> V[Finalization]
+    R[Runtime] --> V
+    V --> A[Audio] -->|validated pressure| W[Atomic WAV publication]
+```
+
 ## Source ownership
 
 `observation_reader.py` and `observation_stream.py` lazily seek stored audio fields and ordered event/frame streams with bounded overlap. `replay_audio.py` validates recording duration and formats replay reports. `render_driver.py` owns the shared finalization boundary, streaming render execution, provenance binding and atomic PCM commit; `render_validation.py` supplies finalization manifests, isolated telemetry roots and excitation checks, while `render_driver_metrics.py` computes scalar window energy deltas.
 
 ## Incoming connections
 
-Runtime collection supplies same-run observation/contact sidecars after environment close. Recorded replay supplies an RRD-derived duration plus an observation artifact and optional automatic contacts. The Sonic Collide benchmark supplies lazy artifacts and an already measured apply manifest when it needs separate apply-boundary resource evidence.
+Runtime collection supplies same-run observation/contact sidecars after environment close. Recorded replay supplies an RRD-derived duration plus an observation artifact and required automatic contacts for recorded contact replay. The Sonic Collide benchmark supplies lazy artifacts and an already measured apply manifest when it needs separate apply-boundary resource evidence.
 
 ## Outgoing connections
 

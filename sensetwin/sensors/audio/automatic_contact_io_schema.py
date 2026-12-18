@@ -1,16 +1,18 @@
-"""Version-5 numeric schemas and semantic units for contact artifacts."""
+"""Version-6 numeric schemas and semantic units for contact artifacts."""
 from __future__ import annotations
 
-SCHEMA_VERSION = 5
+from .automatic_contact_measures import MEASURE_UNITS
+
+SCHEMA_VERSION = 6
 BASE_WIDTHS = {"contacts": 27, "contact_poses": 10, "event_poses": 10}
-V4_WIDTHS = {**BASE_WIDTHS, "pair_summaries": 23, "pair_impact_runs": 17}
-WIDTHS = {**BASE_WIDTHS, "pair_summaries": 23, "pair_impact_runs": 25}
+WIDTHS = {**BASE_WIDTHS, "pair_summaries": 28, "pair_impact_runs": 25}
 ARRAY_KEYS = {
     "sample": list(WIDTHS),
     "sequence": ["contacts", "pair_summaries"],
 }
 BASE_UNITS = {"time": "s", "length": "m", "force": "N", "torque": "N.m"}
 PAIR_SUMMARY_UNITS = {
+    **MEASURE_UNITS,
     "world": "index", "shape0": "index", "shape1": "index",
     "substep_count": "count", "occupied_substeps": "count",
     "first_occupied_substep": "substep_index",
@@ -35,11 +37,5 @@ PAIR_IMPACT_RUN_UNITS = {
     "post_peak_relative_angular_velocity_rad_s": "rad/s",
     "substep_time_s": "s",
 }
-V4_PAIR_IMPACT_RUN_UNITS = {
-    name: unit for name, unit in PAIR_IMPACT_RUN_UNITS.items()
-    if name not in ("first_positive_relative_normal_speed_m_s",
-                    "post_peak_relative_velocity_m_s",
-                    "post_peak_relative_angular_velocity_rad_s",
-                    "substep_time_s")}
 UNITS = {**BASE_UNITS, "impulse": "N.s", "friction_work": "J",
          "slip_distance": "m", "closing_speed": "m/s"}

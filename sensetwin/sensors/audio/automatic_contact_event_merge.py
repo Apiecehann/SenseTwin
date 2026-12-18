@@ -68,3 +68,62 @@ def _same_pair(event, candidate):
 def _within_contact(event, candidate):
     end = candidate.time_s + candidate.contact.duration_s + 1e-12
     return event.time_s <= end
+
+
+def merge_automatic_contact_events(existing, generated, sustained,
+                                   diagnostics=None):
+    """Replace measured matches and suppress only unique sustained jitter."""
+    diagnostics = {} if diagnostics is None else diagnostics
+    outcomes = {"keep": [], "replace": [], "suppress": [], "ambiguous": []}
+    for event in existing:
+        outcomes[_event_action(event, generated, sustained)].append(event)
+    diagnostics.update(
+        replaced_events=outcomes["replace"],
+        suppressed_events=outcomes["suppress"],
+        ambiguous_events=outcomes["ambiguous"])
+    return tuple(sorted((*outcomes["keep"], *outcomes["ambiguous"],
+                         *generated), key=lambda event: event.time_s))
+
+def _event_action(event, generated, sustained):
+    action = _unique_action(_generated_matches(event, generated), "replace")
+    if action != "keep":
+        return action
+    return _unique_action(_sustained_matches(event, sustained), "suppress")
+
+def _unique_action(matches, unique):
+    return (unique if len(matches) == 1 else
+            "ambiguous" if len(matches) > 1 else "keep")
+
+def _generated_matches(event, generated):
+    pair = _event_pair(event)
+    if pair is None:
+        return ()
+    return tuple(item for item in generated
+                 if tuple(sorted((item.contact.port_a,
+                                  item.contact.port_b))) == pair
+                 and abs(item.time_s - event.time_s) <= (
+                     item.contact.duration_s or 1.0e-9) + 1.0e-12)
+
+def _sustained_matches(event, sustained):
+    pair = _event_pair(event)
+    if pair is None:
+        return ()
+    return tuple(item for item in sustained
+                 if (item.port_a, item.port_b) == pair
+                 and item.start_s - 1.0e-12 <= event.time_s
+                 <= item.end_s + 1.0e-12)
+
+def _event_pair(event):
+    contact = event.contact
+    if contact is None or not contact.port_a or not contact.port_b:
+        return None
+    return tuple(sorted((contact.port_a, contact.port_b)))
+
+
+class WindowEvents:
+    def __init__(self):
+        self.records = []
+
+    def append(self, record):
+        if record.payload["kind"] in ("impact", "push_onset"):
+            self.records.append(record)

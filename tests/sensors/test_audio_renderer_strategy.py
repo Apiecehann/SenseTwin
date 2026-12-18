@@ -21,7 +21,7 @@ from sensetwin.sensors.presets import lab_real2sim_entries
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [(None, "worldsonus"), ("", "worldsonus"), ("worldsonus", "worldsonus"),
+    [(None, "pbr"), ("", "pbr"),
      ("pbr", "pbr")],
 )
 def test_resolve_audio_renderer_defaults_and_known_strategies(value, expected):
@@ -30,11 +30,11 @@ def test_resolve_audio_renderer_defaults_and_known_strategies(value, expected):
 
 def test_resolve_audio_renderer_rejects_unknown_strategy():
     with pytest.raises(ValueError, match="unknown audio renderer"):
-        resolve_audio_renderer("unknown")
+        resolve_audio_renderer("worldsonus")
 
 
-def test_audio_sensor_cfg_defaults_to_worldsonus():
-    assert AudioSensorCfg().renderer == "worldsonus"
+def test_audio_sensor_cfg_defaults_to_pbr():
+    assert AudioSensorCfg().renderer == "pbr"
     assert AudioSensorCfg(renderer="pbr").renderer == "pbr"
 
 
@@ -53,9 +53,9 @@ def test_sensor_cfg_accepts_audio_renderers(renderer):
     assert AudioKind().build(entry).renderer == renderer
 
 
-def test_audio_kind_build_defaults_empty_renderer_to_worldsonus():
+def test_audio_kind_build_defaults_empty_renderer_to_pbr():
     entry = SensorCfg(name="mic", kind="audio")
-    assert AudioKind().build(entry).renderer == "worldsonus"
+    assert AudioKind().build(entry).renderer == "pbr"
 
 
 def test_audio_kind_build_rejects_unknown_renderer():
@@ -64,10 +64,10 @@ def test_audio_kind_build_rejects_unknown_renderer():
         AudioKind().build(entry)
 
 
-def test_lab_real2sim_audio_renderer_defaults_to_worldsonus():
+def test_lab_real2sim_audio_renderer_defaults_to_pbr():
     entries = lab_real2sim_entries(include_audio=True)
     audio = next(entry for entry in entries if entry.kind == "audio")
-    assert audio.renderer == "worldsonus"
+    assert audio.renderer == "pbr"
 
 
 def test_lab_real2sim_pbr_audio_renderer_is_independent_of_camera():
@@ -85,7 +85,7 @@ def test_lab_audio_args_default_and_help_describe_independent_strategy():
     parser.add_argument("--renderer", default="ovrtx")
     add_lab_audio_args(parser)
     args = parser.parse_args([])
-    assert args.audio_renderer == "worldsonus"
+    assert args.audio_renderer is None
     assert args.renderer == "ovrtx"
     help_text = parser.format_help().lower()
     assert "microphone rendering strategy" in help_text

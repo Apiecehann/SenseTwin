@@ -196,7 +196,7 @@ def lab_real2sim_entries(
     tactile_gel_contact_pressure: float = 2.9666e7,
     tactile_width: int = 160,
     tactile_height: int = 120,
-    audio_renderer: str = "worldsonus",
+    audio_renderer: str = "pbr",
     audio_material: str = "plastic_hard_2",
     audio_mechanism: str = "impact",
     audio_prompt: str = (

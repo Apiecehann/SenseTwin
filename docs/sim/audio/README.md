@@ -2,6 +2,8 @@
 
 One-sentence responsibility: simulate optional per-environment vibration/audio source excitation on the caller's Torch device without producing a sensor observation.
 
+This optional force and speed model supplies legacy telemetry to [audio](../../sensors/audio/README.md#contact-audio). It cannot establish friction work or replace missing solved substeps.
+
 The stage is an on-demand pre-step. A caller that needs source telemetry invokes it after obtaining solved force/speed and the current pose, and before any downstream sensor processing. It is not an implicit physics hook and does not change environment, policy or recording behavior unless a task explicitly opts into the bounded step coordinator. CPU is available as a NumPy-oracle/reference execution device; CUDA is the default online device.
 
 ```mermaid
@@ -21,7 +23,7 @@ flowchart LR
 
 The source stage owns force/speed sanitization, the positive force-rise impulse, thresholded activity, exponentially decaying source energy, the material-weighted linear spectrum and pose passthrough. `sensetwin.sim.audio.excitation` owns the shared pure functions for effective configuration, duration normalization, excitation, energy and linear spectrum; both this stage and `AudioSensor.ingest` use those functions so material, threshold, impulse, activity, energy, spectrum and numerical-boundary semantics have one authority. The material spectrum and decay are computed once at construction rather than once per step. `sensetwin.sim.audio.materials` owns the shared material profiles and frequency coordinates, so simulation has no dependency on the sensor package; `audio_driver` re-exports those same objects for compatibility.
 
-`AudioSensor` owns sampling, its frame ring and online Log-Mel conversion. The source stage performs neither ring buffering nor Log-Mel conversion and does not emit a policy observation. Contact-driver recording remains with the audio sensor/export path, and offline pressure rendering remains with `sensetwin.sensors.audio.pbr_engine`. PBR implementation files stay in their existing `docs/sensors/audio/pbr_engine/` location for ownership and history, but conceptually they belong to the rendering stage rather than to this source stage or the online sensor patch.
+Diagnostic samplers may visualize the source spectrum. Policy and recording features require measured PBR pressure.
 
 ## Bounded step coordinator
 
@@ -32,7 +34,7 @@ The source stage owns force/speed sanitization, the positive force-rise impulse,
 | Explicit disabled-by-default source opt-in | `config.py` |
 | Shared configuration, dt and excitation/state formulas | `excitation.py` |
 | Step/generation cache and source-to-sensor composition | `runtime.py` |
-| Explicit recording CPU/NumPy conversion | `host.py` |
+| Explicit diagnostic CPU/NumPy conversion | `host.py` |
 
 ```mermaid
 sequenceDiagram
@@ -40,21 +42,19 @@ sequenceDiagram
     participant RT as AudioStepRuntime
     participant SRC as AudioSourceSimulator
     participant MIC as AudioSensor device sampler
-    participant POL as Policy
-    participant REC as Recording boundary
+    participant POL as Device diagnostics
+    participant REC as Host diagnostics
     ENV->>RT: prepare(step_id)
     RT->>SRC: update(device inputs)
     RT->>MIC: ingest_device(frame)
-    POL->>ENV: demand current pre-step prepare
-    REC->>ENV: demand current pre-step prepare
     ENV->>RT: prepare(same key) — cached
     POL->>RT: view(sensor) — Torch, no D2H
     REC->>RT: host_view(sensor) — explicit D2H
 ```
 
-Repeated `prepare` calls for the same key return the cached frame and device view without calling the provider, source or sensor again. A newer step advances exactly once. The environment's explicit policy and recording entry points demand preparation for the current physics step before reading; `env.step` uses the same call before physics. `AudioStepRuntime.view` itself never prepares implicitly, so a direct read before preparation is an error. Reset clears the selected source and sampler rows together, invalidates all cached views and advances the generation. The source accumulates every selected reset lane until the next synchronization. When the same physics step is prepared again after one or more resets, the coordinator intersects that accumulated reset mask with the provider's validity mask (`None` means all environments), so only reset-and-valid lanes advance or resample; unselected source energy and sampler history remain unchanged. A different step uses the provider's normal mask and clears the pending reset state. A generation change observed from outside the coordinator consumes the source's accumulated reset mask and resets only those sampler lanes before allowing the same step id to be sampled again. An empty reset changes neither numeric state nor history and does not advance generation.
+Repeated `prepare` calls for the same key return the cached frame and device view without calling the provider, source or sensor again. A newer step advances exactly once. The environment prepares diagnostics before physics. `AudioStepRuntime.view` itself never prepares implicitly, so a direct read before preparation is an error. Reset clears the selected source and sampler rows together, invalidates all cached views and advances the generation. The source accumulates every selected reset lane until the next synchronization. When the same physics step is prepared again after one or more resets, the coordinator intersects that accumulated reset mask with the provider's validity mask (`None` means all environments), so only reset-and-valid lanes advance or resample; unselected source energy and sampler history remain unchanged. A different step uses the provider's normal mask and clears the pending reset state. A generation change observed from outside the coordinator consumes the source's accumulated reset mask and resets only those sampler lanes before allowing the same step id to be sampled again. An empty reset changes neither numeric state nor history and does not advance generation.
 
-`host_view` is the only CPU/NumPy conversion boundary for the prepared audio view. It is intentionally separate from `prepare` and `view`, so online source simulation and sampling perform no host reads and recording pays for audio-view D2H only when it explicitly consumes the host view. This coordinator does not pack policy observations or write recordings.
+`host_view` is the only CPU/NumPy conversion boundary for the prepared audio view. It is intentionally separate from `prepare` and `view`, so online source simulation and sampling perform no host reads and only explicit host diagnostics incur a device-to-host copy. This coordinator does not pack policy observations or write recordings.
 
 ## Frame and state contract
 
@@ -70,7 +70,7 @@ The simulator retains the latest frame object. Callers must treat that object an
 
 **Incoming.** Simulation callers provide solved force, speed, an explicit duration, current world pose, a monotonic step id and an optional environment mask. The inputs remain on the selected Torch device; the stage does not copy them to the host.
 
-**Outgoing.** The stage returns the latest `AudioSourceFrame`. An online caller may pass force/speed to `AudioSensor.ingest` and retain the remaining frame values as source telemetry. The source frame is not itself a `kind: audio` observation. The opt-in coordinator passes that frame to `AudioSensor.ingest_device` and publishes the resulting Torch view to policy consumers; the separate host-view helper supplies recording. The receiving sensor boundary is documented in [sensors/audio](../../sensors/audio/README.md), and the environment opt-in is documented in [envs](../../envs/README.md#optional-device-audio-source).
+**Outgoing.** The source frame supplies optional diagnostics only.
 
 ## Failure modes and verification
 

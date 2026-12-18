@@ -61,7 +61,9 @@ def start_audio_source(env: Any, cfg: AudioSourceCfg | None) -> None:
 
 
 def prepare_audio_source(env: Any) -> None:
-    """Prepare the cached pre-step frame immediately before physics."""
+    """Prepare the scene observer and any diagnostic device source."""
+    from .audio_sensed import prepare_online_audio
+    prepare_online_audio(env)
     runtime = getattr(env, "_audio_source_runtime", None)
     if runtime is not None:
         runtime.prepare(int(env.sim.get_physics_step_count()))
@@ -81,28 +83,17 @@ def reset_audio_source(env: Any, env_ids: torch.Tensor) -> None:
 
 
 def audio_source_group(env: Any, name: str) -> torch.Tensor | None:
-    """Return the native policy audio group from the prepared device view."""
-    runtime = getattr(env, "_audio_source_runtime", None)
-    if name != "audio" or runtime is None:
+    """Return pressure-derived features in declaration order."""
+    if name != "audio":
         return None
-    prepare_audio_source(env)
-    terms = _audio_terms(env)
-    if len(terms) == 1:
-        return runtime.view().unsqueeze(1)
-    return torch.stack([runtime.view() for _ in terms], dim=1)
-
-
-def _audio_terms(env: Any) -> tuple[str, ...]:
-    groups = getattr(getattr(env, "spec", None), "observations", None)
-    for group in getattr(groups, "groups", ()):
-        if group.name == "audio":
-            return tuple(str(term) for term in group.terms)
-    return (runtime_sensor_name(env),)
-
-
-def runtime_sensor_name(env: Any) -> str:
-    """Return the single sensor binding for minimal policy environments."""
-    return env._audio_source_runtime.sensor_name
+    names = getattr(env.cfg.sensors, "audio_observe", ())
+    if not names:
+        return None
+    from .audio_sensed import online_sensor
+    patches = [torch.as_tensor(
+        online_sensor(env, key).frames_mel(), device=env.device)
+        for key in names]
+    return torch.stack(patches, dim=1)
 
 
 def select_speed_per_env(velocity_speed, position_speed):

@@ -33,7 +33,7 @@ def _args() -> SimpleNamespace:
         audio_material="plastic_hard_2",
         audio_mechanism="impact",
         audio_prompt="smoke",
-        audio_renderer="worldsonus",
+        audio_renderer=None,
         dub_audio=False,
         max_steps=540,
     )
@@ -98,7 +98,7 @@ def test_pbr_rejects_unsupported_task() -> None:
         configure_collection(args, "SenseTwin-CubePlate-v0", 1)
 
 
-def test_pbr_rejects_disabled_audio_and_worldsonus_dub() -> None:
+def test_pbr_rejects_disabled_audio_and_accepts_postprocessing() -> None:
     args = _args()
     args.audio_renderer = "pbr"
     args.no_audio = True
@@ -107,8 +107,9 @@ def test_pbr_rejects_disabled_audio_and_worldsonus_dub() -> None:
 
     args.no_audio = False
     args.dub_audio = True
-    with pytest.raises(ValueError, match="cannot be combined with --dub-audio"):
-        configure_collection(args, "SenseTwin-Sonic-Collide-v0", 1)
+    from scripts.collect_args import validate_audio_renderer
+    validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")
+    assert args.audio_renderer == "pbr"
 
 
 def test_pbr_preserves_task_audio_and_enables_contacts(monkeypatch) -> None:
@@ -145,7 +146,7 @@ def test_pbr_preserves_task_audio_and_enables_contacts(monkeypatch) -> None:
     assert configured.episode.length_s > horizon
 
 
-def test_worldsonus_default_keeps_preset_audio(monkeypatch) -> None:
+def test_unmeasured_task_omits_scalar_audio(monkeypatch) -> None:
     from sensetwin.envs import registry
     from sensetwin.sensors import presets
     from sensetwin.sensors.kinds import SensorCfg
@@ -165,8 +166,8 @@ def test_worldsonus_default_keeps_preset_audio(monkeypatch) -> None:
 
     configured = configure_collection(args, "SenseTwin-CubePlate-v0", 1)
 
-    assert calls[0]["include_audio"] is True
-    assert configured.sensors.audio_entries() == (mic,)
+    assert calls[0]["include_audio"] is False
+    assert configured.sensors.audio_entries() == ()
     assert configured.sensors.automatic_contacts is None
 
 
@@ -198,7 +199,7 @@ def test_substep_forces_cli_requires_pbr() -> None:
     args = _args()
     args.audio_renderer = "worldsonus"
     args.substep_forces = True
-    with pytest.raises(ValueError, match="requires --audio-renderer pbr"):
+    with pytest.raises(ValueError, match="requires PBR"):
         validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")
 
 

@@ -43,13 +43,14 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 ## Audio renderer selection
 
-`--audio-renderer` selects the offline strategy for task-declared `kind: audio` entries. Its values match the entry's `renderer` strategy: `worldsonus` preserves the existing default, while `pbr` selects the physical acoustic engine. The strategy does not add a sensor kind or change the online Log-Mel observation.
+Sonic Collide online audio requires one Newton world. Collection uses the declared microphones and automatic contacts by default. The general collection CLI omits audio on other tasks. Bench uses its [own capture entry point](../envs/sim2real_bench/README.md#contact-materials). Requesting PBR explicitly requires a supported scene.
 
 | Selection | Behavior |
 |---|---|
-| `--audio-renderer worldsonus` | Keeps the backward-compatible entry strategy. Neural Foley still requires the separate `--dub-audio` opt-in. |
-| `--audio-renderer pbr` | Preserves the task's audio entries, enables automatic-contact capture for Sonic Collide, and requests post-close PBR audio/video finalization. |
-| `--dub-audio` | Runs the existing WorldSonus dubbing path for episode 0. It is mutually exclusive with `--audio-renderer pbr`. |
+| `--audio-renderer pbr` | Generate causal microphone features and finalize the physical WAV after close. |
+| `--dub-audio` | Use episode zero's PBR WAV as WorldSonus input and save separate model products. |
+| `--no-audio` | Omit microphones and audio products. |
+| `--substep-forces` | Also save measured pair evidence for each solver step in `audio/contact_substeps.npz`. |
 
 PBR collection is currently supported only for `SenseTwin-Sonic-Collide-v0`; another task fails clearly instead of producing a partial sidecar set. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon: success termination is disabled and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation.
 
@@ -60,6 +61,7 @@ sequenceDiagram
     participant CAP as same-run audio capture
     participant PBR as PBR finalization
     CLI->>ENV: preserve task audio entries + enable automatic contacts
+    ENV->>ENV: render the current PBR interval for training
     ENV->>CAP: episode 0 control-step observation and resolved poses
     CAP->>CAP: save audio/audio_observation.npz and audio/automatic_contacts.npz before reset
     ENV->>ENV: close
@@ -75,7 +77,7 @@ python scripts/collect.py \
   --episodes 1 --out outputs/sonic_collide_pbr
 ```
 
-The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. PBR is a sidecar/render product: the dataset and HDF5 online audio remain Log-Mel. Collection still does not write RRD and does not use the recording-dependent offline replay API. WorldSonus remains the opt-in `--dub-audio` path and is not called by PBR collection.
+The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. Dataset and HDF5 features are causal Log-Mel patches from the live PBR stream. Collection finalizes the WAV directly from sidecars after environment close. Optional dubbing preserves that WAV.
 
 `summary.json` carries the additive PBR report under `audio.render`, including encoded-WAV peak/RMS/gated-RMS metrics, event timing and modal-energy allowance diagnostics. Silence is legal during ordinary collection. The explicit `python scripts/benchmark_sonic_collide.py --render` acceptance path instead emits report schema `sensetwin.sonic_collide_benchmark.v6` and applies physical acceptance gates; loudness, full RMS, gated RMS and active-friction levels are informational, while active-friction continuity/silence and the physical evidence checks remain hard gates. It is not part of the collect CLI. The formal duration-bounded entry is `python scripts/benchmark_sonic_collide.py --render --bounded-render-seconds N`, which repeats the fixed artifacts through both apply and render; `--bounded-render-seconds` requires `--render`. `--bounded-apply-seconds N` remains apply-only and cannot be combined with `--render`; the two bounded modes are mutually exclusive. A successful diagnostic render whose formal acceptance fails does not publish `--wav-out`.
 
@@ -97,8 +99,8 @@ The table below states `scripts/collect.py`'s defaults; `scripts/run_task.py` an
 | `--export-dense-voxel-h5` | off | Embeds dense occupancy + colour grids in the HDF5; off keeps the archive small. |
 | `--hdf5-compression` / `--no-zarr` | `lzf` / off | Storage choices for the archive, not for the observation contract. |
 | `--save-3d-video` | off | Render a 3D point-cloud/voxel MP4. |
-| `--audio-renderer` | `worldsonus` | Select the offline audio strategy; `pbr` is the Sonic Collide same-run render path described above. |
-| `--dub-audio` | off | Optionally re-render episode-0 audio through an external neural Foley root; mutually exclusive with PBR. |
+| `--audio-renderer` | task default | Request PBR explicitly. |
+| `--dub-audio` | off | Postprocess PBR pressure with WorldSonus. |
 
 ## Precedence: a recorded block beats a flag
 

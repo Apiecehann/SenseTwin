@@ -15,7 +15,7 @@ def batch_motion(batch):
     from .automatic_contact_motion import MemberMotion, MotionRecord
     values = getattr(batch, "member_motion", None)
     if values is None:
-        raise ValueError("v5 impact detection requires member_motion")
+        raise ValueError("v6 impact detection requires member_motion")
     if isinstance(values, MotionRecord):
         return values
     members = tuple(MemberMotion(**item) for item in values["members"])

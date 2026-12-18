@@ -158,6 +158,8 @@ def test_runtime_drains_pair_summaries_once_per_control_time():
         first_closing_speed_m_s=0.1, first_midpoint_world_m=(0, 0, 0),
         first_normal_a_to_b=(0, 0, -1),
         occupancy_packed_bits=0b10,
+        rolling_work_j=0.0, spin_work_j=0.0, slip_speed_m_s=0.0,
+        rolling_speed_rad_s=0.0, spin_speed_rad_s=0.0,
     )
 
     class SummaryRecorder(FakeRecorder):

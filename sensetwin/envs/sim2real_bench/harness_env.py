@@ -72,6 +72,7 @@ def build_env(
         include_wrist=True,
         dual_wrist=task.robot_mode == "aloha_bimanual",
     )
+    cfg.benchmark_contact_work = bool(task.contact_pairs)
     env = BenchmarkEnv(cfg)
     if headless:
         return env, None

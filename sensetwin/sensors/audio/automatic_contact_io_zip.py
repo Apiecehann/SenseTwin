@@ -19,12 +19,13 @@ class NestedNpyReader:
         self.info = archive.getinfo(member)
         self.nested = ZipFile(archive.open(self.info))
 
-    def rows(self, name):
+    def rows(self, name, *, width):
         """Yield one row at a time using bounded buffers and seeks."""
         stream = _open_member(self.nested, name)
         try:
             shape, dtype = _npy_header(stream)
-            width = shape[1] if len(shape) == 2 else 1
+            if shape[1:] != (width,):
+                raise ValueError(f"invalid artifact array width for {name}")
             for _ in range(shape[0]):
                 yield _npy_row(stream, dtype, width)
         finally:

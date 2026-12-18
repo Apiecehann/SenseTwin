@@ -2,6 +2,18 @@
 
 Runtime owns execution orchestration: command-line adaptation, run plans, trial assignment, environment lifecycle, diagnostics, recording adapters, post-close audio finalization, and run logs.
 
+## Contact audio lifecycle
+
+Runtime coordinates acquisition, episode reset and finalization. It passes live evidence to [audio](../sensors/audio/README.md#contact-audio) and captured inputs to [visualization](../learning/visualization/README.md#contact-replay). A requested contact product that cannot be rendered must report the failure. Neural dubbing requires a separate explicit request.
+
+```mermaid
+flowchart LR
+    R[Runtime] -->|start and reset| A[Audio]
+    R -->|finalize| V[Visualization] -->|result or error| R
+```
+
+## Execution ownership
+
 Source ownership is `sensetwin/runtime/`. Runtime may depend on all lower layers and is the only module that coordinates live environments with policies and persistent recordings.
 
 Within runtime, `execution.py` owns the control-step state machine every production mode drives, `plan.py` holds the plan a run resolves to, `wave_warnings.py` answers the static questions about a wave before anything is built, and `record*.py` adapts live state into recording rows. The `telemetry/` subpackage owns structured diagnostic records, bounded live history, single-writer diagnostic output, and complete chunked scientific artifacts; human-readable output remains standard-library `logging`.
@@ -53,7 +65,7 @@ flowchart LR
     CLOSE --> FINAL
     FINAL --> WAV["audio/rendered.wav"]
     FINAL --> MP4["video_pbr.mp4"]
-    ENV --> DATA["dataset audio<br/>online Log-Mel unchanged"]
+    ENV --> DATA["dataset audio<br/>causal PBR Log-Mel"]
     click TASK href="../envs/README.md#audio-listener-boundary"
     click CAP href="../sensors/audio/README.md#audio-renderer-strategies"
     click FINAL href="../sensors/audio/README.md#audio-renderer-strategies"
@@ -61,7 +73,7 @@ flowchart LR
 
 PBR finalization returns the replay report's additive encoded-WAV and energy fields under `audio.render` in `summary.json`: per-channel/full peak and dBFS, full RMS, 25 ms non-overlap gated RMS with a -60 dBFS gate, gated duration/fraction, event summary/timing, captured friction work, resampled allowance, signed modal input work, radiated/loss/vibration/residual energy and allowance-utilization diagnostics. Existing render fields remain present. Finite digital silence is legal. The explicit benchmark requires finite, non-clipping output, positive source energy, explicit funding, continuity, channel independence and provenance; loudness and RMS are informational rather than hard scene gates.
 
-This path is currently restricted to `SenseTwin-Sonic-Collide-v0`; unsupported tasks and `--no-audio` combinations fail clearly. `--dub-audio` remains the separate WorldSonus opt-in and cannot be combined with PBR. Collection writes no RRD and does not pass through the recording-dependent replay loader. Collection and recorded replay share the [visualization finalization boundary](../learning/visualization/README.md): it validates the fixed observation, applies saved contacts when present, bounds all work to the observation duration, and gives each automatic render a fresh temporary telemetry root. Runtime continues to own same-run sidecar lifecycle while the shared boundary owns render execution and atomic PCM publication.
+`scripts/collect_contact_audio.py` configures the capture horizon and solver evidence. The collection CLI enables PBR for Sonic Collide. Other tasks without scene evidence can collect non-audio data. Explicit audio requests require a supported observer. Optional WorldSonus postprocessing uses `scripts/dub_audio_worker.py` to read the PBR stereo WAV and write a separate `worldsonus.wav`. The isolated model environment receives the original pressure channels as peak controls.
 
 ## Online evaluation and optional per-step rendering
 
@@ -82,13 +94,12 @@ flowchart LR
 
 ## WorldSonus model boundary
 
-This branch changes the model-prephysical/reference-audio path and its benchmark evidence; it does not change WorldSonus model post-processing. The separate WorldSonus bridge still builds `physical.wav` and streaming peak controls from physical/contact reference audio, passes the adapter's control residual into the model and writes the model's final `rendered.wav`. That chain remains intact. The same `rendered.wav` filename in PBR collection denotes direct physical listener pressure, not WorldSonus output; the two products remain distinct renderer strategies.
+The optional model receives stereo pressure from the same physical rendering used for export. It writes a separate WAV and dubbed video.
 
 ```mermaid
 flowchart LR
-    REF["physical / contact reference audio"] --> PHYS["physical.wav<br/>control residual + peak controls"]
-    PHYS --> WS["WorldSonus model post-processing<br/>unchanged"]
-    WS --> WSOUT["WorldSonus rendered.wav"]
-    OBS["acoustic observation + contact evidence"] --> PBR["PBR listener rendering"]
-    PBR --> PBROUT["PBR audio/rendered.wav<br/>physical pressure"]
+    OBS[Contact evidence] --> PBR[PBR listener rendering]
+    PBR --> REF[audio/rendered.wav]
+    REF --> PEAK[Peak controls] --> WS[WorldSonus]
+    WS --> OUT[audio/worldsonus.wav]
 ```

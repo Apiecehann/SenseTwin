@@ -10,14 +10,11 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from .episode_appearance import prepare_episode_views
+from .benchmark_scripted import controller_step, outcome, set_context
+from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
 from .harness_io import Mp4PipeWriter
 from sensetwin.envs.sensed import read_sensed
-from sensetwin.envs.sim2real_bench.collector_record import (
-    enable_contact_audio,
-    read_contact_audio,
-)
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
     capture_visuals,
@@ -57,14 +54,11 @@ def execute_preview(
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and returns its outcome buffers."""
     env.reset(seed=int(seed or 0), env_ids=[0])
-    ctx = env.context(0)
-    ctx.scripted = True
-    if not headless:
-        prepare_episode_views(env, ctx.ep_spec)
+    ctx = prepare_script(env, headless)
     controller = task.controller_factory(ctx)
     ready = bool(getattr(ctx, "tabletop_ready", False))
     env.settle(8, render=ready and not headless)
-    enable_contact_audio(env)
+    env.enable_contact_audio()
     audit = EpisodeAudit(ctx)
     steps = total_steps(task, max_steps)
     writer = make_writer(output, layout, headless)
@@ -77,27 +71,9 @@ def execute_preview(
     specs = make_sensed_specs(env, headless)
     diverged = False
     with ExitStack() as outputs:
-        if writer is not None:
-            outputs.callback(writer.close)
-            state.view_writers = {}
-            order = ("wrist_left", "scene", "wrist_right") if "wrist_left" in observer.paths else ("scene", "wrist")
-            width, height = layout.tile_width, layout.tile_height
-            for view in order:
-                label = "third_view" if view == "scene" else view
-                stream = Mp4PipeWriter(output / f"{label}_{width}x{height}.mp4", width, height)
-                state.view_writers[view] = stream
-                outputs.callback(stream.close)
-            state.camera_strip = Mp4PipeWriter(output / "multiview_preview.mp4", width * len(order), height)
-            outputs.callback(state.camera_strip.close)
-            if ready:
-                read_sensed(env, specs)
-                frames = read_observer(env, observer, env.cfg.benchmark_render)
-                Image.fromarray(frames["scene"]).save(output / "keyframe_start.png")
-                initial = [frames[view] for view in order]
-                Image.fromarray(np.concatenate(initial, axis=1)).save(output / "keyframe_multiview_start.png")
-                if "wrist" in frames:
-                    Image.fromarray(frames["wrist"]).save(output / "keyframe_wrist_start.png")
-                state.ready_frames = frames
+        _open_views(
+            state, outputs, observer, layout, output, ready, env, specs,
+        )
         for step in range(steps):
             set_context(ctx, step)
             diverged = run_step(
@@ -119,6 +95,7 @@ def execute_preview(
     success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
     state.total_steps = len(state.times)
+    state.friction = env.drain_contact_work()
     state.finish(output, task, ctx.custom_events)
     _save_automatic_contacts(env, output)
     return {
@@ -127,6 +104,50 @@ def execute_preview(
         "events": list(ctx.custom_events),
         "state": state,
     }
+
+
+def _open_views(state, outputs, observer, layout, output, ready, env, specs):
+    if state.writer is None:
+        return
+    outputs.callback(state.writer.close)
+    state.view_writers = {}
+    order = _view_order(observer)
+    width, height = layout.tile_width, layout.tile_height
+    _open_streams(order, output, width, height, state, outputs)
+    state.camera_strip = Mp4PipeWriter(
+        output / "multiview_preview.mp4", width * len(order), height,
+    )
+    outputs.callback(state.camera_strip.close)
+    if ready:
+        read_sensed(env, specs)
+        frames = read_observer(env, observer, env.cfg.benchmark_render)
+        _save_initial(frames, order, output)
+        state.ready_frames = frames
+
+
+def _open_streams(order, output, width, height, state, outputs):
+    for view in order:
+        label = "third_view" if view == "scene" else view
+        path = output / f"{label}_{width}x{height}.mp4"
+        stream = Mp4PipeWriter(path, width, height)
+        state.view_writers[view] = stream
+        outputs.callback(stream.close)
+
+
+def _view_order(observer):
+    if "wrist_left" in observer.paths:
+        return ("wrist_left", "scene", "wrist_right")
+    return ("scene", "wrist")
+
+
+def _save_initial(frames, order, output):
+    Image.fromarray(frames["scene"]).save(output / "keyframe_start.png")
+    initial = [frames[view] for view in order]
+    strip = Image.fromarray(np.concatenate(initial, axis=1))
+    strip.save(output / "keyframe_multiview_start.png")
+    if "wrist" in frames:
+        wrist = Image.fromarray(frames["wrist"])
+        wrist.save(output / "keyframe_wrist_start.png")
 
 
 def _save_automatic_contacts(env: Any, output: Path) -> None:
@@ -154,7 +175,7 @@ def run_step(
     if controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
-    impacts, slip = read_contact_audio(env)
+    impacts, slip = env.drain_contact_audio()
     state.contact_impacts.extend(impacts)
     pair, pads = force_peaks(env)
     speed = object_speed(env, previous)
@@ -201,18 +222,7 @@ def capture_step(
     if not headless and layout is not None and observer is not None:
         frames = read_observer(env, observer, env.cfg.benchmark_render)
         write_montage(state, frames, tactile, layout)
-        if state.writer is not None:
-            # Stage-3 videos begin at the settled ready pose and stay aligned
-            # to the number of control-rate audio samples in the driver.
-            camera_frames = frames
-            if state.ready_frames is not None:
-                camera_frames, state.ready_frames = state.ready_frames, frames
-            images = []
-            for view, stream in state.view_writers.items():
-                image = camera_frames[view][..., :3]
-                stream.write(image)
-                images.append(image)
-            state.camera_strip.write(np.concatenate(images, axis=1))
+        _write_views(state, frames)
     capture_visuals(
         env,
         state,
@@ -225,47 +235,22 @@ def capture_step(
     )
 
 
-def controller_step(controller: Any, ctx: Any) -> bool:
-    """Steps one scripted controller and reports a divergence."""
-    try:
-        controller.step(ctx)
-    except (ValueError, RuntimeError) as error:
-        text = str(error).lower()
-        if "not finite" in text or "nan" in text:
-            return True
-        raise
-    return bool(getattr(controller, "failed", False))
+def _write_views(state, frames):
+    if state.writer is None:
+        return
+    # Keep the settled first pose aligned with the first driver sample.
+    if state.ready_frames is not None:
+        frames, state.ready_frames = state.ready_frames, frames
+    _write_strip(state, frames)
 
 
-def set_context(ctx: Any, step: int) -> None:
-    """Writes the control clock a controller reads."""
-    ctx.step_idx = step
-    ctx.time_s = step / 30.0
-    ctx.custom_activity = 0.0
-    ctx.custom_speed = 0.0
-
-
-def outcome(
-    task: Any,
-    ctx: Any,
-    diverged: bool,
-    controller: Any,
-) -> tuple[bool, dict[str, Any]]:
-    """Returns the task's success and metrics for the finished preview."""
-    if getattr(controller, "failed", False):
-        return False, {
-            "controller_failed": True,
-            "reason": str(controller.failure),
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    if diverged:
-        return False, {
-            "sim_diverged": True,
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    return task.check_success(ctx)
+def _write_strip(state, frames):
+    images = []
+    for view, stream in state.view_writers.items():
+        image = frames[view][..., :3]
+        stream.write(image)
+        images.append(image)
+    state.camera_strip.write(np.concatenate(images, axis=1))
 
 
 def close_writer(writer: Any | None) -> None:

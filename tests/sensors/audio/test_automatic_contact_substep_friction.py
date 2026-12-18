@@ -48,8 +48,11 @@ from tests.sensors.audio.test_automatic_contact_v5_stream_apply import (
 
 
 def _summary():
-    return summary(impulse=0.02, tangent=(0.2, 0.0, 0.0),
-                   work=1.0e-4, slip=0.01, substeps=6, last=5)
+    return replace(summary(impulse=0.02, tangent=(0.2, 0.0, 0.0),
+                   work=1.0e-4, slip=0.01, substeps=6, last=5),
+                   rolling_work_j=0.0, spin_work_j=0.0,
+                   slip_speed_m_s=0.01 / DT, rolling_speed_rad_s=0.0,
+                   spin_speed_rad_s=0.0)
 
 
 def _captures(count=2):
@@ -110,6 +113,11 @@ def _row(control, pair, index, dt, weight, work_weight):
         * weight,
         "friction_work_j": pair.friction_work_j * work_weight,
         "slip_distance_m": pair.slip_distance_m * weight,
+        "rolling_work_j": pair.rolling_work_j * work_weight,
+        "spin_work_j": pair.spin_work_j * work_weight,
+        "slip_speed_m_s": pair.slip_distance_m * weight / dt,
+        "rolling_speed_rad_s": pair.rolling_speed_rad_s,
+        "spin_speed_rad_s": pair.spin_speed_rad_s,
         "normal_a_to_b": pair.first_normal_a_to_b,
         "midpoint_world_m": pair.first_midpoint_world_m,
     }
@@ -146,7 +154,7 @@ def test_sidecar_replaces_control_friction_and_preserves_impacts(tmp_path):
     baseline = _derive(captures)
     measured = _derive(batches)
     assert measured.strikes == baseline.strikes
-    assert measured.diagnostics["friction_source"] == "contact_substeps_v1"
+    assert measured.diagnostics["friction_source"] == "contact_substeps_v2"
     assert measured.diagnostics["substep_friction_rows"] == 12
     sources = continuous_friction_sources(measured.friction_sources)
     assert len(sources) == 1
@@ -166,7 +174,7 @@ def test_existing_sidecar_is_used_even_without_required_capture_flag(tmp_path):
     path, _ = _save_capture(tmp_path, captures, required=False)
     _write_sidecar(tmp_path / "contact_substeps.npz", captures)
     measured = _derive(tuple(open_automatic_contacts(path).iter_batches()))
-    assert measured.diagnostics["friction_source"] == "contact_substeps_v1"
+    assert measured.diagnostics["friction_source"] == "contact_substeps_v2"
 
 
 def test_missing_sidecar_is_explicit_when_required_and_fallback_otherwise(
@@ -229,9 +237,9 @@ def test_substep_clock_is_exact_for_eighteen_and_thirty_second_captures(
 def test_offline_window_and_source_plan_compile_once_for_high_rate_source(
         tmp_path, monkeypatch):
     from sensetwin.sensors.audio.pbr_engine.render import friction_plan
-    from sensetwin.sensors.audio.pbr_engine.render.friction_source_plan import (
-        source_plan,
-    )
+    from sensetwin.sensors.audio.pbr_engine.render import friction_source_plan
+
+    source_plan = friction_source_plan.source_plan
 
     captures = _captures()
     path, _ = _save_capture(tmp_path, captures)
@@ -279,7 +287,7 @@ def test_streaming_apply_consumes_attached_sidecar_rows(tmp_path):
     transformer = StreamingApplyTransformer(
         ObservationReader(), ContactReader(windows), events, friction)
     applied = tuple(transformer.iter_windows())
-    assert all(item.diagnostics["friction_source"] == "contact_substeps_v1"
+    assert all(item.diagnostics["friction_source"] == "contact_substeps_v2"
                for item in applied)
     rows = tuple(row for chunk in friction.events for row in chunk.rows)
     assert any(row.evidence_source == "automatic_substep_measured"

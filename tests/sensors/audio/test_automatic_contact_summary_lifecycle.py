@@ -37,7 +37,10 @@ def _derive(captures, events=(), *, settings=None, reg=None):
 
 
 def _measured_summary(**changes):
-    values = dict(world=0, shape0=0, shape1=1,
+    values = dict(world=0,
+                  rolling_work_j=0.0, spin_work_j=0.0, slip_speed_m_s=0.0,
+                  rolling_speed_rad_s=0.0, spin_speed_rad_s=0.0,
+                  shape0=0, shape1=1,
                   normal_impulse_ns=0.2, substep_count=4,
                   first_midpoint_world_m=(0.0, 0.0, 0.0),
                   first_normal_a_to_b=(0.0, 0.0, 1.0),
@@ -148,7 +151,7 @@ def test_shape_pairs_aggregate_normal_impulse_by_canonical_port_pair():
         item = _capture(index, _measured_summary(normal_impulse_ns=0.1),
                         _measured_summary(shape0=1, shape1=4,
                                           normal_impulse_ns=0.2,
-                                          first_normal_a_to_b=(0.0, 0.0, -1.0)))
+                                     first_normal_a_to_b=(0.0, 0.0, -1.0)))
         item.shape_labels = (*item.shape_labels, "A2.shape")
         item.shape_body = {**item.shape_body, 4: 10}
         item.shape_world = {**item.shape_world, 4: 0}

@@ -93,17 +93,20 @@ def test_duplicate_and_next_step_prepare_exactly_once(monkeypatch, device):
 
 
 @pytest.mark.parametrize("device", _DEVICES)
-def test_policy_and_recording_reuse_one_device_view(monkeypatch, device):
+def test_diagnostic_view_isolated_from_policy(monkeypatch, device):
     runtime, counts, _ = _runtime(monkeypatch, device)
     runtime.prepare(3)
     group = SimpleNamespace(name="audio", terms=("mic",))
     env = SimpleNamespace(
         _audio_source_runtime=runtime,
+        cfg=SimpleNamespace(sensors=SimpleNamespace(audio_observe=("mic",))),
         sim=SimpleNamespace(get_physics_step_count=lambda: 3),
         spec=SimpleNamespace(observations=SimpleNamespace(groups=(group,))),
         sensed_group=lambda name: audio_source_group(env, name),
     )
-    policy = _SensedMixin._native_sensed(None, env, "audio")
+    with pytest.raises(RuntimeError, match="PBR"):
+        _SensedMixin._native_sensed(None, env, "audio")
+    policy = runtime.view()
     assert policy.device.type == torch.device(device).type
     assert policy.data_ptr() == runtime.view().data_ptr()
     recorded = audio_host_view(runtime)
@@ -161,13 +164,9 @@ def test_online_prepare_and_policy_read_avoid_host_reads(monkeypatch, device):
         runtime.prepare(0)
         runtime.prepare(0)
         runtime.view()
-        audio_source_group(
-            SimpleNamespace(
-                _audio_source_runtime=runtime,
-                sim=SimpleNamespace(get_physics_step_count=lambda: 0),
-            ),
-            "audio",
-        )
+        assert audio_source_group(
+            SimpleNamespace(cfg=SimpleNamespace(sensors=object())), "audio"
+        ) is None
 
 
 def test_only_explicit_host_consumption_performs_d2h(monkeypatch):

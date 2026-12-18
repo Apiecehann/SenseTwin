@@ -32,6 +32,7 @@ class ContactImpact:
     slip_speed_m_s: float
     kind: str = "contact_impact"
     source: str = "contact"
+    position_m: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)

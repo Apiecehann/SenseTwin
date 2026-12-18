@@ -45,6 +45,11 @@ class PairAcousticSummary:
     first_midpoint_world_m: Point
     first_normal_a_to_b: Point
     occupancy_packed_bits: int
+    rolling_work_j: float
+    spin_work_j: float
+    slip_speed_m_s: float
+    rolling_speed_rad_s: float
+    spin_speed_rad_s: float
 
 
 @dataclass(frozen=True)
@@ -62,10 +67,10 @@ class PairImpactRun:
     peak_substep_index: int
     rise_normal_impulse_ns: float
     peak_normal_force_n: float
-    first_positive_relative_normal_speed_m_s: float = 0.0
-    post_peak_relative_velocity_m_s: Point = (0.0, 0.0, 0.0)
-    post_peak_relative_angular_velocity_rad_s: Point = (0.0, 0.0, 0.0)
-    substep_time_s: float = 0.0
+    first_positive_relative_normal_speed_m_s: float
+    post_peak_relative_velocity_m_s: Point
+    post_peak_relative_angular_velocity_rad_s: Point
+    substep_time_s: float
 
 
 @dataclass(frozen=True)
@@ -125,6 +130,10 @@ def summary(views, index, substep_count):
     last = int(views["last_occupied"][index])
     longest = max(int(views["longest_absent_substeps"][index]), first,
                   substep_count - 1 - last)
+    slide, roll, spin = point(views["work_j"][index])
+    impulse = float(views["normal_impulse_ns"][index])
+    weighted = views["weighted_speeds"][index]
+    speeds = point(weighted / impulse) if impulse > 0 else (0.0,) * 3
     return PairAcousticSummary(
         int(views["world"][index]), int(views["shape0"][index]),
         int(views["shape1"][index]), substep_count,
@@ -133,12 +142,12 @@ def summary(views, index, substep_count):
         last, longest,
         float(views["normal_impulse_ns"][index]),
         point(views["tangential_impulse_ns"][index]),
-        float(views["friction_work_j"][index]),
+        slide,
         float(views["slip_distance_m"][index]),
         float(views["first_closing_speed_m_s"][index]),
         point(views["first_midpoint_world_m"][index]),
         point(views["first_normal_a_to_b"][index]),
-        mask_bits(views, index),
+        mask_bits(views, index), roll, spin, *speeds,
     )
 
 

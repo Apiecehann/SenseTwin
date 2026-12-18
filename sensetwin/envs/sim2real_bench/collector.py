@@ -294,4 +294,5 @@ def _build_env(
         tactile_enabled=record_tactile,
         tactile_res=tactile_res,
     )
+    cfg.benchmark_contact_work = bool(task.contact_pairs)
     return BenchmarkEnv(cfg)

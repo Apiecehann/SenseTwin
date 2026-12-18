@@ -153,7 +153,12 @@ def test_read_sensed_resolves_audio_pose_before_ingest(monkeypatch) -> None:
             return self.pose.copy()
 
     sensor = Sensor()
+    live = SimpleNamespace(
+        observer=SimpleNamespace(mics=[SimpleNamespace(id="mic")]),
+        advance=lambda batch: sensor.ingest(0, 0, 0))
+    runtime = SimpleNamespace(live_audio=live, live_batch=lambda: object())
     env = SimpleNamespace(
+        _automatic_contact_runtime=runtime,
         num_envs=1,
         scene={"audio_mic": sensor},
         cfg=SimpleNamespace(

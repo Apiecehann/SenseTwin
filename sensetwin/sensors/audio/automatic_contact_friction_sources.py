@@ -3,6 +3,8 @@ from copy import copy
 from dataclasses import replace
 import math
 
+from .automatic_contact_friction_motion import angular_total, motion, slip_row
+from .pbr_engine.core.friction_motion import angular_tracks
 from .automatic_contact_substep_friction import substep_source_options
 
 
@@ -23,6 +25,7 @@ def localize_continuous_friction_sources(sources, offset):
         object.__setattr__(local, "end_s", source.end_s - offset)
         object.__setattr__(local, "sample_times_s",
                            tuple(t - offset for t in source.sample_times_s))
+        object.__setattr__(local, "time_origin_s", offset)
         localized.append(local)
     return tuple(localized)
 def _continuous_source(group):
@@ -47,7 +50,7 @@ def _continuous_source(group):
         position_world_m=tuple(row.position_world_m for row in group),
         member_a_poses_xyzw=tuple(row.member_a_poses_xyzw for row in group),
         member_b_poses_xyzw=tuple(row.member_b_poses_xyzw for row in group),
-        member_pose_frame="group", **options)
+        member_pose_frame="group", **angular_tracks(group), **options)
 
 def split_friction_rows(rows, track, boundaries, active):
     """Split rows without using any boundary from a later control capture."""
@@ -145,6 +148,8 @@ def friction_row(row, start, end, occupied, segment):
     from .automatic_contact_acoustics import AutomaticContactFrictionSource
     load, slip, power, tangent = measurements(
         row, row.occupied_duration_s, occupied)
+    angular = motion(row, row.occupied_duration_s, occupied)
+    power += angular_total(angular)
     return AutomaticContactFrictionSource(
         row.source_id, f"{row.source_id}:segment:{segment}", row.world,
         row.shape_pairs[0][0], row.shape_pairs[0][1],
@@ -153,7 +158,7 @@ def friction_row(row, start, end, occupied, segment):
         row.position_world_m, row.normal_world, load,
         row.material_a, row.material_b, occupied,
         row.member_a_poses_xyzw, row.member_b_poses_xyzw,
-        shape_pairs=row.shape_pairs)
+        shape_pairs=row.shape_pairs, **angular)
 
 
 def measurements(row, duration, occupied):
@@ -164,7 +169,8 @@ def measurements(row, duration, occupied):
     axial = sum(value * axis for value, axis in zip(raw, normal))
     tangent = tuple((value - axial * axis) / duration
                     for value, axis in zip(raw, normal))
-    return (row.normal_impulse_ns / duration, row.slip_distance_m / duration,
+    return (row.normal_impulse_ns / duration,
+            row.slip_speed_m_s,
             row.friction_work_j / duration, tangent)
 
 
@@ -290,11 +296,3 @@ def zero_rows(track, start, end):
     if end is None or end <= start + 1.0e-12 or track.last_row is None:
         return ()
     return (friction_row(track.last_row, start, end, False, track.segment),)
-
-
-def slip_row(row, epsilon):
-    """Zero sub-epsilon slip without changing captured normal load."""
-    if not row.occupied or row.slip_speed_m_s > epsilon:
-        return row
-    return replace(row, power_w=0.0, slip_speed_m_s=0.0,
-                   tangential_force_world_n=(0.0, 0.0, 0.0))

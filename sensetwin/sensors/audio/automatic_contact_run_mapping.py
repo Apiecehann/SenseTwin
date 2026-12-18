@@ -1,9 +1,10 @@
-"""Map version-4 run geometry and allocate one capture's friction measures."""
+"""Map run geometry and allocate one capture's friction measures."""
 from dataclasses import replace
 import math
 
 from .automatic_contact_impact_evidence import impact_contribution
 from .automatic_contact_geometry import dot, unit
+from .automatic_contact_measures import run_measures
 
 
 def matching_runs(summary, batch):
@@ -70,7 +71,8 @@ def run_friction(summary, row, run, representative, batch):
         row,
         normal_impulse_ns=normal, tangential_impulse_ns=tangent,
         friction_work_j=work, slip_distance_m=slip,
-        impact_candidates=(contribution,))
+        impact_candidates=(contribution,),
+        **run_measures(summary, run is representative[0]))
 
 
 def _friction_measures(summary, row, selected):

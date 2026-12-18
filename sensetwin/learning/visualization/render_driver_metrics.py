@@ -16,11 +16,17 @@ def active_friction(window) -> bool:
     above_noise_floor = (
         row for row in rows
         if row.power_w > MIN_ACTIVE_ROW_POWER_W
-        and row.slip_speed_m_s > MIN_ACTIVE_ROW_SLIP_SPEED_M_S
+        and _moving(row)
     )
     measured = statistical_friction_activity.row_activity_metrics(
         above_noise_floor)
     return measured["active_samples"] > 0
+
+
+def _moving(row):
+    return (row.slip_speed_m_s > MIN_ACTIVE_ROW_SLIP_SPEED_M_S
+            or statistical_friction_activity.angular_active(
+                row, MIN_ACTIVE_ROW_POWER_W))
 
 
 def window_energy(window, renderer, cursor) -> dict:

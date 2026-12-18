@@ -14,13 +14,14 @@ from .automatic_contact_friction_sources import continuous_friction_sources
 from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_substep_friction import expand_friction_rows
+from .pbr_engine.core.friction_motion import AngularMotion
 from .automatic_contact_world import world_batch
 
 Vector = tuple[float, ...]
 
 
 @dataclass(frozen=True)
-class AutomaticContactFrictionSource:
+class AutomaticContactFrictionSource(AngularMotion):
     source_id: str; segment_id: str; world: int; shape0: int; shape1: int
     port_a: str; port_b: str; start_s: float; end_s: float
     sample_time_s: float; power_w: float; tangential_force_world_n: Vector
@@ -51,7 +52,7 @@ def derive_independent_automatic_contact_acoustics(
     policy = geometry_policy(policy, port_context.authored)
     if detector is not None:
         detector.policy = policy
-    captures = _captures(batches, world)
+    captures = _captures(batches, world, detector)
     diagnostics = _diagnostics()
     legacy_strikes = _legacy_strikes(
         impact_sink, impact_enabled, return_strikes)
@@ -64,15 +65,19 @@ def derive_independent_automatic_contact_acoustics(
         _derive_batch(batch, objects, registry, policy, port_context,
                       detector, tracks, rows, sustained, diagnostics,
                       mapping_cache)
-    finalize = getattr(detector, "finalize", None)
-    if close_sustained and finalize is not None:
-        finalize()
+    _finalize_detector(detector, close_sustained)
     _impact_diagnostics(detector, diagnostics)
     rows = expand_friction_rows(
         rows, captures, registry, world, diagnostics,
         substep_friction_block_size)
     return _acoustics(captures, tracks, legacy_strikes or (), rows, sustained,
                        diagnostics, close_sustained)
+
+
+def _finalize_detector(detector, close_sustained):
+    finalize = getattr(detector, "finalize", None)
+    if close_sustained and finalize is not None:
+        finalize()
 
 
 def _derive_batch(batch, objects, registry, policy, port_context, detector,
@@ -92,14 +97,15 @@ def _derive_batch(batch, objects, registry, policy, port_context, detector,
 
 
 def _batch_mapping(batch, objects, registry, policy, port_context, cache):
-    key = None if cache is None else (
-        batch.sample_index, batch.capture_sequence, batch.time_s)
-    if key is not None and (mapping := cache.get(key)) is not None:
+    if cache is None:
+        return map_summary_batch(
+            batch, objects, registry, policy, port_context=port_context)
+    key = batch.sample_index, batch.capture_sequence, batch.time_s
+    if (mapping := cache.get(key)) is not None:
         return mapping
     mapping = map_summary_batch(
         batch, objects, registry, policy, port_context=port_context)
-    if key is not None:
-        cache.put(key, mapping)
+    cache.put(key, mapping)
     return mapping
 
 
@@ -229,8 +235,12 @@ class _ImpactSink:
         track.release_s = None
 
 
-def _captures(batches, world):
+def _captures(batches, world, detector):
     captures = tuple(world_batch(batch, world) for batch in batches)
+    # Empty live intervals prime motion and release sustained contacts.
+    if detector is not None and all(
+            item.member_motion is not None for item in captures):
+        return captures
     present = any(item.pair_summaries or item.pair_impact_runs
                   for item in captures)
     return captures if present else ()
