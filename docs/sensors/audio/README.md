@@ -28,11 +28,11 @@ flowchart LR
 
 **The logged patch has one stated shape.** It is float32 `(E, n_mels, n_frames, 1)` of normalised Log-Mel, `64` bins over `60 Hz`–`16 kHz` by default. `n_mels` and `sample_rate` are entry fields; `n_frames` is currently fixed at `16` in `AudioSensorCfg`, not an entry field. `sample_rate` is recorded as metadata and does not change the mel filterbank.
 
-**State is per environment.** Modal and contact state is isolated per environment, so a batch of episodes produces a batch of independent sound and never a mix of them.
+**State is per environment.** Modal and contact state is isolated per environment, so a batch of episodes produces a batch of independent sound and never a mix of them. The material spectrum, decay rate and sliding-friction ramp are fixed at sensor construction; a control step reuses them without rebuilding modal filters. The observation window uses a double-width circular buffer and writes chronological frames directly into the returned patch, so advancing the window does not allocate another rolling spectrogram.
 
 **The online excitation comes from the step.** `envs/sensed.py` passes net contact force and end-effector speed to `AudioSensor.ingest`; those are the online inputs. Slip velocity, discrete impulses, granular collisions and fluid fill level are inputs of the offline engine or the driver export, not of the online patch.
 
-**The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch.
+**The driver export is telemetry, not audio.** `contact_driver.npz` carries the episode's `times`, `force_n`, `speed_m_s`, `activity`, `fill_fraction`, impulse times and energies, plus the engine's metadata, so an offline renderer can re-render the episode at its own sample step (`256000` for WorldSonus) instead of resampling the online patch. Contact samples and impulses accumulate in fixed-size float64 chunks per environment. Export preserves their original order, dtypes, time origin and empty-episode defaults; resetting an episode discards its chunks without changing the online observation contract.
 
 **Two synthesis paths, two clocks.** The online sensor produces a Log-Mel patch at the control rate and never a `48 kHz` waveform. The offline path renders `48 kHz` pressure from the driver; the seeded modal stream, impact synthesiser and fluid voices are sample-clocked with their own default rate.
 

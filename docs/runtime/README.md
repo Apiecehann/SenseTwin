@@ -10,6 +10,8 @@ Collection consumes the environment's contact-force snapshot rather than taking 
 
 Declared sensed streams fail loudly. Audio requires an end-effector speed source, tactile requires a pad world-pose source, and source reads, device-to-host conversions and output shapes cannot degrade to zeros or identity metadata. Showcase collection refuses a missing `audio:mic` reading when audio is enabled and the resolved sensor specification declares that microphone.
 
+Recording adapters retain per-step snapshots until an environment closes or discards its episode. Episode length is not known at recorder construction, and capture streams include variable-size camera, cloud and tactile payloads, so runtime does not preallocate those row buffers or change their lifetime. The audio sensor owns its bounded observation window and chunked episode-driver trace; this keeps its hot-path storage independent of the recorder's lifecycle.
+
 Showcase voxel grids are derived lazily from a retained dense cloud only when that step becomes a best candidate or a 3D video frame. Dense voxel export remains independent and keeps its existing per-step contract. Candidate scoring, snapshot ordering and rendered video content do not depend on when the grid is derived.
 
 Reset invalidates camera freshness through the camera's declared outdated buffer. If that buffer cannot be converted or written, reset raises with the camera and environment ids in the error context instead of continuing with stale state.
