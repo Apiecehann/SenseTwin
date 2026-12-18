@@ -85,11 +85,16 @@ def test_showcase_reuses_exported_voxel(monkeypatch) -> None:
 def test_retained_dense_cloud_has_no_voxel_without_export() -> None:
     dense = object()
     item = PointCloudCapture(
-        env_index=0, points=None, views=(object(),), dense=dense
+        env_index=0, points=None, views=(object(),), dense=dense,
+        retain_dense=True,
     )
 
     result = _finish_batch(
-        [item], None, None, geometry.DEFAULT_WORKSPACE_BOUNDS
+        [item],
+        None,
+        None,
+        geometry.DEFAULT_WORKSPACE_BOUNDS,
+        voxel_leaf_m=0.0035,
     )
 
     assert result[0].dense is dense
