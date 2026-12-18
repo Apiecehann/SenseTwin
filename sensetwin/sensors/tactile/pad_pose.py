@@ -66,10 +66,10 @@ def _y_trace(rotation: np.ndarray) -> np.ndarray:
         1.0 + rotation[1, 1] - rotation[0, 0] - rotation[2, 2]
     )
     return np.array([
-        (rotation[0, 2] - rotation[2, 0]) / scale,
+        (rotation[0, 1] + rotation[1, 0]) / scale,
         0.25 * scale,
         (rotation[1, 2] + rotation[2, 1]) / scale,
-        (rotation[1, 0] - rotation[0, 1]) / scale,
+        (rotation[0, 2] - rotation[2, 0]) / scale,
     ])
 
 
@@ -78,8 +78,8 @@ def _z_trace(rotation: np.ndarray) -> np.ndarray:
         1.0 + rotation[2, 2] - rotation[0, 0] - rotation[1, 1]
     )
     return np.array([
-        (rotation[1, 0] - rotation[0, 1]) / scale,
-        (rotation[0, 2] - rotation[2, 0]) / scale,
+        (rotation[0, 2] + rotation[2, 0]) / scale,
+        (rotation[1, 2] + rotation[2, 1]) / scale,
         0.25 * scale,
-        (rotation[0, 1] + rotation[1, 0]) / scale,
+        (rotation[1, 0] - rotation[0, 1]) / scale,
     ])
