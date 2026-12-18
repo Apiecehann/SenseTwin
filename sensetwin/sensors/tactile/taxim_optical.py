@@ -26,6 +26,10 @@ import torch.nn.functional as F
 from PIL import Image
 
 
+class TaximCalibrationError(RuntimeError):
+    """A required Taxim calibration file is missing or invalid."""
+
+
 def default_gelsight_calib_dir() -> Path:
     from sensetwin.paths import ASSETS_DIR
     return ASSETS_DIR / "tactile" / "gelsight_mini" / "calibs" / "640x480"
@@ -35,10 +39,57 @@ def default_xense_calib_dir(serial: str = "OG001512") -> Path:
     """Return the calibrated real XenseWS 400x700 Taxim directory for `serial` (`OG001512` or `OG000846`)."""
     from sensetwin.paths import ASSETS_DIR
     root = ASSETS_DIR / "tactile" / "xense_ws"
-    cand = root / serial / "calibs" / "400x700"
-    if (cand / "polycalib.npz").is_file():
-        return cand
-    return root / "OG001512" / "calibs" / "400x700"
+    return root / serial / "calibs" / "400x700"
+
+
+def _calibration_file(directory: Path, name: str) -> Path:
+    path = directory / name
+    if not path.is_file():
+        raise TaximCalibrationError(
+            f"Taxim calibration file {name!r} not found at {directory}"
+        )
+    return path
+
+
+def _resolve_device(device: str | torch.device) -> torch.device:
+    resolved = torch.device(device)
+    if resolved.type == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError(
+            f"Taxim requested CUDA device {resolved}, but CUDA is unavailable"
+        )
+    return resolved
+
+
+def _optional_json(path: Path, label: str) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim {label} calibration at {path}"
+        ) from exc
+
+
+def _required_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["simulator"]
+        value["sensor"]
+        return value
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim params calibration at {path}"
+        ) from exc
+
+
+def _load_grid_array(path: Path) -> np.ndarray:
+    try:
+        return np.load(str(path)).astype(np.float32)
+    except (OSError, ValueError) as exc:
+        raise TaximCalibrationError(
+            f"failed to read Taxim physical grid at {path}"
+        ) from exc
 
 
 def _fast_conv2d_fft(x: torch.Tensor, kernel: torch.Tensor) -> torch.Tensor:
@@ -103,13 +154,12 @@ class TaximOpticalModel:
         device: str | torch.device = "cuda:0",
     ) -> None:
         self.calib_dir = Path(calib_dir) if calib_dir else default_gelsight_calib_dir()
-        if not (self.calib_dir / "polycalib.npz").is_file():
-            raise FileNotFoundError(f"Taxim calibration not found at {self.calib_dir}")
+        params_path = _calibration_file(self.calib_dir, "params.json")
+        _calibration_file(self.calib_dir, "polycalib.npz")
+        _calibration_file(self.calib_dir, "gelmap.npy")
+        self.device = _resolve_device(device)
 
-        dev = torch.device(device if (str(device).startswith("cpu") or torch.cuda.is_available()) else "cpu")
-        self.device = dev
-
-        params_raw = json.loads((self.calib_dir / "params.json").read_text(encoding="utf-8"))
+        params_raw = _required_json(params_path)
         self.sim_params: dict[str, Any] = params_raw["simulator"]
         self.sensor_params: dict[str, Any] = params_raw["sensor"]
         self.calib_w = int(self.sensor_params["w"])
@@ -129,80 +179,156 @@ class TaximOpticalModel:
         self.mechanics: dict[str, Any] = {}
         self._physical_grid_norm_xy: torch.Tensor | None = None
 
-        mk_path = self.calib_dir / "marker_calib.json"
-        if mk_path.is_file():
-            try:
-                mk = json.loads(mk_path.read_text(encoding="utf-8"))
-                # Keep pad_{w,h}_mm locked to calib_{w,h} * pixmm so photometric gradients, marker flow,
-                # and BVH ray grid share one exact physical scale (zero calibration/ray discrepancy).
-                if "nominal_grid_rows_cols" in mk and len(mk["nominal_grid_rows_cols"]) == 2:
-                    self.default_marker_grid = (int(mk["nominal_grid_rows_cols"][0]), int(mk["nominal_grid_rows_cols"][1]))
-                if "median_dot_radius_px" in mk and "width" in mk:
-                    self.dot_radius_rel = float(np.clip(float(mk["median_dot_radius_px"]) / max(float(mk["width"]), 1.0), 0.005, 0.018))
-                if "k_normal_mm_per_slope" in mk:
-                    self.k_normal = float(np.clip(float(mk["k_normal_mm_per_slope"]), 0.25, 0.85))
-                self.dot_opacity = 0.62
-            except Exception:
-                pass
-
-        mech_path = self.calib_dir / "mechanics_calib.json"
-        if mech_path.is_file():
-            try:
-                self.mechanics = json.loads(mech_path.read_text(encoding="utf-8"))
-                if "decoupled_k_normal_mm_per_slope" in self.mechanics:
-                    self.k_normal = float(np.clip(float(self.mechanics["decoupled_k_normal_mm_per_slope"]), 0.25, 1.15))
-                if "physical_grid_20x11_median_radius_px" in self.mechanics:
-                    self.dot_radius_rel = float(
-                        np.clip(float(self.mechanics["physical_grid_20x11_median_radius_px"]) / max(float(self.calib_w), 1.0), 0.005, 0.016)
-                    )
-            except Exception:
-                pass
-
-        grid_npy = self.calib_dir / "physical_grid_20x11_xy.npy"
-        if grid_npy.is_file():
-            try:
-                gxy = np.load(str(grid_npy)).astype(np.float32)  # (R, C, 2) in calib pixel coords [x, y]
-                if gxy.ndim == 3 and gxy.shape[-1] == 2:
-                    g_norm = np.stack(
-                        [gxy[..., 0] / float(self.calib_w), gxy[..., 1] / float(self.calib_h)], axis=-1
-                    )
-                    self._physical_grid_norm_xy = torch.from_numpy(g_norm).to(self.device)
-                    self.default_marker_grid = (int(gxy.shape[0]), int(gxy.shape[1]))
-            except Exception:
-                pass
-
+        self._load_marker_calibration()
+        self._load_mechanics_calibration()
+        self._load_physical_grid()
         with torch.no_grad():
-            poly = np.load(str(self.calib_dir / "polycalib.npz"))
-            # Taxim stores channels as BGR -> [grad_b, grad_g, grad_r] gives RGB ordering
-            self.poly_grad = (
-                torch.from_numpy(np.stack([poly["grad_b"], poly["grad_g"], poly["grad_r"]], axis=0) / 255.0)
-                .float()
-                .to(self.device)
-            )  # (3, bins, bins, 6)
-
-            gel_raw = torch.from_numpy(np.load(str(self.calib_dir / "gelmap.npy"))).float().to(self.device)
-            gel_sigma = self._rel_sigma("deform_final_sigma_rel", (gel_raw.shape[0], gel_raw.shape[1]))
-            gel_map = _gaussian_blur_2d(gel_raw.unsqueeze(0), gel_sigma)[0] * self.pixmm
-            self.gel_map_shift = float(gel_map.max().item())
-            self.gel_map_full_res = gel_map - self.gel_map_shift  # max == 0.0
-
-            clean_png = self.calib_dir / "0_clean.png"
-            if bg_override_path and Path(bg_override_path).is_file():
-                bg_np = np.asarray(Image.open(bg_override_path).convert("RGB"), dtype=np.float32) / 255.0
-                f0 = torch.from_numpy(bg_np).permute(2, 0, 1).to(self.device)
-            elif use_clean_bg and clean_png.is_file():
-                bg_np = np.asarray(Image.open(clean_png).convert("RGB"), dtype=np.float32) / 255.0
-                f0 = torch.from_numpy(bg_np).permute(2, 0, 1).to(self.device)
-            else:
-                dp = np.load(str(self.calib_dir / "dataPack.npz"), allow_pickle=True)
-                # dataPack['f0'] is BGR uint8 (H, W, 3)
-                f0_rgb = dp["f0"][..., ::-1].copy().astype(np.float32) / 255.0
-                f0 = torch.from_numpy(f0_rgb).permute(2, 0, 1).to(self.device)
-            self.bg_proc_full = self._process_initial_frame(f0)  # (3, Hc, Wc)
+            self._load_photometric_calibration()
+            f0 = self._load_background(
+                bg_override_path, bool(use_clean_bg)
+            )
+            self.bg_proc_full = self._process_initial_frame(f0)
 
         self._bg_cache: dict[tuple[int, int], torch.Tensor] = {}
         self._gel_cache: dict[tuple[int, int], torch.Tensor] = {}
         self._feat_cache: dict[tuple[int, int], torch.Tensor] = {}
+
+    def _load_marker_calibration(self) -> None:
+        path = self.calib_dir / "marker_calib.json"
+        mk = _optional_json(path, "marker")
+        if mk is None:
+            return
+        self._marker_grid(mk, path)
+        self._marker_radius(mk)
+        if "k_normal_mm_per_slope" in mk:
+            self.k_normal = float(np.clip(
+                float(mk["k_normal_mm_per_slope"]), 0.25, 0.85
+            ))
+        self.dot_opacity = 0.62
+
+    def _marker_grid(self, mk: dict[str, Any], path: Path) -> None:
+        grid = mk.get("nominal_grid_rows_cols")
+        if grid is not None:
+            if len(grid) != 2:
+                raise TaximCalibrationError(
+                    f"Taxim marker grid at {path} must have two values"
+            )
+            self.default_marker_grid = (int(grid[0]), int(grid[1]))
+
+    def _marker_radius(self, mk: dict[str, Any]) -> None:
+        if "median_dot_radius_px" in mk and "width" in mk:
+            ratio = float(mk["median_dot_radius_px"]) / max(
+                float(mk["width"]), 1.0
+            )
+            self.dot_radius_rel = float(np.clip(ratio, 0.005, 0.018))
+
+    def _load_mechanics_calibration(self) -> None:
+        path = self.calib_dir / "mechanics_calib.json"
+        mechanics = _optional_json(path, "mechanics")
+        if mechanics is None:
+            return
+        self.mechanics = mechanics
+        self._apply_mechanics(mechanics)
+
+    def _apply_mechanics(self, mechanics: dict[str, Any]) -> None:
+        if "decoupled_k_normal_mm_per_slope" in mechanics:
+            self.k_normal = float(np.clip(
+                float(mechanics["decoupled_k_normal_mm_per_slope"]),
+                0.25,
+                1.15,
+            ))
+        if "physical_grid_20x11_median_radius_px" in mechanics:
+            radius = float(mechanics["physical_grid_20x11_median_radius_px"])
+            ratio = radius / max(float(self.calib_w), 1.0)
+            self.dot_radius_rel = float(np.clip(ratio, 0.005, 0.016))
+
+    def _load_physical_grid(self) -> None:
+        path = self.calib_dir / "physical_grid_20x11_xy.npy"
+        if not path.is_file():
+            return
+        gxy = _load_grid_array(path)
+        if gxy.ndim != 3 or gxy.shape[-1] != 2:
+            raise TaximCalibrationError(
+                f"Taxim physical grid at {path} must have shape "
+                f"(rows, cols, 2), got {gxy.shape}"
+            )
+        g_norm = np.stack(
+            [gxy[..., 0] / float(self.calib_w),
+             gxy[..., 1] / float(self.calib_h)],
+            axis=-1,
+        )
+        self._physical_grid_norm_xy = torch.from_numpy(g_norm).to(self.device)
+        self.default_marker_grid = (int(gxy.shape[0]), int(gxy.shape[1]))
+
+    def _load_photometric_calibration(self) -> None:
+        poly_path = _calibration_file(self.calib_dir, "polycalib.npz")
+        gel_path = _calibration_file(self.calib_dir, "gelmap.npy")
+        try:
+            with np.load(str(poly_path)) as poly:
+                gradients = np.stack(
+                    [poly["grad_b"], poly["grad_g"], poly["grad_r"]],
+                    axis=0,
+                ) / 255.0
+            gel_raw = torch.from_numpy(
+                np.load(str(gel_path))
+            ).float().to(self.device)
+        except (OSError, ValueError, KeyError) as exc:
+            raise TaximCalibrationError(
+                "failed to load Taxim photometric calibration from "
+                f"{self.calib_dir}"
+            ) from exc
+        self.poly_grad = torch.from_numpy(gradients).float().to(self.device)
+        shape = (int(gel_raw.shape[0]), int(gel_raw.shape[1]))
+        gel_sigma = self._rel_sigma("deform_final_sigma_rel", shape)
+        gel_map = _gaussian_blur_2d(
+            gel_raw.unsqueeze(0), gel_sigma
+        )[0] * self.pixmm
+        self.gel_map_shift = float(gel_map.max().item())
+        self.gel_map_full_res = gel_map - self.gel_map_shift
+
+    def _load_background(
+        self,
+        bg_override_path: str | Path | None,
+        use_clean_bg: bool,
+    ) -> torch.Tensor:
+        if bg_override_path is not None:
+            return self._override_background(Path(bg_override_path))
+        clean_png = self.calib_dir / "0_clean.png"
+        if use_clean_bg:
+            return self._image_tensor(_calibration_file(
+                self.calib_dir, clean_png.name
+            ))
+        return self._data_pack_background()
+
+    def _override_background(self, path: Path) -> torch.Tensor:
+        if not path.is_file():
+            raise TaximCalibrationError(
+                f"Taxim background override not found at {path}"
+            )
+        return self._image_tensor(path)
+
+    def _data_pack_background(self) -> torch.Tensor:
+        data_path = _calibration_file(self.calib_dir, "dataPack.npz")
+        try:
+            with np.load(str(data_path), allow_pickle=True) as pack:
+                f0_rgb = pack["f0"][..., ::-1].copy().astype(np.float32)
+        except (OSError, ValueError, KeyError) as exc:
+            raise TaximCalibrationError(
+                f"failed to read Taxim background at {data_path}"
+            ) from exc
+        return torch.from_numpy(f0_rgb / 255.0).permute(2, 0, 1).to(
+            self.device
+        )
+
+    def _image_tensor(self, path: Path) -> torch.Tensor:
+        try:
+            image = Image.open(path).convert("RGB")
+            array = np.asarray(image, dtype=np.float32) / 255.0
+        except (OSError, ValueError) as exc:
+            raise TaximCalibrationError(
+                f"failed to read Taxim background image at {path}"
+            ) from exc
+        return torch.from_numpy(array).permute(2, 0, 1).to(self.device)
 
     def _rel_sigma(self, key: str, shape: tuple[int, int]) -> tuple[float, float]:
         val = self.sim_params[key]
@@ -281,9 +407,10 @@ class TaximOpticalModel:
 
         mag_tan = torch.sqrt(dzdx_norm * dzdx_norm + dzdy_norm * dzdy_norm)
         grad_mag = torch.arctan(mag_tan)
-        grad_dir = torch.zeros_like(mag_tan)
         valid = mag_tan > 1e-8
-        grad_dir[valid] = torch.arctan2(dzdx_norm[valid] / mag_tan[valid], dzdy_norm[valid] / mag_tan[valid])
+        safe_mag = torch.where(valid, mag_tan, torch.ones_like(mag_tan))
+        candidate = torch.arctan2(dzdx_norm / safe_mag, dzdy_norm / safe_mag)
+        grad_dir = torch.where(valid, candidate, torch.zeros_like(candidate))
 
         grad_mag = F.pad(grad_mag, (1, 1, 1, 1), mode="replicate")
         grad_dir = F.pad(grad_dir, (1, 1, 1, 1), mode="replicate")
@@ -315,7 +442,8 @@ class TaximOpticalModel:
         shear_xy_mm: np.ndarray | None = None,
         pre_deformed: bool = False,
         explicit_marker_flow_mm: np.ndarray | torch.Tensor | None = None,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return_deformed: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """Render calibrated optical tactile RGB from positive indentation depth `[mm]` `(B, H, W)`.
 
         Args:
@@ -324,160 +452,67 @@ class TaximOpticalModel:
             marker_grid: Optional `(rows, cols)` marker layout (defaults to sensor's calibrated grid:
                 `(7, 9)` for GelSight Mini, `(20, 11)` for XenseWS).
             shear_xy_mm: Optional `(B, 2)` tangential slip offset [mm] to modulate shear marker displacement.
+            return_deformed: Whether to download the deformed indent
+                diagnostic.
 
         Returns:
             `(rgb_uint8 (B, H, W, 3), deformed_indent_mm (B, H, W), marker_flow_mm (B, rows, cols, 2))`
         """
-        if isinstance(indent_mm, np.ndarray):
-            ind_t = torch.from_numpy(indent_mm).to(self.device, dtype=torch.float32)
-        else:
-            ind_t = indent_mm.to(self.device, dtype=torch.float32)
-        if ind_t.ndim == 2:
-            ind_t = ind_t.unsqueeze(0)
+        from sensetwin.sensors.tactile.taxim_render import render_into
+        from sensetwin.sensors.tactile.taxim_workspace import workspace_for
 
-        bsz, h, w = int(ind_t.shape[0]), int(ind_t.shape[1]), int(ind_t.shape[2])
-        shape = (h, w)
-        bg = self._get_bg(shape)  # (3, H, W)
-        gel_rest = self._get_gel_map(shape)  # (H, W)
-
-        # Taxim height_map convention: <= 0 means pressed into gel
-        height_map_mm = -ind_t.clamp(min=0.0)
-        has_contact = (ind_t.amax(dim=(-2, -1)) > 1e-4)  # (B,)
-
-        deformed_gel = gel_rest.unsqueeze(0).expand(bsz, h, w).clone()
-        sim_img = bg.unsqueeze(0).expand(bsz, 3, h, w).clone()
-
-        if bool(has_contact.any().item()):
-            idx_c = torch.where(has_contact)[0]
-            if pre_deformed:
-                # Depth already comes from physically deformed Newton VBD elastomer coat;
-                # apply only light anti-aliasing to remove linear tet-triangle facet creases.
-                def_c = self._smooth_vbd_coat(height_map_mm[idx_c], sigma_px=2.0)
-            else:
-                def_c, _ = self._deform_gel(height_map_mm[idx_c])
-            deformed_gel[idx_c] = def_c
-
-            def_px = def_c / self.pixmm
-            grad_mag, grad_dir = self._generate_normals(-def_px)
-
-            x_binr = (0.5 * math.pi) / (self.num_bins - 1)
-            y_binr = (2.0 * math.pi) / (self.num_bins - 1)
-            # Continuous bilinear LUT interpolation over (grad_mag, grad_dir) — eliminates
-            # the 0.726-deg floor-quantization deadzone on gentle/flat elastomer contact gradients.
-            u_mag = (grad_mag / x_binr).clamp(0.0, float(self.num_bins - 1))
-            u_dir = ((grad_dir + math.pi) / y_binr).clamp(0.0, float(self.num_bins - 1))
-
-            m0 = torch.floor(u_mag).long().clamp(0, self.num_bins - 2)
-            m1 = m0 + 1
-            wm = (u_mag - m0.float()).unsqueeze(0).unsqueeze(-1)  # (1, Bc, H, W, 1)
-
-            d0 = torch.floor(u_dir).long().clamp(0, self.num_bins - 2)
-            d1 = d0 + 1
-            wd = (u_dir - d0.float()).unsqueeze(0).unsqueeze(-1)  # (1, Bc, H, W, 1)
-
-            p00 = self.poly_grad[:, m0, d0]
-            p01 = self.poly_grad[:, m0, d1]
-            p10 = self.poly_grad[:, m1, d0]
-            p11 = self.poly_grad[:, m1, d1]
-            params_grid = (
-                (1.0 - wm) * ((1.0 - wd) * p00 + wd * p01)
-                + wm * ((1.0 - wd) * p10 + wd * p11)
-            )
-            # params_grid: (3, Bc, H, W, 6) -> (Bc, 3, H*W, 6)
-            params = params_grid.transpose(0, 1).reshape(len(idx_c), 3, h * w, 6)
-            feats = self._get_poly_features(shape).view(1, 1, h * w, 6)
-            residual = (params * feats).sum(dim=-1).view(len(idx_c), 3, h, w)
-            sim_img[idx_c] = (residual + bg.unsqueeze(0)).clamp(0.0, 1.0)
-
-        deformed_indent = (-deformed_gel).clamp(min=0.0)  # (B, H, W) in mm
-
-        # Compute realistic FOTS-like radial + shear marker displacement and render antialiased dots
+        ind_t = self._input_tensor(indent_mm)
+        batch, height, width = map(int, ind_t.shape)
         grid_rc = self.default_marker_grid if marker_grid is None else marker_grid
-        rows, cols = int(grid_rc[0]), int(grid_rc[1])
-        flow_mm = np.zeros((bsz, rows, cols, 2), dtype=np.float32)
+        rows, cols = map(int, grid_rc)
+        workspace = workspace_for(self, batch, height, width, rows, cols)
+        workspace.indent.copy_(self._input_tensor(indent_mm))
+        explicit = self._marker_flow_tensor(explicit_marker_flow_mm)
+        shear = self._shear_tensor(shear_xy_mm, batch)
+        image, deformed, flow = render_into(
+            self, workspace.indent, workspace, draw_markers=draw_markers,
+            marker_grid=grid_rc, shear_xy_mm=shear,
+            pre_deformed=pre_deformed, explicit_marker_flow_mm=explicit,
+        )
+        rgb = (image.clamp(0.0, 1.0).permute(0, 2, 3, 1) * 255.0)
+        rgb_u8 = rgb.round().to(torch.uint8).cpu().numpy()
+        deformed_np = (
+            deformed.cpu().numpy().astype(np.float32)
+            if return_deformed else None
+        )
+        return rgb_u8, deformed_np, flow.cpu().numpy().astype(np.float32)
 
-        if draw_markers:
-            gy = torch.zeros_like(deformed_indent)
-            gx = torch.zeros_like(deformed_indent)
-            gy[:, 1:-1, :] = (deformed_indent[:, 2:, :] - deformed_indent[:, :-2, :]) * 0.5
-            gx[:, :, 1:-1] = (deformed_indent[:, :, 2:] - deformed_indent[:, :, :-2]) * 0.5
-            px_w_mm = self.pad_w_mm / max(w, 1)
-            px_h_mm = self.pad_h_mm / max(h, 1)
-            slope_x = gx / px_w_mm
-            slope_y = gy / px_h_mm
+    def _input_tensor(
+        self, indent_mm: np.ndarray | torch.Tensor,
+    ) -> torch.Tensor:
+        """Return a float32 input on the calibrated device."""
+        tensor = torch.as_tensor(indent_mm, dtype=torch.float32)
+        return tensor.unsqueeze(0) if tensor.ndim == 2 else tensor
 
-            if (
-                self._physical_grid_norm_xy is not None
-                and int(self._physical_grid_norm_xy.shape[0]) == rows
-                and int(self._physical_grid_norm_xy.shape[1]) == cols
-            ):
-                mx0 = self._physical_grid_norm_xy[..., 0] * float(w)
-                my0 = self._physical_grid_norm_xy[..., 1] * float(h)
-            else:
-                margin_y = 0.055 if rows >= 14 else 0.175
-                margin_x = 0.075 if cols >= 10 else 0.165
-                ys = torch.linspace(margin_y * h, (1.0 - margin_y) * h, rows, device=self.device)
-                xs = torch.linspace(margin_x * w, (1.0 - margin_x) * w, cols, device=self.device)
-                my0, mx0 = torch.meshgrid(ys, xs, indexing="ij")  # (rows, cols)
-            iy = my0.round().long().clamp(0, h - 1)
-            ix = mx0.round().long().clamp(0, w - 1)
+    def _optional_tensor(self, value: Any) -> torch.Tensor | None:
+        """Return an optional device tensor, reusing tensors on-device."""
+        if value is None:
+            return None
+        return torch.as_tensor(value, device=self.device, dtype=torch.float32)
 
-            if explicit_marker_flow_mm is not None:
-                # True 3D VBD FEM barycentric marker displacement field (B, rows, cols, 2) [mm]
-                ef = torch.as_tensor(explicit_marker_flow_mm, device=self.device, dtype=torch.float32)
-                if ef.ndim == 3:
-                    ef = ef.unsqueeze(0)
-                if tuple(ef.shape) != (bsz, rows, cols, 2):
-                    raise ValueError(
-                        f"explicit_marker_flow_mm shape {tuple(ef.shape)} != expected {(bsz, rows, cols, 2)}"
-                    )
-                if not pre_deformed:
-                    # Hybrid shapes + coarse 2-layer P1 VBD tet mesh: unlock P1 shear locking (1.85x)
-                    # and restore missing nu:0.40->0.495 incompressible subgrid Poisson lateral bulge.
-                    bulge_u = -slope_x[:, iy, ix] * (0.72 * self.k_normal)
-                    bulge_v = -slope_y[:, iy, ix] * (0.72 * self.k_normal)
-                    du_mm = (1.85 * ef[..., 0] + bulge_u).clamp(-2.8, 2.8)
-                    dv_mm = (1.85 * ef[..., 1] + bulge_v).clamp(-2.8, 2.8)
-                else:
-                    du_mm = ef[..., 0].clamp(-2.8, 2.8)
-                    dv_mm = ef[..., 1].clamp(-2.8, 2.8)
-            else:
-                du_mm = -slope_x[:, iy, ix] * self.k_normal  # (B, rows, cols)
-                dv_mm = -slope_y[:, iy, ix] * self.k_normal
-                if shear_xy_mm is not None:
-                    sh = torch.as_tensor(shear_xy_mm, device=self.device, dtype=torch.float32).view(bsz, 2)
-                    c_w = (deformed_indent[:, iy, ix] / 0.35).clamp(0.0, 1.0)
-                    du_mm = du_mm + sh[:, 0:1, None] * c_w
-                    dv_mm = dv_mm + sh[:, 1:2, None] * c_w
-                du_mm = du_mm.clamp(-1.8, 1.8)
-                dv_mm = dv_mm.clamp(-1.8, 1.8)
-            flow_mm = torch.stack([du_mm, dv_mm], dim=-1).cpu().numpy().astype(np.float32)
+    def _marker_flow_tensor(self, value: Any) -> torch.Tensor | None:
+        """Normalize the optional single-environment marker-flow form."""
+        tensor = self._optional_tensor(value)
+        if tensor is not None and tensor.ndim == 3:
+            return tensor.unsqueeze(0)
+        return tensor
 
-            # Chunked antialiased sub-pixel circular dot rendering on GPU (low VRAM even for 220 Xense dots @ 700x400!)
-            mx = mx0.unsqueeze(0) + du_mm / px_w_mm
-            my = my0.unsqueeze(0) + dv_mm / px_h_mm
-            radius_px = max(1.05, self.dot_radius_rel * float(w))
-            soft_px = max(0.55, 0.32 * radius_px)
-
-            grid_y = torch.arange(h, device=self.device, dtype=torch.float32).view(1, h, 1, 1)
-            grid_x = torch.arange(w, device=self.device, dtype=torch.float32).view(1, 1, w, 1)
-            m_tot = rows * cols
-            mx_f = mx.reshape(bsz, 1, 1, m_tot)
-            my_f = my.reshape(bsz, 1, 1, m_tot)
-            min_dist2 = torch.full((bsz, h, w), 1e9, device=self.device, dtype=torch.float32)
-            chunk = 32
-            for s in range(0, m_tot, chunk):
-                d2 = (grid_x - mx_f[..., s : s + chunk]).pow(2) + (grid_y - my_f[..., s : s + chunk]).pow(2)
-                min_dist2 = torch.minimum(min_dist2, d2.amin(dim=-1))
-            min_dist = torch.sqrt(min_dist2 + 1e-8)
-            dot_alpha = torch.clamp((radius_px + 0.5 * soft_px - min_dist) / soft_px, 0.0, 1.0) * self.dot_opacity
-            dc_rgb = [0.11, 0.12, 0.14] if rows >= 14 else [0.065, 0.075, 0.085]
-            dot_color = torch.tensor(dc_rgb, device=self.device, dtype=torch.float32).view(1, 3, 1, 1)
-            sim_img = sim_img * (1.0 - dot_alpha.unsqueeze(1)) + dot_color * dot_alpha.unsqueeze(1)
-
-        rgb_u8 = (sim_img.clamp(0.0, 1.0).permute(0, 2, 3, 1) * 255.0).round().to(torch.uint8).cpu().numpy()
-        def_mm_np = deformed_indent.cpu().numpy().astype(np.float32)
-        return rgb_u8, def_mm_np, flow_mm
+    def _shear_tensor(
+        self, value: Any, batch: int,
+    ) -> torch.Tensor | None:
+        """Validate the optional per-environment tangential slip shape."""
+        tensor = self._optional_tensor(value)
+        if tensor is not None and tuple(tensor.shape) != (batch, 2):
+            raise ValueError(
+                f"shear_xy_mm shape {tuple(tensor.shape)} "
+                f"!= expected {(batch, 2)}"
+            )
+        return tensor
 
 
 @lru_cache(maxsize=12)
@@ -486,11 +521,13 @@ def get_cached_taxim_model(
     bg_override_path: str = "",
     use_clean_bg: bool = False,
     device: str = "cuda:0",
-) -> TaximOpticalModel | None:
-    """Return a shared cached `TaximOpticalModel` (or `None` if calibration files are unavailable)."""
+) -> TaximOpticalModel:
+    """Return a shared calibrated model, failing when calibration is absent."""
     cdir = Path(calib_dir) if calib_dir else default_gelsight_calib_dir()
     if not (cdir / "polycalib.npz").is_file():
-        return None
+        raise TaximCalibrationError(
+            f"Taxim calibration file 'polycalib.npz' not found at {cdir}"
+        )
     return TaximOpticalModel(
         calib_dir=cdir,
         bg_override_path=bg_override_path or None,

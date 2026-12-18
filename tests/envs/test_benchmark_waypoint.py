@@ -129,6 +129,30 @@ def test_a_reached_waypoint_still_advances() -> None:
     assert controller.history == ["first"]
 
 
+def test_latched_press_releases_before_its_waypoint_deadline() -> None:
+    press = _waypoint("press", reached=False, steps=58)
+    press.dwell = 16
+    press.finish_on = lambda ctx: ctx.latch_clicked
+    release = _waypoint("release", reached=True, steps=20)
+    controller = FrankaWaypointController([press, release])
+    ctx = SimpleNamespace(
+        servo=_Servo((0.0, 0.0, 0.0)),
+        device="cpu",
+        task=SimpleNamespace(timed_waypoints=True),
+        latch_clicked=False,
+    )
+
+    controller.step(ctx)
+    assert controller.idx == 0
+    ctx.latch_clicked = True
+    controller.step(ctx)
+    controller.step(ctx)
+
+    assert ctx.phase == "release"
+    assert controller.history == ["press", "release"]
+    assert not controller.failed
+
+
 def test_bimanual_unreached_waypoint_fails_closed() -> None:
     waypoint = BimanualWaypoint(
         name="unreached",

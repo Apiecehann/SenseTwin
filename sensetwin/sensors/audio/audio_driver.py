@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 import numpy as np
+from sensetwin.sensors.audio.contact_trace import ContactTrace
 # Compatibility re-exports; source-stage ownership lives in sim.audio.
 from sensetwin.sim.audio.materials import (
     MATERIAL_PROFILES as MATERIAL_PROFILES,
@@ -30,7 +31,7 @@ def reset_sensor_traces(sensor: Any, env_mask=None) -> None:
     _fill_selected(sensor._energy_env, mask, 0.0)
     _fill_selected(sensor._mel_ring, mask, -8.0)
     for index in np.flatnonzero(mask):
-        sensor._traces[int(index)] = empty_audio_trace()
+        sensor._traces[int(index)] = ContactTrace()
         _close_trace_spool(sensor, int(index))
 def trace_mask(env_mask, count: int) -> np.ndarray:
     """Validate a reset/capture mask against the environment batch."""
@@ -78,16 +79,11 @@ def record_trace(
         _append_trace_record(sensor, index, time_s, force, speed, activity,
                              fill, impulse_mask, impulse_energy, pose)
         return
-    trace = sensor._traces[index]
-    trace["times"].append(float(time_s))
-    trace["force_n"].append(float(force[index]))
-    trace["speed_m_s"].append(float(speed[index]))
-    trace["activity"].append(float(activity[index]))
-    trace["fill_fraction"].append(float(fill[index]))
-    trace["mic_pose"].append(pose[index].tolist())
-    if bool(impulse_mask[index]):
-        trace["impulse_times"].append(float(time_s))
-        trace["impulse_energy_j"].append(float(impulse_energy[index]))
+    sensor._traces[index].append(
+        time_s, force[index], speed[index], activity[index], fill[index],
+        impulse_energy[index] if impulse_mask[index] else None,
+        pose[index],
+    )
 def _append_trace_record(sensor, index, time_s, force, speed, activity, fill,
                          impulse_mask, impulse_energy, pose) -> None:
     if sensor._trace_spools[index] is None:
@@ -164,7 +160,7 @@ def _has_trace(sensor: Any, index: int) -> bool:
 def _trace_for_save(sensor: Any, index: int) -> dict[str, list[Any]]:
     spool = sensor._trace_spools[index]
     if spool is None:
-        return sensor._traces[index]
+        return sensor._traces[index].export()
     _close_trace_spool(sensor, index)
     spool.validate()
     trace = empty_audio_trace()

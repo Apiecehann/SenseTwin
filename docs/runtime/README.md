@@ -6,6 +6,16 @@ Source ownership is `sensetwin/runtime/`. Runtime may depend on all lower layers
 
 Within runtime, `execution.py` owns the control-step state machine every production mode drives, `plan.py` holds the plan a run resolves to, `wave_warnings.py` answers the static questions about a wave before anything is built, and `record*.py` adapts live state into recording rows. The `telemetry/` subpackage owns structured diagnostic records, bounded live history, single-writer diagnostic output, and complete chunked scientific artifacts; human-readable output remains standard-library `logging`.
 
+Collection consumes the environment's contact-force snapshot rather than taking separate tactile, audio and export reads. The recorder gathers arm and finger joints together and target joints with gripper actions together, using device-resident column indices; its before-step state and after-step action timing are unchanged.
+
+Declared sensed streams fail loudly. Audio requires an end-effector speed source, tactile requires a pad world-pose source, and source reads, device-to-host conversions and output shapes cannot degrade to zeros or identity metadata. Showcase collection refuses a missing `audio:mic` reading when audio is enabled and the resolved sensor specification declares that microphone.
+
+Recording adapters retain per-step snapshots until an environment closes or discards its episode. Episode length is not known at recorder construction, and capture streams include variable-size camera, cloud and tactile payloads, so runtime does not preallocate those row buffers or change their lifetime. The audio sensor owns its bounded observation window and chunked episode-driver trace; this keeps its hot-path storage independent of the recorder's lifecycle.
+
+Showcase voxel grids are derived lazily from a retained dense cloud only when that step becomes a best candidate or a 3D video frame. Dense voxel export remains independent and keeps its existing per-step contract. Candidate scoring, snapshot ordering and rendered video content do not depend on when the grid is derived.
+
+Reset invalidates camera freshness through the camera's declared outdated buffer. If that buffer cannot be converted or written, reset raises with the camera and environment ids in the error context instead of continuing with stale state.
+
 ## Incoming Connections
 
 Entry points provide command-line arguments, task or checkpoint selectors, simulation presets, recording options, and environment/controller configuration. Runtime resolves these into an explicit plan before building an environment. Dependency checks and task physics requirements are evaluated before construction.

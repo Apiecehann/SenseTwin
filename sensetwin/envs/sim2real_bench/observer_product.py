@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom
 
+from sensetwin.sim.backends.ovrtx_antialiasing import apply_dlaa, dlaa_enabled
 from sensetwin.sensors.vision.camera import camera_entity_name
 
 __all__ = [
@@ -202,7 +203,7 @@ def resolve_camera_prim_path(stage: Any, camera: Any) -> str:
     """
     stated = str(getattr(camera.cfg, "prim_path", ""))
     expanded = stated.replace("{ENV_REGEX_NS}", "/World/envs/env_0")
-    if expanded and stage.GetPrimAtPath(expanded).IsValid():
+    if expanded and Sdf.Path.IsValidPathString(expanded) and stage.GetPrimAtPath(expanded).IsValid():
         return expanded
     expected = expanded.rsplit("/", 1)[-1] if expanded else ""
     root = stage.GetPrimAtPath("/World/envs/env_0")
@@ -270,6 +271,8 @@ def _define_product(
     product.CreateAttribute(
         "resolution", Sdf.ValueTypeNames.Int2
     ).Set(Gf.Vec2i(int(width), int(height)))
+    if render_cfg.render_mode == "RealTimePathTracing" and dlaa_enabled():
+        apply_dlaa(product)
     for name, kind, value in _settings(render_cfg):
         product.CreateAttribute(name, kind).Set(value)
 

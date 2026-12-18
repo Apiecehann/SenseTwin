@@ -11,7 +11,6 @@ import torch
 from sensetwin.learning.export.episode import (
     ArmSpec,
     Episode,
-    ObservationBlock,
     RobotSpec,
 )
 from sensetwin.learning.export.record import BatchStep, TrajectoryRecorder
@@ -26,6 +25,10 @@ from sensetwin.runtime.record_schema import (
     scene_joints,
 )
 from sensetwin.runtime.record_robot import bind_robot
+from sensetwin.runtime.record_values import (
+    host_values as _host_values,
+    observation_group as _observation_group,
+)
 
 __all__ = [
     "EpisodeRecorder",
@@ -94,6 +97,7 @@ class EpisodeRecorder:
         self.sink = sink
         self._rows = 0
         self._state: dict[str, Any] | None = None
+        self._device_indices: dict[tuple[int, ...], torch.Tensor] = {}
 
     def attach(self, sink: Any) -> None:
         """Adds a second consumer for rows written from here on."""
@@ -119,13 +123,10 @@ class EpisodeRecorder:
         """Reads measured state before the environment advances."""
         data = env.scene["robot"].data
         joints = data.joint_pos.torch
-        state_joint = _host_values(joints[:, list(self.arm_ids)])
-        state_gripper = _host_values(
-            joints[:, list(self.finger_ids)]
-        )
+        state = self._joint_state(joints)
         self._state = {
-            "state_joint": state_joint,
-            "state_gripper": state_gripper,
+            "state_joint": state[0],
+            "state_gripper": state[1],
             "ee_state": (
                 self._tool_poses() if self.fk is not None else None
             ),
@@ -222,11 +223,9 @@ class EpisodeRecorder:
         actions: torch.Tensor,
     ) -> BatchStep:
         target = env.scene["robot"].data.joint_pos_target.torch
-        action_joint = _host_values(
-            target[:, list(self.arm_ids)]
+        action_joint, action_gripper = self._action_values(
+            target, actions
         )
-        command_ids = list(self._command_columns)
-        action_gripper = _host_values(actions[:, command_ids])
         return BatchStep(
             env_ids=np.arange(int(env.num_envs), dtype=np.int64),
             joint_position=self._state["state_joint"],
@@ -236,7 +235,9 @@ class EpisodeRecorder:
             ee_state=self._state["ee_state"],
             ee_action=self._forward_action(target),
             observation=self._state["observation"],
-            observation_blocks=self._observation_blocks(),
+            observation_blocks=(
+                self.observation_blocks if self.groups else ()
+            ),
             scene_pose=self._state["scene_pose"],
             scene_joint=self._state["scene_joint"],
         )
@@ -248,13 +249,44 @@ class EpisodeRecorder:
         """Evaluates the arm target while ignoring gripper columns."""
         if self.fk is None:
             return None
-        arm_target = target[:, list(self.arm_ids)]
+        arm_target = target[:, self._indices(self.arm_ids, target.device)]
         return self.fk.evaluate_numpy(arm_target)
 
-    def _observation_blocks(self) -> tuple[ObservationBlock, ...]:
-        if not self.groups:
-            return ()
-        return self.observation_blocks
+    def _indices(
+        self,
+        columns: tuple[int, ...],
+        device: torch.device,
+    ) -> torch.Tensor:
+        key = tuple(int(column) for column in columns)
+        cache = getattr(self, "_device_indices", None)
+        if cache is None:
+            cache = self._device_indices = {}
+        index = cache.get(key)
+        if index is None or index.device != device:
+            index = torch.tensor(key, dtype=torch.int64, device=device)
+            cache[key] = index
+        return index
+
+    def _joint_state(
+        self,
+        joints: torch.Tensor,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        columns = self.arm_ids + self.finger_ids
+        values = _host_values(joints[:, self._indices(columns, joints.device)])
+        split = len(self.arm_ids)
+        return values[:, :split], values[:, split:]
+
+    def _action_values(
+        self,
+        target: torch.Tensor,
+        actions: torch.Tensor,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        arm = target[:, self._indices(self.arm_ids, target.device)]
+        commands = self._command_columns
+        gripper = actions[:, self._indices(commands, actions.device)]
+        values = _host_values(torch.cat([arm, gripper], dim=-1))
+        split = len(self.arm_ids)
+        return values[:, :split], values[:, split:]
 
     def _log_row(self, snapshot: BatchStep) -> None:
         if self.sink is not None:
@@ -262,37 +294,3 @@ class EpisodeRecorder:
             # export. One read of environment state prevents the two consumers
             # from disagreeing about this step.
             self.sink.log_row(snapshot)
-
-
-def _host_values(values: Any) -> np.ndarray:
-    return (
-        values.detach()
-        .to("cpu")
-        .numpy()
-        .astype(np.float32)
-    )
-
-
-def _observation_group(
-    env: Any,
-    buffer: Mapping[str, torch.Tensor],
-    group: str,
-) -> torch.Tensor:
-    values = buffer.get(group)
-    if values is None:
-        values = env.observation_manager.compute_group(group)
-    values = _vector_values(group, values)
-    return values.detach().to(device="cpu", dtype=torch.float32)
-
-
-def _vector_values(group: str, values: Any) -> torch.Tensor:
-    if isinstance(values, dict):
-        raise ValueError(
-            f"observation group {group!r} arrived as "
-            f"{sorted(values)} rather than as one vector; a recorded "
-            f"observation is a concatenation of groups, so every "
-            f"group has to concatenate its terms"
-        )
-    if isinstance(values, torch.Tensor):
-        return values
-    return torch.as_tensor(np.asarray(values))

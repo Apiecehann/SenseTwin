@@ -104,6 +104,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "MujocoRigidBodyPropertiesCfg": UpstreamSymbol(
         ("isaaclab_newton.sim.schemas", "isaaclab_newton.sim.schemas.schemas_cfg", "isaaclab.sim")
     ),
+    "PhysxRigidBodyMaterialCfg": UpstreamSymbol(("isaaclab_physx.sim.spawners.materials",)),
     "RigidBodyMaterialBaseCfg": UpstreamSymbol(("isaaclab.sim.spawners.materials",)),
     "MassCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),
     "UsdPhysicsCollisionCfg": UpstreamSymbol(("isaaclab.sim.schemas",)),

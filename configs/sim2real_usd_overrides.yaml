@@ -1,0 +1,143 @@
+# =============================================================================
+# SenseTwin Sim-26 Real-World Prop USD Hot-Swap Configuration
+# =============================================================================
+# Usage:
+#   Leave `usd_path: null` to run the built-in procedural `.usda` (verified on L40).
+#   To swap in a real scanned/CAD `.usd` / `.usda` / `.usdc` prop for Sim2Real:
+#     1. Drop your file into `assets/real_overrides/<task_id>/<prop>.usd`
+#     2. Set `usd_path` below (relative to repo root or absolute path)
+#     3. Optionally adjust `scale`, `fit_extents_m`, `euler_deg`, `mass_kg`,
+#        `friction: [static, dynamic, restitution]`, `grasp_offset_local: [dx, dy, dz]`
+#   Zero changes to Python task code required!
+#   The loader (`usd_override.py`) auto-normalizes units to metersPerUnit=1, Z-up,
+#   auto-grounds bottom min_Z -> 0.0 (or center), and attaches Newton-Warp colliders.
+# =============================================================================
+
+tasks:
+  # ------------------------- TACTILE SUITE (8) -------------------------
+  tac_01_fragile_chip:
+    target_mat:  { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: none }
+    chip:        { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.0021 }
+
+  tac_02_automotive_connector:
+    base_jig:    { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    plug:        { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.026 }
+
+  tac_03_tilt_whiteboard_wipe:
+    whiteboard:  { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    eraser:      { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.055 }
+
+  tac_04_lightbulb_screw:
+    socket:      { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    bulb:        { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.042 }
+
+  tac_05_card_swipe:
+    reader:      { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    holder:      { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    card:        { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.006, grasp_offset_local: [0.0, 0.0, 0.0] }
+
+  tac_06_bimanual_zipper:
+    pouch:       { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.140, collider_approx: convexDecomposition }
+    slider:      { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.028 }
+
+  tac_07_bimanual_damped_box:
+    base:        { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.160, collider_approx: convexDecomposition }
+    lid:         { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.095, collider_approx: convexDecomposition }
+
+  tac_08_bimanual_bottle_cap:
+    jar:         { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.145, collider_approx: convexDecomposition }
+    cap:         { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.024, collider_approx: convexDecomposition }
+
+  # ------------------------- 3D VISION SUITE (8) -------------------------
+  3d_01_stack_blocks_three:
+    block_base:  { usd_path: null, scale: 1.0, fit_extents_m: [0.040, 0.040, 0.040], auto_ground_z0: true, mass_kg: 0.048, collider_approx: convexHull }
+    block_mid:   { usd_path: null, scale: 1.0, fit_extents_m: [0.040, 0.040, 0.040], auto_ground_z0: true, mass_kg: 0.048, collider_approx: convexHull }
+    block_top:   { usd_path: null, scale: 1.0, fit_extents_m: [0.040, 0.040, 0.040], auto_ground_z0: true, mass_kg: 0.048, collider_approx: convexHull }
+
+  3d_02_hang_mug:
+    rack:        { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    mug:         { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.240, collider_approx: convexDecomposition, grasp_offset_local: [0.0, 0.0, 0.0] }
+
+  3d_03_roofed_bookshelf:
+    bookshelf:   { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    target_book: { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.165, collider_approx: convexHull }
+    bookend:     { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+
+  3d_04_cabinet_door_place:
+    cabinet_body: { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    cabinet_door: { usd_path: null, scale: 1.0, auto_ground_z0: false, collider_approx: convexDecomposition }
+    block:        { usd_path: null, scale: 1.0, fit_extents_m: [0.040, 0.040, 0.040], auto_ground_z0: true, mass_kg: 0.048 }
+
+  3d_05_tulip_vase:
+    vase:        { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    tulip:       { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.040, collider_approx: convexDecomposition }
+
+  3d_06_bimanual_pen_capping:
+    pen_body_0:  { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.024 }
+    pen_cap_0:   { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.010, collider_approx: convexDecomposition }
+    pen_body_1:  { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.024 }
+    pen_cap_1:   { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.010, collider_approx: convexDecomposition }
+
+  3d_07_bimanual_fold_glasses:
+    frame:       { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.020 }
+    temple_l:    { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.006 }
+    temple_r:    { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.006 }
+    case_tray:   { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+
+  3d_08_bimanual_hang_frame:
+    jack:        { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    pegboard:    { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    frame:       { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.145, collider_approx: convexDecomposition }
+
+  # ------------------------- AUDIO SUITE (5) -------------------------
+  aud_01_blind_pouring:
+    pitcher:     { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.195, collider_approx: convexDecomposition }
+    cup:         { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+
+  aud_02_pill_counting:
+    pill_bottle: { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.065, collider_approx: convexDecomposition }
+    steel_cup:   { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    capsule:     { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.0014 }
+
+  aud_03_shake_classify_canister:
+    canister:    { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.060, collider_approx: convexHull }
+
+  aud_04_spatula_scrape:
+    riser_pad:    { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    source_plate: { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    target_plate: { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    patty:        { usd_path: null, scale: 1.0, auto_ground_z0: true, mass_kg: 0.028 }
+    spatula_rack: { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    spatula:      { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.072, collider_approx: convexDecomposition }
+
+  aud_05_bimanual_ukulele_tuning:
+    ukulele:     { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    tuning_peg:  { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.015 }
+    plectrum:    { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.008 }
+
+  # ------------------------- OMNI-MODAL SUITE (5) -------------------------
+  omni_01_power_drill_screw:
+    jack:        { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    screw_block: { usd_path: null, scale: 1.0, auto_ground_z0: true, collider_approx: convexDecomposition }
+    drill:       { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.310, collider_approx: convexDecomposition }
+    screw:       { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.012 }
+
+  omni_02_board_slot_insertion:
+    jack:        { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    slot_board:  { usd_path: null, scale: 1.0, auto_ground_z0: false, collider_approx: convexDecomposition }
+    ram:         { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.045, collider_approx: convexHull }
+
+  omni_03_snap_lock_lunchbox:
+    jack:        { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    box_body:    { usd_path: null, scale: 1.0, auto_ground_z0: false, collider_approx: convexDecomposition }
+    box_lid:     { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.068, collider_approx: convexDecomposition }
+
+  omni_04_bimanual_stapler:
+    jack:         { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    stapler_base: { usd_path: null, scale: 1.0, auto_ground_z0: false, collider_approx: convexDecomposition }
+    card:         { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.012 }
+
+  omni_05_bimanual_slot_battery:
+    jack:        { usd_path: null, scale: 1.0, auto_ground_z0: true }
+    tester:      { usd_path: null, scale: 1.0, auto_ground_z0: false, collider_approx: convexDecomposition }
+    battery:     { usd_path: null, scale: 1.0, auto_ground_z0: false, mass_kg: 0.046 }

@@ -143,3 +143,56 @@ def test_render_stall_is_a_recoverable_error(monkeypatch):
     monkeypatch.setattr(ovrtx_renderer.OVRTXRenderer, "render_batch", stalled)
     with pytest.raises(RuntimeError, match="device timed out"):
         renderer.render_batch([object()])
+
+
+def test_camera_dlaa_extends_only_the_registered_product():
+    from isaaclab_ov.renderers import ovrtx_renderer as upstream
+    from pxr import Sdf, Usd
+    from sensetwin.sim.backends.ovrtx_antialiasing import install_camera_dlaa
+
+    class ReferenceCaptured(Exception):
+        pass
+
+    layers = []
+
+    def capture_reference(usd, scope):
+        layer = Sdf.Layer.CreateAnonymous()
+        layer.ImportFromString(usd)
+        layers.append((scope, layer))
+        raise ReferenceCaptured
+
+    native = SimpleNamespace(
+        open_usd_from_string=lambda _: None,
+        add_usd_reference_from_string=capture_reference,
+    )
+    renderer = SimpleNamespace(
+        cfg=SimpleNamespace(enable_shadows=False, temp_usd_dir=None),
+        backend=SimpleNamespace(renderer=native),
+        _render_product_paths=[], _warp_device=SimpleNamespace(ordinal=0),
+    )
+    source_builder = upstream.build_render_product_as_string
+    install_camera_dlaa(renderer)
+    spec = SimpleNamespace(
+        cfg=SimpleNamespace(data_types=["rgb"], width=48, height=32, isp_cfg=None),
+        num_instances=1, camera_prim_paths=["/World/envs/env_0/Camera"],
+    )
+    data = SimpleNamespace(render_scope_name="CameraTest", render_product_name="Product",
+                           render_product_path="/CameraTest/Product")
+    for output in ("rgb", "simple_shading_rgb"):
+        renderer._exported_usd_string = "#usda 1.0"
+        spec.cfg.data_types = [output]
+        with pytest.raises(ReferenceCaptured):
+            renderer._initialize_camera_render_data_from_spec_legacy(spec, data)
+    assert upstream.build_render_product_as_string is source_builder
+    assert [scope for scope, _ in layers] == ["/CameraTest"] * 2
+    for index, (_, layer) in enumerate(layers):
+        stage = Usd.Stage.Open(layer)
+        product = stage.GetPrimAtPath(data.render_product_path)
+        assert tuple(product.GetAttribute("resolution").Get()) == (48, 32)
+        assert product.GetRelationship("camera").GetTargets() == [Sdf.Path(spec.camera_prim_paths[0])]
+        if index == 0:
+            assert product.GetAttribute("omni:rtx:post:dlss:execMode").Get() == "rtxaa"
+            assert product.GetAttribute("omni:rtx:post:aa:op").Get() == "rtxaa"
+            assert product.GetAttribute("omni:rtx:post:dlss:manualScaling").Get() == 1.0
+        else:
+            assert not product.HasAttribute("omni:rtx:post:dlss:execMode")

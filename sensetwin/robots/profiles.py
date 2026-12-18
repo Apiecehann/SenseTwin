@@ -152,8 +152,8 @@ class RobotProfile:
                 ),
                 "hand": ImplicitActuatorCfg(
                     joint_names_expr=[self.gripper_joints],
-                    stiffness=10.0 if self.gripper_kind == "robotiq" else 2000.0,
-                    damping=1.0 if self.gripper_kind == "robotiq" else 100.0,
+                    stiffness=10.5 if self.gripper_kind == "robotiq" else 2000.0,
+                    damping=2.4 if self.gripper_kind == "robotiq" else 100.0,
                 ),
             },
         )

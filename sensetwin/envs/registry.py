@@ -221,4 +221,6 @@ def register_all() -> tuple[str, ...]:
 def _benchmark_tasks() -> dict[str, Any]:
     from sensetwin.envs.sim2real_bench import all_tasks
 
-    return dict(all_tasks())
+    from sensetwin.envs.sim2real_bench import legacy_all_tasks
+
+    return {**legacy_all_tasks(), **all_tasks()}

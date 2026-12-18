@@ -79,6 +79,36 @@ def record_success(
         Image.fromarray(last).save(
             out_dir / "visuals" / f"ep_{index:04d}_mid.png"
         )
+        if capture.wrist:
+            name = f"ep_{index:04d}_sim2real_qa.jpg"
+            _write_qa_card(capture, out_dir / "visuals" / name)
+
+
+def _write_qa_card(capture, path: Path) -> None:
+    """Save aligned camera and peak-contact tactile frames."""
+    idx, pads = _qa_frames(capture)
+    row = []
+    for frame in [capture.scene[idx], capture.wrist[idx], *pads]:
+        height, width = frame.shape[:2]
+        size = (max(1, round(240 * width / height)), 240)
+        tile = Image.fromarray(frame).resize(size, Image.Resampling.BILINEAR)
+        row.append(np.asarray(tile))
+    Image.fromarray(np.concatenate(row, axis=1)).save(path, quality=92)
+
+
+def _qa_frames(capture):
+    from .multimodal_sensors import compute_tactile_diff_u8
+
+    if not capture.depth_left or not capture.depth_right:
+        return int(len(capture.scene) * 0.42), []
+    depths = zip(capture.depth_left, capture.depth_right)
+    peaks = [max(left.max(), right.max()) for left, right in depths]
+    idx = int(np.argmax(peaks))
+    gain = capture.contract.get("tactile_diff_gain", 2.0)
+    fingers = (capture.tactile_left, capture.tactile_right)
+    raw = [f[idx] for f in fingers]
+    diff = [compute_tactile_diff_u8(f[idx], f[0], gain) for f in fingers]
+    return idx, raw + diff
 
 
 def impulse_payload(custom_events: Iterable, impacts: Iterable) -> list:

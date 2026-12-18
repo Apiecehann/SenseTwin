@@ -7,8 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 import numpy as np
+from sensetwin.sensors.audio.contact_trace import ContactTrace
 from sensetwin.sensors.audio.audio_driver import (
-    AudioSensorData, empty_audio_trace, record_trace, render_audio_diagnostic,
+    AudioSensorData, record_trace, render_audio_diagnostic,
     reset_sensor_traces, save_contact_driver, trace_mask,
 )
 from sensetwin.sensors.audio.audio_entry import (
@@ -87,7 +88,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._valid_mask: np.ndarray | None = None
         self._pose_w: np.ndarray | None = None
         self._device_sampler = None
-        self._traces: list[dict[str, Any]] = []
+        self._traces: list[ContactTrace] = []
         self._trace_mask = np.zeros((0,), dtype=bool)
         self._trace_spool_factory = None
         self._trace_spools: list[Any | None] = []
@@ -147,7 +148,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         self._trace_mask = np.zeros((e,), dtype=bool)
         self._trace_spools = [None for _ in range(e)]
         self._trace_seq = [0 for _ in range(e)]
-        self._traces = [empty_audio_trace() for _ in range(e)]
+        self._traces = [ContactTrace() for _ in range(e)]
         self.reset_traces()
     def reset_traces(self, env_mask=None) -> None:
         """Clear selected diagnostic traces and online episode state."""
@@ -222,7 +223,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
         if time_valid:
             self._prev_time = float(sim_time_s)
         zero = np.zeros_like(force)
-        self._data.mel_patch = self._mel_ring.copy()
+        np.copyto(self._data.mel_patch, self._mel_ring)
         self._data.force_n = np.where(valid, force, zero)
         self._data.speed_m_s = np.where(valid, speed, zero)
         self._data.impulse_j = impulse

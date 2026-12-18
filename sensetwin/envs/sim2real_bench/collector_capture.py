@@ -5,6 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import torch
+
+from sensetwin.robots.robotiq import width_for_angle
 
 from sensetwin.envs.pointcloud_capture import capture_pointclouds
 from sensetwin.envs.sim2real_bench.collector_hdf5 import EpisodeCapture
@@ -25,6 +28,19 @@ def capture_step(
 ) -> None:
     """Appends one synchronized step to the episode buffer."""
     state, action = env.read_state_action(0)
+    if env.task.robot_mode == "franka_robotiq":
+        extra = np.r_[state[8:], state[7], action[7]].astype(np.float32)
+        if capture.contract["state_mode"] == "real8":
+            state = state[:8].copy()
+            action = action.copy()
+            widths = width_for_angle(torch.tensor([state[7], action[7]])) * 2.0
+            state[7], action[7] = widths.clamp(0.0, 0.085).tolist()
+    else:
+        arms = state.reshape(2, 20)
+        extra = arms[:, 7:].flatten()
+        if capture.contract["state_mode"] == "real8":
+            state = arms[:, :7].flatten()
+    capture.proprio_extra.append(extra)
     capture.states.append(state)
     capture.actions.append(action)
     capture.add_cameras(sensed, 0)
@@ -74,7 +90,7 @@ def _capture_tactile(
     peak_pad: dict[str, float],
     step: int,
 ) -> None:
-    if env.visual_tactile is not None and step % 2 == 0:
+    if env.visual_tactile is not None:
         snapshot = env.tactile_read(
             0,
             force_n=max(peak_pad.values(), default=peak_pair),
@@ -84,17 +100,3 @@ def _capture_tactile(
             snapshot,
             include_quad=env.task.robot_mode == "aloha_bimanual",
         )
-        return
-    if capture.tactile_left:
-        _repeat_tactile(capture)
-
-
-def _repeat_tactile(capture: EpisodeCapture) -> None:
-    capture.tactile_left.append(capture.tactile_left[-1])
-    capture.tactile_right.append(capture.tactile_right[-1])
-    capture.depth_left.append(capture.depth_left[-1])
-    capture.depth_right.append(capture.depth_right[-1])
-    for frames in capture.quad_rgb.values():
-        frames.append(frames[-1])
-    for frames in capture.quad_depth.values():
-        frames.append(frames[-1])

@@ -361,9 +361,22 @@ def build_franka_robotiq_gelsight_usd(force: bool = False) -> str:
     return str(out_usd)
 
 
+def _tactile_finger_collisions(stage, finger_path, assembly):
+    """Replace the stock finger hulls with the installed outer carriage and case."""
+    finger = stage.GetPrimAtPath(finger_path)
+    for child in list(finger.GetChildren()):
+        if child.GetName().startswith("vx300s_8_custom_finger_") and child.GetName().endswith("_col"):
+            child.SetActive(False)
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(assembly)):
+        if prim.IsA(UsdGeom.Cube) or prim.GetName() in ("case_mesh", "body_mesh"):
+            UsdPhysics.CollisionAPI.Apply(prim)
+            if prim.IsA(UsdGeom.Mesh):
+                UsdPhysics.MeshCollisionAPI.Apply(prim).CreateApproximationAttr("convexHull")
+
+
 def build_aloha_gelsight_usd(force: bool = False) -> str:
     """Replace stock ALOHA 2 TPU fingers with authentic rail-mounted rigid GelSight Mini CAD assemblies."""
-    out_usd = cache_root() / "models" / "robot-composites" / "aloha-vx300s-gelsight-v1.usdc"
+    out_usd = cache_root() / "models" / "robot-composites" / "aloha-vx300s-gelsight-v3.usdc"
     out_usd.parent.mkdir(parents=True, exist_ok=True)
     if out_usd.is_file() and not force:
         return str(out_usd)
@@ -434,6 +447,7 @@ def build_aloha_gelsight_usd(force: bool = False) -> str:
             m_plate=m_plate,
             m_gel=m_gel,
         )
+        _tactile_finger_collisions(stage, fp, gs)
         # `aloha_{side}_finger_grip_pad_col` in `aloha_usd.py` already provides the MJCF-compliant (`solref/solimp`)
         # high-friction collider at the exact `z_local = +0.0271 m` inner elastomer pinch plane.
 
@@ -446,7 +460,7 @@ def build_aloha_xense_usd(force: bool = False) -> str:
     onto official ALOHA 2 ViperX 300S `aloha_left_finger_link` & `aloha_right_finger_link` with the flat
     silicone gelpad face aligned to the exact inner pinch plane `z_local = +0.0270 m`.
     """
-    out_usd = cache_root() / "models" / "robot-composites" / "aloha-vx300s-xense-v1.usdc"
+    out_usd = cache_root() / "models" / "robot-composites" / "aloha-vx300s-xense-v3.usdc"
     out_usd.parent.mkdir(parents=True, exist_ok=True)
     if out_usd.is_file() and not force:
         return str(out_usd)
@@ -527,6 +541,7 @@ def build_aloha_xense_usd(force: bool = False) -> str:
         _define_mesh_prim(stage, f"{xs_root}/body_mesh", body_m, body_fvc, body_fvi, body_nrm, mat=m_body)
         _define_mesh_prim(stage, f"{xs_root}/gelpad_mesh", pad_m, pad_fvc, pad_fvi, pad_nrm_r, mat=m_gel)
 
+        _tactile_finger_collisions(stage, fp, xs_asm)
         # `aloha_{side}_finger_grip_pad_col` in `aloha_usd.py` already provides the MJCF-compliant (`solref/solimp`)
         # high-friction collider at the exact `z_local = +0.0271 m` inner elastomer pinch plane.
 

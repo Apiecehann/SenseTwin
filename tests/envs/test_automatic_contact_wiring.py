@@ -209,7 +209,8 @@ def _bench(runtime):
     bench.sim = SimpleNamespace(get_physics_step_count=lambda: 5,
                                 physics_manager=object())
     bench.scene = SimpleNamespace(write_data_to_sim=lambda: None)
-    bench._advance_physics = lambda steps, render: None
+    bench._advance_physics = lambda steps, render, sample_contacts: None
+    bench._episodes = []
     bench._read_contact_peaks = lambda: None
     bench._last_pair_forces, bench._last_pad_forces = {}, {}
     return bench

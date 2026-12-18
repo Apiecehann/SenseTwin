@@ -89,7 +89,9 @@ def preflight_launch(
         copy.deepcopy(cfg),
         launcher_args,
     )
-    if not kit_sources:
+    # Isaac Lab falls back to Kit when a config has no physics declaration.
+    # That fallback alone cannot authorize an already-loaded Kit runtime.
+    if not kit_sources or kit_sources == ("the default Isaac Sim / Kit runtime",):
         if before:
             raise RuntimeError(
                 "a kitless launch already imported forbidden Kit module(s) "

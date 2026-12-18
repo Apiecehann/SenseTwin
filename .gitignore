@@ -58,3 +58,4 @@ temp/
 
 # Native CMake build output
 /build/
+.backup_*/

@@ -157,7 +157,7 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         return VisuoTactileSensor(
             self.task.robot_mode,
             tactile_type=tactile_type,
-            res=int(self.cfg.benchmark_tactile_res),
+            res=self.cfg.benchmark_tactile_res,
         )
 
     def _tactile_enabled(self) -> bool:

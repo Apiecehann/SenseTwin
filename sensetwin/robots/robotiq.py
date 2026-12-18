@@ -24,7 +24,9 @@ def angle_for_width(width):
 
 
 def width_for_angle(angle):
-    return OFFSET + ARM_Y * torch.cos(angle) - ARM_Z * torch.sin(angle)
+    if isinstance(angle, torch.Tensor):
+        return OFFSET + ARM_Y * torch.cos(angle) - ARM_Z * torch.sin(angle)
+    return OFFSET + ARM_Y * math.cos(float(angle)) - ARM_Z * math.sin(float(angle))
 
 
 def width_derivative(angle):

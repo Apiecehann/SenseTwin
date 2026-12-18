@@ -28,6 +28,6 @@ class BenchTaskContext:
         self.__dict__.update(values)
 
     def __getattr__(self, name: str) -> float:
-        if name.startswith("__"):
+        if name.startswith("__") or self.__dict__.get("scripted", False):
             raise AttributeError(name)
         return 0.0

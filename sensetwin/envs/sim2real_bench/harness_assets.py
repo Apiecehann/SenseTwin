@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 from pathlib import Path
 from typing import Any, Callable
@@ -30,6 +30,7 @@ from sensetwin.robots.tactile_grippers import (
     build_franka_robotiq_xense_usd,
 )
 from sensetwin.sensors.kinds import SensorCfg
+from sensetwin.sensors.presets import realsense_d405_wrist
 from sensetwin.sensors.vision.camera import camera_cfg, camera_mounts
 from sensetwin.sim.backends import (
     ArticulationCfg,
@@ -179,6 +180,9 @@ def make_franka_robotiq_cfg(
     )
     if tactile and kind != "none":
         cfg.spawn.usd_path = _franka_tactile_rigid_usd(kind)
+    from .franka_wrist_cad import _franka_with_d405_usd
+
+    cfg.spawn.usd_path = _franka_with_d405_usd(cfg.spawn.usd_path)
     cfg.init_state.pos = (0.0, 0.0, 0.004)
     return cfg
 
@@ -190,6 +194,7 @@ def make_ovrtx_camera(
     width: int = 1280,
     height: int = 960,
     dt: float = 1.0 / 30.0,
+    up: tuple[float, float, float] = (0.0, 0.0, 1.0),
 ):
     """Builds one world-mounted OVRTX camera."""
     entry = SensorCfg(
@@ -199,7 +204,7 @@ def make_ovrtx_camera(
         bind="world",
         eye=eye,
         lookat=lookat,
-        up=(0.0, 0.0, 1.0),
+        up=up,
         projection="perspective",
         fov_deg=fov_deg,
         width=width,
@@ -209,6 +214,26 @@ def make_ovrtx_camera(
     )
     mount = camera_mounts((entry,))[0]
     return camera_cfg(mount, update_period=dt, renderer="ovrtx")
+
+
+def wrist_camera_entry(name, robot_mode, side, renderer, width, height, *, role="observe", dt=0.0):
+    """Resolve the calibrated wrist camera onto the requested arm in the workcell."""
+    wrist = realsense_d405_wrist(
+        name=name, robot=robot_mode, role=role, renderer=renderer,
+        width=width, height=height, update_period=dt,
+    )
+    if robot_mode == "franka_robotiq":
+        return replace(wrist, frame="relative")
+    chain = ("Geometry/aloha_base_link/aloha_shoulder_link/aloha_upper_arm_link/"
+             "aloha_upper_forearm_link/aloha_lower_forearm_link/aloha_wrist_link/"
+             "aloha_gripper_link/aloha_gripper_base")
+    arm = "RobotLeft" if side == "left" else "RobotRight"
+    return replace(wrist, frame="relative", bind=f"{arm}/{chain}")
+
+
+def make_wrist_ovrtx_camera(name, robot_mode, side="single", width=640, height=640, dt=1.0 / 30.0):
+    entry = wrist_camera_entry(name, robot_mode, side, "ovrtx", width, height, role="record", dt=dt)
+    return camera_cfg(camera_mounts((entry,))[0], update_period=dt, renderer="ovrtx")
 
 
 def hide_sensor_guides(model: Any, state: Any) -> None:
@@ -267,3 +292,11 @@ class BenchTaskDef:
     sample_episode: (
         Callable[[Any, int, int], EpisodeSpec] | None
     ) = None
+    video_width: int = 1280
+    video_height: int = 960
+    camera_up: tuple[float, float, float] | None = None
+    pc_capture_step: int | None = None
+    default_episode_seed: int | None = None
+    timed_waypoints: bool = False
+    tactile_gripper: bool = False
+    use_task_camera_for_aloha: bool = False

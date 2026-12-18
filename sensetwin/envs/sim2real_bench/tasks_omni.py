@@ -282,10 +282,11 @@ def _make_bimanual_clear_pour_assets(variant_id: int = 1) -> tuple[str, str, str
     g.add_beveled_box("h_b", (0.0, -0.052, 0.029), (0.032, 0.038, 0.008), m_hd, bevel=0.002)
     g.add_col_hollow_wedges("car_col", 0.051, 0.033, 0.033, 0.078, wall=0.005, segments=16, closed_bottom=False)
     g.add_col_cylinder("col_bot", (0.0, 0.0, 0.006), 0.034, 0.012)
+    g.add_col_box("col_sp", (-0.034, 0.0, 0.089), (0.010, 0.022, 0.004), euler_deg=(0, -10, 0))
     g.add_col_box("col_h", (0.0, -0.052, 0.048), (0.016, 0.036, 0.038))
     g.add_col_box("col_ht", (0.0, -0.052, 0.067), (0.032, 0.038, 0.008))
     g.add_col_box("col_hb", (0.0, -0.052, 0.029), (0.032, 0.038, 0.008))
-    carafe_usd = g.export("omni_02_glass_carafe_v2")
+    carafe_usd = g.export("omni_02_glass_carafe_v3")
 
     # Zero-popcorn Cylinder drop collider matching aud_01, paired with FP32-conditioned rotational damping
     d = MeshAsset("ClearWaterDrop", mass_kg=0.0050)
@@ -389,8 +390,8 @@ def task_omni_02_bimanual_clear_pour() -> BenchTaskDef:
         rr_hold = aloha_horizontal("right", yaw=0.0, device=ctx.device)
         rr_mid = rot_euler(0.0, math.radians(-74.0), 0.0, device=ctx.device) @ rr_hold
         rr_upright_stop = rot_euler(0.0, math.radians(-32.0), 0.0, device=ctx.device) @ rr_hold
-        rr_pour1 = rot_euler(0.0, math.radians(-80.0), 0.0, device=ctx.device) @ rr_hold
-        rr_pour2 = rot_euler(0.0, math.radians(-122.0), 0.0, device=ctx.device) @ rr_hold
+        rr_pour1 = rot_euler(0.0, math.radians(-78.0), 0.0, device=ctx.device) @ rr_hold
+        rr_pour2 = rot_euler(0.0, math.radians(-124.0), 0.0, device=ctx.device) @ rr_hold
         pour_dwell = max(34, 54 - pre_drops * 5)
 
         l_air = (cu[0], cu[1] + 0.063, max(pz, ch + 0.096))
@@ -406,7 +407,7 @@ def task_omni_02_bimanual_clear_pour() -> BenchTaskDef:
 
         def _r_pour_z(c, offset: float) -> float:
             cp_z = float(obj_pos(c, "cup")[2])
-            return float(np.clip(cp_z + offset, l_air[2] + 0.128, 0.306))
+            return float(np.clip(cp_z + offset, l_air[2] + 0.110, 0.286))
 
         def measure_fill(c, _k):
             cp = obj_pos(c, "cup")
@@ -455,34 +456,34 @@ def task_omni_02_bimanual_clear_pour() -> BenchTaskDef:
             BimanualWaypoint(
                 "lift_cup_midair_and_carafe_above",
                 l_air, rl_hold, 0.0054,
-                lambda c: np.array([obj_pos(c, "cup")[0] + 0.102, obj_pos(c, "cup")[1] - (c.car_y_off + 0.002), _r_pour_z(c, 0.180)]), rr_hold, 0.0052,
+                lambda c: np.array([obj_pos(c, "cup")[0] + 0.084, obj_pos(c, "cup")[1] - (c.car_y_off + 0.012), _r_pour_z(c, 0.170)]), rr_hold, 0.0052,
                 tol=0.014, dwell=6, max_steps=44, speed=0.009, ori_weight=0.52, symmetric_jaws=False,
             ),
             BimanualWaypoint(
                 "pour_start",
                 l_air, rl_hold, 0.0054,
-                lambda c: np.array([obj_pos(c, "cup")[0] + 0.088, obj_pos(c, "cup")[1] - (c.car_y_off + 0.002), _r_pour_z(c, 0.176)]), rr_pour1, 0.0052,
-                tol=0.016, ori_tol=0.14, dwell=12, max_steps=46, speed=0.007, ori_weight=0.62, symmetric_jaws=False,
+                lambda c: np.array([obj_pos(c, "cup")[0] + 0.058, obj_pos(c, "cup")[1] - (c.car_y_off + 0.018), _r_pour_z(c, 0.166)]), rr_pour1, 0.0052,
+                tol=0.016, ori_tol=0.14, dwell=12, max_steps=46, speed=0.007, ori_weight=0.68, symmetric_jaws=False,
                 on_step=measure_fill, on_enter=lambda c: c.emit(0.012, "pour_stream_start"),
             ),
             BimanualWaypoint(
                 "pour_to_85pct",
                 l_air, rl_hold, 0.0054,
-                lambda c: np.array([obj_pos(c, "cup")[0] + 0.080, obj_pos(c, "cup")[1] - (c.car_y_off + 0.002), _r_pour_z(c, 0.172)]), rr_pour2, 0.0052,
-                tol=0.018, ori_tol=0.14, dwell=pour_dwell + 16, max_steps=96, speed=0.006, ori_weight=0.62, symmetric_jaws=False,
+                lambda c: np.array([obj_pos(c, "cup")[0] + 0.048, obj_pos(c, "cup")[1] - (c.car_y_off + 0.020), _r_pour_z(c, 0.162)]), rr_pour2, 0.0052,
+                tol=0.018, ori_tol=0.14, dwell=pour_dwell + 12, max_steps=90, speed=0.006, ori_weight=0.68, symmetric_jaws=False,
                 on_step=measure_fill,
             ),
             BimanualWaypoint(
                 "cutoff_mid",
                 l_air, rl_hold, 0.0054,
-                lambda c: np.array([obj_pos(c, "cup")[0] + 0.114, obj_pos(c, "cup")[1] - (c.car_y_off + 0.002), _r_pour_z(c, 0.184)]), rr_mid, 0.0056,
+                lambda c: np.array([obj_pos(c, "cup")[0] + 0.088, obj_pos(c, "cup")[1] - c.car_y_off, _r_pour_z(c, 0.172)]), rr_mid, 0.0056,
                 tol=0.018, ori_tol=0.18, dwell=4, max_steps=34, speed=0.006, ori_weight=0.30, symmetric_jaws=False,
                 on_enter=lambda c: c.emit(0.006, "pour_cutoff"),
             ),
             BimanualWaypoint(
                 "cutoff_upright_85pct",
                 l_air, rl_hold, 0.0054,
-                lambda c: np.array([obj_pos(c, "cup")[0] + 0.124, obj_pos(c, "cup")[1] - (c.car_y_off + 0.002), _r_pour_z(c, 0.186)]), rr_upright_stop, 0.0056,
+                lambda c: np.array([obj_pos(c, "cup")[0] + 0.104, obj_pos(c, "cup")[1] - c.car_y_off, _r_pour_z(c, 0.174)]), rr_upright_stop, 0.0056,
                 tol=0.018, dwell=12, max_steps=38, speed=0.006, ori_weight=0.28, symmetric_jaws=False,
             ),
         ]
@@ -1236,10 +1237,12 @@ def task_omni_05_power_drill_screw() -> BenchTaskDef:
 
 
 def get_tasks() -> list[BenchTaskDef]:
+    from sensetwin.envs.sim2real_bench.task_chip_fragile import task_omni_06_fragile_chip
     return [
         task_omni_01_scarlett_xlr(),
         task_omni_02_bimanual_clear_pour(),
         task_omni_03_elevated_console_dock(),
         task_omni_04_bimanual_air_shake_sort(),
         task_omni_05_power_drill_screw(),
+        task_omni_06_fragile_chip(),
     ]

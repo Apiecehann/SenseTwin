@@ -159,6 +159,9 @@ def test_sensed_rgb_and_depth_project_one_read() -> None:
         def set_contact_force(self, forces):
             self.forces = forces
 
+        def contact_force_w(self):
+            return np.zeros((1, 3), dtype=np.float32)
+
         def read(self, env=0):
             self.calls += 1
             return read

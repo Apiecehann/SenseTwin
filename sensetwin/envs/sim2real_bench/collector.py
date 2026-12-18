@@ -33,7 +33,11 @@ def collect_benchmark_dataset(
     out_dir: Path | None = None,
     max_attempts_per_ep: int = 3,
     record_all_modalities: bool = True,
-    tactile_res: int = 128,
+    tactile_res: int | tuple[int, int] | None = None,
+    tactile_repr: str = "diff",
+    tactile_diff_gain: float = 2.0,
+    state_mode: str = "real8",
+    camera_profile: str = "lab_real2sim",
     tactile_type: str = "xense",
     pc_points: int = 512,
     variant_ids: list[int] | None = None,
@@ -56,6 +60,24 @@ def collect_benchmark_dataset(
             or task.modality in ("tactile", "omni")
         )
     )
+    if state_mode not in ("real8", "full22") or tactile_repr not in ("raw", "diff"):
+        raise ValueError("Unsupported state mode or tactile representation")
+    if tactile_res is None:
+        tactile_res = (96, 168) if tactile_kind == "xense" else (160, 120)
+    size = list(tactile_res) if isinstance(tactile_res, tuple) else [tactile_res, tactile_res]
+    contract = {
+        "state_mode": state_mode,
+        "gripper_unit": ("finger_joint_m" if task.robot_mode == "aloha_bimanual" else
+                         "width_m" if state_mode == "real8" else "driver_rad"),
+        "camera_profile": camera_profile,
+        "image_size_wh": [camera_width, camera_height],
+        "tactile_type": tactile_kind if record_tactile else "none",
+        "tactile_repr": tactile_repr,
+        "tactile_diff_gain": float(tactile_diff_gain),
+        "tactile_size_wh": size,
+        "tactile_hz": 30.0,
+        "pc_points": int(pc_points),
+    }
     started = time.monotonic()
     out_dir, driver_dir, visuals, h5_path = _paths(
         task,
@@ -79,7 +101,8 @@ def collect_benchmark_dataset(
             headless=headless,
             pc_points=int(pc_points),
             tactile_type=tactile_kind,
-            tactile_res=int(tactile_res),
+            tactile_res=tactile_res,
+            contract=contract,
             record_tactile=record_tactile,
             camera_width=int(camera_width),
             camera_height=int(camera_height),
@@ -97,6 +120,7 @@ def collect_benchmark_dataset(
         headless,
         summaries,
         time.monotonic() - started,
+        contract=contract,
     )
 
 
@@ -137,10 +161,11 @@ def _collect_variants(
     headless: bool,
     pc_points: int,
     tactile_type: str,
-    tactile_res: int,
+    tactile_res: int | tuple[int, int],
     record_tactile: bool,
     camera_width: int,
     camera_height: int,
+    contract: dict,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     saved = 0
     attempts = 0
@@ -160,6 +185,7 @@ def _collect_variants(
             pc_points=pc_points,
             tactile_type=tactile_type,
             tactile_res=tactile_res,
+            contract=contract,
             record_tactile=record_tactile,
             camera_width=camera_width,
             camera_height=camera_height,
@@ -184,21 +210,24 @@ def _collect_one(
     headless: bool,
     pc_points: int,
     tactile_type: str,
-    tactile_res: int,
+    tactile_res: int | tuple[int, int],
     record_tactile: bool,
     camera_width: int,
     camera_height: int,
+    contract: dict,
 ) -> tuple[int, int, list[dict[str, Any]]]:
     env = _build_env(
         task,
         variant_id,
         headless=headless,
+        camera_profile=contract["camera_profile"],
         tactile_type=tactile_type,
         tactile_res=tactile_res,
         record_tactile=record_tactile,
         camera_width=camera_width,
         camera_height=camera_height,
     )
+    env.sim2real_contract = contract
     try:
         return run_collection_variant(
             env,
@@ -244,15 +273,17 @@ def _build_env(
     *,
     headless: bool,
     tactile_type: str,
-    tactile_res: int,
+    tactile_res: int | tuple[int, int],
     record_tactile: bool,
     camera_width: int = 320,
     camera_height: int = 240,
+    camera_profile: str = "auto",
 ) -> BenchmarkEnv:
     cfg = benchmark_cfg(
         task,
         num_envs=1,
         variant_id=int(variant_id),
+        camera_profile=camera_profile,
         width=int(camera_width),
         height=int(camera_height),
         tactile_type=tactile_type,

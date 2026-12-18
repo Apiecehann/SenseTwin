@@ -91,6 +91,16 @@ def _cast_newton_rays(
     return dist_wp.numpy()
 
 
+def compute_tactile_diff_u8(
+    rgb_u8: np.ndarray,
+    baseline_u8: np.ndarray,
+    gain: float = 2.0,
+) -> np.ndarray:
+    """Baseline-subtracted optical tactile image `clip(128 + gain*(I_t - I_0), 0, 255)` for Sim2Real invariance."""
+    diff = (rgb_u8.astype(np.float32) - baseline_u8.astype(np.float32)) * float(gain) + 128.0
+    return np.clip(np.rint(diff), 0.0, 255.0).astype(np.uint8)
+
+
 class MetricDepthPointCloudSensor:
     """Co-located metric RGB-D depth & colored world-space 3D point-cloud sensor matching camera_scene optics."""
 
@@ -102,6 +112,7 @@ class MetricDepthPointCloudSensor:
         width: int = 240,
         height: int = 180,
         device: str = "cuda:0",
+        up: tuple[float, float, float] = (0.0, 0.0, 1.0),
     ):
         self.eye = np.asarray(eye, dtype=np.float64)
         self.lookat = np.asarray(lookat, dtype=np.float64)
@@ -112,13 +123,14 @@ class MetricDepthPointCloudSensor:
 
         fwd = self.lookat - self.eye
         fwd /= np.linalg.norm(fwd) + 1e-12
-        up_ref = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        up_ref = np.asarray(up, dtype=np.float64)
+        up_ref /= np.linalg.norm(up_ref) + 1e-12
         right = np.cross(fwd, up_ref)
         right /= np.linalg.norm(right) + 1e-12
-        up = np.cross(right, fwd)
-        up /= np.linalg.norm(up) + 1e-12
+        up_ortho = np.cross(right, fwd)
+        up_ortho /= np.linalg.norm(up_ortho) + 1e-12
 
-        self.R_c2w = np.column_stack([right, up, -fwd])
+        self.R_c2w = np.column_stack([right, up_ortho, -fwd])
         fx = 0.5 * self.width / math.tan(math.radians(self.fov_deg) * 0.5)
         fy = fx
         cx, cy = 0.5 * self.width, 0.5 * self.height
@@ -227,14 +239,20 @@ class VisuoTactileSensor:
         robot_mode: str,
         *,
         tactile_type: str = "xense",
-        res: int | None = None,
+        res: int | tuple[int, int] | None = None,
         device: str = "cuda:0",
     ):
         self.robot_mode = robot_mode
         self.tactile_type = str(tactile_type).lower().strip()
         if self.tactile_type not in ("xense", "gelsight"):
             raise ValueError(f"Unsupported tactile_type={tactile_type!r}; expected 'xense' or 'gelsight'")
-        self.out_res = int(res) if res is not None else None
+        if res is None:
+            self.out_size_wh: tuple[int, int] | None = None
+        elif isinstance(res, (tuple, list)):
+            self.out_size_wh = (int(res[0]), int(res[1]))
+        else:
+            self.out_size_wh = (int(res), int(res))
+        self.out_res = self.out_size_wh[0] if self.out_size_wh is not None else None
         self.device = device
         self._prev_pad_pos: dict[str, np.ndarray] = {}
 
@@ -322,7 +340,7 @@ class VisuoTactileSensor:
             self.local_dir_l = np.array([0.0, 0.0, 1.0], dtype=np.float64)
             self.local_dir_r = np.array([0.0, 0.0, 1.0], dtype=np.float64)
 
-        self.sense_range_m = 0.0058
+        self.sense_range_m = 0.0024
         self.max_indent_mm = 1.65
 
     def _read_one_pad(
@@ -361,7 +379,7 @@ class VisuoTactileSensor:
             raw_indent = np.where(hit, (self.sense_range_m - dist) / self.sense_range_m, 0.0).reshape(
                 self.ray_h, self.ray_w
             )
-            force_gain = float(min(1.0, 0.38 + 0.62 * math.tanh(force_n / 2.2)))
+            force_gain = float(min(1.0, 0.12 + 0.88 * math.tanh((force_n / 2.6) ** 0.80)))
             indent_native = gaussian_filter(raw_indent * self.max_indent_mm * force_gain, sigma=1.15).astype(np.float32)
         else:
             indent_native = np.zeros((self.ray_h, self.ray_w), dtype=np.float32)
@@ -386,13 +404,13 @@ class VisuoTactileSensor:
             rgb_native = np.clip(np.stack([l_r, l_g, l_b], axis=-1) * 255.0, 0, 255).astype(np.uint8)
             marker_flow = np.zeros((1, 1, 2), dtype=np.float32)
 
-        if self.out_res is not None:
+        if self.out_size_wh is not None:
             rgb_out = np.asarray(
-                Image.fromarray(rgb_native).resize((self.out_res, self.out_res), Image.Resampling.BILINEAR),
+                Image.fromarray(rgb_native).resize(self.out_size_wh, Image.Resampling.BILINEAR),
                 dtype=np.uint8,
             )
             ind_out = np.asarray(
-                Image.fromarray(indent_native).resize((self.out_res, self.out_res), Image.Resampling.BILINEAR),
+                Image.fromarray(indent_native).resize(self.out_size_wh, Image.Resampling.BILINEAR),
                 dtype=np.float32,
             )
         else:

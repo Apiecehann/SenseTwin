@@ -24,6 +24,7 @@ class PreviewState:
         tactile_type: str,
     ) -> None:
         self.writer = writer
+        self.ready_frames = None
         self.total_steps = int(total_steps)
         self.tactile_type = tactile_type
         self.times: list[float] = []
@@ -84,7 +85,7 @@ class PreviewState:
                 [item[1] for item in impulses],
                 dtype=np.float64,
             ),
-            duration_s=np.asarray([task.duration_s], dtype=np.float64),
+            duration_s=np.asarray([self.total_steps / 30.0], dtype=np.float64),
             **impact_export(self.contact_impacts),
         )
         if self.best_tactile is not None:
@@ -134,7 +135,7 @@ def report(
         "title_zh": task.title_zh,
         "success": result["success"],
         "metrics": result["metrics"],
-        "duration_s": task.duration_s,
+        "duration_s": state.total_steps / 30.0,
         "frames": _frames(state),
         "peak_force_n": float(forces.max(initial=0.0)),
         "impulse_count": len(state.impulses),

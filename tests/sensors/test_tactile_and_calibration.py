@@ -434,7 +434,13 @@ def test_p1_unified_jaw_forces_6d():
         body_names=["right_pad", "left_silicone_pad", "right_silicone_pad", "left_pad"],
         data=SimpleNamespace(net_forces_w=nf),
     )
-    env = SimpleNamespace(num_envs=1, scene={"contact": cs})
+    env = SimpleNamespace(
+        num_envs=1,
+        scene={"contact": cs},
+        cfg=SimpleNamespace(
+            sensors=SimpleNamespace(force_observe=True, tactile_observe=()),
+        ),
+    )
     f6 = jaw_forces_6d(env)
     assert np.allclose(f6[0, 0:3], [6.0, 0.0, 0.0])
     assert np.allclose(f6[0, 3:6], [4.0, 0.0, 0.0])

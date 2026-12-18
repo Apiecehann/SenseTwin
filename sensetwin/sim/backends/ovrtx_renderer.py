@@ -27,6 +27,7 @@ from pxr import Usd, UsdGeom  # must precede the RTX runtime's USD plugin paths
 
 from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
 
+from sensetwin.sim.backends.ovrtx_antialiasing import dlaa_enabled, install_camera_dlaa
 from sensetwin.sim.backends.ovrtx_device import (
     device_guard,
     hold_device,
@@ -247,6 +248,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         self._take_device()
         try:
             OVRTXRenderer.__init__(self, self.cfg)
+            if dlaa_enabled():
+                install_camera_dlaa(self)
             self.backend.renderer = _BoundedStep(
                 self.backend.renderer,
                 self.cfg.log_file_path,

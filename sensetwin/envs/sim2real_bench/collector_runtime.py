@@ -8,6 +8,8 @@ from typing import Any
 
 import numpy as np
 
+from .episode_appearance import prepare_episode_views
+from .episode_audit import EpisodeAudit
 from sensetwin.envs.sensed import read_sensed, sensed_specs
 from sensetwin.envs.sim2real_bench.benchmark_render import render_metadata
 from sensetwin.envs.sim2real_bench.collector_capture import capture_step
@@ -150,11 +152,15 @@ def _run_attempt(
 ) -> dict[str, Any]:
     started = time.monotonic()
     env.reset(seed=seed, env_ids=[0])
+    ctx = env.context(0)
+    ctx.scripted = True
+    if not headless:
+        prepare_episode_views(env, ctx.ep_spec)
+    controller = task.controller_factory(ctx)
     env.settle(8)
     enable_contact_audio(env)
-    ctx = env.context(0)
-    controller = task.controller_factory(ctx)
-    capture = EpisodeCapture()
+    audit = EpisodeAudit(ctx)
+    capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(
         env.cfg,
         tactile_type=env._tactile_type(),
@@ -190,7 +196,8 @@ def _run_attempt(
             record_tactile=record_tactile,
             step=step,
         )
-        if diverged:
+        audit.motion.sample(ctx.phase)
+        if diverged or step >= getattr(ctx, "episode_end_step", total_steps):
             break
     success, metrics = _outcome(
         env,
@@ -199,6 +206,7 @@ def _run_attempt(
         diverged,
         controller,
     )
+    success = audit.finish(success, metrics)
     return {
         "success": bool(success),
         "metrics": metrics,

@@ -22,6 +22,8 @@ from sensetwin.envs.sim2real_bench.collector_hdf5_sensors import (
 class EpisodeCapture:
     """One episode's synchronized model observations."""
 
+    contract: dict = field(default_factory=dict)
+    proprio_extra: list[np.ndarray] = field(default_factory=list)
     states: list[np.ndarray] = field(default_factory=list)
     actions: list[np.ndarray] = field(default_factory=list)
     scene: list[np.ndarray] = field(default_factory=list)
@@ -152,7 +154,7 @@ def write_episode(
             spec,
             impulses,
             render=capture.render,
-        ),
+        ) | ({"sim2real_contract": capture.contract} if capture.contract else {}),
         ensure_ascii=False,
     )
     document = json.dumps(
@@ -163,7 +165,7 @@ def write_episode(
             int(actions.shape[1]),
             index + 1,
             render=capture.render,
-        ),
+        ) | ({"sim2real_contract": capture.contract} if capture.contract else {}),
         sort_keys=True,
     )
     hf.attrs["manifest"] = document

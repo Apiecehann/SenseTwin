@@ -195,3 +195,26 @@ def test_sample_without_world_keeps_single_clock_api(monkeypatch) -> None:
     observer.sample(2.5, world=1)
 
     assert samples == [(0, 1.25), (1, 1.25), (1, 2.5)]
+
+
+def test_audio_and_force_peaks_share_substeps(monkeypatch):
+    observers = _install_observer_factory(monkeypatch)
+    env = _Env()
+    forces = iter([2., 5., 1., 0., 1., 0.])
+    env.pair_monitors["pair"] = SimpleNamespace(
+        read=lambda: torch.tensor([next(forces)])
+    )
+    env._last_pair_forces["pair"] = torch.zeros(1)
+    env.reset()
+    env.enable_contact_audio()
+    peaks = []
+    ctx = env.context(0)
+    ctx.on_contact_substep = lambda c, t: peaks.append(c.pair_forces["pair"])
+    env.advance()
+    assert env.sim.steps == 3
+    assert peaks == [2., 5., 5.]
+    assert _sample_times(observers[0]) == pytest.approx([0., 0.02, 0.04])
+    ctx.time_s = 0.06
+    env.advance()
+    assert env.sim.steps == 6
+    assert ctx.pair_forces["pair"] == 1.

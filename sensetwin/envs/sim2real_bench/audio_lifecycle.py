@@ -71,11 +71,15 @@ class ContactAudioLifecycle:
             return [], 0.0
         return observer.drain(env_id)
 
-    def _advance_physics(self, steps: int, *, render: bool) -> None:
+    def _advance_physics(
+        self, steps: int, *, render: bool, sample_contacts: bool = False,
+    ) -> None:
         count = max(0, int(steps))
         observer = getattr(self, "_contact_audio_observer", None)
         for sub in range(count):
             self._physics_substep(observer, sub, count, render=render)
+            if sample_contacts:
+                self._sample_contacts(sub)
 
     def _physics_substep(
         self, observer: Any, sub: int, count: int, *, render: bool,
