@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import gc
+import weakref
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
+from time import sleep
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,9 +14,7 @@ import pytest
 
 from sensetwin.sensors.geometry import fps_cuda_graph as graphs
 from sensetwin.sensors.geometry import pointcloud_pipeline_cuda as pipeline
-from sensetwin.sensors.geometry.fps_batch import (
-    farthest_point_sample_batch,
-)
+from sensetwin.sensors.geometry.fps_batch import farthest_point_sample_batch
 
 
 @pytest.fixture
@@ -77,6 +80,112 @@ def test_cache_separates_shapes_counts_and_dtypes(cuda) -> None:
 
     graphs.run_fps(points.float(), valid, 4)
     assert graphs._CACHE.cache_info() == (1, 4, 4)
+
+
+def test_cache_isolates_valid_layout_before_normal_batch(cuda) -> None:
+    single_points = cuda.randn((1, 24, 3), device="cuda")
+    single_valid = cuda.ones((1, 24), dtype=cuda.bool, device="cuda")
+    batch_points = cuda.randn((2, 24, 3), device="cuda")
+    batch_valid = cuda.ones((2, 24), dtype=cuda.bool, device="cuda")
+    function = graphs._batch_function()
+
+    graphs.run_fps(single_points, single_valid, 4)
+    for _ in range(3):
+        actual = graphs.run_fps(batch_points, batch_valid, 4)
+        expected = function(batch_points, batch_valid, 4)
+        cuda.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert graphs._CACHE.cache_info() == (2, 2, 2)
+
+
+def test_cache_key_separates_valid_dtype_and_device(monkeypatch) -> None:
+    cache = graphs.FpsCudaGraphCache()
+    points = SimpleNamespace(device="cuda:0", shape=(1, 16, 3), dtype="f32")
+    valid = SimpleNamespace(device="cuda:0", shape=(1, 16), dtype="bool")
+    monkeypatch.setattr(graphs, "_capture", lambda *args: object())
+
+    cache._lookup(points, valid, 4)
+    cache._lookup(points, SimpleNamespace(
+        device="cuda:0", shape=(1, 16), dtype="uint8",
+    ), 4)
+    cache._lookup(points, SimpleNamespace(
+        device="cuda:1", shape=(1, 16), dtype="bool",
+    ), 4)
+
+    assert cache.cache_info() == (0, 3, 3)
+
+
+def test_lru_evicts_oldest_and_recaptures_correct_output(cuda) -> None:
+    function = graphs._batch_function()
+    for size in range(16, 16 + graphs._MAX_ENTRIES + 1):
+        points = cuda.randn((1, size, 3), device="cuda")
+        valid = cuda.ones((1, size), dtype=cuda.bool, device="cuda")
+        actual = graphs.run_fps(points, valid, 4)
+        cuda.testing.assert_close(
+            actual, function(points, valid, 4), rtol=0, atol=0,
+        )
+    assert graphs._CACHE.cache_info() == (0, 9, graphs._MAX_ENTRIES)
+
+    points = cuda.randn((1, 16, 3), device="cuda")
+    valid = cuda.ones((1, 16), dtype=cuda.bool, device="cuda")
+    actual = graphs.run_fps(points, valid, 4)
+    cuda.testing.assert_close(
+        actual, function(points, valid, 4), rtol=0, atol=0,
+    )
+    assert graphs._CACHE.cache_info() == (0, 10, graphs._MAX_ENTRIES)
+
+
+def test_eviction_and_clear_release_owned_buffers(monkeypatch) -> None:
+    cache = graphs.FpsCudaGraphCache()
+    references = []
+    def capture(*args):
+        resource = type("Resource", (), {})
+        parts = tuple(resource() for _ in range(4))
+        references.extend(weakref.ref(part) for part in parts)
+        return graphs._GraphEntry(*parts)
+
+    monkeypatch.setattr(graphs, "_capture", capture)
+    points = SimpleNamespace(device="cuda", shape=(1, 16, 3), dtype="f32")
+    valid = SimpleNamespace(device="cuda", shape=(1, 16), dtype="bool")
+    for count in range(graphs._MAX_ENTRIES + 1):
+        cache._lookup(points, valid, count)
+    cache._lookup(points, valid, 1)
+    gc.collect()
+
+    assert all(reference() is None for reference in references[:4])
+    assert cache.cache_info() == (1, 9, graphs._MAX_ENTRIES)
+    cache.clear()
+    gc.collect()
+    assert all(reference() is None for reference in references)
+    assert cache.cache_info() == (0, 0, 0)
+
+
+def test_cache_serializes_lookups_across_threads(monkeypatch) -> None:
+    cache = graphs.FpsCudaGraphCache()
+    active = 0
+    guard = Lock()
+
+    def capture(*args):
+        nonlocal active
+        with guard:
+            active += 1
+            assert active == 1
+        sleep(0.001)
+        with guard:
+            active -= 1
+        return object()
+
+    points = SimpleNamespace(device="cuda", shape=(1, 16, 3), dtype="f32")
+    valid = SimpleNamespace(device="cuda", shape=(1, 16), dtype="bool")
+    monkeypatch.setattr(graphs, "_require_graph", lambda *args: None)
+    monkeypatch.setattr(graphs, "torch_module", lambda *args: object())
+    monkeypatch.setattr(graphs, "_capture", capture)
+    monkeypatch.setattr(graphs, "_replay", lambda *args: object())
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(
+            lambda _: cache.run(points, valid, 4), range(32),
+        ))
+
+    assert cache.cache_info() == (31, 1, 1)
 
 
 def test_device_path_preserves_mixed_reference_indices(cuda) -> None:

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, NamedTuple
 
 from sensetwin.sensors.geometry.fps_batch import _batch_function
+
+
+_MAX_ENTRIES = 8
 
 
 class _GraphError(RuntimeError):
@@ -33,7 +37,7 @@ class FpsCudaGraphCache:
     """Serialize access to static buffers and their cached CUDA Graphs."""
 
     def __init__(self) -> None:
-        self._entries: dict[tuple, _GraphEntry] = {}
+        self._entries: OrderedDict[tuple, _GraphEntry] = OrderedDict()
         self._lock = Lock()
         self._hits = 0
         self._misses = 0
@@ -53,17 +57,23 @@ class FpsCudaGraphCache:
             ) from error
 
     def _lookup(self, points: object, valid: object, count: int) -> _GraphEntry:
-        key = (
-            str(points.device), tuple(points.shape), int(count), points.dtype,
-        )
+        key = (_tensor_layout(points), _tensor_layout(valid), int(count))
         entry = self._entries.get(key)
         if entry is not None:
             self._hits += 1
+            self._entries.move_to_end(key)
             return entry
         self._misses += 1
         entry = _capture(torch_module(points), points, valid, count)
+        self._evict_oldest()
         self._entries[key] = entry
         return entry
+
+    def _evict_oldest(self) -> None:
+        if len(self._entries) < _MAX_ENTRIES:
+            return
+        _, entry = self._entries.popitem(last=False)
+        del entry
 
     def clear(self) -> None:
         """Drop cached graphs and reset lookup counters."""
@@ -116,6 +126,10 @@ def _require_graph(torch: Any, points: object) -> None:
         raise _GraphError("FPS CUDA graph: CUDA tensors are required")
     _require_cuda(torch)
     _require_graph_api(torch)
+
+
+def _tensor_layout(tensor: object) -> tuple:
+    return str(tensor.device), tuple(tensor.shape), tensor.dtype
 
 
 def _require_cuda(torch: Any) -> None:

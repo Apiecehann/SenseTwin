@@ -17,7 +17,7 @@ flowchart LR
   P --> V["GPU voxel mean — static grid, dynamic keys"]
   V --> S["device-resident FPS to a fixed point budget"]
   V --> X["CPU voxel grid — sparse and dense"]
-  S --> C["fixed-shape FPS CUDA Graph cache"]
+  S --> C["bounded layout-keyed FPS CUDA Graph LRU — 8 entries"]
   C --> B["one FPS graph replay, up to 64 clouds"]
   V --> H["D2H only final XYZRGB + source IDs"]
   S --> H
@@ -50,6 +50,8 @@ flowchart LR
 **Voxel mean stays on the selected device until final output.** The CPU reference uses stable lexicographic XYZ cell keys, inclusive float32 boundary snapping, float32 XYZ accumulation, round-half-to-even uint8 colour means, and the first source ID in input order within each cell. Stable ordering makes equal-key source selection independent of the backend's sort implementation. The CUDA path uses the same cell partition and ordering with static grid parameters cached on the device and dynamic selected coordinates, colours, source IDs and integer keys patched per call. Per-cell counts remain an internal validation result; the public cloud and dataset schemas are unchanged. When fixed-budget sampling follows voxel mean, FPS consumes the device voxel cloud directly through the existing batched FPS kernel. Only final required XYZRGB and source IDs cross device-to-host, never an intermediate voxel cloud followed by a host-to-device copy. Dense voxel-mean clouds are copied only when a caller retains diagnostics or requests the separate metric voxel grid.
 
 **The GPU backend is explicit about failure.** Fusion, voxel mean and fixed-budget sampling default to `backend='cuda'`; torch import failure, unavailable CUDA, probe failure, device allocation, out-of-memory and kernel/launch failure raise a contextual `RuntimeError`. `backend='reference'` is the only CPU path and reproduces the legacy per-view float64 calculation and output ordering. No GPU exception selects the reference path automatically.
+
+**The FPS CUDA Graph cache has bounded ownership and layout-safe reuse.** A graph is reusable only when the point tensor and validity tensor have the same devices, shapes and dtypes, and the requested sample count matches; validity is never broadcast into another layout's static buffer. The cache keeps the eight most recently used entries, covering a small working set of fixed layouts without retaining every shape seen over a process lifetime. Lookups, capture, replay, eviction and clearing share one lock. After a successful capture, insertion into a full cache releases the least recently used graph and all of its static input/output buffers, and clearing releases every remaining entry. Cache lookup counters remain available, while workloads cycling through more than eight layouts recapture evicted graphs rather than growing device memory without bound.
 
 **Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
 
