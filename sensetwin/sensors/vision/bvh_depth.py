@@ -17,6 +17,7 @@ import hashlib
 import logging
 import math
 import re
+import threading
 from typing import Any
 
 import numpy as np
@@ -37,6 +38,7 @@ from sensetwin.sensors.vision.rays import ray_grid
 __all__ = ["BvhDepthCaster", "cast_bvh_depth", "get_bvh_caster", "invalidate_bvh_depth"]
 
 _CASTER_SINGLETON: "BvhDepthCaster | None" = None
+_DEVICE_RAY_CAST_LOCK = threading.Lock()
 _ENV_PATH_RE = re.compile(r"^/World/envs/env_(\d+)(/.*)$")
 
 
@@ -796,14 +798,19 @@ class BvhDepthCaster:
 
     def _cast_device(self, lens, poses, single, near_m, far_m,
                      model, stage) -> np.ndarray:
-        cache = self._device_rays(lens, poses, near_m, far_m, model, stage)
-        validate_ray_cache(cache, len(poses), lens.height * lens.width)
-        stream = launch_pose_rays(cache, poses)
-        self._trace(model, cache.origin_world, cache.direction_world,
-                    cache.world, cache.distance, cache.distance.shape[0],
-                    cache.env_count, stream, strict=True)
-        launch_depth_epilogue(cache, far_m, stream)
-        return download_depth(cache, stream, single)
+        with _DEVICE_RAY_CAST_LOCK:
+            cache = self._device_rays(
+                lens, poses, near_m, far_m, model, stage,
+            )
+            validate_ray_cache(cache, len(poses), lens.height * lens.width)
+            stream = launch_pose_rays(cache, poses)
+            self._trace(
+                model, cache.origin_world, cache.direction_world,
+                cache.world, cache.distance, cache.distance.shape[0],
+                cache.env_count, stream, strict=True,
+            )
+            launch_depth_epilogue(cache, far_m, stream)
+            return download_depth(cache, stream, single)
 
     def _cast_pinhole(self, lens, poses, single, near_m, far_m,
                       step_id, model, state, stage,
