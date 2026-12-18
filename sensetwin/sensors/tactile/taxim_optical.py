@@ -315,7 +315,8 @@ class TaximOpticalModel:
         shear_xy_mm: np.ndarray | None = None,
         pre_deformed: bool = False,
         explicit_marker_flow_mm: np.ndarray | torch.Tensor | None = None,
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return_deformed: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """Render calibrated optical tactile RGB from positive indentation depth `[mm]` `(B, H, W)`.
 
         Args:
@@ -324,6 +325,8 @@ class TaximOpticalModel:
             marker_grid: Optional `(rows, cols)` marker layout (defaults to sensor's calibrated grid:
                 `(7, 9)` for GelSight Mini, `(20, 11)` for XenseWS).
             shear_xy_mm: Optional `(B, 2)` tangential slip offset [mm] to modulate shear marker displacement.
+            return_deformed: Whether to download the deformed indent
+                diagnostic.
 
         Returns:
             `(rgb_uint8 (B, H, W, 3), deformed_indent_mm (B, H, W), marker_flow_mm (B, rows, cols, 2))`
@@ -476,7 +479,11 @@ class TaximOpticalModel:
             sim_img = sim_img * (1.0 - dot_alpha.unsqueeze(1)) + dot_color * dot_alpha.unsqueeze(1)
 
         rgb_u8 = (sim_img.clamp(0.0, 1.0).permute(0, 2, 3, 1) * 255.0).round().to(torch.uint8).cpu().numpy()
-        def_mm_np = deformed_indent.cpu().numpy().astype(np.float32)
+        def_mm_np = (
+            deformed_indent.cpu().numpy().astype(np.float32)
+            if return_deformed
+            else None
+        )
         return rgb_u8, def_mm_np, flow_mm
 
 

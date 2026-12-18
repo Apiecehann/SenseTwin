@@ -155,7 +155,9 @@ class _ResetChain:
             else torch.as_tensor(env_ids, dtype=torch.int64, device=self.device).reshape(-1)
         )
         self._record_episodes(ids)
+        self._invalidate_force_snapshot()
         super()._reset_idx(ids, env_mask=env_mask)
+        self._invalidate_force_snapshot()
         from sensetwin.sensors.vision.camera import camera_entity_name
         from sensetwin.sensors.vision.camera_sample import reset_camera_sample
         for view in self.cfg.sensors.views:
@@ -200,6 +202,12 @@ class _ResetChain:
         Returns:
             The upstream step tuple ``(obs, reward, terminated, truncated, extras)``.
         """
+        self._invalidate_force_snapshot()
         out = super().step(action)
         self._episode_return_torch += out[1]
         return out
+
+    def _invalidate_force_snapshot(self) -> None:
+        from sensetwin.envs.force_snapshot import invalidate_force_snapshot
+
+        invalidate_force_snapshot(self)

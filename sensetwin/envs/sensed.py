@@ -1,7 +1,7 @@
 """The task's declared sensed arrays across RGB, 3D Depth/PointCloud/Voxel, GelSight Tactile, and Audio."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any
 
 import numpy as np
 
@@ -10,14 +10,18 @@ from sensetwin.sensors.vision.camera import camera_entity_name, pre_render_ovrtx
 from sensetwin.sensors.vision.camera_sample import sample_camera
 from sensetwin.sensors.geometry.geometry_3d import DEFAULT_WORKSPACE_BOUNDS, CameraViewSample, FusedPointCloud, VoxelGrid3D, fuse_multiview_pointcloud, voxelize_pointcloud
 from sensetwin.sensors.tactile.tactile import tactile_entity_name
-
-CAMERA_MODALITIES = {
-    "rgb": ("camera", 3, "uint8", "sRGB", "image"),
-    "depth": ("depth", 2, "float32", "m,valid", "ray_distance"),
-    "pointcloud": ("pointcloud", 4, "float32", "m,m,m,valid", "camera_opengl"),
-}
-SENSED_STORAGES = ("all", "frame", "scalar")
-FRAME_MODALITIES = ("rgb", "tactile_rgb")
+from sensetwin.envs.force_snapshot import (
+    contact_force_per_env as _contact_force_per_env,
+    _to_numpy,
+    force_snapshot,
+    jaw_forces_6d,
+)
+from sensetwin.envs.sensed_specs import (
+    CAMERA_MODALITIES,
+    FRAME_MODALITIES,
+    SENSED_STORAGES,
+    sensed_specs,
+)
 
 
 def simulation_time(env) -> float:
@@ -33,110 +37,9 @@ def policy_depth_views(env) -> tuple[str, ...]:
     return tuple(env.cfg.sensors.observe)
 
 
-def _to_numpy(arr) -> np.ndarray:
-    """Convert Warp arrays / ProxyArrays, Torch tensors, or NumPy arrays cleanly to host ndarray."""
-    if hasattr(arr, "torch"):
-        return arr.torch.detach().cpu().numpy()
-    if hasattr(arr, "detach"):
-        return arr.detach().cpu().numpy()
-    if hasattr(arr, "warp") and hasattr(arr.warp, "numpy"):
-        return np.asarray(arr.warp.numpy())
-    if hasattr(arr, "numpy"):
-        return np.asarray(arr.numpy())
-    return np.asarray(arr)
-
-
-def _soft_pad_forces_6d(env) -> np.ndarray:
-    """Read exact Newton VBD soft-pad 3D world contact forces `(E, 6)` `[left_xyz, right_xyz]` [N]."""
-    num_envs = int(env.num_envs)
-    out = np.zeros((num_envs, 6), dtype=np.float32)
-    try:
-        for name in getattr(env.cfg.sensors, "tactile_observe", ()):
-            ent = tactile_entity_name(name)
-            if ent not in env.scene.keys():
-                continue
-            sensor = env.scene[ent]
-            if not hasattr(sensor, "contact_force_w"):
-                continue
-            fw = np.asarray(sensor.contact_force_w(), dtype=np.float32).reshape(num_envs, 3)
-            low = str(name).lower()
-            if "right" in low:
-                out[:, 3:6] += fw
-            else:
-                out[:, 0:3] += fw
-    except Exception:
-        pass
-    return out
-
-
-def _contact_force_per_env(env) -> np.ndarray:
-    """Read total net contact force norm [N] per environment (rigid ContactSensor + VBD soft pads)."""
-    num_envs = int(env.num_envs)
-    native = getattr(env, "contact_force_per_env", None)
-    if callable(native):
-        values = _to_numpy(native())
-        return np.asarray(values, dtype=np.float32).reshape(num_envs)
-    total = np.zeros((num_envs,), dtype=np.float32)
-    try:
-        if "contact" in env.scene.keys():
-            nf = env.scene["contact"].data.net_forces_w  # (E, B, 3)
-            if nf is not None:
-                arr = _to_numpy(nf)
-                total += np.linalg.norm(arr, axis=-1).sum(axis=-1).astype(np.float32).reshape(num_envs)
-    except Exception:
-        pass
-    soft6 = _soft_pad_forces_6d(env)
-    total += (np.linalg.norm(soft6[:, 0:3], axis=-1) + np.linalg.norm(soft6[:, 3:6], axis=-1)).astype(np.float32)
-    return total
-
-
-def jaw_forces_6d(env) -> np.ndarray:
-    """Unified name-aware 6D world jaw contact forces `(E, 6)` `[left_xyz, right_xyz]` [N].
-
-    Combines rigid `ContactSensor` net forces with Newton VBD soft-pad reaction forces (`TactileSensor.contact_force_w`),
-    shared across tactile force compliance (`tasks/sensed.py`), dataset export (`tools/osl_run.py`),
-    and live closed-loop policy inference (`policy/adapter_observations.py`) so all three agree identically.
-    """
-    num_envs = int(env.num_envs)
-    out = np.zeros((num_envs, 6), dtype=np.float32)
-    try:
-        if "contact" in env.scene.keys():
-            cs = env.scene["contact"]
-            nf = cs.data.net_forces_w  # (E, B, 3)
-            if nf is not None:
-                arr = _to_numpy(nf)
-                if arr.ndim == 3 and arr.shape[1] > 0:
-                    bnames = list(getattr(cs, "sensor_names", None) or getattr(cs, "body_names", []) or [])
-                    if len(bnames) == arr.shape[1]:
-                        left_idx = [i for i, bn in enumerate(bnames) if "left" in str(bn).lower()]
-                        right_idx = [i for i, bn in enumerate(bnames) if "right" in str(bn).lower()]
-                        if left_idx or right_idx:
-                            if left_idx:
-                                out[:, 0:3] = arr[:, left_idx, :].sum(axis=1)
-                            if right_idx:
-                                out[:, 3:6] = arr[:, right_idx, :].sum(axis=1)
-                        else:
-                            half = arr.shape[1] // 2
-                            out[:, 0:3] = arr[:, :half, :].sum(axis=1)
-                            out[:, 3:6] = arr[:, half:, :].sum(axis=1)
-                    elif arr.shape[1] >= 4:
-                        half = arr.shape[1] // 2
-                        out[:, 0:3] = arr[:, :half, :].sum(axis=1)
-                        out[:, 3:6] = arr[:, half:, :].sum(axis=1)
-                    elif arr.shape[1] >= 2:
-                        out[:, 0:3] = arr[:, 0, :]
-                        out[:, 3:6] = arr[:, -1, :]
-                    else:
-                        out[:, 0:3] = arr[:, 0, :]
-    except Exception:
-        pass
-    out += _soft_pad_forces_6d(env)
-    return out.astype(np.float32)
-
-
 def _contact_force_for_pad(env, pad_name: str) -> np.ndarray:
     """Read per-jaw contact force norm [N] for `pad_left` vs `pad_right` via unified `jaw_forces_6d`."""
-    f6 = jaw_forces_6d(env)
+    f6 = force_snapshot(env).jaws
     side = pad_name.lower()
     if "left" in side:
         return np.linalg.norm(f6[:, 0:3], axis=-1).astype(np.float32)
@@ -177,91 +80,12 @@ def _ee_speed_per_env(env) -> np.ndarray:
     return np.zeros((num_envs,), dtype=np.float32)
 
 
-def sensed_specs(
+def read_sensed(
     env,
+    specs: dict[str, dict] | None = None,
     *,
-    modalities: tuple[str, ...] | None = None,
-    storage: Literal["all", "frame", "scalar"] = "all",
+    return_deformed: bool = True,
 ) -> dict[str, dict]:
-    """Returns declared sensed arrays, optionally for one storage layer."""
-    if storage not in SENSED_STORAGES:
-        raise ValueError(
-            f"storage must be one of {SENSED_STORAGES}, got {storage!r}"
-        )
-    sensors = env.cfg.sensors
-    active_mods = tuple(sensors.modalities) if modalities is None else tuple(modalities)
-    has_non_rgb = (
-        bool(sensors.record_samples)
-        or active_mods != ("rgb",)
-        or bool(sensors.tactile_observe)
-        or bool(sensors.audio_observe)
-    )
-    if not has_non_rgb:
-        return {}
-    mounts = {mount.name: mount for mount in sensors.resolved_mounts()}
-    result: dict[str, dict] = {}
-    for modality in active_mods:
-        group, channels, dtype, units, frame = CAMERA_MODALITIES[modality]
-        for view in sensors.observe:
-            lens = mounts[view].lens
-            result[f"{group}:{view}"] = {
-                "group": group, "source": view, "modality": modality,
-                "shape": [lens.height, lens.width, channels], "dtype": dtype,
-                "storage": "frame" if modality in FRAME_MODALITIES else "scalar",
-                "units": units, "coordinate_frame": frame, "privileged": False,
-                "lens": lens.to_dict(), "clock": "simulation_seconds",
-                "timing": ["acquired", "available", "decision", "valid"],
-                "pose": "camera_to_world_position_m_quaternion_xyzw",
-                "sampling": "all_pixels_row_major",
-            }
-    for name in sensors.tactile_observe:
-        entry = sensors.entry(name)
-        h = 64 if entry is None or entry.height is None else int(entry.height)
-        w = 64 if entry is None or entry.width is None else int(entry.width)
-        result[f"tactile:{name}"] = {
-            "group": "tactile", "source": name, "modality": "tactile_rgb",
-            "shape": [h, w, 3], "dtype": "uint8",
-            "storage": "frame",
-            "units": "sRGB", "coordinate_frame": "pad_local", "privileged": False,
-            "clock": "simulation_seconds",
-            "timing": ["acquired", "available", "decision", "valid"],
-            "pose": "pad_to_world_position_m_quaternion_xyzw",
-            "sampling": "all_pixels_row_major",
-        }
-        result[f"tactile_depth:{name}"] = {
-            "group": "tactile_depth", "source": name, "modality": "tactile_depth",
-            "shape": [h, w, 1], "dtype": "float32",
-            "storage": "scalar",
-            "units": "m", "coordinate_frame": "pad_local", "privileged": False,
-            "clock": "simulation_seconds",
-            "timing": ["acquired", "available", "decision", "valid"],
-            "pose": "pad_to_world_position_m_quaternion_xyzw",
-            "sampling": "all_pixels_row_major",
-        }
-    for name in sensors.audio_observe:
-        entry = sensors.entry(name)
-        n_mels = 64 if entry is None or entry.n_mels is None else int(entry.n_mels)
-        n_frames = 16
-        result[f"audio:{name}"] = {
-            "group": "audio", "source": name, "modality": "audio_mel",
-            "shape": [n_mels, n_frames, 1], "dtype": "float32",
-            "storage": "scalar",
-            "units": "log_mel", "coordinate_frame": "world_mic", "privileged": False,
-            "clock": "simulation_seconds",
-            "timing": ["acquired", "available", "decision", "valid"],
-            "pose": "mic_to_world_position_m_quaternion_xyzw",
-            "sampling": "causal_rolling_window",
-        }
-    if storage == "all":
-        return result
-    return {
-        key: spec
-        for key, spec in result.items()
-        if spec["storage"] == storage
-    }
-
-
-def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
     specs = sensed_specs(env) if specs is None else specs
     if not specs:
         return {}
@@ -315,7 +139,9 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
                     sensor.set_contact_force(_contact_force_for_pad(env, src))
                 tac_sensors[src] = sensor
                 tac_reads[src] = [
-                    sensor.read(env_index)
+                    _read_tactile(
+                        sensor, env_index, return_deformed
+                    )
                     for env_index in range(num_envs)
                 ]
             sensor = tac_sensors[src]
@@ -352,6 +178,20 @@ def read_sensed(env, specs: dict[str, dict] | None = None) -> dict[str, dict]:
         else:
             raise ValueError(f"unsupported sensed modality {mod!r} for key {key!r}")
     return output
+
+
+def _read_tactile(
+    sensor: Any,
+    env_index: int,
+    return_deformed: bool,
+):
+    backend = str(
+        getattr(getattr(sensor, "cfg", None), "optical_backend", "")
+        or ""
+    ).strip().lower()
+    if backend == "taxim":
+        return sensor.read(env_index, return_deformed=return_deformed)
+    return sensor.read(env_index)
 
 
 def capture_multiview_3d(

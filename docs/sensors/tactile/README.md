@@ -62,11 +62,15 @@ flowchart LR
 
 **Batched recording groups by marker-flow shape.** Under the Taxim optical backend, environments are grouped by the shape of their marker flow and each compatible group is submitted to one batch render, with results restored to environment order before the frame adapter runs. RGB, depth, marker flow and metrics keep their single-environment contracts across the batch.
 
+**A control step owns one contact-force snapshot.** Rigid jaw forces and both soft-pad reactions are read together once after physics advances. Tactile pad metrics, audio ingestion and dataset force export consume that snapshot; reset and the next environment step invalidate it. The cache belongs to the environment, never to a sensor, and readers receive values that cannot mutate the cached snapshot.
+
+**Taxim may omit its unused deformed-indent download.** The optical renderer's optional return control defaults to returning that diagnostic, preserving the standalone API. Collection explicitly declines it because the recording contract keeps native depth, RGB and marker flow; the renderer still uses the deformed surface on device to produce those outputs. Pad world poses come from the pad frame alone, so asking for a pose does not download pad vertices.
+
 ## Connections
 
 **Incoming.** `envs` states the entry — the pad, its grid, its renderer, its cast target — and the body it is glued to; `assets` supplies the calibration LUTs, the reference photograph and the network weights; `sim` supplies the Newton model the gel becomes part of.
 
-**Outgoing.** The tier publishes frames to `envs` for observation and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
+**Outgoing.** The tier publishes frames and the environment-scoped contact-force snapshot to `envs` for observation, audio and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
 
 ## Extending
 

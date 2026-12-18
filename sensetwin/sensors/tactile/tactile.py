@@ -136,7 +136,10 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         self._taxim: Any | None = None
         self._taxim_checked: bool = False
         self._taxim_cache_step: dict[int, int] = {}
-        self._taxim_cache: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        self._taxim_cache: dict[
+            int, tuple[np.ndarray, np.ndarray | None, np.ndarray]
+        ] = {}
+        self._taxim_cache_deformed: dict[int, bool] = {}
         self._read_cache_step: dict[int, int] = {}
         self._read_cache: dict[int, SimTactileRead] = {}
         self._external_force_n: np.ndarray | None = None
@@ -188,30 +191,48 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
             )
         return self._renderer
 
-    def read(self, env: int = 0) -> SimTactileRead:
+    def read(
+        self,
+        env: int = 0,
+        *,
+        return_deformed: bool = True,
+    ) -> SimTactileRead:
         """Returns one image and its diagnostics from one captured pad state."""
         environment = int(env)
         step = self._current_step_key()
-        if step >= 0 and self._read_cache_step.get(environment) == step:
-            return self._read_cache[environment]
-
-        if str(getattr(self.cfg, "optical_backend", "") or "").strip().lower() == "taxim":
-            rgb, depth_m, marker_flow_mm = self._taxim_render_env(environment)
-            read = self._simulation_read(
-                environment,
-                rgb,
-                depth_m,
-                marker_flow_mm,
-                native_depth_m=depth_m,
-                native_rgb=rgb,
-            )
-        else:
-            read = self._latent_read(environment)
-
+        cached = self._cached_read(environment, step)
+        if cached is not None:
+            return cached
+        read = self._read_current(environment, return_deformed)
         if step >= 0:
             self._read_cache_step[environment] = step
             self._read_cache[environment] = read
         return read
+
+    def _cached_read(self, env: int, step: int) -> SimTactileRead | None:
+        if step < 0:
+            return None
+        if self._read_cache_step.get(env) != step:
+            return None
+        return self._read_cache[env]
+
+    def _read_current(
+        self,
+        env: int,
+        return_deformed: bool,
+    ) -> SimTactileRead:
+        backend = str(
+            getattr(self.cfg, "optical_backend", "") or ""
+        ).strip().lower()
+        if backend != "taxim":
+            return self._latent_read(env)
+        rgb, depth_m, marker_flow_mm = self._taxim_render_env(
+            env, return_deformed=return_deformed
+        )
+        return self._simulation_read(
+            env, rgb, depth_m, marker_flow_mm,
+            native_depth_m=depth_m, native_rgb=rgb,
+        )
 
     def _latent_read(self, env: int) -> SimTactileRead:
         state, pad = self.pad_state(env)
@@ -425,14 +446,23 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
             return np.ascontiguousarray(flow_mm_flat[sorted_idx].reshape(rows_g, cols_g, 2))
         return flow_mm_flat.reshape(1, n_m, 2)
 
-    def _taxim_render_env(self, env: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _taxim_render_env(
+        self,
+        env: int,
+        *,
+        return_deformed: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """Return cached `(rgb_u8 (H,W,3), depth_m (H,W), flow_mm (R,C,2))` for one environment."""
-        return self._taxim_render_envs((int(env),))[0]
+        return self._taxim_render_envs(
+            (int(env),), return_deformed=return_deformed
+        )[0]
 
     def _taxim_render_envs(
         self,
         env_ids: Any,
-    ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray], ...]:
+        *,
+        return_deformed: bool = True,
+    ) -> tuple[tuple[np.ndarray, np.ndarray | None, np.ndarray], ...]:
         """Renders uncached Taxim environments in marker-compatible batches."""
         from sensetwin.sensors.tactile.taxim_batch import uncached_envs
 
@@ -443,10 +473,14 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
             step_key,
             self._taxim_cache_step,
             self._taxim_cache,
+            getattr(self, "_taxim_cache_deformed", {}),
+            return_deformed,
         )
         rendered = {}
         if missing:
-            rendered = self._render_missing_taxim(missing, step_key)
+            rendered = self._render_missing_taxim(
+                missing, step_key, return_deformed
+            )
         return tuple(
             rendered.get(env, self._taxim_cache.get(env))
             for env in ids
@@ -456,33 +490,13 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
         self,
         env_ids: Sequence[int],
         step_key: int,
-    ) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        return_deformed: bool,
+    ) -> dict[int, tuple[np.ndarray, np.ndarray | None, np.ndarray]]:
         """Builds inputs, renders compatible groups, and updates caches."""
         from sensetwin.sensors.tactile.taxim_batch import render_batches
 
         taxim = self._ensure_taxim()
-        grid_rc = (
-            taxim.default_marker_grid
-            if taxim is not None
-            else None
-        )
-        depths = []
-        flows = []
-        for env in env_ids:
-            state, pad = self.pad_state(env)
-            depths.append(
-                np.asarray(
-                    self.renderer().depth(state, world=env),
-                    dtype=np.float32,
-                )
-            )
-            flows.append(
-                self._fem_marker_flow_mm(
-                    state,
-                    pad,
-                    grid_rc=grid_rc,
-                )
-            )
+        depths, flows, grid_rc = self._taxim_inputs(taxim, env_ids)
         rgb_batch, flow_batch = render_batches(
             taxim,
             depths,
@@ -491,7 +505,37 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
                 str(getattr(self.cfg, "cast_at", "") or "")
                 != PAD_CAST_SHAPES
             ),
+            return_deformed=return_deformed,
         )
+        return self._cache_rendered(
+            env_ids, depths, rgb_batch, flow_batch,
+            step_key, return_deformed,
+        )
+
+    def _taxim_inputs(self, taxim, env_ids):
+        grid_rc = None if taxim is None else taxim.default_marker_grid
+        depths = []
+        flows = []
+        for env in env_ids:
+            state, pad = self.pad_state(env)
+            depths.append(np.asarray(
+                self.renderer().depth(state, world=env),
+                dtype=np.float32,
+            ))
+            flows.append(self._fem_marker_flow_mm(
+                state, pad, grid_rc=grid_rc,
+            ))
+        return depths, flows, grid_rc
+
+    def _cache_rendered(
+        self,
+        env_ids,
+        depths,
+        rgb_batch,
+        flow_batch,
+        step_key,
+        return_deformed,
+    ):
         rendered = {}
         for env, depth, rgb, flow in zip(
             env_ids,
@@ -505,6 +549,7 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
             if step_key >= 0:
                 self._taxim_cache_step[env] = step_key
                 self._taxim_cache[env] = result
+                self._taxim_cache_deformed[env] = return_deformed
         return rendered
 
     def frames(self) -> np.ndarray:
@@ -528,18 +573,29 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 
     def reset(self, env_ids: Any | None = None) -> None:
         super().reset(env_ids)
-        if env_ids is None:
+        self._clear_read_caches(self._cache_ids(env_ids))
+
+    def _clear_read_caches(self, ids) -> None:
+        if ids is None:
             self._taxim_cache_step.clear()
             self._taxim_cache.clear()
+            self._taxim_cache_deformed.clear()
             self._read_cache_step.clear()
             self._read_cache.clear()
         else:
-            ids = env_ids.tolist() if hasattr(env_ids, "tolist") else list(env_ids)
             for e in ids:
                 self._taxim_cache_step.pop(int(e), None)
                 self._taxim_cache.pop(int(e), None)
+                self._taxim_cache_deformed.pop(int(e), None)
                 self._read_cache_step.pop(int(e), None)
                 self._read_cache.pop(int(e), None)
+
+    def _cache_ids(self, env_ids):
+        if env_ids is None:
+            return None
+        if hasattr(env_ids, "tolist"):
+            return env_ids.tolist()
+        return list(env_ids)
 
     def contact_force_w(self) -> np.ndarray:
         """Return exact per-environment 3D world contact force `(num_envs, 3)` [N] on this VBD soft pad.
@@ -599,39 +655,14 @@ class TactileSensor(resolve_symbol("SensorBase")[0]):
 
     def pose_w(self) -> np.ndarray:
         """Returns each environment's pad world pose ``(num_instances, 7)`` float32 ``[px, py, pz, qx, qy, qz, qw]``."""
-        out = np.zeros((int(self.num_instances), 7), dtype=np.float32)
-        for e in range(int(self.num_instances)):
-            state, _ = self.pad_state(e)
-            mat = np.asarray(state.pad_frame, dtype=np.float64)
-            out[e, :3] = mat[:3, 3].astype(np.float32)
-            R = mat[:3, :3]
-            tr = float(R[0, 0] + R[1, 1] + R[2, 2])
-            if tr > 0.0:
-                s = 2.0 * np.sqrt(tr + 1.0)
-                w = 0.25 * s
-                x = (R[2, 1] - R[1, 2]) / s
-                y = (R[0, 2] - R[2, 0]) / s
-                z = (R[1, 0] - R[0, 1]) / s
-            elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
-                s = 2.0 * np.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2])
-                w = (R[2, 1] - R[1, 2]) / s
-                x = 0.25 * s
-                y = (R[0, 1] + R[1, 0]) / s
-                z = (R[0, 2] + R[2, 0]) / s
-            elif R[1, 1] > R[2, 2]:
-                s = 2.0 * np.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2])
-                w = (R[0, 2] - R[2, 0]) / s
-                x = (R[0, 1] + R[1, 0]) / s
-                y = 0.25 * s
-                z = (R[1, 2] + R[2, 1]) / s
-            else:
-                s = 2.0 * np.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1])
-                w = (R[1, 0] - R[0, 1]) / s
-                x = (R[0, 2] + R[2, 0]) / s
-                y = (R[1, 2] + R[2, 1]) / s
-                z = 0.25 * s
-            out[e, 3:7] = np.array([x, y, z, w], dtype=np.float32)
-        return out
+        from sensetwin.sensors.tactile.pad_pose import matrix_pose
+
+        self._update_outdated_buffers()
+        frames = []
+        for env, pad in enumerate(self._pads):
+            matrix = pad.world_frame(self._pose_values(env))
+            frames.append(matrix_pose(matrix))
+        return np.stack(frames).astype(np.float32)
 
     def metrics(self, env: int = 0) -> dict[str, float]:
         return dict(self.read(env).diagnostics.metrics)

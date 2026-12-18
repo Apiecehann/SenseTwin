@@ -27,7 +27,11 @@ class CaptureMixin:
 
         now = simulation_time(self.session.env)
         self.session.ep_recorder.before_step(self.session.env)
-        sensed = read_sensed(self.session.env, self.session.specs)
+        sensed = read_sensed(
+            self.session.env,
+            self.session.specs,
+            return_deformed=False,
+        )
         forces = jaw_forces_6d(self.session.env)
         forces_n = (
             np.linalg.norm(forces[:, 0:3], axis=-1)
@@ -80,11 +84,7 @@ class CaptureMixin:
         )
 
         active = self._active_envs()
-        voxel_size = (
-            float(self.session.args.voxel_size_mm) * 1e-3
-            if self.session.args.export_dense_voxel_h5
-            else None
-        )
+        voxel_size = self._export_voxel_size()
         captures = capture_pointclouds(
             self.session.env,
             active,
@@ -96,6 +96,11 @@ class CaptureMixin:
         )
         for item in captures:
             self._store_cloud(item, capture, step, voxelize_pointcloud)
+
+    def _export_voxel_size(self) -> float | None:
+        if self.session.args.export_dense_voxel_h5:
+            return float(self.session.args.voxel_size_mm) * 1e-3
+        return None
 
     def _store_cloud(
         self,
@@ -115,11 +120,18 @@ class CaptureMixin:
             )
         )
         self.fps_pc_p[env].append(self._env_origin_pose(env))
-        if capture_item.voxel_volume is not None:
-            self.vox_buf[env].append(capture_item.voxel_volume)
-            self.dense_vox_shape = capture_item.voxel_volume.shape
-        if self.wave_index == 0 and env == 0:
+        self._store_voxel(capture_item, env)
+        if self._is_showcase_env(env):
             self._showcase(capture_item, capture, step, voxelize)
+
+    def _store_voxel(self, capture_item: Any, env: int) -> None:
+        if capture_item.voxel_volume is None:
+            return
+        self.vox_buf[env].append(capture_item.voxel_volume)
+        self.dense_vox_shape = capture_item.voxel_volume.shape
+
+    def _is_showcase_env(self, env: int) -> bool:
+        return self.wave_index == 0 and env == 0
 
     def _env_origin_pose(self, env: int) -> np.ndarray:
         origin = np.zeros(3, dtype=np.float32)

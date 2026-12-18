@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -47,9 +48,11 @@ def test_compatible_flows_use_one_render_batch() -> None:
             draw_markers: bool,
             pre_deformed: bool,
             explicit_marker_flow_mm: np.ndarray | None,
+            return_deformed: bool,
         ) -> tuple[np.ndarray, None, np.ndarray]:
             assert draw_markers is True
             assert pre_deformed is True
+            assert return_deformed is True
             self.calls.append(len(depths))
             rgb = np.arange(
                 len(depths) * 2 * 3 * 3,
@@ -100,7 +103,9 @@ def test_incompatible_flows_are_grouped_without_reordering() -> None:
             draw_markers: bool,
             pre_deformed: bool,
             explicit_marker_flow_mm: np.ndarray | None,
+            return_deformed: bool,
         ):
+            assert return_deformed is True
             self.calls.append(tuple(depths.shape))
             count = len(depths)
             rgb = np.zeros((count, 2, 3, 3), dtype=np.uint8)
@@ -151,3 +156,78 @@ def test_fallback_batch_matches_one_environment_render() -> None:
     assert np.array_equal(rgb_batch[0], rgb_one[0])
     assert np.array_equal(rgb_batch[1], rgb_one[0])
     assert np.array_equal(flow_batch[0], flow_one[0])
+
+
+def test_return_deformed_is_forwarded_without_changing_rgb_or_flow() -> None:
+    batch = _module()
+
+    class Taxim:
+        default_marker_grid = (1, 1)
+
+        def render_batch(self, depths, *, return_deformed, **kwargs):
+            rgb = np.full((1, 2, 3, 3), 9, dtype=np.uint8)
+            flow = np.full((1, 1, 1, 2), 4.0, dtype=np.float32)
+            deformed = depths if return_deformed else None
+            return rgb, deformed, flow
+
+    taxim = Taxim()
+    depth = np.ones((1, 2, 3), dtype=np.float32)
+    flow = np.zeros((1, 1, 1, 2), dtype=np.float32)
+    deferred = batch._render_group(
+        taxim, depth, flow,
+        pre_deformed=True, return_deformed=False,
+    )
+    default = batch._render_group(
+        taxim, depth, flow,
+        pre_deformed=True, return_deformed=True,
+    )
+
+    np.testing.assert_array_equal(deferred[0], default[0])
+    np.testing.assert_array_equal(deferred[1], default[1])
+
+
+def test_taxim_cache_distinguishes_deformed_download_modes() -> None:
+    batch = _module()
+    cache = {0: object()}
+    assert batch.uncached_envs(
+        (0,), 7, {0: 7}, cache, {0: False}, False
+    ) == ()
+    assert batch.uncached_envs(
+        (0,), 7, {0: 7}, cache, {0: False}, True
+    ) == (0,)
+
+
+def test_collection_read_explicitly_declines_deformed_indent() -> None:
+    from sensetwin.envs.sensed import read_sensed
+
+    calls = []
+
+    def read(env, *, return_deformed=True):
+        calls.append(return_deformed)
+        return SimpleNamespace(
+            frame=SimpleNamespace(rgb=np.zeros((1, 1, 3), np.uint8)),
+            diagnostics=SimpleNamespace(depth_m=np.zeros((1, 1))),
+        )
+
+    sensor = SimpleNamespace(
+        cfg=SimpleNamespace(optical_backend="taxim"),
+        read=read, pose_w=lambda: np.zeros((1, 7), np.float32),
+    )
+    env = SimpleNamespace(
+        num_envs=1, scene={"tactile_pad_left": sensor},
+        sim=SimpleNamespace(get_physics_step_count=lambda: 1),
+        cfg=SimpleNamespace(
+            sim=SimpleNamespace(dt=0.1),
+            sensors=SimpleNamespace(resolved_mounts=lambda: ()),
+        ),
+    )
+    specs = {
+        "tactile:pad_left": {
+            "modality": "tactile_rgb", "source": "pad_left"
+        }
+    }
+
+    read_sensed(env, specs, return_deformed=False)
+    read_sensed(env, specs)
+
+    assert calls == [False, True]

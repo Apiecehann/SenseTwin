@@ -14,6 +14,8 @@ def uncached_envs(
     step_key: int,
     cache_steps: dict[int, int],
     cache: dict[int, Any],
+    cache_modes: dict[int, bool] | None = None,
+    return_deformed: bool = True,
 ) -> tuple[int, ...]:
     """Returns unique requested environments not cached for this step."""
     unique = tuple(dict.fromkeys(int(env) for env in env_ids))
@@ -23,6 +25,10 @@ def uncached_envs(
         if step_key < 0
         or cache_steps.get(env) != step_key
         or env not in cache
+        or (
+            cache_modes is not None
+            and cache_modes.get(env, True) != return_deformed
+        )
     )
 
 
@@ -42,6 +48,7 @@ def render_batches(
     flows_mm: Sequence[np.ndarray],
     *,
     pre_deformed: bool,
+    return_deformed: bool = True,
 ) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
     """Renders compatible marker shapes together and restores input order."""
     _check_batch_size(len(depths_m), len(flows_mm))
@@ -50,6 +57,7 @@ def render_batches(
         depths_m,
         flows_mm,
         pre_deformed=pre_deformed,
+        return_deformed=return_deformed,
     )
 
 
@@ -64,6 +72,7 @@ def _render_all(
     flows_mm: Sequence[np.ndarray],
     *,
     pre_deformed: bool,
+    return_deformed: bool,
 ) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
     rgb_out: list[np.ndarray | None] = [None] * len(depths_m)
     flow_out: list[np.ndarray | None] = [None] * len(depths_m)
@@ -74,6 +83,7 @@ def _render_all(
             flows_mm,
             indices,
             pre_deformed=pre_deformed,
+            return_deformed=return_deformed,
         )
         _store_group(rgb_out, flow_out, indices, rgb, flow)
     return (
@@ -89,6 +99,7 @@ def _render_indices(
     indices: tuple[int, ...],
     *,
     pre_deformed: bool,
+    return_deformed: bool,
 ) -> tuple[np.ndarray, np.ndarray]:
     depth_mm = np.stack(
         [np.asarray(depths_m[i], dtype=np.float32) * 1000.0
@@ -100,6 +111,7 @@ def _render_indices(
         depth_mm,
         flow_batch,
         pre_deformed=pre_deformed,
+        return_deformed=return_deformed,
     )
 
 
@@ -121,6 +133,7 @@ def _render_group(
     flow_batch: np.ndarray,
     *,
     pre_deformed: bool,
+    return_deformed: bool,
 ) -> tuple[np.ndarray, np.ndarray]:
     if taxim is None:
         return _fallback_rgb(depth_mm), flow_batch
@@ -135,6 +148,7 @@ def _render_group(
         draw_markers=True,
         pre_deformed=pre_deformed,
         explicit_marker_flow_mm=explicit,
+        return_deformed=return_deformed,
     )
     return np.asarray(rgb), np.asarray(flow)
 

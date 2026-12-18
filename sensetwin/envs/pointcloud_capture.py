@@ -147,13 +147,19 @@ def _finish_batch(
             PointCloudCapture(
                 env_index=item.env_index,
                 points=points,
-                voxel=voxel if item.views else None,
+                voxel=_retained_voxel(item, voxel, voxel_size_m),
                 voxel_volume=volume,
                 views=item.views,
                 dense=item.dense if item.views else None,
             )
         )
     return output
+
+
+def _retained_voxel(item, voxel, voxel_size_m):
+    if item.views and voxel_size_m is not None:
+        return voxel
+    return None
 
 
 def _dense_of(capture: PointCloudCapture) -> FusedPointCloud:
