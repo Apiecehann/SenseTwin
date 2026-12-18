@@ -66,9 +66,9 @@ There is no global `0.12 s` cooldown. Independent pairs retain independent state
 
 ## Activity And Compatibility
 
-Activity follows pair-relative tangential slip at the contact. A stable contact with no relative tangential slip is completely silent even if global entity speed is nonzero. This distinguishes a securely held but globally moving object from actual sliding, rubbing or repeated micro-slip.
+Under positive contact, activity is the maximum of the pair-relative tangential slip score and the pair-relative angular speed score. The slip score keeps its `0.025 m/s` threshold and `0.15 m/s` scale. The rolling score uses a default relative angular speed threshold of `0.002 rad/s` and scale of `0.04 rad/s`, so `0.008 rad/s` maps to `0.2`. Pure rolling can therefore drive activity even when contact-point tangential slip is approximately zero. A stable contact with neither relative sliding nor relative angular motion remains silent even if global entity speed is nonzero; this is generic relative-motion behavior and introduces no held-object semantics.
 
-The shared state machine and contact motion are the sole authority for contact-derived activity. Authored `custom_activity` cannot bypass that authority or create activity by itself: it may only amplify activity when measured pair-relative slip exceeds the activity threshold. When slip is zero, output remains strictly silent regardless of the authored value.
+The shared state machine and contact motion are the sole authority for contact-derived activity. Authored `custom_activity` cannot bypass that authority or create activity by itself: it may only amplify activity when measured pair-relative tangential slip or relative angular speed exceeds its activity threshold. When both relative sliding and relative rotation are absent, output remains strictly silent regardless of the authored value.
 
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 
@@ -81,7 +81,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 - `ARMED` enters `APPROACH` on pair-relative closing speed of at least `0.05 m/s` without requiring contact; the first positive contact in `APPROACH` emits when the candidate peak is at least `0.05 m/s`.
 - A latched pair ignores force spikes and rearms only after `0.08 s` at pair-relative normal speed at or below `0.02 m/s`.
 - Rearming does not require zero force, and no global cooldown suppresses events.
-- Activity is driven by pair-relative tangential slip; stable no-slip contact is silent, and authored `custom_activity` may only amplify activity above the measured-slip threshold.
+- Under positive contact, activity is the maximum of the tangential slip and relative angular speed scores; pure rolling may be active at zero slip, while no relative sliding or rotation is silent, and authored `custom_activity` may only amplify above-threshold measured motion.
 - `force_n` and `speed_m_s` remain compatibility diagnostics and cannot alter impact or activity.
 - Collection and preview use the same observer and state-machine implementation.
 - The optional impact sidecar reproduces authoritative events and cannot create a second event stream.
@@ -96,8 +96,9 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | A later first positive-load contact has no preceding zero-load contact row | Reconstruct its candidate from bounded per-world history at the current contact geometry; use current closing when history is absent, never force delta. |
 | Sustained contact produces a force spike | Keep the pair latched; emit no repeated impact. |
 | An occupied positive-load contact has a qualifying closing candidate but force below `0.25 N` | Emit the impact; apply the `0.25 N` threshold only to continuous slip activity. |
-| A held object moves with nonzero global speed but no pair-relative slip | Keep activity silent. |
-| Authored `custom_activity` is positive but measured slip does not exceed the activity threshold | Keep the authoritative activity unchanged; amplification requires measured slip above the threshold, and zero slip remains strict silence. |
+| A stable contact moves with nonzero global speed but has neither pair-relative slip nor pair-relative angular motion | Keep activity silent. |
+| Pure rolling has approximately zero contact-point tangential slip but sustained pair-relative angular speed | Drive activity from the angular speed score; do not treat zero slip as silence. |
+| Authored `custom_activity` is positive but neither measured slip nor relative angular speed exceeds its activity threshold | Keep the authoritative activity unchanged; amplification requires above-threshold measured motion, and zero relative motion remains strict silence. |
 | One pair impacts while another pair is latched or settling | Evaluate the pairs independently; apply no global cooldown. |
 | A pair approaches at or above the closing threshold but has no positive contact | Remain in `APPROACH` with the candidate peak until first positive contact or candidate expiry; emit no impact while contact is absent. |
 | An uncontacted `APPROACH` candidate stalls at or below the settling speed | After closing speed remains at or below `0.02 m/s` for `0.25 s`, clear the candidate and return to `ARMED`; a later low-speed contact must not reuse the stale peak. |
