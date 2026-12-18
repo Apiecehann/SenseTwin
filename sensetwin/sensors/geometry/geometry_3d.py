@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from sensetwin.sensors.vision.lens import LensModel
-from sensetwin.sensors.geometry.pointcloud import depth_to_pointcloud
+from sensetwin.sensors.geometry.pointcloud_batch import fuse_depth_views_batch
 
 __all__ = [
     "CameraViewSample",
@@ -30,6 +30,7 @@ __all__ = [
     "VoxelGrid3D",
     "DEFAULT_WORKSPACE_BOUNDS",
     "fuse_multiview_pointcloud",
+    "fuse_multiview_pointcloud_batch",
     "farthest_point_sample",
     "voxelize_pointcloud",
     "save_pointcloud_ply",
@@ -131,7 +132,15 @@ def _voxel_downsample(
     if xyz.shape[0] == 0 or leaf_size_m <= 0.0:
         return xyz, rgb, src
     inv = 1.0 / float(leaf_size_m)
-    ijk = np.floor(xyz * inv).astype(np.int64)
+    scaled = xyz * inv
+    nearest = np.rint(scaled)
+    tolerance = (
+        8 * np.finfo(np.float32).eps * np.maximum(1.0, np.abs(scaled))
+    )
+    stable = np.where(
+        np.abs(scaled - nearest) <= tolerance, nearest, scaled,
+    )
+    ijk = np.floor(stable).astype(np.int64)
     # Shift to non-negative keys for fast 1D lexsort hashing
     mins = ijk.min(axis=0)
     shifted = ijk - mins
@@ -254,69 +263,89 @@ def farthest_point_sample(xyz: np.ndarray, num_points: int, *, seed: int = 0) ->
 def fuse_multiview_pointcloud(
     views: Sequence[CameraViewSample],
     *,
-    bounds: tuple[tuple[float, float, float], tuple[float, float, float]] = DEFAULT_WORKSPACE_BOUNDS,
+    bounds: tuple[
+        tuple[float, float, float], tuple[float, float, float]
+    ] = DEFAULT_WORKSPACE_BOUNDS,
     voxel_leaf_m: float = 0.0035,
     num_points: int | None = None,
     use_fps: bool = False,
     seed: int = 0,
+    backend: str = "cuda",
 ) -> FusedPointCloud:
-    """Fuse multiple calibrated RGB-D views (e.g. third-person + RealSense D405 wrist) into world XYZRGB."""
-    lo = np.asarray(bounds[0], dtype=np.float32)
-    hi = np.asarray(bounds[1], dtype=np.float32)
-    all_xyz: list[np.ndarray] = []
-    all_rgb: list[np.ndarray] = []
-    all_src: list[np.ndarray] = []
-    names = tuple(v.name for v in views)
+    """Fuse calibrated RGB-D views into a world-space XYZRGB cloud."""
+    return fuse_multiview_pointcloud_batch(
+        (views,), bounds=bounds, voxel_leaf_m=voxel_leaf_m,
+        num_points=num_points, use_fps=use_fps, seed=seed, backend=backend,
+    )[0]
 
-    for idx, v in enumerate(views):
-        pts, valid = depth_to_pointcloud(
-            v.depth,
-            v.lens,
-            depth_kind=v.depth_kind,
-            camera_to_world=v.pose_w,
-            max_range=v.max_range,
+
+def fuse_multiview_pointcloud_batch(
+    view_groups: Sequence[Sequence[CameraViewSample]],
+    *,
+    bounds: tuple[
+        tuple[float, float, float], tuple[float, float, float]
+    ] = DEFAULT_WORKSPACE_BOUNDS,
+    voxel_leaf_m: float = 0.0035,
+    num_points: int | None = None,
+    use_fps: bool = False,
+    seed: int = 0,
+    backend: str = "cuda",
+) -> tuple[FusedPointCloud, ...]:
+    """Fuse ordered view groups in one GPU launch per packed batch."""
+    groups = tuple(tuple(group) for group in view_groups)
+    dense = fuse_depth_views_batch(groups, bounds=bounds, backend=backend)
+    return tuple(
+        _finalize_cloud(
+            item, bounds=bounds, voxel_leaf_m=voxel_leaf_m,
+            num_points=num_points, use_fps=use_fps, seed=seed,
         )
-        xyz_v = pts[valid]
-        rgb_v = np.asarray(v.rgb, dtype=np.uint8)[valid]
-        if xyz_v.shape[0] == 0:
-            continue
-        in_box = np.all((xyz_v >= lo[None, :]) & (xyz_v <= hi[None, :]), axis=-1)
-        if not np.any(in_box):
-            continue
-        xyz_v = xyz_v[in_box]
-        rgb_v = rgb_v[in_box]
-        all_xyz.append(xyz_v.astype(np.float32))
-        all_rgb.append(rgb_v)
-        all_src.append(np.full((xyz_v.shape[0],), idx, dtype=np.uint8))
+        for item in dense
+    )
 
-    if not all_xyz:
-        return FusedPointCloud(
-            xyz=np.zeros((0, 3), dtype=np.float32),
-            rgb=np.zeros((0, 3), dtype=np.uint8),
-            source_ids=np.zeros((0,), dtype=np.uint8),
-            source_names=names,
-            bounds=bounds,
-        )
 
-    xyz = np.concatenate(all_xyz, axis=0)
-    rgb = np.concatenate(all_rgb, axis=0)
-    src = np.concatenate(all_src, axis=0)
-
+def _finalize_cloud(
+    data: Any,
+    *,
+    bounds: tuple,
+    voxel_leaf_m: float,
+    num_points: int | None,
+    use_fps: bool,
+    seed: int,
+) -> FusedPointCloud:
+    xyz, rgb, source = data.xyz, data.rgb, data.source_ids
     if voxel_leaf_m > 0.0:
-        xyz, rgb, src = _voxel_downsample(xyz, rgb, src, leaf_size_m=voxel_leaf_m)
+        xyz, rgb, source = _voxel_downsample(
+            xyz, rgb, source, leaf_size_m=voxel_leaf_m,
+        )
+    xyz, rgb, source = _sample_cloud(
+        xyz, rgb, source, num_points=num_points,
+        use_fps=use_fps, seed=seed,
+    )
+    return FusedPointCloud(
+        xyz=xyz, rgb=rgb, source_ids=source,
+        source_names=data.source_names, bounds=bounds,
+    )
 
-    if num_points is not None and num_points > 0 and xyz.shape[0] > 0:
-        if use_fps:
-            sel = farthest_point_sample(xyz, num_points, seed=seed)
-        else:
-            rng = np.random.default_rng(seed)
-            replace = xyz.shape[0] < num_points
-            sel = rng.choice(xyz.shape[0], size=int(num_points), replace=replace)
-        xyz = xyz[sel]
-        rgb = rgb[sel]
-        src = src[sel]
 
-    return FusedPointCloud(xyz=xyz, rgb=rgb, source_ids=src, source_names=names, bounds=bounds)
+def _should_sample(xyz: np.ndarray, num_points: int | None) -> bool:
+    return num_points is not None and num_points > 0 and xyz.shape[0] > 0
+
+
+def _sample_cloud(
+    xyz: np.ndarray, rgb: np.ndarray, source: np.ndarray,
+    *, num_points: int | None, use_fps: bool, seed: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if not _should_sample(xyz, num_points):
+        return xyz, rgb, source
+    if use_fps:
+        selected = farthest_point_sample(xyz, num_points, seed=seed)
+        return xyz[selected], rgb[selected], source[selected]
+    rng = np.random.default_rng(seed)
+    replace = xyz.shape[0] < num_points
+    selected = rng.choice(
+        xyz.shape[0], size=int(num_points), replace=replace,
+    )
+    return xyz[selected], rgb[selected], source[selected]
 
 
 def voxelize_pointcloud(

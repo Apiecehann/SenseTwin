@@ -18,6 +18,7 @@ from sensetwin.sensors.geometry.geometry_3d import (
     FusedPointCloud,
     VoxelGrid3D,
     farthest_point_sample,
+    fuse_multiview_pointcloud_batch,
     voxelize_pointcloud,
 )
 from sensetwin.sensors.geometry.fps_batch import (
@@ -38,6 +39,7 @@ class PointCloudCapture:
     voxel_volume: np.ndarray | None = None
     views: tuple[CameraViewSample, ...] = ()
     dense: FusedPointCloud | None = None
+    retain_dense: bool = False
 
 
 def capture_pointclouds(
@@ -54,6 +56,7 @@ def capture_pointclouds(
     voxel_leaf_m: float = 0.005,
     retain_dense: Iterable[int] = (),
     max_workers: int | None = None,
+    backend: str = "cuda",
 ) -> tuple[PointCloudCapture, ...]:
     """Captures environments concurrently and returns them in input order."""
     indices = _unique_indices(env_indices)
@@ -82,6 +85,8 @@ def capture_pointclouds(
                 num_points=num_points,
                 voxel_size_m=voxel_size_m,
                 bounds=bounds,
+                voxel_leaf_m=voxel_leaf_m,
+                backend=backend,
             )
         )
     return tuple(captures)
@@ -108,12 +113,14 @@ def _capture_one(
         bounds=bounds,
         voxel_leaf_m=voxel_leaf_m,
         compute_voxels=False,
+        fuse=False,
     )
     return PointCloudCapture(
         env_index=env_index,
         points=None,
-        views=tuple(views) if retain_dense else (),
+        views=tuple(views),
         dense=dense,
+        retain_dense=retain_dense,
     )
 
 
@@ -125,8 +132,10 @@ def _finish_batch(
         tuple[float, float, float],
         tuple[float, float, float],
     ],
+    voxel_leaf_m: float,
+    backend: str = "cuda",
 ) -> list[PointCloudCapture]:
-    dense_clouds = [_dense_of(item) for item in captures]
+    dense_clouds = _dense_clouds(captures, bounds, voxel_leaf_m, backend)
     samples = _sample_points(
         dense_clouds,
         num_points,
@@ -149,23 +158,44 @@ def _finish_batch(
                 points=points,
                 voxel=_retained_voxel(item, voxel, voxel_size_m),
                 voxel_volume=volume,
-                views=item.views,
-                dense=item.dense if item.views else None,
+                views=_retained_views(item),
+                dense=_retained_dense(item, dense),
             )
         )
     return output
 
 
 def _retained_voxel(item, voxel, voxel_size_m):
-    if item.views and voxel_size_m is not None:
+    if item.retain_dense and voxel_size_m is not None:
         return voxel
     return None
 
 
-def _dense_of(capture: PointCloudCapture) -> FusedPointCloud:
-    if capture.dense is None:
-        raise RuntimeError("fusion did not retain its dense cloud")
-    return capture.dense
+def _retained_views(item: PointCloudCapture) -> tuple[CameraViewSample, ...]:
+    return item.views if item.retain_dense else ()
+
+
+def _retained_dense(
+    item: PointCloudCapture, cloud: FusedPointCloud,
+) -> FusedPointCloud | None:
+    return cloud if item.retain_dense else None
+
+
+def _dense_clouds(
+    captures: Sequence[PointCloudCapture], bounds: tuple,
+    voxel_leaf_m: float, backend: str,
+) -> list[FusedPointCloud]:
+    retained = [item.dense for item in captures]
+    if all(cloud is not None for cloud in retained):
+        return retained
+    if any(cloud is not None for cloud in retained):
+        raise RuntimeError("capture mixed pre-fused and deferred clouds")
+    return list(fuse_multiview_pointcloud_batch(
+        [item.views for item in captures],
+        bounds=bounds,
+        voxel_leaf_m=voxel_leaf_m,
+        backend=backend,
+    ))
 
 
 def _sample_points(
