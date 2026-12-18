@@ -23,7 +23,7 @@ flowchart LR
 |---|---|
 | Unprojection | `pointcloud.py` |
 | Fusion, crop, voxelization, FPS, exports, studio renders | `geometry_3d.py` |
-| Batched FPS across environments | `fps_batch.py` |
+| Batched FPS across environments | `fps_batch.py`, `fps_cuda.py` |
 
 ## Contracts
 
@@ -35,7 +35,7 @@ flowchart LR
 
 **Two representations, one cloud.** The point cloud is the source of truth; the voxel grid is a metric quantisation of it that keeps occupancy and mean colour per cell. A grid is sparse `(indices, colour)` plus the origin and edge length that place those indices in the world, and the dense form is a conversion, never a second measurement. Height is implicit in the z index; it is not stored as a separate feature (the studio `blue_height` style only paints it).
 
-**Sampling to a fixed budget is seeded and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points.
+**Sampling to a fixed budget is seeded, deterministic and batched.** A stated number of points is drawn from a stated seed — farthest-point sampling when even coverage matters, uniform sampling when it does not — and up to 64 padded clouds cross the GPU in one pass; results are restored to environment order before a caller sees them, so a batched call and a per-environment call answer the same points. Batched FPS executes the seeded prepool and all greedy selection iterations in one persistent Warp launch, with one thread per cloud. It preserves the reference initial-point choice, squared-distance minimum updates and lowest-index argmax tie rule; selected indices remain the public result rather than an approximate coverage score.
 
 **Exports are plain files.** PLY and NPZ writers ship here, so a cloud or a grid can leave the process without a simulator attached. What a run then does with it — an observation, a diagnostic, an artefact — is the run's decision, not a format this tier invents.
 
@@ -51,4 +51,4 @@ A new representation is a new function over the same cloud plus its writer, not 
 
 ## Failure modes
 
-A depth convention stated wrongly is a silently wrong scale, which is why it is a required argument. A cloud fused without extrinsics is a cloud in the wrong frame, which is why the transforms are read from the calibration rather than assumed identity. A workspace box that excludes the object yields an empty cloud rather than a padded one, and the caller — `envs` — is what decides whether an empty observation is an error for its task.
+A depth convention stated wrongly is a silently wrong scale, which is why it is a required argument. A cloud fused without extrinsics is a cloud in the wrong frame, which is why the transforms are read from the calibration rather than assumed identity. A workspace box that excludes the object yields an empty cloud rather than a padded one, and the caller — `envs` — is what decides whether an empty observation is an error for its task. Persistent FPS keeps its deterministic index contract on CUDA; if the native extension cannot be built or launched, the caller receives the existing reference path rather than silently different sampling semantics.

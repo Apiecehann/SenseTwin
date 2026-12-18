@@ -26,7 +26,7 @@ flowchart LR
 | Lens and its optics | `lens.py`, `lens_modes.py`, `lens_model.py`, `lens_projection.py`, `lens_distortion.py`, `lens_cover.py`, `lens_constructors.py` |
 | Rays and lens installation | `rays.py`, `camera_install.py` |
 | Backend identities | `renderers.py` |
-| Products, sampling, level, metadata, frames | `camera_products.py`, `camera_sample.py`, `camera_level.py`, `camera_metadata.py`, `camera_frames.py` |
+| Products, sampling, level, metadata, frames | `camera_products.py`, `camera_sample.py`, `camera_sample_state.py`, `camera_depth_profile.py`, `camera_level.py`, `camera_metadata.py`, `camera_frames.py` |
 | Appearance written into a backend | `appearance*.py`, `stage_appearance*.py` |
 | Image-signal path and stage rebuild | `isp.py`, `stage_reload.py` |
 | Depth realism | `realsense_depth.py` |
@@ -43,6 +43,8 @@ flowchart LR
 **Pixels a projection has no direction for are masked where the frame lives.** A fisheye whose image circle is smaller than the sensor has pixels that are not directions at all; their colour is zero and their depth is the miss sentinel `0.0 m`, never an interpolated surface. A backend that delivers no depth — none of the three registered today — falls back to the scene BVH, clipped to the lens' near and far planes, optionally through the RealSense depth profiles; `ovrtx` supplies native depth beside colour.
 
 **One snapshot, one frame.** Pose, acquisition time and the pixels stay tied to the same render; a reader that selects a subset of environments changes what crosses into host memory, not what was drawn.
+
+**Depth sampling validates pixels without reconstructing geometry.** Reading a depth value publishes finite positive in-domain depth and its validity mask; it does not unproject the frame on the CPU. The point-cloud product still performs the metric reconstruction and owns any range clipping. This distinction keeps depth-only observations free of float64 point buffers without connecting a potentially misaligned non-pinhole depth frame to fused geometry.
 
 **Embellishments are opt-in.** The image-signal pipeline (exposure, per-channel vignetting, responsivity, a camera response curve) is off unless an entry or an entry's USD discovery asks for it, so existing datasets keep their path. `record_hdr` retains the pre-ISP radiance as a diagnostic and is excluded from training datasets. Segmentation, albedo, normals and motion vectors are renderer intermediates, not default camera signals.
 
@@ -64,4 +66,4 @@ A new depth-realism profile is a row beside the ones that model the shipped hard
 
 ## Failure modes
 
-A lens a backend cannot carry is refused, or resampled through a containing pinhole when the backend is delivered pixels instead of optics — never drawn and ignored. A mount the tier cannot resolve is refused by name before a scene is built. A stage edit on a snapshotting backend leaves frames stale until the rebuild runs, which is why the rebuild is a call a caller makes rather than a schedule. Depth read with the wrong shape for its lens is refused by `geometry` rather than resampled.
+A lens a backend cannot carry is refused, or resampled through a containing pinhole when the backend is delivered pixels instead of optics — never drawn and ignored. A mount the tier cannot resolve is refused by name before a scene is built. A stage edit on a snapshotting backend leaves frames stale until the rebuild runs, which is why the rebuild is a call a caller makes rather than a schedule. Depth read with the wrong shape for its lens is refused by `geometry` rather than resampled. Non-pinhole RGB/depth alignment remains a point-cloud integration gate: a valid depth mask alone is not evidence that its pixels may be fused.
