@@ -1,32 +1,24 @@
-"""Pure causal contact-pair impact detection and tangential activity."""
+"""Pure causal contact-pair impact detection and relative-motion activity."""
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from numbers import Real
 from typing import Literal
+
+from sensetwin.envs.sim2real_bench.audio_activity import (
+    CONTACT_FORCE_N,
+    ROLL_ACTIVITY_RAD_S,
+    SLIP_ACTIVITY_M_S,
+    ContactPairSample,
+    _valid_sample,
+    activity_score,
+)
 
 HIT_CLOSING_M_S = 0.05
 REARM_CLOSING_M_S = 0.02
 REARM_QUIET_S = 0.08
 APPROACH_QUIET_S = 0.25
-CONTACT_FORCE_N = 0.25
-SLIP_ACTIVITY_M_S = 0.025
-
-
-@dataclass(frozen=True)
-class ContactPairSample:
-    """One canonical pair observation at a control-step boundary."""
-
-    time_s: float
-    pair_id: str
-    force_n: float
-    closing_speed_m_s: float
-    slip_speed_m_s: float
-    occupied: bool
-    valid: bool = True
 
 
 @dataclass(frozen=True)
@@ -52,6 +44,7 @@ class ContactImpactThresholds:
     approach_quiet_s: float = APPROACH_QUIET_S
     contact_force_n: float = CONTACT_FORCE_N
     slip_activity_m_s: float = SLIP_ACTIVITY_M_S
+    roll_activity_rad_s: float = ROLL_ACTIVITY_RAD_S
 
 
 _Phase = Literal["ARMED", "APPROACH", "LATCHED"]
@@ -96,21 +89,11 @@ class ContactImpactDetector:
         return self._continue(state, sample)
 
     def activity(self, sample: ContactPairSample) -> float:
-        """Return current pair-relative slip activity without using history."""
-        if not _valid_sample(sample):
-            return 0.0
-        return self._contact_activity(sample)
+        """Return current pair-relative motion activity without history."""
+        return activity_score(sample, self.thresholds)
 
     def _accepts(self, sample: ContactPairSample) -> bool:
         return _valid_sample(sample) and self._ordered(sample)
-
-    def _contact_activity(self, sample: ContactPairSample) -> float:
-        if not _positive_contact(sample, self.thresholds):
-            return 0.0
-        slip = sample.slip_speed_m_s
-        if slip <= self.thresholds.slip_activity_m_s:
-            return 0.0
-        return min(1.0, slip / 0.15)
 
     def _ordered(self, sample: ContactPairSample) -> bool:
         last = self._last_times.get(sample.pair_id)
@@ -235,58 +218,12 @@ class ContactImpactDetector:
         )
 
 
-def _valid_sample(sample: ContactPairSample) -> bool:
-    if not isinstance(sample, ContactPairSample):
-        return False
-    return _enabled_sample(sample)
-
-
 def _quiet_limit(
     state: _PairState, thresholds: ContactImpactThresholds
 ) -> float:
     if state.phase == "APPROACH":
         return thresholds.approach_quiet_s
     return thresholds.rearm_quiet_s
-
-
-def _enabled_sample(sample: ContactPairSample) -> bool:
-    if not sample.valid:
-        return False
-    return _valid_identity(sample) and _valid_measurements(sample)
-
-
-def _valid_identity(sample: ContactPairSample) -> bool:
-    if not isinstance(sample.pair_id, str):
-        return False
-    if not isinstance(sample.occupied, bool):
-        return False
-    return bool(sample.pair_id.strip()) and sample.time_s >= 0.0
-
-
-def _valid_measurements(sample: ContactPairSample) -> bool:
-    values = (
-        sample.time_s,
-        sample.force_n,
-        sample.closing_speed_m_s,
-        sample.slip_speed_m_s,
-    )
-    if not all(_finite(value) for value in values):
-        return False
-    if sample.force_n < 0.0 or sample.slip_speed_m_s < 0.0:
-        return False
-    return True
-
-
-def _finite(value: float) -> bool:
-    if not isinstance(value, Real) or isinstance(value, bool):
-        return False
-    return math.isfinite(value)
-
-
-def _positive_contact(
-    sample: ContactPairSample, thresholds: ContactImpactThresholds
-) -> bool:
-    return sample.occupied and sample.force_n >= thresholds.contact_force_n
 
 
 def _first_impact_candidate(

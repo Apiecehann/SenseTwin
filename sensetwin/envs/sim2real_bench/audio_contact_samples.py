@@ -16,6 +16,9 @@ from sensetwin.envs.sim2real_bench.audio_contact_history import (
     rotate as _rotate,
     unit as _unit,
 )
+from sensetwin.envs.sim2real_bench.audio_activity import (
+    pair_sample as _pair_sample,
+)
 from sensetwin.envs.sim2real_bench.collector_entities import (
     array_values,
     contact_arrays,
@@ -112,12 +115,15 @@ class ContactAudioObserver:
                 contacts, self.history, world, name, time_s,
             )
             self._observe_pair(
-                world, name, aggregate or (0.0, 0.0, 0.0), time_s, initial,
+                world, name, aggregate or (0.0, 0.0, 0.0, 0.0),
+                time_s, initial,
             )
 
     def _observe_pair(self, world, name, values, time_s, first=False) -> None:
-        load, closing, slip = values
-        sample = _pair_sample(name, load, time_s, closing, slip, first)
+        load, closing, slip, rolling = values
+        sample = _pair_sample(
+            name, load, time_s, closing, slip, rolling, first,
+        )
         if sample is None:
             return
         key = (world, name)
@@ -171,21 +177,24 @@ def _apply_approach_history(valid, history, world, name, time_s, com):
         if contact[3] <= 0.0:
             continue
         peak = history.peak_closing(
-            world, name, time_s, *contact[:3], *contact[6:], com,
+            world, name, time_s, *contact[:3], *contact[6:8], com,
         )
         valid[index] = (*contact[:4], max(contact[4], peak), *contact[5:])
 
 
 def _accumulate_contact(contact, weighted, unweighted) -> None:
     point_a, point_b, normal, load, closing, slip = contact[:6]
+    rolling = contact[8]
     weighted[:3] += load * normal
     weighted[3:6] += load * point_a
     weighted[6:9] += load * point_b
     weighted[9] += load
+    weighted[11] += load * rolling
     weighted[12:14] += load * np.asarray((closing, slip))
     unweighted[:3] += normal
     unweighted[3:6] += point_a
     unweighted[6:9] += point_b
+    unweighted[11] += rolling
     unweighted[12:14] += (closing, slip)
 
 
@@ -197,7 +206,7 @@ def _weighted_geometry(weighted, unweighted, count):
     normal = _unit(source[:3] / scale)
     if normal is None:
         return None
-    return load, source[12] / scale, source[13] / scale
+    return load, source[12] / scale, source[13] / scale, source[11] / scale
 
 
 def _weight_source(weighted, unweighted, count, load):
@@ -238,7 +247,8 @@ def _body_contact(row, body_a, body_b, reverse, poses, twists, com, contacts):
     if motion is None:
         return None
     normal, point_a, point_b, load, body_a, body_b = geometry
-    return point_a, point_b, normal, load, *motion, body_a, body_b
+    rolling = np.linalg.norm(twists[body_a, 3:] - twists[body_b, 3:])
+    return point_a, point_b, normal, load, *motion, body_a, body_b, rolling
 
 
 def _canonical_geometry(geometry, reverse, body_a, body_b):
@@ -286,14 +296,3 @@ def _world_point(body: int, local: np.ndarray, poses: np.ndarray):
     if quaternion is None or not np.isfinite(local).all():
         return None
     return poses[body, :3] + _rotate(quaternion, local)
-
-
-def _pair_sample(name, load, time_s, closing, slip, first=False):
-    if first:
-        closing = 0.0
-    values = np.asarray((load, time_s, closing, slip))
-    if not np.isfinite(values).all():
-        return None
-    return ContactPairSample(
-        float(time_s), name, float(load), closing, slip, bool(load > 0.0),
-    )

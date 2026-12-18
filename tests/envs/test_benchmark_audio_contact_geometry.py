@@ -128,14 +128,14 @@ def test_reversed_raw_contact_preserves_canonical_closing() -> None:
     )
     expected = (
         (110.0, 0.0, 0.0), (220.0, 0.0, 0.0), (1.0, 0.0, 0.0),
-        1.0, 2.0, 0.0, 4, 9,
+        1.0, 2.0, 0.0, 4, 9, 0.0,
     )
 
     np.testing.assert_allclose(reverse[:3], expected[:3])
     assert reverse[3:] == pytest.approx(expected[3:])
     assert forward[4] == reverse[4] == pytest.approx(2.0)
-    assert forward[6:] == (4, 9)
-    assert reverse[6:] == (4, 9)
+    assert forward[6:8] == (4, 9)
+    assert reverse[6:8] == (4, 9)
 
 
 def test_point_velocity_uses_offset_com_and_angular_cross_product() -> None:
@@ -177,7 +177,7 @@ def test_multiple_shapes_use_each_twist_then_load_weight_contacts() -> None:
                              (3.0, 0.0, 0.0, 0.0, 0.0, 0.0))),
     }
 
-    load, closing, slip = _aggregate_pair(
+    load, closing, slip, rolling = _aggregate_pair(
         (0, 1), (0, 2), (1, 3), np.arange(4), poses, twists,
         np.zeros((4, 3)), contacts, ApproachHistory(), 0, "pair", 0.02,
     )
@@ -185,6 +185,7 @@ def test_multiple_shapes_use_each_twist_then_load_weight_contacts() -> None:
     assert load == pytest.approx(4.0)
     assert closing == pytest.approx((1.0 * 2.0 + 3.0 * 4.0) / 4.0)
     assert slip == pytest.approx(0.0)
+    assert rolling == pytest.approx(0.0)
 
 
 def test_observer_load_is_positive_force_normal_projection() -> None:
