@@ -135,6 +135,8 @@ After settling, only a complete solver interval can advance the microphone. Miss
 
 ### A04 replay
 
+See the [A04 penetration diagnostic](penetration.md) for the opt-in check of blade contact and rigid passivity during transfer.
+
 The pair accumulator can restart its counter on every drain. Bench checks the incoming counter and pair rows before binding new archives to the continuous solver clock. Verified solver rows retain their original sequence throughout capture and replay.
 
 ```mermaid
