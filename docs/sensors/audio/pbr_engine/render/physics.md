@@ -647,15 +647,17 @@ flowchart LR
     Check -->|Retry another allowed envelope| Candidate
     Check -->|Accepted drives| Replay[Native readout per microphone]
     Prior --> Replay
-    Mics[Fixed world microphones] --> Gains[Assembly gains in group coordinates]
+    Mics[Fixed world microphones] --> Gains[Surface arrival weights in group coordinates]
     Gains --> Replay
     Joint --> Match{Every terminal state agrees?}
     Replay --> Match
-    Match -->|Yes| Result[One next state and world-local pressures]
+    Match -->|Yes| Mix[Accumulate arrivals]
+    Opening[Pending pressure per microphone] --> Mix
+    Mix --> Result[Current pressure and detached future arrivals]
     Match -->|No| Reject[Discard trial]
 ```
 
-Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. The readout uses absolute-phase modal gains and carries modal decay across intervals. It has no separate time-of-flight buffer for transient arrivals. Parent-relative microphones and moving geometry require a resolved motion model. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
+Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. Replay applies [stationary point arrivals](../physics/listener.md#stationary-point-arrivals) to the accepted trajectory. Each accepted step retains future pressure independently of terminal motion. Continue through quiet steps to receive both in-flight pressure and ongoing decay. A rejected step consumes neither history. Parent-relative microphones and moving geometry require a resolved motion model. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
 
 Each measured point acts on both members with opposite signs. The authored vector port supplies the elastic force pickup. Its rigid coordinates also receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
 

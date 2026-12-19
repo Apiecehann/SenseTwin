@@ -41,6 +41,7 @@ class Verified:
     geometry: dict
     opening: State
     trial: Trial
+    pending: dict
 
     def residuals(self, binding):
         """Signed excess and tolerance in joules by owner and constraint."""
@@ -251,8 +252,10 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
 
     fraction, final, selected, claims = _check(
         state, binding, step, projections, measure, samples, family)
-    audio, pressure = readout(batch, basis, span, selected.drives, initial,
-                              selected.result, scenes)
+    audio, pressure, pending = readout(
+        batch, basis, span, selected.drives, initial, selected.result,
+        scenes, previous)
     trial = Trial(index, step.end_s, selected.banks, claims)
     return Verified(span, final, selected.result, selected.drives, basis,
-                    audio, pressure, fraction, geometry, state, trial)
+                    audio, pressure, fraction, geometry, state, trial,
+                    pending)

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..physics.point_arrivals import arrivals
 from .friction_batch import _ForcedWindow, _forced_job
 from .listener import _specs
 
@@ -31,11 +32,20 @@ def _drive(bank, span, sources):
     return drive / bank.mass_kg[:, None]
 
 
-def _gains(compiled, position):
-    bank = compiled.bank
-    gain = bank.radiation_gain
-    if position is not None:
-        gain = compiled.radiation_source.gain(position)
+def _gains(compiled, receivers):
+    if not receivers:
+        yield None, 0, compiled.bank.radiation_gain
+        return
+    yield from _listener_gains(compiled.radiation_source, receivers)
+
+
+def _listener_gains(source, receivers):
+    for name, position in receivers.items():
+        for delay, gain in arrivals(source, position).items():
+            yield name, delay, gain
+
+
+def _validated(bank, gain):
     if gain.shape != bank.frequency_hz.shape or not np.isfinite(gain).all():
         raise ValueError("invalid modal gains")
     return gain.real.copy(), gain.imag.copy(), 0
@@ -48,11 +58,11 @@ def _jobs(compiled, key, span, sources, initial, receivers):
     drive = _drive(bank, span, sources)
     opening = _Playback({key: initial})
     jobs = {}
-    for name, position in (receivers or {None: None}).items():
-        gains = _gains(compiled, position)
+    for name, delay, gain in _gains(compiled, receivers):
+        gains = _validated(bank, gain)
         window = _ForcedWindow(bank, drive, span.start, span.start, span.stop,
                                gains, key)
-        jobs[key, name] = _forced_job(opening, window)
+        jobs[key, name, delay] = _forced_job(opening, window)
     return jobs
 
 
@@ -62,13 +72,34 @@ def _compare(job, terminal):
         raise ValueError("native playback diverged from measured trajectory")
 
 
-def _mix(jobs, measurement, audio, pressure):
-    for (key, name), job in jobs.items():
+def _mix(jobs, measurement, audio, pressure, previous):
+    pending = {key: [] for key in pressure}
+    _carry(pressure, pending, getattr(previous, "pending", {}))
+    for (key, name, delay), job in jobs.items():
         _compare(job, measurement.terminal[key])
         if name is None:
             audio[key] = job._audio_output
         else:
-            pressure[key[0], name] += job._audio_output
+            mic = key[0], name
+            _add(pressure[mic], pending[mic], delay, job._audio_output)
+    return {key: tuple(rows) for key, rows in pending.items()}
+
+
+def _carry(pressure, pending, prior):
+    for mic, waves in prior.items():
+        for delay, wave in waves:
+            _add(pressure[mic], pending[mic], delay, wave)
+
+
+def _add(out, pending, delay, wave):
+    if not np.isfinite(wave).all():
+        raise ValueError("nonfinite delayed pressure")
+    n = min(len(wave), max(0, len(out) - delay))
+    out[delay:delay + n] += wave[:n]
+    if n < len(wave):
+        tail = wave[n:].copy()
+        tail.setflags(write=False)
+        pending.append((max(0, delay - len(out)), tail))
 
 
 def _finite(pressure):
@@ -76,7 +107,8 @@ def _finite(pressure):
         raise ValueError("nonfinite microphone pressure")
 
 
-def readout(batch, basis, span, drives, initial, measurement, scenes):
+def readout(batch, basis, span, drives, initial, measurement, scenes,
+            previous=None):
     """Return diagnostic bank audio or coherent pressure per world."""
     receivers = {w: _receivers(scene) for w, scene in scenes.items()}
     count = span.stop - span.start
@@ -85,9 +117,9 @@ def readout(batch, basis, span, drives, initial, measurement, scenes):
     jobs, audio = _prepare(basis, span, drives, initial, receivers)
     if jobs:
         batch.run(jobs.values())
-    _mix(jobs, measurement, audio, pressure)
+    pending = _mix(jobs, measurement, audio, pressure, previous)
     _finite(pressure)
-    return audio, pressure
+    return audio, pressure, pending
 
 
 def _prepare(basis, span, drives, initial, receivers):

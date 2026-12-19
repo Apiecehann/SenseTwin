@@ -57,6 +57,23 @@ The static-listener fixed and mixed-component cases apply the retained-window ga
 
 Static evaluation retargets each resolved surface once to the microphone's fixed true pose and prepares one complex gain per mode with internal stride `0`. The projection uses absolute propagation phase \(e^{-jkR}/R\), not the one-metre reference factor \(e^{-jk(R-1)}/R\). The generic native job produces one pressure channel from that fixed geometry. Radiation damping remains the far-field solid-angle quantity derived from the resolved surfaces.
 
+## Stationary point arrivals
+
+For detached point trials, `point_arrivals.py` resolves fixed assembly surfaces into delay and modal velocity weights for [verified replay](../render/physics.md#fixed-point-histories).
+
+```mermaid
+flowchart LR
+    A[Assembly coordinates and fixed poses] --> N[Signed surface nodes]
+    N --> D[Absolute travel times and spreading]
+    M[Fixed group receiver] --> D
+    D --> W[Combine modal weights by arrival sample]
+    W --> R[Point replay]
+```
+
+Each node retains the real Rayleigh prefactor, modal frequency, shape, area and inverse distance. Travel time replaces propagation phase. The first eligible sample is the ceiling of the travel time in samples. For a fractional delay, extrapolate linearly from the latest two eligible emissions to the retarded time. With excess delay e between zero and one sample, the two weights are 1 + e and −e. This preserves constant and linear motion without an early impulse, at the cost of possible high-frequency emphasis. Integer delays use one tap. Rest supplies zero prehistory.
+
+This path supports real plate, circular and sampled surfaces with fixed poses, boundary, grouped, rigid and silent coordinates. Unsupported projections and nonzero unresolved fallback sources reject the microphone trial. Ordinary native listener evaluation retains its existing phase convention.
+
 ## Moving listener path
 
 The generic native listener job accepts prepared per-sample complex gain tracks with internal stride equal to the sample count. For each audio sample, each resolved modal surface is retargeted to that sample's microphone pose with absolute propagation phase within the channel worker, producing a complex gain whose real and imaginary parts drive the velocity and acceleration/omega channels. A moving surface is evaluated at the candidate emission time, while the microphone is evaluated at the current receive time. Local render windows retain absolute sample time and route current receiver callbacks through the parent microphone context, so samples before the window still use true microphone history. The geometry prefix is bounded by the conservative \(D_{\max}/c_0\) source/receiver margin; unknown geometry falls back to the full clip. No one-metre pressure waveform is formed or converted on this path.

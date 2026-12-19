@@ -14,7 +14,11 @@ from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
 )
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.point_trial import fixed_step
-from test_native_parity import native_lib
+from sensetwin.sensors.audio.pbr_engine.physics.point_arrivals import (
+    arrivals,
+)
+from test_native_forced import _state_matrices
+from test_native_parity import SR, native_lib
 from test_point_trial import DT, _bind, _data, _row, scene
 
 
@@ -114,17 +118,25 @@ def _check_pressure(first, scene):
     key, = first.drives
     compiled = first.basis[key]
     bank = compiled.bank
-    q, v = first.measurement.terminal[key]
-    omega = 2 * np.pi * bank.frequency_hz
-    damping = 2 * np.log(1000.) / bank.rt60_s
-    force = sum(d.normal[:, -1] + d.friction[:, -1]
-                for d in first.drives[key].values())
-    accel = force / bank.mass_kg - damping * v - omega**2 * q
+    force = sum(d.normal + d.friction for d in first.drives[key].values())
+    motion = np.array([_velocity(f, t, drive)
+                       for f, t, drive in zip(bank.frequency_hz,
+                                              bank.rt60_s, force)])
     for spec in scene.microphones:
-        gain = compiled.radiation_source.gain(spec.pose.position)
-        expected = gain.real @ v + gain.imag @ (accel / omega)
-        actual = first.pressure[0, spec.id][-1]
-        assert actual == pytest.approx(expected, abs=1e-14, rel=1e-12)
+        taps = arrivals(compiled.radiation_source, spec.pose.position)
+        actual = first.pressure[0, spec.id]
+        assert not np.any(actual[:min(taps)])
+        expected = sum(g @ motion[:, -1 - d] for d, g in taps.items())
+        assert actual[-1] == pytest.approx(expected, abs=1e-14, rel=1e-12)
+
+
+def _velocity(frequency, decay, drive):
+    _, transition, impulse = _state_matrices((frequency, decay), SR)
+    state = np.zeros(2)
+    for i, force in enumerate(drive):
+        state = transition @ state + impulse * force
+        drive[i] = state[1]
+    return drive
 
 
 def test_last_receiver_divergence_aborts(native_lib, scene, monkeypatch):
