@@ -92,10 +92,14 @@ sequenceDiagram
     R->>A: open the RTX transition window
     R->>C: invalidate the cameras that were initialized
     R->>A: close the scene, keep the native backend
+    opt Reload with an attached OVStage
+        A->>N: detach after camera and query cleanup
+        Note over A: keep the retained stage's next ordinal
+    end
     R->>R: reset the context's prepare flag
     R->>C: initialize those cameras again
     C->>A: prepare_stage exports the stage, epoch + 1
-    A->>N: open_usd_from_string (new export)
+    A->>N: open the new export and reattach OVStage when used
     C->>N: create products and camera bindings
     R->>C: render and discard one frame per camera
     Note over A: the window closes at the next render_batch

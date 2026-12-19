@@ -67,6 +67,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
     """IsaacLab's native multi-view renderer plus lifecycle protections."""
 
     _preview: _Preview | None = None
+    _attached_stage: Any = None
 
     @contextmanager
     def preview_capture(
@@ -166,6 +167,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Create native per-camera data and retain its camera name."""
         self._ensure_context()
         render_data = super().create_render_data(spec)
+        # IsaacLab marks the scene initialized before attachment succeeds.
+        self._attached_stage = getattr(self.backend, "stage", None)
         source = (
             spec.camera_prim_paths[0]
             if spec.camera_prim_paths
@@ -240,11 +243,13 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         backend = getattr(self, "backend", None)
         if stage is None or getattr(backend, "stage", None) is not stage:
             return
-        self._restore_ordinal(ordinal)
+        self._resume_stage(stage, ordinal)
 
-    def _restore_ordinal(self, ordinal: int) -> None:
-        if getattr(self, "_current_ordinal", 0) < ordinal:
-            self._current_ordinal = ordinal
+    def _resume_stage(self, stage: Any, ordinal: int) -> None:
+        self._current_ordinal = max(self._current_ordinal, ordinal)
+        if self._reload_depth and self._attached_stage is stage:
+            self.native.detach_ovstage()
+            self._attached_stage = None
 
     def _release_to(self, depth: int) -> None:
         while self._hold_depth > depth:
