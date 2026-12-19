@@ -158,7 +158,7 @@ flowchart LR
     Montage[Silent montage] --> Video
 ```
 
-`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. Each diagnostic stops at the first prefix that would require additional energy under a hypothesis of no storage, radiation or modal response. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
+`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. A task claim retains its measured interval and contributing shape pairs. It supplies no acoustic port or member pose evidence. Each diagnostic stops at the first prefix that would require additional energy under a hypothesis of no storage, radiation or modal response. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
 
 The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
 

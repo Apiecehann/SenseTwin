@@ -109,6 +109,22 @@ def test_inconsistent_impulse_clock():
         solve(OPEN, data, 0, MODEL, parabola)
 
 
+@pytest.mark.parametrize("shift", [1e-9, 1 / 48000])
+def test_rebased_endpoint_must_preserve_absolute_span(shift):
+    model = replace(MODEL, sample_rate=48000)
+    data = evidence(-1., dt=4 / 48000)
+    step = replace(data.clock[0], end_s=4 / 48000 + shift)
+    with pytest.raises(ValueError, match="grid|duration"):
+        solve(OPEN, replace(data, clock=(step,)), 0, model, parabola)
+
+
+def test_rebased_clock_still_checks_actual_duration():
+    model = replace(MODEL, sample_rate=48000)
+    data = evidence(-1., dt=4 / 48000 + 1e-12)
+    with pytest.raises(ValueError, match="measured duration"):
+        solve(OPEN, data, 0, model, parabola)
+
+
 def test_scale_relative_cancellation():
     data = bind([point(slide=-.3)])
     advance(EMPTY, data, trial(texture=.1 + .2))

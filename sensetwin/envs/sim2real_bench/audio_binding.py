@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from sensetwin.sensors.audio.automatic_contact_point_binding import (
     bind_increment,
 )
+from sensetwin.sensors.audio.pbr_engine.core.point_binding import PairClaim
 from sensetwin.sensors.audio.pbr_engine.physics import prefix_balance as pb
 
 from .audio_work import _group_row
@@ -38,11 +39,11 @@ def _claims(specs, batch, start):
         # Aggregate drive labels occupancy only. The sensor computes
         # signed work directly from the point columns.
         power = _power(arrays, rows, edges[step + 1] - edges[step])
-        yield SimpleNamespace(
+        yield PairClaim(
             world=world, shape_pairs=pairs, source_id=name,
             segment_id=f"{name}/{batch.sample_index}/{step}",
             start_s=edges[step], end_s=edges[step + 1],
-            occupied=True, power_w=power)
+            sample_time_s=edges[step], occupied=True, power_w=power)
 
 
 def _power(arrays, rows, dt):

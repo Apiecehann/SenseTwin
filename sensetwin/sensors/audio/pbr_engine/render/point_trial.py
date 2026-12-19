@@ -7,6 +7,7 @@ from math import ulp
 import numpy as np
 
 from ..core.constants import SR
+from ..core.point_binding import absolute_sample as _sample
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
 from ..physics.prefix_balance import Contact, State, Trial, advance
@@ -97,15 +98,6 @@ def _resume(state, start):
     if _sample(state.time_s) != _sample(start):
         raise ValueError("discontinuous clock")
     return replace(state, time_s=start)
-
-
-def _sample(time):
-    index = round(SR * time)
-    # Capture uses start + cumsum(dt). Use its absolute clock tolerance
-    # without scaling the allowed fraction of a sample with elapsed time.
-    if abs(time - index / SR) > 1e-10:
-        raise ValueError("substep off absolute sample grid")
-    return index
 
 
 def _span(data, step):

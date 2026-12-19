@@ -6,7 +6,8 @@ from typing import Callable, NamedTuple, Protocol
 
 import numpy as np
 
-from ..core.point_binding import Binding
+from ..core.constants import SR
+from ..core.point_binding import Binding, absolute_sample
 from .prefix_balance import (
     Bank, Contact, Infeasible, Interaction, Modal, State, Trial,
     advance, assess,
@@ -69,8 +70,16 @@ def _duration(step, rate, size):
     if not isfinite(rate) or rate <= 0:
         raise ValueError("invalid sample rate")
     slack = ulp(step.start_s) + ulp(step.end_s)
-    if not isclose(step.end_s - step.start_s, size / rate,
-                   abs_tol=slack, rel_tol=2 * ulp(1.)):
+    if isclose(step.end_s - step.start_s, size / rate,
+               abs_tol=slack, rel_tol=2 * ulp(1.)):
+        return
+    _rebased_duration(step, rate, size)
+
+
+def _rebased_duration(step, rate, size):
+    if rate != SR:
+        raise ValueError("wrong envelope duration")
+    if absolute_sample(step.end_s) - absolute_sample(step.start_s) != size:
         raise ValueError("wrong envelope duration")
 
 

@@ -60,12 +60,14 @@ flowchart LR
     M[Measured pairs] --> J
     F[Original friction rows] --> J
     J --> B[Immutable point ownership]
+    R[Resolved registry and effective geometry policy] --> B
+    P[Capture identity maps and body poses] --> B
     B --> O[Observation]
     J -->|After binding| S[Continuous source projection]
     S --> O
 ```
 
-The adapter supplies [core](pbr_engine/core/README.md#point-ownership) with the clock, point references and lifecycle assignments.
+`automatic_contact_point_context.py` attaches the selected world, resolved identities, pose evidence and port-derived matching limits to the [core bindings](pbr_engine/core/README.md#point-ownership) before publication. Online and replay use the same adapter, including during measured silence.
 
 ### Shared contact evidence
 

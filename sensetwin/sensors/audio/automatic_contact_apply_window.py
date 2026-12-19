@@ -15,6 +15,7 @@ from .automatic_contact_apply import (
 )
 from .automatic_contact_mapping import participating_members
 from .automatic_contact_point_binding import bind_window
+from .automatic_contact_point_context import with_context
 from .automatic_contact_poses import (
     capture_time, event_frames, event_time_aliases,
 )
@@ -30,9 +31,10 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
     """Apply one bounded offline window; production streams all windows."""
     artifact = _substep_artifact(artifact, substep_path)
     context = _window_context(observation, artifact, world)
-    if context is None:
-        return _quiet_window(observation, artifact), _empty_diagnostics()
     objects, registry, selected, summaries, ports = context
+    if ports is None:
+        quiet = _quiet_window(observation, artifact, registry, objects, world)
+        return quiet, _empty_diagnostics()
     acoustics = _independent_acoustics(
         objects, artifact, registry, world, summaries, ports,
         substep_friction_block_size)
@@ -57,7 +59,9 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
     _update_acoustic_diagnostics(diagnostics, acoustics)
     return replace(
         observation, group_objects=objects, group_holds=authored,
-        point_bindings=bindings,
+        point_bindings=with_context(
+            bindings, artifact.batches, registry, artifact.manifest["policy"],
+            ports, world),
         group_supports=kept_supports,
         group_preloads=_without_telemetry(observation.group_preloads)
         + preloads,
@@ -68,10 +72,13 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
             artifact.manifest["policy"].group_frame), **changes), diagnostics
 
 
-def _quiet_window(observation, artifact):
+def _quiet_window(observation, artifact, registry, objects, world):
     bindings = bind_window(artifact.batches, (), artifact.manifest)
     if bindings:
-        return replace(observation, point_bindings=bindings)
+        policy = artifact.manifest["policy"]
+        ports = AutomaticContactPortContext(objects, policy)
+        return replace(observation, point_bindings=with_context(
+            bindings, artifact.batches, registry, policy, ports, world))
     return observation
 
 
@@ -100,7 +107,7 @@ def _window_context(observation, artifact, world):
     selected = tuple(world_batch(batch, world) for batch in artifact.batches)
     summaries = _has_acoustic_evidence(selected)
     if _no_acoustic_evidence(selected, registry, summaries):
-        return None
+        return objects, registry, selected, summaries, None
     ports = AutomaticContactPortContext(objects, artifact.manifest["policy"])
     return objects, registry, selected, summaries, ports
 

@@ -34,23 +34,61 @@ POSE = (0., 0., 0., 0., 0., 0., 1.)
 
 @pytest.fixture
 def scene(monkeypatch):
+    plan = _plan(monkeypatch, PAIR)
+    return Scene(plan, GroupFrame(), {0: "bench", 1: "A", 2: "A"})
+
+
+def _plan(monkeypatch, pair):
     from sensetwin.sensors.audio.pbr_engine.physics import radiation_warp
     monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", 10**30)
     plate, block = _vector_scene().elements
+    a, first, _ = pair[0].split(".")
+    b, second, _ = pair[1].split(".")
     top = AssemblySpec(
-        (replace(plate, id="plate"),), (), contact_ports=("plate.p",),
-        support_ports=("plate.p", "plate.mount"))
+        (replace(plate, id=first),), (), contact_ports=(first + ".p",),
+        support_ports=(first + ".p", first + ".mount"))
     base = AssemblySpec(
-        (replace(block, id="block"),), (), contact_ports=("block.p",),
-        support_ports=("block.p",))
-    objects = (cases.member("bench", top),
-               cases.member("A", base, position=(0., 0., .02)))
-    hold = cases.hold(*PAIR, normal=(0., 0., -1.))
+        (replace(block, id=second),), (), contact_ports=(second + ".p",),
+        support_ports=(second + ".p",))
+    objects = (cases.member(a, top),
+               cases.member(b, base, position=(0., 0., .02)))
+    hold = cases.hold(*pair, normal=(0., 0., -1.))
     preload = cases.preload(hold, 1., position=(0., 0., .01))
-    plan = compile_group_plan(
+    return compile_group_plan(
         objects, (hold,), preloads=(preload,),
-        tangential_contact={PAIR: (1.e4, 2.)})
-    return Scene(plan, GroupFrame(), {0: "bench", 1: "A", 2: "A"})
+        tangential_contact={pair: (1.e4, 2.)})
+
+
+def test_applied_observation_drives_trial(native_lib, monkeypatch):
+    from sensetwin.sensors.audio.automatic_contact_impact_lineage import (
+        ImpactCursor,
+    )
+    from sensetwin.sensors.audio.automatic_contact_normal_ports import (
+        map_normals,
+    )
+    from tests.sensors.audio.test_point_transport import (
+        _apply, _captures_with_points,
+    )
+
+    batches = _captures_with_points()
+    data = batches[2].contact_points
+    data["force_on_body0_world_n"][:] = [-1., 0., -1.]
+    data["relative_velocity_m_s"][:] = [2., 0., 2.]
+    data["post_relative_velocity_m_s"][:] = [2., 0., 2.]
+    _, observation = _apply(batches)
+    binding = observation.point_bindings[0]
+    context = binding.context
+    plan = _plan(monkeypatch, ("A.face.p", "B.face.p"))
+    scene = Scene(plan, context.policy.group_frame or GroupFrame(),
+                  context.registry.shape_members)
+    mapped = map_normals(binding, {context.world: scene}, context.registry,
+                         context.policy, ImpactCursor())
+    result = fixed_step(NativeBatch(native_lib), mapped.binding, 0,
+                        binding.original_rows, mapped.scenes,
+                        previous=None, normals=mapped)
+    assert result.span == slice(960, 1040)
+    drives, = result.drives.values()
+    assert np.any(drives[0, (0, 1)].friction)
 
 
 def _row():
@@ -113,6 +151,17 @@ def test_shared_pairs_decay_and_absolute_span(native_lib, scene):
     assert second.span.start == first.span.stop
     assert not second.drives
     assert 0 < second.state.banks[0][1] < first.state.banks[0][1]
+
+
+def test_retained_rows_drive_both_sources(native_lib, scene):
+    rows = tuple(replace(_row(), source_id=str(i), shape_pairs=((0, i),),
+                         shape1=i) for i in (1, 2))
+    binding = _bind(_data(), rows)
+    result = fixed_step(NativeBatch(native_lib), binding, 0,
+                        binding.original_rows, {0: scene}, previous=None)
+    drives, = result.drives.values()
+    assert set(drives) == {(0, (0, 1)), (0, (0, 2))}
+    assert all(np.any(d.friction) for d in drives.values())
 
 
 def test_capture_roundoff_and_sample_gaps(native_lib, scene):

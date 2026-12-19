@@ -10,7 +10,7 @@ from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
 from .pbr_engine.core.contact_work import impulse_work_j
 from .pbr_engine.core.point_binding import (
-    Binding, BoundPoint, Column, Lifecycle, Step,
+    Binding, BoundPoint, Column, Lifecycle, OriginalRow, PairClaim, Step,
 )
 
 
@@ -94,7 +94,9 @@ def bind_increment(batch, rows, *, sample_index, start_s, substeps,
     keys = _point_keys(batch, counts)
     measured = _measured(batch, edges, keys)
     owners = {}
-    lifecycle = tuple(_claim(row, edges, owners, measured) for row in rows)
+    originals = tuple(map(_original, rows))
+    lifecycle = tuple(_claim(row, edges, owners, measured)
+                      for row in originals)
     if owners.keys() - set(keys):
         raise ValueError("missing point for occupied shape pair")
     work = impulse_work_j(data)
@@ -103,7 +105,18 @@ def bind_increment(batch, rows, *, sample_index, start_s, substeps,
     clock = tuple(_clock(counts, edges, points))
     columns = tuple(_freeze(k, v) for k, v in data.items())
     return Binding(sample_index, batch.capture_sequence, columns, clock,
-                   lifecycle)
+                   lifecycle, originals)
+
+
+def _original(row):
+    if isinstance(row, PairClaim):
+        return row
+    return OriginalRow(
+        row.world, row.source_id, row.segment_id, row.start_s, row.end_s,
+        row.occupied, row.power_w, row.sample_time_s,
+        tuple(map(tuple, row.shape_pairs)), row.shape0, row.shape1,
+        row.port_a, row.port_b,
+        tuple(row.member_a_poses_xyzw), tuple(row.member_b_poses_xyzw))
 
 
 def _freeze(name, array):

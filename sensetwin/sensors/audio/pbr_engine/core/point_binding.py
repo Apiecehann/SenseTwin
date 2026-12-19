@@ -5,6 +5,16 @@ from typing import Literal
 
 import numpy as np
 
+from .constants import SR
+
+
+def absolute_sample(time):
+    """Resolve cumulative capture times on the session audio grid."""
+    index = round(SR * time)
+    if abs(time - index / SR) > 1e-10:
+        raise ValueError("substep off absolute sample grid")
+    return index
+
 
 @dataclass(frozen=True, slots=True)
 class Column:
@@ -27,6 +37,22 @@ class Lifecycle:
     end_s: float
     occupied: bool
     power_w: float
+
+
+@dataclass(frozen=True, slots=True)
+class PairClaim(Lifecycle):
+    sample_time_s: float
+    shape_pairs: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OriginalRow(PairClaim):
+    shape0: int
+    shape1: int
+    port_a: str
+    port_b: str
+    member_a_poses_xyzw: tuple[float, ...]
+    member_b_poses_xyzw: tuple[float, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +90,8 @@ class Binding:
     columns: tuple[Column, ...]
     clock: tuple[Step, ...]
     rows: tuple[Lifecycle, ...]
+    original_rows: tuple[PairClaim, ...] = ()
+    context: object | None = None
 
     def contact_points(self):
         """Reconstruct the original arrays indexed by point ordinal."""

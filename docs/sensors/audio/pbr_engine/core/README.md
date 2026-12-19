@@ -9,6 +9,9 @@ The observation carries ordered multi-source bindings on the session clock separ
 ```mermaid
 flowchart LR
     O[Automatic observation] --> I[Increment]
+    I --> R[Absolute source intervals with original shape pairs and ports]
+    I --> M[World and member mapping with policy and pose references]
+    R & M --> D[Detached projection against a frozen scene]
     I --> C[Ordered clock including empty steps]
     C --> P[Original point ordinals and signed work]
     P --> A[Active source and segment]
@@ -18,6 +21,8 @@ flowchart LR
 ```
 
 Sliding and rolling work use the tangential components of both load and midpoint motion. Direct projection preserves their sign even when normal or spin work dominates the total. Reversing motion can yield positive midpoint work, which remains a debit in the interaction balance.
+
+Absolute sample positions tolerate up to 0.1 ns of endpoint rounding from cumulative capture times and session clock rebasing. The tolerance stays fixed as the session advances.
 
 ### Incremental normal evidence
 

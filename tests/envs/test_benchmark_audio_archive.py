@@ -89,6 +89,10 @@ def test_signed_binding_retains_zero_and_immutable_raw(tmp_path, monkeypatch):
     active = cursor.bind(batches[1])
     assert active.clock[0].start_s == quiet.clock[-1].end_s
     point = active.clock[2].points[0]
+    row = active.original_rows[0]
+    assert row.sample_time_s == active.clock[2].start_s
+    assert point.shapes in row.shape_pairs
+    assert not hasattr(row, "port_a")
     assert point.owner.source_id == "pair"
     assert point.signed_work_j == pytest.approx((0., -.1, 0., 0.))
     name = "post_relative_velocity_m_s"

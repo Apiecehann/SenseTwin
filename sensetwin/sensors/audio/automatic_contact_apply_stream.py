@@ -23,6 +23,7 @@ from .automatic_contact_friction_sources import (
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_point_binding import BindingCursor
+from .automatic_contact_point_context import with_context
 from .automatic_contact_poses import event_time_aliases
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_stream import (
@@ -227,6 +228,7 @@ class StreamingApplyTransformer:
         _reject_mixed_authored_friction(observation)
         bindings = self._points.bind(
             batches, acoustics.friction_sources, self.contact_reader.manifest)
+        bindings = with_context(bindings, batches, registry, policy, ports)
         times = list(map(lambda event: event.time_s, events))
         aliases = event_time_aliases(acoustics, batches)
         timeline = derive_automatic_contact_timeline(
