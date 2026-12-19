@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,14 +27,8 @@ from .render_validation import (
 def _render_factory(renderer=None):
     if renderer is not None:
         return renderer
-    from sensetwin.sensors.audio import pbr_engine
-    path = os.environ.get("SENSETWIN_PBR_SDT_LIBRARY")
-    if path is None:
-        from scripts.build_native import library_path
-        root = Path(__file__).resolve().parents[5]
-        path = library_path(root / "build" / "native", "pbr_principled")
-    return pbr_engine.PBRPhysicalRenderer(
-        pbr_engine.PBRAcousticLibrary(), Path(path))
+    from sensetwin.sensors.audio.online_pbr import _renderer
+    return _renderer()
 
 
 def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
@@ -142,21 +135,7 @@ def _bounded_window(window, expected):
 
 
 def _render_one(session, writer, window) -> None:
-    from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
-        render_statistical, without_structural_friction,
-    )
-    if session.friction_mode == "bilateral_modal":
-        _require_bilateral_evidence(session, window)
-    observation = without_structural_friction(session, window.observation)
-    count = window.stop_sample - window.start_sample
-    if silent_leading_window(observation, session.modal_state):
-        audio = session.render_silent_window(count)
-    else:
-        audio = session.render_window(
-            observation, window.start_sample,
-            pre_roll_samples=(window.start_sample
-                              - window.pre_roll_start_sample),
-            core_count=count)
+    audio = _pressure(session, window)
     if session.statistical_friction:
         _add_friction_activity(session, window, audio)
     writer.write_window(audio, window.start_sample)
@@ -175,6 +154,23 @@ def _render_one(session, writer, window) -> None:
     session.push_onset_count += pushes
 
 
+def _pressure(session, window):
+    from sensetwin.sensors.audio.online_pbr import render_interval
+    from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
+        without_structural_friction,
+    )
+    if session.friction_mode == "bilateral_modal":
+        return render_interval(session, window)
+    observation = without_structural_friction(session, window.observation)
+    count = window.stop_sample - window.start_sample
+    if silent_leading_window(observation, session.modal_state):
+        return session.render_silent_window(count)
+    return session.render_window(
+        observation, window.start_sample,
+        pre_roll_samples=window.start_sample - window.pre_roll_start_sample,
+        core_count=count)
+
+
 def _add_friction_activity(session, window, audio) -> None:
     from sensetwin.sensors.audio.pbr_engine.render.statistical_session import (
         render_statistical)
@@ -189,38 +185,6 @@ def _add_friction_activity(session, window, audio) -> None:
 def _check_length(session, expected) -> None:
     if session.position > expected:
         raise ValueError("streaming render exceeded episode length")
-
-
-def _require_bilateral_evidence(session, window) -> None:
-    chunks = getattr(window, "friction_chunks", ())
-    power = _maximum_friction_power(chunks)
-    if (power > 1.0e-12
-            and not getattr(window.observation, "friction_sources", ())):
-        raise ValueError(
-            "bilateral modal friction lacks measured sources "
-            f"for maximum chunk power {power!r}")
-    batch = getattr(session.renderer, "native_batch", None)
-    if hasattr(session.renderer, "native_batch") and not callable(
-            getattr(batch, "run", None)):
-        raise ValueError("bilateral modal friction requires native batch ABI")
-
-
-def _maximum_friction_power(chunks) -> float:
-    maximum = 0.0
-    for chunk in chunks:
-        maximum = max(maximum, _chunk_power(chunk))
-    return maximum
-
-
-def _chunk_power(chunk) -> float:
-    return max((_row_power(row) for row in getattr(chunk, "rows", ())),
-               default=0.0)
-
-
-def _row_power(row) -> float:
-    if isinstance(row, dict):
-        return row.get("power_w", 0.0)
-    return getattr(row, "power_w", 0.0)
 
 
 def _flush_tail(session, writer, last, expected) -> None:
@@ -247,13 +211,13 @@ def _iter_applied(reader, manifest, sinks):
         return
     from sensetwin.sensors.audio.automatic_contact_apply import (
         StreamingApplyTransformer)
-    from sensetwin.sensors.audio.automatic_contact_stream_apply import (
-        windowed_contact_reader,
-    )
+    from .replay_intervals import applied_intervals
     window = _value(manifest, "window")
     with open_observation_artifact(
             _value(manifest, "observation_path"), **window) as observation:
-        reader = windowed_contact_reader(reader, observation)
+        if hasattr(reader, "iter_batches"):
+            yield from applied_intervals(reader, observation, sinks)
+            return
         transformer = StreamingApplyTransformer(observation, reader, *sinks)
         yield from transformer.iter_windows()
 

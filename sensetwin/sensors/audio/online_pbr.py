@@ -63,26 +63,15 @@ class CausalMel:
         return self.patch.copy()
 
 
-class OnlinePBR:
-    """Apply and render the current interval once across all microphones."""
+def feature_patches(features, pressure):
+    return tuple(mel.push(channel) for mel, channel in zip(
+        features, pressure, strict=True))
 
-    def __init__(self, observer, sensors, seed, renderer=None):
-        self.observer = observer
-        self.sensors = sensors
-        self.seed = seed
-        self.previous = observer.objects()
-        self.mic = observer.microphone_frame(0.0)
-        self.index = -1
-        self.origin = None
-        self.features = tuple(
-            CausalMel(s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
-        self.session = RenderSession(
-            renderer or _renderer(), ".", channels=len(sensors))
-        cfg = observer.contacts
-        reader = SimpleNamespace(
-            cfg=cfg, manifest={"policy": cfg.runtime_policy()})
-        self.transformer = StreamingApplyTransformer(
-            None, reader, self, self)
+
+class IntervalCounts:
+    """Count interval activity without retaining telemetry."""
+
+    events = chunks = 0
 
     def write_event(self, event):
         """The capture spool owns durable evidence."""
@@ -92,57 +81,54 @@ class OnlinePBR:
         """Count applied friction without retaining rows."""
         self.chunks += 1
 
+
+class OnlinePBR(IntervalCounts):
+    """Apply and render the current interval once across all microphones."""
+
+    def __init__(self, observer, sensors, seed, renderer=None):
+        self.observer = observer
+        self.sensors = sensors
+        self.seed = seed
+        self.previous = observer.objects()
+        self.mic = observer.microphone_frame(0.0)
+        self.index = -1
+        self._pressure = None
+        self.features = tuple(
+            CausalMel(s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
+        self.session = RenderSession(
+            renderer or _renderer(), ".", channels=len(sensors))
+        cfg = observer.contacts
+        reader = SimpleNamespace(
+            cfg=cfg, manifest={"policy": cfg.runtime_policy()})
+        self.intervals = ContactIntervals(reader, self, self)
+
     def publish_initial(self):
         """Publish empty history at reset before any interval exists."""
         if self.index != -1:
             raise RuntimeError("contact clock reset without PBR reset")
         for sensor, mel in zip(self.sensors, self.features, strict=True):
-            sensor.publish_pressure_features(mel.patch)
+            sensor.publish_pressure_features(mel.patch.copy())
 
     def advance(self, batch):
         if batch is None:
             raise RuntimeError("PBR features require solved contacts")
         if batch.sample_index == self.index:
-            return
-        self._require_next(batch)
-        self._advance(self._local_batch(batch))
-
-    def _local_batch(self, batch):
-        if self.origin is None:
-            self.origin = batch.time_s - batch.duration_s
-        if abs(self.origin) < 1e-10:
-            return batch
-        return _rebase(batch, self.origin)
-
-    def _require_next(self, batch):
-        if batch.sample_index != self.index + 1:
-            raise ValueError("nonconsecutive online contact evidence")
-
-    def _advance(self, batch):
-        start = self.session.position
-        dt = batch.duration_s
-        stop = round((batch.sample_index + 1) * dt * SR)
-        if abs(batch.time_s * SR - stop) > 0.5:
-            raise ValueError("contact clock disagrees with online audio")
-        observation = self._scene(dt)
-        observed = SimpleNamespace(
-            observation=observation, start_sample=start, stop_sample=stop,
-            pre_roll_start_sample=start, sample_rate=SR)
-        i = batch.sample_index
-        window = ContactWindow(i, i + 1, i, i + 1, (batch,), i)
+            return self._pressure.copy()
         self.events = self.chunks = 0
-        # Live batches use zero-based indices without a carry batch.
-        self.transformer.first = True
-        applied = self.transformer._apply(window, observed)
-        pressure = self.session.render_core(
-            applied.observation, start, core_count=stop - start)
-        for sensor, mel, channel in zip(
-                self.sensors, self.features, pressure, strict=True):
-            sensor.publish_pressure_features(mel.push(channel))
-        self.session.position = stop
-        self.index = i
+        applied = self.intervals.apply(batch, self._scene)
+        pressure = render_interval(self.session, applied)
+        self._publish(pressure)
+        self.session.position = applied.stop_sample
+        self.index = batch.sample_index
+        self._pressure = pressure.copy()
+        return self._pressure.copy()
 
-    def _scene(self, dt):
+    def _publish(self, pressure):
+        patches = feature_patches(self.features, pressure)
+        for sensor, patch in zip(self.sensors, patches, strict=True):
+            sensor.publish_pressure_features(patch)
+
+    def _scene(self, dt, start, stop):
         objects = self.observer.objects()
         mic = self.observer.microphone_frame(dt)
         scene = self.observer.observation(
@@ -154,12 +140,103 @@ class OnlinePBR:
         return scene
 
 
+class ContactIntervals:
+    """Apply exactly one zero-based control batch at each audio boundary."""
+
+    def __init__(self, reader, events, chunks):
+        self.transformer = StreamingApplyTransformer(
+            None, reader, events, chunks)
+        self.index = 0
+        self.origin = None
+        self.start = 0
+
+    def apply(self, batch, scene):
+        i = self.index
+        if batch.sample_index != i:
+            raise ValueError("nonconsecutive online contact evidence")
+        batch = self._local_batch(batch)
+        dt = batch.duration_s
+        stop = round((i + 1) * dt * SR)
+        if abs(batch.time_s * SR - stop) > 0.5:
+            raise ValueError("contact clock disagrees with online audio")
+        observation = scene(dt, self.start, stop)
+        observed = SimpleNamespace(
+            observation=replace(observation, n_samples=stop - self.start),
+            start_sample=self.start, stop_sample=stop,
+            pre_roll_start_sample=self.start, sample_rate=SR)
+        window = ContactWindow(i, i + 1, i, i + 1, (batch,), i)
+        # A single increment never includes the preceding carry batch.
+        self.transformer.first = True
+        applied = self.transformer._apply(window, observed)
+        self.index += 1
+        self.start = stop
+        return applied
+
+    def _local_batch(self, batch):
+        if self.origin is None:
+            self.origin = batch.time_s - batch.duration_s
+        if abs(self.origin) < 1e-10:
+            return batch
+        return _rebase(batch, self.origin)
+
+
 def _rebase(batch, origin):
     """A simulation clock can continue across explicit episode resets."""
-    current = replace(batch, time_s=batch.time_s - origin)
-    forces = getattr(batch, "substep_forces", None)
-    if forces is not None:
-        times = forces["substep_time_s"] - origin
-        return replace(current, substep_forces=dict(
-            forces, substep_time_s=times))
-    return current
+    return replace(
+        batch, time_s=batch.time_s - origin,
+        member_motion=_motion(batch.member_motion, origin),
+        substep_forces=_shift(batch.substep_forces, origin),
+        contact_points=_shift(batch.contact_points, origin))
+
+
+def _motion(record, origin):
+    if record is None:
+        return None
+    members = tuple(replace(row, time_s=row.time_s - origin)
+                    for row in record.members)
+    return replace(record, time_s=record.time_s - origin, members=members)
+
+
+def _shift(rows, origin):
+    if rows is None:
+        return None
+    return dict(rows, substep_time_s=rows["substep_time_s"] - origin)
+
+
+def render_interval(session, window):
+    _require_bilateral_evidence(session, window)
+    return session.render_core(
+        window.observation, window.start_sample,
+        core_count=window.stop_sample - window.start_sample)
+
+
+def _require_bilateral_evidence(session, window) -> None:
+    chunks = getattr(window, "friction_chunks", ())
+    power = _maximum_friction_power(chunks)
+    if (power > 1.0e-12
+            and not getattr(window.observation, "friction_sources", ())):
+        raise ValueError(
+            "bilateral modal friction lacks measured sources "
+            f"for maximum chunk power {power!r}")
+    batch = getattr(session.renderer, "native_batch", None)
+    if hasattr(session.renderer, "native_batch") and not callable(
+            getattr(batch, "run", None)):
+        raise ValueError("bilateral modal friction requires native batch ABI")
+
+
+def _maximum_friction_power(chunks) -> float:
+    maximum = 0.0
+    for chunk in chunks:
+        maximum = max(maximum, _chunk_power(chunk))
+    return maximum
+
+
+def _chunk_power(chunk) -> float:
+    return max((_row_power(row) for row in getattr(chunk, "rows", ())),
+               default=0.0)
+
+
+def _row_power(row) -> float:
+    if isinstance(row, dict):
+        return row.get("power_w", 0.0)
+    return getattr(row, "power_w", 0.0)

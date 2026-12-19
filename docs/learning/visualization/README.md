@@ -4,13 +4,16 @@ One-sentence responsibility: turn recorded or same-run causal observations and a
 
 ## Contact replay
 
+`replay_intervals.py` joins each archived increment with the current scene and listener endpoints for the [shared interval clock](../../sensors/audio/README.md#shared-contact-evidence). When the capture binds an observation digest, replay rejects a different scene. Archive chunk sizes and export overlap settings do not alter this sequence. Compare pressure before PCM conversion and compare causal Log-Mel with identical channel order and feature dimensions. A different renderer precision can consume the same evidence in a fresh session. Exact equality is expected only with matching deterministic computation.
+
 Replay and same-run export align the observation clock and contact evidence before requesting [contact audio](../../sensors/audio/README.md#contact-audio). Automatic-contact finalization checks the entire archive against the [strict capture requirements](../../sensors/audio/README.md#shared-contact-evidence) before rendering, including for a supplied apply manifest. Measured empty intervals can yield a silent recording. A failed render must leave the published product intact.
 
 ```mermaid
 flowchart LR
     D[Recording] --> V[Finalization]
     R[Runtime] --> V
-    V --> A[Audio] -->|validated pressure| W[Atomic WAV publication]
+    V -->|one control interval| A[Audio] -->|validated pressure| W[Atomic WAV publication]
+    A -->|pressure before encoding| M[Causal Log-Mel comparison]
 ```
 
 ## Source ownership

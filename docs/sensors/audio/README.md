@@ -6,6 +6,8 @@ The audio tier turns contact evidence into listener pressure and causal Log-Mel 
 
 ### Shared contact evidence
 
+Online sensing and automatic replay share the interval clock and application state in `online_pbr.py`. They translate the capture clock into episode time without modifying the evidence, use the two observed boundary poses and advance one control interval per render. Sample boundaries round cumulative time at 48 kHz. A repeated live read returns the last pressure block without advancing either the renderer or the causal Log-Mel overlap. A new episode requires a fresh session.
+
 The audio tier owns automatic contact batches, evidence validation and replay. General collect and Sim-26 retain their own scene setup. Both can supply the same physical increments through the simulation adapter, which owns solver conventions and timing.
 
 ```mermaid
