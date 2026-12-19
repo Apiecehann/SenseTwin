@@ -2,6 +2,20 @@
 
 `sensetwin.envs.sim2real_bench` owns the 26 Bench task definitions and the native batch environment that executes them. A task definition supplies scene assets, episode sampling, success semantics, scripted demonstration behavior and sensor metadata. `BenchmarkEnv` owns the live scene, robot state, observations, actions, partial resets, success latches and episode records.
 
+## Blind pouring
+
+The single-world pouring task owns one fixed-mass position-based fluid (PBF) simulation. Newton supplies vessel motion through one-way coupling. The water reacts to the moving walls and gravity, with no reaction force on the arm. Particle centres inside the cup bore determine retained volume, so the measured prefill is quantized to the nearest particle. The expert anticipates residual flow by counting water that has already left the pitcher. Spillage can make it return too early and fail the task.
+
+```mermaid
+flowchart LR
+    N[Newton vessel poses] -->|Physics interval| P[PBF water]
+    P --> M[Geometric volume observations]
+    P -->|Optional| V[Water surface]
+    M --> E[Expert wrist motion] --> N
+    M -->|Retained volume and net gain| S[Success]
+    N -->|Pitcher orientation| S
+```
+
 ## Contact materials
 
 Bench task definitions associate material profiles with each object’s collision shapes. The hanging task starts with a ceramic mug and a wooden rack. The initial mixed rolling resistance length of 0.05 mm is an engineering target for this pair. Task assembly provides collider settings to [simulation](../../sim/README.md#solved-contact-work) and [pair strikes and work](audio_events.md) to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
