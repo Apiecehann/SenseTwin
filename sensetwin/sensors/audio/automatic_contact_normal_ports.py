@@ -65,7 +65,7 @@ def _resolve(data, point, scenes, registry, policy, ports):
     if _unloaded(data, point.ordinal):
         return None
     placed = _world_ports(ports, point.world, scene, policy)
-    return _match(data, point, scene.frame, placed, pair, policy)
+    return _match(data, point, scene, placed, pair, policy)
 
 
 def _unloaded(data, index):
@@ -117,8 +117,18 @@ def _placed(objects, policy):
                                                        group_frame=None)))
 
 
-def _match(data, point, frame, ports, pair, policy):
-    first, second = (ports.get(name) for name in pair)
+def _available(scene, ports, name, shape):
+    owners = getattr(scene, "bearing_owners", None)
+    options = ports.get(name, ())
+    if not owners:
+        return options
+    return tuple(p for p in options if owners.get(p.name, shape) == shape)
+
+
+def _match(data, point, scene, ports, pair, policy):
+    frame = scene.frame
+    first, second = (_available(scene, ports, name, shape)
+                     for name, shape in zip(pair, point.shapes, strict=True))
     if not first or not second:
         raise ValueError("missing bilateral support ports")
     i = point.ordinal

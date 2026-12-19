@@ -4,6 +4,7 @@ from dataclasses import replace
 from types import MappingProxyType
 
 from . import automatic_contact_point_motion as measured
+from .automatic_contact_bearings import prepare, stationary_scene
 from .automatic_contact_pose_track import step_poses
 from .automatic_contact_point_stream import render_point_interval
 from .automatic_contact_poses import _frame, _member_poses
@@ -65,16 +66,18 @@ def _placements(first, scene, objects):
 
 def render_observed_interval(batch, observation, *, previous=None,
                              confirmations=None, microphones=None,
-                             component_cache=None, observation_start_s=None):
+                             component_cache=None, observation_start_s=None,
+                             bearing_meshes=None):
     """Render the selected world from its own applied capture evidence.
 
     Supply the absolute observation origin for local constraint records.
     Explicit microphones select a separate stationary diagnostic readout.
+    Optional bearing_meshes maps shape IDs to aligned BearingMesh assets.
     Pass the last accepted step to continue, or None to start at rest.
     """
     scenes = observed_scenes(
         observation, component_cache=component_cache, microphones=microphones,
-        observation_start_s=observation_start_s)
+        observation_start_s=observation_start_s, bearing_meshes=bearing_meshes)
     if previous is not None:
         _same_world(previous.normals.binding.context,
                     observation.point_bindings[0].context)
@@ -84,7 +87,7 @@ def render_observed_interval(batch, observation, *, previous=None,
 
 
 def observed_scenes(observation, *, microphones=None, component_cache=None,
-                    observation_start_s=None):
+                    observation_start_s=None, bearing_meshes=None):
     """Compile all connected components including disconnected quiet ones."""
     bindings = observation.point_bindings
     if not bindings:
@@ -95,8 +98,9 @@ def observed_scenes(observation, *, microphones=None, component_cache=None,
     microphones = _receivers(observation, microphones)
     objects, shapes = _stationary(observation.group_objects, bindings, frame)
     _constraints(observation, observation_start_s)
+    objects, owners = prepare(objects, shapes, bindings, frame, bearing_meshes)
     plan = _compile(observation, objects, component_cache)
-    scene = Scene(plan, frame, MappingProxyType(shapes), microphones)
+    scene = stationary_scene(plan, frame, shapes, microphones, owners)
     return {context.world: scene}
 
 
