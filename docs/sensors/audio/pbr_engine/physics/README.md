@@ -1,5 +1,9 @@
 # Physics compilation
 
+## Robot vibration
+
+`robot.py` solves [coupled robot vibration](robot.md) at a fixed posture. `robot_drive.py` identifies and evaluates internal forces from drive evidence.
+
 ## Local soft response
 
 `soft_response.py` evolves one compliant patch per interaction. Its strain, unloading, slip and fracture drives are independent statistical bending responses. Separating friction from crumpling follows the distinction in [An, James and Marschner](https://research.cs.cornell.edu/Sound/cloth/). The following reduced model is a project approximation.

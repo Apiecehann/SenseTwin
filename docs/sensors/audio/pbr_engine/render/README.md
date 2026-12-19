@@ -1,5 +1,13 @@
 # Pressure rendering
 
+[String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field.
+
+The standalone [robot vibration solve](../physics/robot.md) supplies signed surface velocities for exterior field evaluation. The observation slot remains silent and has no automatic dispatch.
+
+## Particle sources
+
+The optional [particle source renderer](physics.md#particle-sources) consumes SI contact intervals from a single physical system and independent acoustic reference observations. `particle_sources.py` partitions available work, `particle_calibration.py` estimates emission statistics and `particle_stream.py` returns causal one-metre pressure and event evidence. The caller owns contact extraction, calibration provenance, physical system matching and listener projection. Use a single stream per system and exclude these contacts from other voices.
+
 ## Local soft response
 
 The producer assigns a vibration share of each point's dissipative sliding work. Other banks and friction-driven vents can use the remainder subject to the joint check. The uniform patch mode receives the signed projection across points, while opposing motion dissipates the unresolved share.
