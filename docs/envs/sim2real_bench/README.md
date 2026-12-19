@@ -4,17 +4,20 @@
 
 ## Blind pouring
 
-The single-world pouring task owns one fixed-mass position-based fluid (PBF) simulation. Newton supplies vessel motion through one-way coupling. The water reacts to the moving walls and gravity, with no reaction force on the arm. Particle centres inside the cup bore determine retained volume, so the measured prefill is quantized to the nearest particle. The expert anticipates residual flow by counting water that has already left the pitcher. Spillage can make it return too early and fail the task.
+The single-world pouring task owns one fixed-mass position-based fluid (PBF) simulation. Newton supplies vessel motion through one-way coupling. The water reacts to the moving walls and gravity, with no reaction force on the arm. Particle centres inside the cup bore determine retained volume, so the measured prefill is quantized to the nearest particle. The expert begins returning before the measured cup volume reaches the target to allow for residual flow. Spillage and delayed inflow can still cause failure.
 
 ```mermaid
 flowchart LR
     N[Newton vessel poses] -->|Physics interval| P[PBF water]
+    P -->|Optional borrowed device arrays| R[Substep observer]
     P --> M[Geometric volume observations]
     P -->|Optional| V[Water surface]
     M --> E[Expert wrist motion] --> N
     M -->|Retained volume and net gain| S[Success]
     N -->|Pitcher orientation| S
 ```
+
+The observer sees the same particle identities before and after each fluid step, with vessel motion, occupancy and per-projection wall displacements. The arrays are read-only for consumers and valid only during the callback. The solver has no separate wall friction, entrainment or independent energy-loss measurement. Net velocity change includes gravity, pressure and viscosity and cannot stand in for a measured dissipative wall impulse.
 
 ## Contact materials
 
