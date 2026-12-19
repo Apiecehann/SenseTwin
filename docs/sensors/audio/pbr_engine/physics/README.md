@@ -528,13 +528,19 @@ flowchart LR
     R --> L[Own available work including opening compression for normal]
     L --> P[Nonnegative output cap per mechanism]
     M[Shared structural solve] -->|Signed modal work| J
-    M -->|Positive work per bank and mechanism| P
+    M --> F{Verified compressive pair without storage, original prescribed response and no direct air?}
+    F -->|Yes| T[Signed bank sum per pair and mechanism]
+    T --> P
+    F -->|No| G[Positive work per bank and mechanism]
+    G --> P
     A[Direct air and closing compression] --> P
     A --> J
     J & P --> V[Require all balances]
 ```
 
-Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Positive modal contributions, direct air and closing contact storage spend that cap together. A verified modal release enters the signed joint balance and cannot enlarge an output cap. Friction has no contact storage here. A rigid friction return allows zero positive friction output unless the local geometric test below certifies a modal residual. The structural solve determines vibration direction independently of input accounting.
+Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Modal output, direct air and closing contact storage spend that cap together, subject to the [normal unloading exception](#continuous-pair-passivity). Friction has no contact storage here. A rigid friction return allows zero positive friction output unless the local geometric test below certifies a modal residual.
+
+Under the same prescribed traction one bank can do work on another in the same substep. Only the net output of that mechanism spends its cap. The joint balance counts each signed contribution once. The transfer creates no additional credit for another mechanism, pair or later step. Proposed drives still pay for each positive bank contribution separately.
 
 These output caps are conservative sufficient conditions. For a bank serving a coupled interaction, opposite signed contributions within each physical interaction exchange work directly. The sum of net withdrawals across interactions must fit the bank's opening energy. This additional safeguard excludes transfers that would rely on another interaction replenishing that bank within the step. The coupled joint inequality, withdrawal limit and unqualified output caps reject any positive residual after accurate summation. The existing relative cancellation allowance still applies to the measured modal identity and independent checks.
 

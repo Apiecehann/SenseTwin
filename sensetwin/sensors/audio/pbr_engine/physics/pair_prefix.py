@@ -1,7 +1,7 @@
 """Continuous passivity of attested, compressively loaded shape pairs."""
 
 from dataclasses import replace
-from math import fsum, isfinite, nextafter
+from math import fsum, inf, nextafter
 
 from .stalled_translation import allowance
 
@@ -71,14 +71,23 @@ def _compressed(force, normal, index):
 
 def _charge(checks, solve, prior, fixed):
     key = solve.interaction
-    if not isfinite(prior) or prior < 0.:
+    if not 0. <= prior < inf:
         raise ValueError("invalid opening pair balance")
     joint = checks[key, "joint"]
-    if prior:
-        _current_limits(checks, solve, joint, fixed)
+    _current_limits(checks, solve, prior, fixed)
+    if fixed:
+        _paired_caps(checks, key)
     terms = (*joint.signed, -prior)
     checks[key, "joint"] = joint._replace(signed=terms)
     return _remainder(terms)
+
+
+def _paired_caps(checks, key):
+    # Keep the individual terms for a single accurate sum with rigid work.
+    for name in ("normal", "friction"):
+        cap = checks[key, name]
+        checks[key, name] = cap._replace(
+            signed=cap.signed + cap.positive, positive=())
 
 
 def _remainder(terms):
@@ -89,7 +98,9 @@ def _remainder(terms):
     return amount
 
 
-def _current_limits(checks, solve, joint, fixed):
+def _current_limits(checks, solve, prior, fixed):
+    if not prior:
+        return
     key = solve.interaction
     normal = fsum(p.signed_work_j[0] for p in solve.points)
     if fixed and normal > 0.:
@@ -97,7 +108,7 @@ def _current_limits(checks, solve, joint, fixed):
         cap = checks[key, "normal"]
         checks[key, "normal"] = cap._replace(positive=())
         return
-    _limit_additions(checks, key, joint)
+    _limit_additions(checks, key, checks[key, "joint"])
 
 
 def _limit_additions(checks, key, joint):

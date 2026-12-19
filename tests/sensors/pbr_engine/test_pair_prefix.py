@@ -18,7 +18,7 @@ from test_native_parity import native_lib
 from test_point_trial import _bind, _data, _row, scene
 from sensetwin.sensors.audio.pbr_engine.core.point_binding import CoupledSolve
 from test_geometry_tolerance import UP, attach, candidate, capture
-from test_prefix_balance import A, B, EMPTY, LEFT, bind, trial
+from test_prefix_balance import A, B, EMPTY, LEFT, RIGHT, bind, trial
 
 
 def step(i, normal, slide=0., pair=A, force=-1.):
@@ -140,6 +140,36 @@ def test_one_returning_point_cannot_override_net_loading():
     claim = trial(banks=((LEFT, modal),))
     with pytest.raises(Infeasible, match="normal"):
         advance(state, data, measured(claim, Prescribed(), state, data))
+
+
+def _transfer(outgoing, incoming, prior=()):
+    state = State(0., ((LEFT, 1.), (RIGHT, 0.)), unallocated=prior)
+    data = step(0., -.5)
+    left = Modal(1. + sum(outgoing), 0., 0., ((A, outgoing),))
+    right = Modal(sum(incoming), 0., 0., ((A, incoming),))
+    claim = trial(banks=((LEFT, left), (RIGHT, right)))
+    return state, data, measured(claim, Prescribed(), state, data)
+
+
+@pytest.mark.parametrize("prior", [(), ((A, 1.),)])
+def test_prescribed_transfer_only_within_current_friction(prior):
+    args = _transfer(Work(0., -.25), Work(0., .25), prior)
+    state, data, claim = args
+    result = advance(*args)
+    assert result.unallocated == ((A, .5 + dict(prior).get(A, 0.)),)
+    with pytest.raises(Infeasible, match="friction"):
+        advance(state, data, replace(claim))
+    with pytest.raises(Infeasible, match="friction"):
+        advance(*_transfer(Work(-.25, 0.), Work(0., .25), prior))
+    with pytest.raises(Infeasible, match="friction"):
+        advance(*_transfer(Work(0., -.25), Work(0., .375), prior))
+
+
+def test_prescribed_transfer_normal_loading():
+    result = advance(*_transfer(Work(-.25, 0.), Work(.75, 0.)))
+    assert result.unallocated == ((A, 0.),)
+    with pytest.raises(Infeasible, match="normal"):
+        advance(*_transfer(Work(-.25, 0.), Work(1., 0.), ((A, 1.),)))
 
 
 def test_mixed_unloading_preserves_friction_cap_and_joint_balance():
