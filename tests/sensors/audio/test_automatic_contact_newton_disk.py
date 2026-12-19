@@ -28,6 +28,7 @@ def scene(monkeypatch, tmp_path, request):
         builder.add_ground_plane()
         builder.begin_world()
         _box(builder, 0.099)
+        _box(builder, 2.)
         builder.end_world()
         model = builder.finalize(device="cpu")
         manager = _Manager(model)
@@ -91,11 +92,11 @@ def _runtime(manager, root, capacity):
         capture_substeps=True, substep_force_capacity=capacity)
     assert recorder.bind_ready()
     recorder.seek_acoustic_clock(0., 0)
-    ground, box = recorder.shape_labels
+    ground, box, quiet = recorder.shape_labels
     cfg = AutomaticContactCfg(
-        shape_members={box: "box"},
-        body_members={recorder.body_labels[0]: "box"},
-        body_to_member={"box": {}}, external_shapes=(ground,),
+        shape_members={box: "box", quiet: "quiet"},
+        body_members=dict(zip(recorder.body_labels, ("box", "quiet"))),
+        body_to_member={"box": {}, "quiet": {}}, external_shapes=(ground,),
         external_radii_m={ground: 1.0}, capture_substeps=True,
         summary_capacity=8, impact_run_capacity=8,
         substep_force_capacity=capacity)
@@ -218,3 +219,68 @@ def test_newton_wrong_control_duration_rejected(scene, tmp_path):
         runtime.capture(manager, 2 * DT, 2 * DT)
     assert runtime.live_batch() is None
     assert not list(tmp_path.iterdir())
+
+
+def _bound(batch, registry):
+    from sensetwin.sensors.audio.automatic_contact_model import (
+        AutomaticContactPolicy,
+    )
+    from sensetwin.sensors.audio.automatic_contact_point_binding import (
+        bind_window,
+    )
+    from sensetwin.sensors.audio.automatic_contact_point_context import (
+        with_context,
+    )
+
+    bindings = bind_window((batch,), (), {})
+    policy = AutomaticContactPolicy(derive_geometry_limits=False)
+    ports = SimpleNamespace(authored=())
+    binding, = with_context(bindings, (batch,), registry, policy, ports)
+    return binding
+
+
+def test_silent_motion_and_frozen_pose_clock(scene, tmp_path):
+    from dataclasses import replace
+    from sensetwin.sensors.audio.automatic_contact_pose_track import step_poses
+
+    manager, runtime = scene
+    before = manager.state.body_q.numpy().copy()
+    _step(manager, in_place=True)
+    middle = manager.state.body_q.numpy().copy()
+    _step(manager)
+    runtime.capture(manager, 2 * DT, 2 * DT)
+    batch = runtime.live_batch()
+    registry = runtime.resolved_registry
+    live = _bound(batch, registry)
+    path = tmp_path / "automatic_contacts.npz"
+    runtime.save(path)
+    replay, = open_automatic_contacts(path).iter_batches()
+    require_lossless(batch, replay)
+    saved = _bound(replay, registry)
+    assert len(batch.contact_body_poses) == 1
+    assert before[1, 2] != middle[1, 2]
+    assert len(live.context.event_body_poses) == 2
+    batch.contact_points["body_pose_pre"][:] = 0
+    for binding in (live, saved):
+        for step, want in zip(binding.clock, (before, middle), strict=True):
+            poses = step_poses(binding, step)
+            assert [p.body_id for p in poses] == [0, 1]
+            np.testing.assert_array_equal(
+                [p.position_world_m for p in poses], want[:, :3])
+    with pytest.raises(ValueError, match="foreign pose step"):
+        step_poses(live, saved.clock[0])
+    early = replace(live.clock[0], end_s=DT / 2)
+    with pytest.raises(ValueError, match="clock mismatch"):
+        step_poses(replace(live, clock=(early,)), early)
+    missing = replace(replay, event_body_poses=replay.event_body_poses[:1])
+    with pytest.raises(ValueError, match="control endpoint poses"):
+        _bound(missing, registry)
+    replay.contact_points["body_pose_pre"][1, 1] = before[1]
+    with pytest.raises(ValueError, match="inconsistent solve evidence"):
+        _bound(replay, registry)
+    replay.contact_points["body_pose_pre"] = before[None]
+    with pytest.raises(ValueError, match="pose layout"):
+        _bound(replay, registry)
+    del replay.contact_points["body_pose_pre"]
+    with pytest.raises(ValueError, match="missing step poses"):
+        _bound(replay, registry)

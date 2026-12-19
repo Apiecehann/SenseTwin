@@ -24,7 +24,16 @@ def record(owner, poses):
         owner._frames = allocate(owner, count)
     if not count:
         return
-    if owner._frames.shape[1] != count:
-        raise ValueError("changed Newton pose inventory")
+    _check_count(owner._frames, count)
     wp.launch(_record, dim=count, device=owner.device,
               inputs=[owner.current_substep, poses, owner._frames])
+
+
+def _check_count(frames, count):
+    if frames.shape[1] != count:
+        raise ValueError("changed Newton pose inventory")
+
+
+def drain(frames, steps, evidence):
+    if steps and frames is not None:
+        evidence["body_pose_pre"] = frames[:steps].numpy().copy()

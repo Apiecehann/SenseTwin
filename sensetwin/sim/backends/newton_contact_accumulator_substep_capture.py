@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import warp as wp
 
-from .newton_contact_pose_track import record
+from .newton_contact_pose_track import drain, record
 from . import newton_contact_accumulator_substeps as substeps
 from . import newton_contact_accumulator_points as points
 from .newton_contact_accumulator_records import PairSubstepForces
@@ -88,8 +88,7 @@ class SubstepCaptureMixin:
         if overflow:
             return PairSubstepForces({}, True, count, count)
         evidence = points.drain(self._points, steps, self._faces)
-        if steps and self._frames is not None:
-            evidence["body_pose_pre"] = self._frames[:steps].numpy().copy()
+        drain(self._frames, steps, evidence)
         return self._records(count, evidence)
 
     def _records(self, count, evidence):

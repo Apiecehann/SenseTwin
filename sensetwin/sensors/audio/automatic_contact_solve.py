@@ -18,7 +18,7 @@ def seal(data):
 def _checksum(data):
     digest = sha256()
     fields = data.keys() - {"solve_checksum", "captured_counts"}
-    if not np.any(data["solve_sequence"] != -1):
+    if "body_pose_pre" not in data and np.all(data["solve_sequence"] == -1):
         fields = {"solve_sequence", "solver_row"}
     for name in sorted(fields):
         column = data[name]

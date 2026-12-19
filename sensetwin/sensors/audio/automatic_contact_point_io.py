@@ -99,12 +99,22 @@ def write_points(path, factory, header, writer, present):
 def _write_stream(path, batches, header):
     cursor = PointCursor()
     modes = set()
+    tracks = set()
     with ZipFile(path, "a") as archive:
         with archive.open(_MEMBER, "w", force_zip64=True) as stream:
             for batch in batches:
                 _write(stream, cursor.accept(batch).contact_points)
                 modes.add("solve_checksum" in batch.contact_points)
+                tracks.add("body_pose_pre" in batch.contact_points)
     _declare_solves(modes, header)
+    _declare_tracks(tracks, header)
+
+
+def _declare_tracks(tracks, header):
+    if len(tracks) > 1:
+        raise ValueError("mixed pose evidence in archive")
+    if True in tracks:
+        header["step_poses"] = 1
 
 
 def _declare_solves(modes, header):
@@ -130,7 +140,8 @@ def _write(stream, data):
 
 
 def _declared(manifest):
-    return "point_stream" in manifest or "mjwarp_solves" in manifest
+    return not {"point_stream", "mjwarp_solves", "step_poses"}.isdisjoint(
+        manifest)
 
 
 def _solve_version(manifest):
@@ -145,6 +156,9 @@ class PointReader(PointCursor):
         super().__init__()
         self.stream = None
         self.solves = _solve_version(manifest)
+        self.tracks = manifest.get("step_poses")
+        if self.tracks not in (None, 1):
+            raise ValueError("unsupported step pose evidence")
         self.counts = manifest.get("point_counts", False)
         count = archive.namelist().count(_MEMBER)
         if not count and not _declared(manifest):
@@ -178,11 +192,16 @@ class PointReader(PointCursor):
         return replace(batch, contact_points=data)
 
     def _checked(self, batch, data):
+        self._track(data)
         if bool(self.solves) != ("solve_checksum" in data):
             raise ValueError("missing or undeclared solve provenance")
         if self.counts and "captured_counts" not in data:
             raise ValueError("missing captured point counts")
         return self.accept(replace(batch, contact_points=data))
+
+    def _track(self, data):
+        if bool(self.tracks) != ("body_pose_pre" in data):
+            raise ValueError("missing or undeclared step poses")
 
     def finish(self):
         if self.stream is not None and self.stream.read(1):

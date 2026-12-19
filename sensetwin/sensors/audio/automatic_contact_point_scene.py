@@ -3,6 +3,7 @@
 from dataclasses import replace
 from types import MappingProxyType
 
+from .automatic_contact_pose_track import step_poses
 from .automatic_contact_point_stream import render_point_interval
 from .automatic_contact_poses import _frame, _member_poses
 from .newton_contact import GroupFrame
@@ -96,7 +97,7 @@ def _located(objects, first, frame, binding):
     try:
         context = _context(binding)
         _same_world(first, context)
-        return _placement(objects, context, frame)
+        return _placement(objects, binding, frame)
     except ValueError as exc:
         raise ValueError(f"capture {binding.sample_index} {exc}") from exc
 
@@ -108,18 +109,31 @@ def _same_world(first, context):
         raise ValueError("changed identity registry")
 
 
-def _placement(objects, context, frame):
+def _placement(objects, binding, frame):
+    context = binding.context
     registry = _local_registry(context)
     names = {item.id for item in objects}
     if not names or names != set(registry.body_members.values()):
         raise ValueError("incomplete acoustic member inventory")
     shapes = _shapes(context, registry)
-    current = _place(objects, context, registry, frame,
-                     context.contact_body_poses)
+    current = _opening(binding, objects, registry, frame)
     final = _place(objects, context, registry, frame, context.event_body_poses)
     if current != final:
         raise ValueError("moving members within capture")
     return current, shapes
+
+
+def _opening(binding, objects, registry, frame):
+    context = binding.context
+    if "body_pose_pre" not in binding.contact_points():
+        return _place(objects, context, registry, frame,
+                      context.contact_body_poses)
+    frames = (_place(objects, context, registry, frame,
+                     step_poses(binding, step)) for step in binding.clock)
+    opening = next(frames)
+    if any(value != opening for value in frames):
+        raise ValueError("moving members within capture")
+    return opening
 
 
 def _belongs(worlds, index, world):

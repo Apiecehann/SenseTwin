@@ -12,7 +12,8 @@ class SubstepSidecarMixin:
 
         forces = _required_forces(summary)
         forces = _bind_sequence(forces, batch, self._last_batch,
-                                self.sample_index, summary.substep_count)
+                                self.sample_index, summary.substep_count,
+                                self.resolved_registry)
         if self._substep_writer is None:
             self._substep_writer = ContactSubstepWriter(self._substep_root)
         self._substep_writer.append(forces)
@@ -40,7 +41,7 @@ def _required_forces(summary):
     return forces
 
 
-def _bind_sequence(forces, batch, previous, index, count):
+def _bind_sequence(forces, batch, previous, index, count, registry=None):
     from dataclasses import replace
     from types import SimpleNamespace
     import numpy as np
@@ -62,7 +63,10 @@ def _bind_sequence(forces, batch, previous, index, count):
     control = SimpleNamespace(
         sample_index=batch.sample_index, capture_sequence=sequence,
         time_s=batch.time_s, duration_s=batch.duration_s,
+        event_body_poses=getattr(batch, "event_body_poses", None),
         dropped_samples=batch.dropped_samples, contact_points=points)
+    from .automatic_contact_pose_track import select
+    select(points, registry)
     seal(points)
     validate_increment(
         control, sample_index=index, start_s=start, substeps=count)

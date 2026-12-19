@@ -58,8 +58,8 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
             if self._last_batch.time_s == time_s:
                 return self._last_batch
         batch = self.recorder.read(manager, time_s, duration_s)
-        batch = self._with_pair_summaries(batch, time_s)
         self._resolve(batch)
+        batch = self._with_pair_summaries(batch, time_s)
         batch = self._with_motion(manager, batch, time_s)
         self._append(batch)
         self.sample_index += 1

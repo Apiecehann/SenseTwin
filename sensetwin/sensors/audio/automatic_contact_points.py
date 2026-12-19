@@ -30,6 +30,8 @@ def validate_increment(batch, *, sample_index, start_s, substeps):
     _columns(data, POINT_IDS, (count,), (np.int32,))
     _columns(data, POINT_VECTORS, (count, 3), (np.float32, np.float64))
     _geometry(data)
+    from .automatic_contact_pose_track import validate_track
+    validate_track(batch, data, substeps)
     validate_solve(data, count)
     return batch
 
