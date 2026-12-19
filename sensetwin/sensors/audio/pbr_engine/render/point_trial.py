@@ -8,8 +8,9 @@ import numpy as np
 
 from ..core.constants import SR
 from ..physics.admissible_solve import Family, solve
+from ..physics.modal_transfer import retain, transfer
 from ..physics.prefix_balance import Contact, State, Trial, advance
-from .friction_batch import _ForcedWindow, _forced_job, _mechanical_signature
+from .friction_batch import _ForcedWindow, _forced_job
 from .modal_energy_native import _resistance
 from .point_wrench import original_rows, projection
 from .rigid.pulse import _native_modes, _native_quad
@@ -45,11 +46,10 @@ def _inventory(scenes):
 
 def _register(world, item, basis, members):
     names = tuple(sorted(member.id for member in item.group.members))
-    signature = _mechanical_signature(item.compiled.bank)
-    key = world, repr((item.group.id, names, signature))
+    key = world, repr((item.group.id, names))
     if key in basis:
         raise ValueError("duplicate physical bank")
-    basis[key] = item.compiled
+    basis[key] = retain(item.compiled)
     _assign(world, names, members, key, item.compiled)
 
 
@@ -66,15 +66,12 @@ def _opening(step, basis, previous):
         initial = {k: np.zeros((2, len(c.bank.mass_kg)))
                    for k, c in basis.items()}
         return state, initial
-    _same_basis(previous, basis)
-    return previous.state, previous.measurement.terminal
-
-
-def _same_basis(previous, basis):
     if previous.basis.keys() != basis.keys():
         raise ValueError("changed mechanical bank")
-    if any(previous.basis[k] is not c for k, c in basis.items()):
-        raise ValueError("unsupported basis change")
+    terminal = previous.measurement.terminal
+    initial = {k: transfer(previous.basis[k], c, terminal[k])
+               for k, c in basis.items()}
+    return previous.state, initial
 
 
 def _sample(time):

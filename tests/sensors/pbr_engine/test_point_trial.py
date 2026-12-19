@@ -159,7 +159,9 @@ def test_bank_collision_and_basis_rejection(native_lib, scene):
         _run(native_lib, replace(scene, plan=duplicate), _data())
     first = _run(native_lib, scene, _data())
     group, = plan.groups
-    other = replace(group, compiled=replace(group.compiled))
+    bank = group.compiled.bank
+    altered = replace(bank, rt60_s=bank.rt60_s * 2.)
+    other = replace(group, compiled=replace(group.compiled, bank=altered))
     changed = replace(scene, plan=replace(plan, groups=(other,)))
     with pytest.raises(ValueError, match="basis change"):
         _run(native_lib, changed, _data(), previous=first)
