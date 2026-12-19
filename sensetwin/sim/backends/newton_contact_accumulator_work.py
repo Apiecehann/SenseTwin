@@ -44,12 +44,18 @@ def resistance(force: wp.vec3, torque: wp.vec3, normal: wp.vec3,
 
 
 @wp.func
+def motion(a: int, b: int, point: wp.vec3, bodies: I32, poses: Xform,
+           twists: Spatial, com: V3):
+    velocity = _velocity(bodies[a], point, poses, twists, com)
+    velocity -= _velocity(bodies[b], point, poses, twists, com)
+    return velocity, _relative_angular_velocity(a, b, bodies, twists)
+
+
+@wp.func
 def point_evidence(a: int, b: int, point: wp.vec3, wrench: wp.spatial_vector,
                    original_a: int, bodies: I32, poses: Xform,
                    twists: Spatial, com: V3):
-    velocity = _velocity(bodies[a], point, poses, twists, com)
-    velocity -= _velocity(bodies[b], point, poses, twists, com)
-    angular = _relative_angular_velocity(a, b, bodies, twists)
+    velocity, angular = motion(a, b, point, bodies, poses, twists, com)
     torque = wp.spatial_bottom(wrench)
     if a != original_a:
         torque = -torque

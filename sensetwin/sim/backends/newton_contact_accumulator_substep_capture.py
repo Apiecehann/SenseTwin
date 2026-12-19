@@ -15,6 +15,14 @@ from .newton_contact_accumulator_substep_staging import SubstepForceStaging
 class SubstepCaptureMixin:
     """Generate pair-substep records without per-substep host sync."""
 
+    def _post_twists(self, before, after):
+        if not self.capture_substeps:
+            return None
+        post = getattr(after, "body_qd", None)
+        if getattr(post, "shape", None) != before.body_qd.shape:
+            raise ValueError("expected matching post-step body_qd")
+        return post
+
     def _allocate_substeps(self):
         self._substep_arrays = {
             name: wp.zeros(self.substep_force_capacity, dtype=dtype,

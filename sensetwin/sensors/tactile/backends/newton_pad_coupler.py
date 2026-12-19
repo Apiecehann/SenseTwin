@@ -104,7 +104,7 @@ def manager_class() -> Any:
                     capture_solved_contacts,
                 )
                 capture_solved_contacts(
-                    state_in, substep_dt,
+                    state_in, substep_dt, state_post=state_out,
                     solver=cls._entry_solvers.get(ENTRY_RIGID))
 
             @classmethod

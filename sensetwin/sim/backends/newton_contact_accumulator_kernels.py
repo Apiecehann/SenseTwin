@@ -57,7 +57,7 @@ def accumulate_pair_rows(
     overflowed: I32, dropped_rows: I32, out_substep_impulse: F32,
     invalid_count: I32, invalid_row: I32, invalid_world: I32,
     invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
-    com: V3, evidence: SolverEvidence, table: PointTable,
+    com: V3, evidence: SolverEvidence, table: PointTable, post: Spatial,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     tangent: V3, work: V3, weighted: V3, first_positive_row: I32,
 ):
@@ -81,7 +81,7 @@ def accumulate_pair_rows(
     torque, velocity, angular = work_ops.point_evidence(
         a, b, point, forces[i], shapes_a[i], shape_body, body_q, body_qd, com)
     record(table, i, world, a, b, shape_body, point, normal,
-           force, torque, velocity, angular)
+           force, torque, velocity, angular, body_q, post, com)
     impulse, shear, loss, speeds = work_ops.resistance(
         force, torque, normal, velocity, angular, dt)
     wp.atomic_add(out_substep_impulse, slot, impulse)

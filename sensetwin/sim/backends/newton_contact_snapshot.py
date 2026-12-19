@@ -267,7 +267,7 @@ def preserve_solved_contact_pre_step(state_pre):
         recorder.preserve_pre_step(state_pre)
 
 
-def capture_solved_contacts(state_pre, dt, *, solver=None):
+def capture_solved_contacts(state_pre, dt, *, solver=None, state_post=None):
     """Capture through the active manager's rigid solver, if installed."""
     manager = resolve_symbol("NewtonManager")[0]
     recorder = getattr(manager, "automatic_contact_recorder", None)
@@ -276,9 +276,8 @@ def capture_solved_contacts(state_pre, dt, *, solver=None):
     state_pre = _capture_state(recorder, state_pre)
     solver = solver or _rigid_solver(manager)
     solver.update_contacts(recorder.solved, state_pre)
-    evidence = solver_evidence(solver)
-    options = {} if evidence is None else dict(evidence=evidence)
-    recorder.capture(recorder.solved, state_pre, dt, **options)
+    recorder.capture(recorder.solved, state_pre, dt, state_post=state_post,
+                     evidence=solver_evidence(solver))
 
 
 def _capture_state(recorder, state_pre):

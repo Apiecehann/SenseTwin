@@ -84,6 +84,13 @@ def test_the_before_hook_writes_springs_before_the_step(monkeypatch: Any) -> Non
 def test_the_after_hook_reads_the_solved_state(monkeypatch: Any) -> None:
     """The load meter must read the state the solve produced, not the one it was handed."""
     manager = newton_audio_coupler.manager_class()
+    from sensetwin.sim.backends import newton_contact_snapshot as snapshot
+
+    captured = []
+    monkeypatch.setattr(
+        snapshot, "capture_solved_contacts",
+        lambda before, dt, **kwargs:
+        captured.append((before, dt, kwargs["state_post"])))
     seen: list[Any] = []
     monkeypatch.setattr(
         newton_audio_coupler,
@@ -98,4 +105,5 @@ def test_the_after_hook_reads_the_solved_state(monkeypatch: Any) -> None:
 
     manager._after_coupled_step(state_in, state_out, 0.002)
 
+    assert captured == [(state_in, 0.002, state_out)]
     assert seen == [(state_in, state_out, 0.002, "model")]

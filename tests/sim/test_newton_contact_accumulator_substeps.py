@@ -57,8 +57,9 @@ def _accumulator(capacity=8, ring=16, device="cpu"):
 def test_multiple_pairs_and_substeps_preserve_independent_impulses():
     accumulator = _accumulator()
     accumulator.seek(10.125, 3)
-    accumulator.capture(_contacts(), _state(), 0, 0.01)
-    accumulator.capture(_contacts(((2, 3),)), _state(), 1, 0.01)
+    accumulator.capture(_contacts(), _state(), 0, 0.01, state_post=_state())
+    accumulator.capture(
+        _contacts(((2, 3),)), _state(), 1, 0.01, state_post=_state())
     drain = accumulator.read_summary()
     forces = drain.substep_forces
     assert not forces.overflowed and len(forces) == 2
@@ -79,8 +80,8 @@ def test_multiple_pairs_and_substeps_preserve_independent_impulses():
 def test_sparse_substep_clock_uses_exact_indices():
     accumulator = _accumulator()
     accumulator.seek(2.0, 0)
-    accumulator.capture(_contacts(), _state(), 4, 0.01)
-    accumulator.capture(_contacts(), _state(), 9, 0.01)
+    accumulator.capture(_contacts(), _state(), 4, 0.01, state_post=_state())
+    accumulator.capture(_contacts(), _state(), 9, 0.01, state_post=_state())
     arrays = accumulator.read_summary().substep_forces.arrays
     assert arrays["substep_index"].tolist() == [4, 9]
     assert arrays["sequence"].tolist() == [10, 10]
@@ -92,13 +93,13 @@ def test_sparse_substep_clock_uses_exact_indices():
 def test_substep_drain_and_reset_do_not_mix_sample_clocks(restart):
     accumulator = _accumulator()
     accumulator.seek(1.0, 0)
-    accumulator.capture(_contacts(), _state(), 0, 0.01)
+    accumulator.capture(_contacts(), _state(), 0, 0.01, state_post=_state())
     if restart == "drain":
         first = accumulator.read_summary().substep_forces.arrays
     else:
         accumulator.reset()
     accumulator.seek(5.0, 8)
-    accumulator.capture(_contacts(), _state(), 0, 0.01)
+    accumulator.capture(_contacts(), _state(), 0, 0.01, state_post=_state())
     arrays = accumulator.read_summary().substep_forces.arrays
     assert len(arrays["sequence"]) == 1
     assert arrays["sample_index"].tolist() == [8]
@@ -110,7 +111,8 @@ def test_substep_drain_and_reset_do_not_mix_sample_clocks(restart):
 
 def test_substep_overflow_is_explicit_and_not_silently_truncated():
     accumulator = _accumulator(ring=1)
-    accumulator.capture(_contacts(((0, 1), (2, 3))), _state(), 0, 0.01)
+    accumulator.capture(
+        _contacts(((0, 1), (2, 3))), _state(), 0, 0.01, state_post=_state())
     drain = accumulator.read_summary()
     assert drain.substep_forces.overflowed
     assert accumulator.read_summary().substep_forces.arrays["sequence"].size == 0
@@ -124,7 +126,8 @@ def test_many_control_drains_keep_global_capture_sequence():
     for sample in range(6):
         accumulator.seek(sample * 0.03, sample)
         for substep in range(3):
-            accumulator.capture(contacts, _state(), substep, 0.01)
+            accumulator.capture(
+                contacts, _state(), substep, 0.01, state_post=_state())
         drain = accumulator.read_summary()
         forces = drain.substep_forces
         arrays = forces.arrays
@@ -154,7 +157,8 @@ def test_disabled_substep_capture_adds_no_host_copy():
     original = module._cpu
     module._cpu = forbidden
     try:
-        accumulator.capture(_contacts(), _state(), 0, 0.01)
+        accumulator.capture(
+            _contacts(), _state(), 0, 0.01, state_post=_state())
     finally:
         module._cpu = original
     assert accumulator.read_summary().substep_forces is None
@@ -167,7 +171,9 @@ def test_disabled_substep_capture_adds_no_host_copy():
 def test_cuda_substep_capture_uses_single_staging_drain():
     accumulator = _accumulator(device="cuda:0")
     accumulator.seek(0.5, 2)
-    accumulator.capture(_contacts(device="cuda:0"), _state("cuda:0"), 0, 0.01)
+    accumulator.capture(
+        _contacts(device="cuda:0"), _state("cuda:0"), 0, 0.01,
+        state_post=_state("cuda:0"))
     arrays = accumulator.read_summary().substep_forces.arrays
     assert arrays["substep_time_s"].tolist() == [0.51]
     assert arrays["normal_impulse_ns"] == pytest.approx([0.1])
@@ -187,7 +193,7 @@ def test_cuda_graph_replay_advances_device_substep_clock():
         wp.capture_begin(
             device=accumulator.device, stream=stream,
             force_module_load=False)
-        accumulator.capture(contacts, state, None, 0.01)
+        accumulator.capture(contacts, state, None, 0.01, state_post=state)
         graph = wp.capture_end(device=accumulator.device, stream=stream)
         wp.capture_launch(graph, stream=stream)
         wp.capture_launch(graph, stream=stream)

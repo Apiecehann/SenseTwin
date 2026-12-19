@@ -8,7 +8,7 @@ import numpy as np
 from .automatic_contact_points import validate_increment
 
 _MEMBER = "contact_points.bin"
-_VERSION = 1
+_VERSION = 2
 
 
 class PointCursor:
@@ -74,7 +74,7 @@ class PointReader(PointCursor):
     @staticmethod
     def _open(archive, manifest, count):
         if manifest.get("point_stream") != _VERSION:
-            raise ValueError("unsupported contact point stream")
+            raise ValueError("unsupported contact point stream, recapture")
         if count != 1:
             raise ValueError("missing or duplicate contact point stream")
         return archive.open(_MEMBER)

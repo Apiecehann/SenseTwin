@@ -2,7 +2,8 @@
 import numpy as np
 import warp as wp
 
-from .newton_contact_accumulator_schema import I32
+from .newton_contact_accumulator_schema import I32, Spatial, V3, Xform
+from .newton_contact_accumulator_work import motion
 
 
 @wp.struct
@@ -20,6 +21,8 @@ class PointRow:
     torque_on_body0_contact_nm: wp.vec3
     relative_velocity_m_s: wp.vec3
     relative_angular_velocity_rad_s: wp.vec3
+    post_relative_velocity_m_s: wp.vec3
+    post_relative_angular_velocity_rad_s: wp.vec3
 
 
 @wp.struct
@@ -63,7 +66,7 @@ def _duration(table: PointTable, dt: wp.float64, count: int, capacity: int):
 def record(
     table: PointTable, row: int, world: int, a: int, b: int, bodies: I32,
     point: wp.vec3, normal: wp.vec3, force: wp.vec3, torque: wp.vec3,
-    velocity: wp.vec3, angular: wp.vec3,
+    velocity: wp.vec3, angular: wp.vec3, poses: Xform, post: Spatial, com: V3,
 ):
     if not table.rows:
         return
@@ -71,9 +74,10 @@ def record(
     if index >= table.rows.shape[0]:
         wp.atomic_max(table.overflow, 0, 1)
         return
+    after_v, after_w = motion(a, b, point, bodies, poses, post, com)
     table.rows[index] = PointRow(
         table.step[0], row, world, a, b, bodies[a], bodies[b],
-        point, normal, force, torque, velocity, angular)
+        point, normal, force, torque, velocity, angular, after_v, after_w)
 
 
 def drain(table, steps):

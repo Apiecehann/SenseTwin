@@ -12,7 +12,8 @@ POINT_IDS = ("world", "shape0", "shape1", "body0", "body1")
 POINT_VECTORS = (
     "point_world_m", "normal_a_to_b", "force_on_body0_world_n",
     "torque_on_body0_contact_nm", "relative_velocity_m_s",
-    "relative_angular_velocity_rad_s",
+    "relative_angular_velocity_rad_s", "post_relative_velocity_m_s",
+    "post_relative_angular_velocity_rad_s",
 )
 FIELDS = CLOCK_IDS + CLOCK_SECONDS + POINT_IDS + POINT_VECTORS
 

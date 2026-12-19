@@ -30,7 +30,7 @@ def test_midpoint_com_and_independent_couples(sign):
         # The fixture rotates the mobile body 180 degrees about x.
         points0=[(1, 0, 1)], points1=[(1, 0, 1)])
     state = _state(linear=(0, 1, 0), angular=(2, 0, 3))
-    accumulator.capture(contacts, state, 0, 0.5)
+    accumulator.capture(contacts, state, 0, 0.5, state_post=_state())
     drain = accumulator.read_summary()
     summary = drain[0]
     arrays = drain.substep_forces.arrays
@@ -54,8 +54,9 @@ def test_weight_speeds_and_sum_pointwise_work_before_aggregation():
         [(0, 1)] * 2,
         [(0, -1, 1, 0, 0, 0), (0, 1, 3, 0, 0, 0)],
         points0=points, points1=points)
-    accumulator.capture(contacts, _state(angular=(0, 0, 1)), 0, 0.5)
-    accumulator.capture(contacts, _state(), 1, 0.5)
+    accumulator.capture(
+        contacts, _state(angular=(0, 0, 1)), 0, 0.5, state_post=_state())
+    accumulator.capture(contacts, _state(), 1, 0.5, state_post=_state())
     drain = accumulator.read_summary()
     summary = drain[0]
     arrays = drain.substep_forces.arrays
@@ -74,7 +75,7 @@ def test_assisting_wrench_and_zero_load_speed():
     accumulator = _capture(_model())
     contacts = _contacts([(0, 1)], [(0, 2, 0, 4, 0, 6)])
     state = _state(linear=(0, 1, 0), angular=(2, 0, 3))
-    accumulator.capture(contacts, state, 0, 0.5)
+    accumulator.capture(contacts, state, 0, 0.5, state_post=_state())
     summary = accumulator.read_summary()[0]
     assert summary.friction_work_j == 0
     assert summary.rolling_work_j == 0
@@ -110,10 +111,11 @@ def test_mjwarp_wrench_is_on_ground_and_has_no_lever_arm():
         newton.eval_fk(model, state.joint_q, state.joint_qd, state)
         contacts = newton.CollisionPipeline(model).contacts()
         dt = 0.001
-        solver.step(state, model.state(), model.control(), contacts, dt)
+        post = model.state()
+        solver.step(state, post, model.control(), contacts, dt)
         solver.update_contacts(contacts, state)
         accumulator = _capture(model, model.device)
-        accumulator.capture(contacts, state, dt=dt)
+        accumulator.capture(contacts, state, dt=dt, state_post=post)
         drain = accumulator.read_summary()
         wrench = contacts.force.numpy()[0]
         assert wrench[2] < 0

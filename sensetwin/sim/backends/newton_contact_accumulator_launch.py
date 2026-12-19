@@ -24,7 +24,7 @@ class CaptureLaunchMixin:
             device=self.device,
         )
 
-    def _launch_rows(self, contacts, state_pre, dt, evidence):
+    def _launch_rows(self, contacts, state_pre, dt, evidence, post):
         arrays = self._arrays
         inputs = [
             contacts.rigid_contact_count, contacts.rigid_contact_shape0,
@@ -39,7 +39,7 @@ class CaptureLaunchMixin:
             self.body_com,
             launch_evidence(
                 evidence, self.device, contacts.rigid_contact_max),
-            self._points,
+            self._points, post,
         ]
         outputs = [
             arrays["world"], arrays["shape0"], arrays["shape1"],

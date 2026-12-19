@@ -91,7 +91,7 @@ flowchart LR
 
 **Incoming.** `envs` states the entry — the pad, its grid, its renderer, its cast target — and the body it is glued to; `assets` supplies the calibration LUTs, the reference photograph and the network weights; `sim` supplies the Newton model the gel becomes part of.
 
-**Outgoing.** The tier publishes frames and the environment-scoped contact-force snapshot to `envs` for observation, audio and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
+**Outgoing.** Both coupled managers forward the preserved rigid input and solved output to [simulation contact capture](../../sim/README.md) at each substep. The tier publishes frames and the environment-scoped contact-force snapshot to `envs` for observation, audio and recording, and contact forces to the controller. The `backends/newton_audio*` modules are the deformable specimen used by the audio-coupled manipulation tasks; they are not a pad's acoustic interface, and a pad has no such interface here.
 
 ## Extending
 

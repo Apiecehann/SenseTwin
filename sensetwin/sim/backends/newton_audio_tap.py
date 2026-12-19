@@ -101,7 +101,8 @@ def manager_class():
                     # geometry too, which must not corrupt the next solver input.
                     cls._solver.update_contacts(meter.solved, state_1)
                     meter.after(meter.solved, substep_dt)
-                capture_solved_contacts(state_0, substep_dt)
+                capture_solved_contacts(
+                    state_0, substep_dt, state_post=state_1)
 
         _MANAGER = NewtonAudioTapManager
         globals()["NewtonAudioTapManager"] = _MANAGER

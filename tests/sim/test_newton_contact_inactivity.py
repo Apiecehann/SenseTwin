@@ -71,7 +71,8 @@ def test_reads_exporting_solver_after_contact_update(monkeypatch, explicit):
 
 def _capture(accumulator, contacts, solver):
     accumulator.capture(
-        contacts, _state(), dt=0.01, evidence=solver_evidence(solver))
+        contacts, _state(), dt=0.01, state_post=_state(),
+        evidence=solver_evidence(solver))
 
 
 def _single(solver, wrench=EMPTY, normal=ZERO):

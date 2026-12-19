@@ -66,14 +66,18 @@ def _runtime(manager, root, capacity):
     return runtime
 
 
-def _step(manager):
+def _step(manager, *, in_place=False):
     before = manager.state
     manager.state = manager.model.state()
     manager.pipeline.collide(before, manager._contacts)
     snapshot.preserve_solved_contact_pre_step(before)
     manager._solver.step(before, manager.state, manager.model.control(),
                          manager._contacts, DT)
-    snapshot.capture_solved_contacts(before, DT)
+    if in_place:
+        wp.copy(before.body_q, manager.state.body_q)
+        wp.copy(before.body_qd, manager.state.body_qd)
+    post = before if in_place else manager.state
+    snapshot.capture_solved_contacts(before, DT, state_post=post)
     solved = manager.automatic_contact_recorder.solved
     count = int(solved.rigid_contact_count.numpy()[0])
     return solved.force.numpy()[:count].copy()
@@ -84,11 +88,15 @@ def _update_body(manager):
                    manager.state.joint_qd, manager.state)
 
 
-def test_newton_point_archive(scene, tmp_path):
+@pytest.mark.parametrize("in_place", [False, True])
+def test_newton_point_archive(scene, tmp_path, in_place):
     manager, runtime = scene
     manager.state.joint_qd.numpy()[0] = 0.125
     _update_body(manager)
-    raw = np.concatenate([_step(manager), _step(manager)])
+    center = manager.state.body_q.numpy()[0, :3].copy()
+    first_raw = _step(manager, in_place=in_place)
+    twist = manager.state.body_qd.numpy()[0].copy()
+    raw = np.concatenate([first_raw, _step(manager)])
     runtime.capture(manager, 2 * DT, 2 * DT)
     first = runtime.live_batch()
     runtime.recorder.seek_acoustic_clock(2 * DT, 1)
@@ -109,6 +117,12 @@ def test_newton_point_archive(scene, tmp_path):
     assert points["point_count"].tolist() == [4, 4]
     assert points["sequence"].tolist() == [2, 2]
     assert points["substep_time_s"].tolist() == [DT, 2 * DT]
+    arms = points["point_world_m"][:4] - center
+    expected = -twist[:3] - np.cross(twist[3:], arms)
+    np.testing.assert_allclose(points["post_relative_velocity_m_s"][:4],
+                               expected, atol=1e-7)
+    assert np.all(points["post_relative_angular_velocity_rad_s"][:4]
+                  == -twist[3:])
     assert np.all(raw[:, 2] < 0)
     assert np.all(raw[:4, 0] > 0)
     assert np.all(points["relative_velocity_m_s"][:4, 0] == -0.125)
@@ -130,6 +144,29 @@ def test_newton_point_overflow_blocks_publication(scene, tmp_path):
     assert runtime.live_batch() is None
     assert runtime.sample_index == 0
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("field", [
+    "post_relative_velocity_m_s", "post_relative_angular_velocity_rad_s",
+])
+def test_missing_endpoint_rejected(scene, field):
+    from sensetwin.sensors.audio.automatic_contact_point_io import PointCursor
+
+    manager, runtime = scene
+    _step(manager)
+    runtime.capture(manager, DT, DT)
+    batch = runtime.live_batch()
+    del batch.contact_points[field]
+    with pytest.raises(ValueError, match=field):
+        PointCursor().accept(batch)
+
+
+def test_old_point_stream_requires_recapture():
+    from sensetwin.sensors.audio.automatic_contact_point_io import PointReader
+
+    archive = SimpleNamespace(namelist=lambda: ["contact_points.bin"])
+    with pytest.raises(ValueError, match="recapture"):
+        PointReader(archive, {"point_stream": 1})
 
 
 def test_newton_wrong_control_duration_rejected(scene, tmp_path):
