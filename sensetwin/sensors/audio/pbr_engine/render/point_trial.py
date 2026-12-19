@@ -1,0 +1,204 @@
+"""Detached fixed-history CPU trial over one absolute physics interval."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from math import ulp
+
+import numpy as np
+
+from ..core.constants import SR
+from ..physics.admissible_solve import Family, solve
+from ..physics.prefix_balance import Contact, State, Trial, advance
+from .friction_batch import _ForcedWindow, _forced_job, _mechanical_signature
+from .modal_energy_native import _resistance
+from .point_wrench import original_rows, projection
+from .rigid.pulse import _native_modes, _native_quad
+from .shared_work import BankInput, Measurement, measure_shared
+
+
+@dataclass(frozen=True)
+class Scene:
+    """One world's frozen GroupPlan, GroupFrame and shape registry."""
+
+    plan: object
+    frame: object
+    shape_members: dict
+
+
+@dataclass(frozen=True)
+class Verified:
+    span: slice
+    state: State
+    measurement: Measurement
+    drives: dict
+    basis: dict
+    audio: dict
+
+
+def _inventory(scenes):
+    basis, members = {}, {}
+    for world, scene in scenes.items():
+        for item in scene.plan.groups:
+            _register(world, item, basis, members)
+    return basis, members
+
+
+def _register(world, item, basis, members):
+    names = tuple(sorted(member.id for member in item.group.members))
+    signature = _mechanical_signature(item.compiled.bank)
+    key = world, repr((item.group.id, names, signature))
+    if key in basis:
+        raise ValueError("duplicate physical bank")
+    basis[key] = item.compiled
+    _assign(world, names, members, key, item.compiled)
+
+
+def _assign(world, names, members, key, compiled):
+    for name in names:
+        if (world, name) in members:
+            raise ValueError("ambiguous physical bank")
+        members[world, name] = key, compiled
+
+
+def _opening(step, basis, previous):
+    if previous is None:
+        state = State(step.start_s, tuple((key, 0.) for key in basis))
+        initial = {k: np.zeros((2, len(c.bank.mass_kg)))
+                   for k, c in basis.items()}
+        return state, initial
+    _same_basis(previous, basis)
+    return previous.state, previous.measurement.terminal
+
+
+def _same_basis(previous, basis):
+    if previous.basis.keys() != basis.keys():
+        raise ValueError("changed mechanical bank")
+    if any(previous.basis[k] is not c for k, c in basis.items()):
+        raise ValueError("unsupported basis change")
+
+
+def _sample(time):
+    index = round(SR * time)
+    if abs(time - index / SR) > 2 * ulp(time):
+        raise ValueError("substep off absolute sample grid")
+    return index
+
+
+def _points(binding, step):
+    data = binding.contact_points()
+    if data["substep_time_s"][step.substep_index] != step.end_s:
+        raise ValueError("misaligned point timestamp")
+    return data
+
+
+def _projections(binding, step, rows, scenes, members):
+    data = _points(binding, step)
+    originals = original_rows(binding, rows)
+    result, ports = {}, {}
+    for point in step.points:
+        if point.status == "ignored":
+            continue
+        result[point.ordinal] = _project(
+            point, data, originals, scenes, members, ports)
+    return result
+
+
+def _project(point, data, originals, scenes, members, ports):
+    if point.status not in ("active", "zero_power"):
+        raise ValueError(f"no current friction ports for {point.status}")
+    if point.world not in scenes or point.owner not in originals:
+        raise ValueError("missing scene or source")
+    return projection(point, data, originals[point.owner],
+                      scenes[point.world], members, ports)
+
+
+def _add(drives, event, load):
+    if event not in drives:
+        drives[event] = load
+        return
+    drives[event].normal[:] += load.normal
+    drives[event].friction[:] += load.friction
+
+
+def _measure(batch, banks, samples, projections, drives, loads):
+    for ordinal, wrench in loads.items():
+        point = projections[ordinal]
+        for key, load in point.drives(wrench):
+            _add(drives[key], point.event, load)
+    return measure_shared(batch, banks, drives, samples=samples,
+                          sample_rate=SR)
+
+
+def _check(state, binding, step, projections, measure, samples):
+    if not projections:
+        result = measure({})
+        trial = Trial(step.substep_index, step.end_s, result.banks, ())
+        return advance(state, binding, trial), result
+    events = dict.fromkeys(p.event for p in projections.values())
+    contacts = tuple((event, Contact(0.)) for event in events)
+    constant = (1.,) * samples
+    family = Family(constant, constant, SR, contacts)
+    solution = solve(state, binding, step.substep_index, family, measure)
+    return solution.state, solution.measurement
+
+
+def _playback(bank, key, span, sources, initial):
+    # Match shared_work.hpp summation order before mass normalization.
+    drive = np.zeros((len(bank.mass_kg), span.stop - span.start))
+    for source in sources.values():
+        drive += source.normal
+        drive += source.friction
+    drive /= bank.mass_kg[:, None]
+    gains = (_native_modes(bank)[:, 3].copy(), _native_quad(bank), 0)
+    window = _ForcedWindow(bank, drive, span.start, span.start, span.stop,
+                           gains, key)
+    return _forced_job(_Playback({key: initial}), window)
+
+
+@dataclass
+class _Playback:
+    modal_state: dict
+
+
+def _verify(batch, basis, span, drives, initial, measurement):
+    jobs = {
+        k: _playback(c.bank, k, span, drives.get(k, {}), initial[k])
+        for k, c in basis.items()}
+    if jobs:
+        batch.run(jobs.values())
+    for key, job in jobs.items():
+        _compare(job, measurement.terminal[key])
+    return {key: job._audio_output for key, job in jobs.items()}
+
+
+def _compare(job, terminal):
+    final = np.array([job._final_q, job._final_v])
+    if not np.array_equal(final, terminal):
+        raise ValueError("native playback diverged from measured trajectory")
+
+
+def fixed_step(batch, binding, index, rows, scenes, *, previous):
+    """Supply previous=None only at declared rest, then chain Verified.
+
+    Rows are original automatic rows for this binding. Scenes are keyed
+    by world. Diagnostic audio uses the frozen bank's reference readout.
+    """
+    step = binding.clock[index]
+    if index != step.substep_index:
+        raise ValueError("invalid substep index")
+    span = slice(_sample(step.start_s), _sample(step.end_s))
+    samples = span.stop - span.start
+    basis, members = _inventory(scenes)
+    state, initial = _opening(step, basis, previous)
+    banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
+                          initial[k]) for k, c in basis.items()}
+    projections = _projections(binding, step, rows, scenes, members)
+    drives = defaultdict(dict)
+
+    def measure(loads):
+        return _measure(batch, banks, samples, projections, drives, loads)
+
+    state, measurement = _check(
+        state, binding, step, projections, measure, samples)
+    audio = _verify(batch, basis, span, drives, initial, measurement)
+    return Verified(span, state, measurement, dict(drives), basis, audio)

@@ -633,3 +633,25 @@ r_{\mathrm{cav}}=\min(r,r_c)\left(\mathrm{Fr}\frac{\rho_g}{\rho_\ell}\right)^{1/
 \]
 
 by semitones around \(r_c\), so nearby cavities share one Minnaert mode.
+
+## Fixed point histories
+
+The detached CPU trial evaluates a measured constant wrench over each completed, sample-aligned substep. It models modal excitation alone, starting from declared rest with no contact storage or direct air claim. A positive normal work deficit rejects the history. Live playback remains independent.
+
+```mermaid
+flowchart LR
+    Evidence[Bound points and original rows] --> Join[Match time, shape members and ports]
+    Graph[Frozen vector assemblies] --> Join
+    Join --> Wrench[Project paired wrenches by interaction]
+    Wrench --> Shared[Joint native motion and work]
+    Prior[Previous modal state] --> Shared
+    Prior --> Replay[Native forced audio]
+    Wrench --> Replay
+    Shared --> Check[Check prefix work and terminal agreement]
+    Replay --> Check
+    Check -->|accepted| Prior
+```
+
+Each measured point acts on both members with opposite signs. The authored vector port supplies the elastic force pickup. Its rigid coordinates also receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
+
+Every physical assembly advances once per interval, including undriven decay. A trial retains one frozen modal basis per world and member set. Missing or ambiguous ownership and changes of basis require a new physical mapping before the trial can continue.
