@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import hashlib
-from copy import copy
+from copy import copy, deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +40,26 @@ class RenderSession:
         self.statistical = None
         self.statistical_friction = False
         self._activity_cursor = (0, 0)
+
+    def trial_core(self):
+        """Isolate mutable solve state while sharing prepared assets."""
+        trial = copy(self)
+        trial.renderer = copy(self.renderer)
+        if hasattr(self.renderer, "modal_state"):
+            trial.renderer.modal_state = deepcopy(self.renderer.modal_state)
+            trial.modal_state = trial.renderer.modal_state
+        if hasattr(self.renderer, "_stream_energy"):
+            trial.renderer._stream_energy = self.renderer._stream_energy.copy()
+        trial.metadata = deepcopy(self.metadata)
+        trial.metrics = copy(self.metrics)
+        trial.metrics.impact_direct = deepcopy(self.metrics.impact_direct)
+        return trial
+
+    def accept_core(self, trial):
+        """Preserve callers' references to the live session and renderer."""
+        vars(self.renderer).update(vars(trial.renderer))
+        trial.renderer = self.renderer
+        vars(self).update(vars(trial))
 
     def begin(self) -> OrderedPCMWriter:
         return OrderedPCMWriter(

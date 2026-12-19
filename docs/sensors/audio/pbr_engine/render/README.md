@@ -433,6 +433,17 @@ The benchmark requires every native distance to match the CPU reference at `rtol
 
 ### Per-step rendering boundary
 
+The online caller decides whether to accept a rendered interval. A trial shares the native backend and deterministic compilation caches while isolating modal displacement and velocity, energy totals, session metrics and the sample clock. Cache occupancy may change on a failed trial. Only accepted intervals contribute to the acoustic state used by the next render.
+
+```mermaid
+flowchart LR
+    Session[Committed session] --> Trial[Trial render]
+    Cache[Shared compiled data] --> Trial
+    Trial -->|pressure| Caller[Online feature extraction]
+    Caller -->|accept| Session
+    Caller -->|failure| Drop[Discard trial]
+```
+
 Current-core rendering uses only the available control interval. The caller preserves the absolute sample cursor and modal state. Offline collection and replay share the same causal source clock across streaming windows.
 
 ```mermaid

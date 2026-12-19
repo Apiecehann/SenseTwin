@@ -10,6 +10,7 @@ import numpy as np
 
 from .automatic_contact_apply import StreamingApplyTransformer
 from .automatic_contact_stream import ContactWindow
+from .online_stage import accept_step, publish_patches, trial_step
 from .pbr_engine.physics.group.frames import GroupObjectFrame
 from .pbr_engine.render.session import RenderSession
 
@@ -68,7 +69,7 @@ class CausalMel:
         power = np.abs(np.fft.rfft(rows * self.window)) ** 2
         mel = np.log10(self.bank @ power.T + 1e-8)
         merged = np.concatenate((self.patch, mel), axis=1)
-        self.patch[:] = merged[:, -self.patch.shape[1]:]
+        self.patch = merged[:, -self.patch.shape[1]:].astype(np.float32)
         return self.patch.copy()
 
 
@@ -123,19 +124,18 @@ class OnlinePBR(IntervalCounts):
             raise RuntimeError("PBR features require solved contacts")
         if batch.sample_index == self.index:
             return self._pressure.copy()
-        self.events = self.chunks = 0
-        applied = self.intervals.apply(batch, self._scene)
-        pressure = render_interval(self.session, applied)
-        self._publish(pressure)
-        self.session.position = applied.stop_sample
-        self.index = batch.sample_index
-        self._pressure = pressure.copy()
-        return self._pressure.copy()
-
-    def _publish(self, pressure):
-        patches = feature_patches(self.features, pressure)
-        for sensor, patch in zip(self.sensors, patches, strict=True):
-            sensor.publish_pressure_features(patch)
+        counts = IntervalCounts()
+        trial = trial_step(self, counts)
+        applied = trial.intervals.apply(batch, trial._scene)
+        pressure = render_interval(trial.session, applied)
+        patches = feature_patches(trial.features, pressure)
+        trial.session.position = applied.stop_sample
+        trial.index = batch.sample_index
+        trial._pressure = pressure.copy()
+        result = pressure.copy()
+        publish_patches(self.sensors, patches)
+        accept_step(self, trial, counts)
+        return result
 
     def _scene(self, dt, start, stop):
         objects = self.observer.objects()

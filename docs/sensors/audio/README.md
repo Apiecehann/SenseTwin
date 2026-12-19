@@ -200,6 +200,18 @@ flowchart LR
 
 **Online pressure.** `online_pbr.py` applies consecutive measured batches and microphone poses through the streaming contact transformer. Each control interval advances one shared PBR session. Repeated reads reuse the latest microphone patches. Reset discards contact history and spectral overlap.
 
+`online_stage.py` isolates one live interval so the caller can retry the same evidence and boundary poses after a failure. The last accepted contact state, pressure and microphone patches remain available until all channels succeed. The capture spool retains the original evidence independently.
+
+```mermaid
+flowchart LR
+    Evidence[Measured batch and poses] --> Trial[Trial clock, detector, tracks and sinks]
+    Live[Accepted state] --> Trial
+    Trial --> Render[Trial render]
+    Render --> Mel[All microphone features]
+    Mel -->|publish together| Live
+    Trial & Render & Mel -->|failure| Drop[Discard trial]
+```
+
 **Source simulation is optional and pre-step.** `AudioSourceSimulator.update` runs only when a caller requests source telemetry. It does not run implicitly from physics, alter environment/policy/recording behavior, or create a second sensor observation. Its latest frame remains valid until the next update or reset; the [source contract](../../sim/audio/README.md) defines that lifetime.
 
 **Driver export.** Scalar traces support diagnostics only. WorldSonus consumes exported PBR pressure.
