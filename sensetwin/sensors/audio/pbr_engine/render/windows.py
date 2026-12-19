@@ -18,6 +18,11 @@ def _sample_axis(length):
 
 
 def interpolate_quaternions(samples, times, values):
+    # Identity poses need no per-sample normalization or shortest-arc work.
+    if np.all(values == (0., 0., 0., 1.)):
+        result = np.zeros((len(samples), 4), dtype=float)
+        result[:, 3] = 1.
+        return result
     indices = np.clip(np.searchsorted(times, samples, side="right") - 1,
                       0, len(times) - 2)
     starts, ends = values[indices], values[indices + 1]
@@ -145,7 +150,7 @@ def listener_window(listener, start: int, stop: int):
 
 
 def _window_poses(tracks, start: int, stop: int, offset: int):
-    """Return read-only pose views, preserving endpoint clamp outside tracks."""
+    """Return read-only pose views with clamped endpoints."""
     from ..physics.posed_track import trusted_pose_tracks
 
     count = len(tracks[0])
