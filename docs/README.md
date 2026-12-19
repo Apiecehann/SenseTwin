@@ -17,8 +17,14 @@ Welcome to the SenseTwin technical documentation:
 flowchart LR
     C[Content] -->|material profiles| B[Bench scene]
     B -->|collider assignments| S[Simulation]
-    S -->|solved substeps| A
-    S -->|solved substeps| B[Audio sensors]
+    G[General collect] --> R
+    E[Sim-26 entry] --> B
+    S -->|solved substeps via simulation adapter| A[Audio sensors]
+    S -->|scene state| B
+    A -->|validated point increments| K[Core contact work]
+    K -->|signed contributions| P
+    A -->|lossless increments| H[Evidence archive]
+    H -->|revalidate for replay| A
     B -->|pair strikes and mechanism work| P
     R[Runtime] -->|capture and reset| B
     R -->|configure| A
@@ -33,6 +39,8 @@ flowchart LR
     click B href="envs/sim2real_bench/"
     click S href="sim/"
     click A href="sensors/audio/"
+    click K href="sensors/audio/pbr_engine/core/"
+    click H href="sensors/audio/"
     click R href="runtime/"
     click T href="runtime/telemetry/"
     click P href="sensors/audio/pbr_engine/"

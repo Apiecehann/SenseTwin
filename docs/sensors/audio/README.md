@@ -4,9 +4,28 @@ The audio tier turns contact evidence into listener pressure and causal Log-Mel 
 
 ## Contact audio
 
+### Shared contact evidence
+
+The audio tier owns automatic contact batches, evidence validation and replay. General collect and Sim-26 retain their own scene setup. Both can supply the same physical increments through the simulation adapter, which owns solver conventions and timing.
+
+```mermaid
+flowchart LR
+    S[Simulation adapter] -->|one control interval| V[Validate increment]
+    V -->|original precision| A[Evidence archive]
+    A -->|replay| V
+    V -->|ordered point measurements| C[Core contact work]
+    C -->|signed work| R[Stateful rendering]
+    R -->|current pressure| O[Listener observations]
+    click C href="pbr_engine/core/README.md"
+```
+
+The strict path requires coverage of every scheduled substep, including measured empty intervals. Capture preserves the full point measurements needed for the highest supported precision regardless of online settings. Replay checks the same evidence requirements independently of file version. Missing measurements require recapture. Pair summaries alone cannot recover signed work. The session supplies its next expected interval and advances only once per accepted increment. A quiet input can still have a ringing output.
+
+### Existing summary transport
+
 Simulation supplies solved work and motion to the automatic-contact producer. [Bench](../../envs/sim2real_bench/audio_events.md) binds its own detected impacts and measured work directly to PBR voices. The automatic-contact adapters join evidence by world, pair and time, preserving each impact once at its recorded time, position and energy even during friction. Split intervals partition work. When detailed substeps are available the summary checks their work without contributing additional energy. Summary-only captures use measured totals and occupancy.
 
-Accept only v6 automatic contacts and, when recorded, v2 solved substeps. Both require complete sliding, rolling and spin work and motion evidence. Measured zero is valid. Reject older versions and missing evidence before rendering.
+The current summary reader accepts v6 automatic contacts and, when recorded, v2 solved substeps. Both require complete sliding, rolling and spin work and motion evidence. These formats alone lack the point measurements required for strict replay.
 
 Submit aligned sources to the [PBR engine](pbr_engine/README.md#contact-synthesis). Online observations and training use causal Log-Mel from physical pressure. Replay and export use the same synthesis contract. Missing required PBR inputs or render failure must surface explicitly. Neither WorldSonus nor generated noise substitutes for a failed render.
 

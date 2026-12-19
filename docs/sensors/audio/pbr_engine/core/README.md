@@ -2,6 +2,21 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
+## Signed contact work
+
+The [audio producer](../../README.md#shared-contact-evidence) supplies contact measurements in a common world frame. Each point pairs the wrench on the first body with its motion relative to the second at the same location and physical time. The free couple excludes the moment already represented by contact point velocity.
+
+```mermaid
+flowchart LR
+    E[Validated point measurements] --> L[Linear power along and across normal]
+    E --> A[Angular power across and along normal]
+    L --> W[Integrate over measured interval]
+    A --> W
+    W --> S[Signed normal, sliding, rolling and spin work]
+```
+
+Positive work returns energy to mechanical motion. Preserve both signs through aggregation over a physical interaction before computing any dissipative budget. The core has no dependency on a simulation backend.
+
 ## Mechanism evidence
 
 Each canonical pair carries time-aligned sliding, rolling and spin evidence. Relative translational speed and angular speeds describe motion. Nonnegative dissipated work bounds excitation. The three contributions are additive and their total is a summary. Impact energy belongs to a separate event. Supply independent tracks and events to [render](../render/README.md#contact-drive).

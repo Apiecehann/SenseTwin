@@ -50,6 +50,7 @@ class AutomaticContactBatch:
     pair_impact_runs: tuple = ()
     member_motion: object = None
     substep_forces: object | None = None
+    contact_points: dict[str, np.ndarray] | None = None
 
 
 def save_automatic_contacts(cfg, batches, path) -> None:

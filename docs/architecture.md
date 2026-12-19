@@ -30,6 +30,12 @@ flowchart TD
   ROBOTS --> SIM
   SENSORS --> CONFIG
   SENSORS --> SIM
+  SENSORS --> AUDIO[Shared acoustic evidence]
+  SIM -->|solved physical increments| AUDIO
+  AUDIO -->|validated live or replay input| PBR[PBR engine]
+  PBR -->|listener pressure| AUDIO
+  click AUDIO href="sensors/audio/README.md"
+  click PBR href="sensors/audio/pbr_engine/README.md"
   SIM --> STACK[IsaacLab, Newton, Warp, OVRTX]
   SIM --> SIM_AUDIO[optional sim.audio source]
   SENSORS -->|"shared excitation + source telemetry"| SIM_AUDIO
