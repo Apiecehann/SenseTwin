@@ -63,20 +63,13 @@ MANAGER_CLASS_TYPE: str = f"{__name__}:{MANAGER_CLASS_NAME}"
 
 
 def manager_class() -> Any:
-    """Returns the audio manager, built on first use and subclassed for the two seams upstream leaves open.
+    """Build the upstream coupler subclass once, on first use.
 
-    Upstream's coupler owns the solve, the entries, reset, model-change forwarding and contact preparation. A specimen
-    needs two things on top: the attachment kernel's forces written before the state is distributed
-    (:meth:`_before_coupled_step`), and the load meter read after the solve (:meth:`_after_coupled_step`). Both are the
-    same seam the pad uses for its carry, which is why this class is a sibling of
-    :func:`sensetwin.sensors.tactile.backends.newton_pad_solver.manager_class` rather than a second build.
-
-    ``audio_binding`` is a class attribute rather than a global because one process builds one specimen and one manager;
-    :class:`~sensetwin.sensors.tactile.backends.newton_audio_soft.SoftBinding` assigns it when the model is ready, so
-    the manager can stay a pure class.
-
-    Built here rather than declared at module scope because it subclasses an upstream class, and this module is imported
-    by every ``SensorCfg`` construction (through the kind registry): a class is cheap and the import behind it is not.
+    Lazy construction keeps solver imports out of sensor configuration.
+    The upstream coupler owns the solve and reset. Our hooks apply clip
+    forces before distribution and capture both velocity samples and the
+    load after the solve. SoftBinding assigns the specimen to the class
+    at PHYSICS_READY because each process owns one manager and specimen.
     """
     global _MANAGER
     if _MANAGER is None:
