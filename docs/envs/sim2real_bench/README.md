@@ -19,6 +19,24 @@ flowchart LR
 
 The observer sees the same particle identities before and after each fluid step, with vessel motion, occupancy and per-projection wall displacements. The arrays are read-only for consumers and valid only during the callback. The solver has no separate wall friction, entrainment or independent energy-loss measurement. Net velocity change includes gravity, pressure and viscosity and cannot stand in for a measured dissipative wall impulse.
 
+### Measured pouring audio
+
+The A01 adapter joins independently validated transfers to borrowed solver intervals by clock and particle identity. The calibration provider must cover every interval, including quiet ones, and attest to the transfer measurements, their spatial registration and installed receiver response. No such measurements ship here.
+
+```mermaid
+flowchart LR
+    P[PBF observer] --> W[Matched particle windows]
+    M[Independent transfer measurements] --> W
+    W -->|Wall projection or measured surface crossing| T[Bounded particle transfers]
+    W --> A[Replay evidence]
+    C[Independent event marks and receiver response] --> A
+    C --> R[Causal receiver]
+    T --> R --> B[Bench microphone]
+    A -->|Rebuild transfers| T
+```
+
+Cup entries identify flow through a geometric boundary. A free-surface event additionally needs the same particle to cross a measured moving interface into the liquid. Wall transfers need solver correction evidence and use the vessel velocity at the contact. Each particle can fund at most one transfer per interval. Independent impulse and loss measurements bound normal and shear work together. Entrainment partitions surface work. Repeated transfers account for flow and slosh. The archive preserves the contributing particle windows, measurements and calibration for replay. Provenance labels permit audit but cannot certify the underlying experiment.
+
 ## Contact materials
 
 Bench task definitions associate material profiles with each object’s collision shapes. The hanging task starts with a ceramic mug and a wooden rack. The initial mixed rolling resistance length of 0.05 mm is an engineering target for this pair. Task assembly provides collider settings to [simulation](../../sim/README.md#solved-contact-work) and [pair strikes and work](audio_events.md) to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
