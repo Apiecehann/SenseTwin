@@ -83,6 +83,18 @@ flowchart LR
 
 The collector requests Newton's extended contact-force attribute and exports active contacts. Each legacy sample retains the two shape identities, world association, contact normal, contact points or offsets, linear force, available contact torque, and the substep time. The production MJWarp path returns torque about the contact midpoint. The legacy Newton→PBR adapter must preserve that reference point and must not translate the moment to the centre of mass. Capture works on device-resident buffers and performs no host synchronization inside a CUDA graph. Forces produced by air or magnetic interactions are present only when the simulation itself models those interactions.
 
+### Contact observability on Newton df4760d4
+
+The [CPU probes](../../tests/sim/test_contact_observability.py) compare short trajectories with and without observation. These checks cover isolated solver fixtures. They do not establish equivalence for CUDA graphs or the coupled Wipe scene.
+
+| Path | Evidence and limits |
+| --- | --- |
+| MJWarp with Newton collisions | Each solved point carries a wrench. The box test checks the summed contact impulse against the change in linear momentum after accounting for gravity. The substep bounds provide velocities, with the initial pose owning the contact geometry. |
+| VBD sliding particles | Particle motion changes under contact. The requested force buffer stays empty of usable loads and the solver does not implement the contact update. Local friction work remains unavailable through this interface. |
+| Hydroelastic | CPU model construction requires CUDA for texture SDFs. The public visualization surface describes geometry, depth, shape pairs and capacity. Solved face loads and observation effects remain unverified on GPU. |
+
+Check collision counts against capacity before solving and check the separate destination capacity before reading solved contacts. Overflow invalidates the sample. Neither an incomplete manifold nor an unpopulated force buffer establishes zero load.
+
 ### Production Automatic-Contact Input
 
 Automatic contacts read immutable snapshots drained once per completed **control step** from a device-resident latest-snapshot recorder. The recorder refreshes its latest solved view at solved-substep boundaries using the **pre-step body poses** that own that solved force and contact geometry; it is not a solver-substep history ring. The drain happens outside CUDA Graph. This preserves the control-step observation clock while retaining the distribution of Newton contact wrenches needed for eccentric loads.
