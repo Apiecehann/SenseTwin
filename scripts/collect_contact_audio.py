@@ -13,7 +13,7 @@ def _ensure_pbr_contacts(args: argparse.Namespace, cfg: Any) -> None:
     if cfg.sensors.automatic_contacts is None:
         cfg.sensors.automatic_contacts = AutomaticContactCfg()
     contacts = cfg.sensors.automatic_contacts
-    contacts.capture_substeps = bool(getattr(args, "substep_forces", False))
+    contacts.capture_substeps = True
     contacts.substep_force_capacity = int(
         getattr(args, "substep_force_capacity", 262144))
     if contacts.substep_force_capacity <= 0:

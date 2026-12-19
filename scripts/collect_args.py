@@ -220,7 +220,7 @@ def _add_audio_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--substep-forces",
         action="store_true",
-        help="Record measured pair-substep forces in contact_substeps.npz.",
+        help="Request PBR explicitly. All PBR runs capture substep forces.",
     )
     parser.add_argument(
         "--substep-force-capacity",

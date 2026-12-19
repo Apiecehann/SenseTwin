@@ -111,3 +111,35 @@ def test_summary_requires_each_measured_value(field):
     del data[field]
     with pytest.raises(TypeError, match=field):
         type(pair)(**data)
+
+
+def test_summary_archive_cannot_supply_points(tmp_path):
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts, save_automatic_contacts,
+    )
+    from tests.sensors.audio.automatic_contact_fixtures import batch
+
+    path = tmp_path / "summary.npz"
+    save_automatic_contacts(AutomaticContactCfg(), (batch(0),), path)
+    restored, = open_automatic_contacts(path).iter_batches()
+    assert restored.contact_points is None
+    with pytest.raises(ValueError, match="recapture"):
+        open_automatic_contacts(path).validate_for_replay(960, 48000)
+
+
+def test_replay_rejects_pair_sidecar_without_points(tmp_path):
+    from sensetwin.learning.visualization.render_driver import (
+        finalize_observation_render,
+    )
+    from tests.sensors.audio.test_replay_audio import _artifact, FakeRenderer
+
+    path, _, _ = _archive(tmp_path)
+    target = tmp_path / "output.wav"
+    target.write_bytes(b"published")
+    renderer = FakeRenderer()
+    with pytest.raises(ValueError, match="point_stream.*recapture"):
+        finalize_observation_render(
+            _artifact(tmp_path), target, renderer=renderer, automatic=path)
+    assert not renderer.observations
+    assert target.read_bytes() == b"published"

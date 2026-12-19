@@ -4,7 +4,7 @@ One-sentence responsibility: turn recorded or same-run causal observations and a
 
 ## Contact replay
 
-Replay and same-run export align the observation clock and contact evidence before requesting [contact audio](../../sensors/audio/README.md#contact-audio). Reject incomplete or obsolete contact evidence before rendering. A failed render must leave the published product intact.
+Replay and same-run export align the observation clock and contact evidence before requesting [contact audio](../../sensors/audio/README.md#contact-audio). Automatic-contact finalization checks the entire archive against the [strict capture requirements](../../sensors/audio/README.md#shared-contact-evidence) before rendering, including for a supplied apply manifest. Measured empty intervals can yield a silent recording. A failed render must leave the published product intact.
 
 ```mermaid
 flowchart LR

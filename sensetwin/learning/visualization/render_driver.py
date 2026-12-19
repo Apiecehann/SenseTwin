@@ -97,6 +97,8 @@ def _open_render(manifest):
     reader = None
     if _value(manifest, "path"):
         reader = open_automatic_contacts(_value(manifest, "contacts_path"))
+        reader.validate_for_replay(
+            _value(manifest, "n_samples"), _value(manifest, "sample_rate"))
     return input_hash, apply_hash, reader
 
 
@@ -118,7 +120,7 @@ def _consume_windows(session, writer, manifest, reader):
         excited = active or excited
         last = window
         _render_one(session, writer, window)
-    if not excited:
+    if reader is None and not excited:
         raise ValueError("audio observation has no finite excitation input")
     return last
 

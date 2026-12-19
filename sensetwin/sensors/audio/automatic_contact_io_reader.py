@@ -52,6 +52,15 @@ class AutomaticContactReader:
                       PAIR_IMPACT_RUN_UNITS,
                       "impact-run units")
 
+    def validate_for_replay(self, n_samples, sample_rate):
+        """Check the complete measured capture before rendering any window."""
+        if "point_stream" not in self.manifest:
+            raise ValueError("missing point_stream, recapture required")
+        if not self.cfg.capture_substeps:
+            raise ValueError("missing measured substeps, recapture required")
+        duration = math.fsum(b.duration_s for b in self.iter_batches())
+        _validate_duration(duration, n_samples, sample_rate)
+
     def iter_batches(self):
         """Reopen and scan ZIP/NPY members in order with bounded memory."""
         sidecar = _sidecar_cursor(self.substep_path)
@@ -121,6 +130,11 @@ class AutomaticContactReader:
 
         capacity = (self.cfg.summary_capacity, self.cfg.impact_run_capacity)
         batch_evidence(batch, item, capacity)
+
+
+def _validate_duration(duration, n_samples, sample_rate):
+    if duration <= 0 or round(duration * sample_rate) != n_samples:
+        raise ValueError("incomplete control intervals, recapture required")
 
 
 def _row_counts(item, rows):

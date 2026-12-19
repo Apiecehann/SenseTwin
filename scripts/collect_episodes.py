@@ -8,6 +8,11 @@ from typing import Any
 import numpy as np
 
 
+def _finish_reason(finished, success, truncated):
+    fallback = "truncated" if truncated else "terminated"
+    return str(finished.get("reason", "success" if success else fallback))
+
+
 class EpisodeMixin:
     def finish_episode(self, finished: dict[str, Any], step: int) -> None:
         """Finalizes one drained episode."""
@@ -19,45 +24,28 @@ class EpisodeMixin:
         trial = self.trial_by_env[env]
         seed = self.session.trial_plan.seed_of(trial)
         success = bool(finished.get("success", False))
-        self.session.trial_plan.report(trial, success)
-        self.session.attempted_episodes += 1
+        self._report_outcome(env, trial, success)
         terminated = bool(finished.get("terminated", success))
         truncated = bool(finished.get("truncated", not terminated))
-        if self.wave_index == 0 and env == 0:
-            self.session.ep0_success = success
+        reason = _finish_reason(finished, success, truncated)
         if self.session.args.only_success and not success:
-            reason = str(
-                finished.get(
-                    "reason",
-                    "success"
-                    if success
-                    else (
-                        "truncated" if truncated else "terminated"
-                    ),
-                )
-            )
-            self._discard_episode(
-                trial,
-                seed,
-                env,
-                step + 1,
-                success,
-                terminated,
-                truncated,
-                reason,
-            )
+            self._discard_episode(trial, seed, env, step + 1, success,
+                                  terminated, truncated, reason)
             return
+        self._keep_episode(env, trial, success, terminated, truncated, reason)
+
+    def _report_outcome(self, env, trial, success):
+        self.session.trial_plan.report(trial, success)
+        self.session.attempted_episodes += 1
+        if (self.wave_index, env) == (0, 0):
+            self.session.ep0_success = success
+
+    def _keep_episode(
+        self, env, trial, success, terminated, truncated, reason,
+    ):
         if len(self.session.collected_episodes) >= self.session.target_eps:
             self.session.ep_recorder.discard(env)
             return
-        reason = str(
-            finished.get(
-                "reason",
-                "success"
-                if success
-                else ("truncated" if truncated else "terminated"),
-            )
-        )
         self._store_episode(
             env,
             trial,
@@ -240,41 +228,18 @@ class EpisodeMixin:
 
     def finish_open_envs(self) -> None:
         """Records or discards environments still active at max steps."""
-        for env in range(self.session.num_envs):
-            if not self.active[env]:
-                continue
-            trial = self.trial_by_env[env]
-            self.session.trial_plan.report(trial, False)
-            self.session.attempted_episodes += 1
-            if (
-                not self.session.args.only_success
-                and len(self.session.collected_episodes)
-                < self.session.target_eps
-            ):
-                self._store_episode(
-                    env,
-                    trial,
-                    False,
-                    False,
-                    True,
-                    "max_steps_truncated",
-                )
-            else:
-                self.session.episode_outcomes.append(
-                    {
-                        "trial": trial,
-                        "seed": self.session.trial_plan.seed_of(trial),
-                        "wave": self.wave_index,
-                        "env_id": env,
-                        "steps": int(self.session.args.max_steps),
-                        "success": False,
-                        "terminated": False,
-                        "truncated": True,
-                        "kept": False,
-                        "reason": "max_steps_truncated",
-                    }
-                )
-                self.session.ep_recorder.discard(env)
+        for env, active in enumerate(self.active):
+            if active:
+                step = self.session.args.max_steps - 1
+                self.finish_episode(self._horizon_outcome(env), step)
+
+    def _horizon_outcome(self, env: int) -> dict[str, Any]:
+        success = False
+        if getattr(self.session.args, "audio_renderer", None) == "pbr":
+            result = self.session.env.evaluate_rollout()
+            success = result.per_env_success[env]
+        return dict(env_id=env, success=success, terminated=False,
+                    truncated=True, reason="max_steps_truncated")
 
     def _pointcloud_spec(self, origin: list[float]) -> dict[str, Any]:
         from sensetwin.sensors.geometry.geometry_3d import (

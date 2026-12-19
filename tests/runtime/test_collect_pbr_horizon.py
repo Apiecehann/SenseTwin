@@ -164,3 +164,35 @@ def test_non_pbr_collection_keeps_original_success_termination(
     assert cfg.terminations.success is original
     assert cfg.terminations.success.func is non_collide_success
     assert cfg.episode.length_s == 30.0
+
+
+def test_pbr_keeps_latched_success_at_truncated_horizon():
+    from scripts.collect_wave import CollectWave
+    from sensetwin.envs.env import TaskEnv
+    from tests.runtime.test_collect_pbr import FakeAudioCapture, _session
+
+    env = _collision_env()
+    term = SimpleNamespace(func=collide_success)
+    _configure_pbr_horizon(SimpleNamespace(max_steps=30), _cfg(term))
+    out = wp.zeros(1, dtype=wp.bool, device="cpu")
+    term.func(env, out)
+    env.invalid.fill_(True)
+    term.func(env, out)
+    assert not env._hold_torch.item()
+    env.first_success_step_wp = wp.from_torch(env._first_success_torch)
+    env._host_values = TaskEnv._host_values
+    env.evaluate_rollout = lambda: TaskEnv.evaluate_rollout(env)
+    session = _session(FakeAudioCapture(), only_success=True)
+    session.env = env
+    session.args.audio_renderer = "pbr"
+    wave = CollectWave(session, ((0, 0),), 0)
+    outcomes = []
+
+    def store(*result):
+        outcomes.append(result)
+        session.collected_episodes.append(SimpleNamespace(length=30))
+
+    wave._store_episode = store
+    wave.finish_open_envs()
+    assert session.ep0_success
+    assert outcomes == [(0, 0, True, False, True, "max_steps_truncated")]

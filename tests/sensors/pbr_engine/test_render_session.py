@@ -246,7 +246,7 @@ def test_final_tail_is_clipped_to_episode(tmp_path):
 def test_apply_manifest_hashes_and_four_argument_transformer(
         tmp_path, monkeypatch):
     from contextlib import nullcontext
-    import hashlib
+    from unittest.mock import Mock
     from sensetwin.learning.visualization import observation_reader
     from sensetwin.sensors.audio import automatic_contact_io
     from sensetwin.sensors.audio import automatic_contact_apply
@@ -263,15 +263,16 @@ def test_apply_manifest_hashes_and_four_argument_transformer(
     obs_path.write_bytes(b"observation")
     opened = Window(48000, np.zeros(48000))
     opened.observation = opened
-    opened.events = (SimpleNamespace(time_s=0.0, energy_j=1.0),)
+    opened.events = ()
     opened.start_sample = 0
     opened.stop_sample = 48000
     reader = type("Reader", (), {"iter_windows": lambda self: iter(
         (opened,))})()
     monkeypatch.setattr(observation_reader, "open_observation_artifact",
                         lambda *args, **kwargs: nullcontext(reader))
+    contacts_reader = SimpleNamespace(validate_for_replay=Mock())
     monkeypatch.setattr(automatic_contact_io, "open_automatic_contacts",
-                        lambda path: object())
+                        lambda path: contacts_reader)
     calls = []
 
     class Transformer:
@@ -291,6 +292,7 @@ def test_apply_manifest_hashes_and_four_argument_transformer(
                 "window": {"core_s": 1., "pre_roll_s": 0., "tail_s": 0.}}
     result = run_streaming_render(manifest, tmp_path / "out.wav",
                                   renderer=ModalRenderer())
+    contacts_reader.validate_for_replay.assert_called_once_with(48000, 48000)
     assert len(calls) == 1 and len(calls[0]) == 4
     assert result.input_hash == manifest["input_hash"]
     assert result.apply_hash == hashlib.sha256(

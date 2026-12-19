@@ -188,8 +188,9 @@ def test_unmeasured_task_omits_scalar_audio(monkeypatch) -> None:
     assert configured.sensors.automatic_contacts is None
 
 
-def test_substep_forces_are_opt_in_and_capacity_is_configurable(
-        monkeypatch) -> None:
+@pytest.mark.parametrize("renderer", ["auto", "pbr"])
+def test_pbr_always_captures_substeps_with_configurable_capacity(
+        monkeypatch, renderer) -> None:
     from sensetwin.envs import registry
     from sensetwin.sensors import presets
     from sensetwin.sensors.kinds import SensorCfg
@@ -200,9 +201,10 @@ def test_substep_forces_are_opt_in_and_capacity_is_configurable(
     monkeypatch.setattr(presets, "lab_real2sim_entries",
                         lambda **kwargs: calls.append(kwargs) or ())
     args = _args()
-    args.audio_renderer = "pbr"
+    args.audio_renderer = renderer
+    args.substep_forces = False
     configured = configure_collection(args, "SenseTwin-Sonic-Collide-v0", 1)
-    assert configured.sensors.automatic_contacts.capture_substeps is False
+    assert configured.sensors.automatic_contacts.capture_substeps is True
     args.substep_forces = True
     args.substep_force_capacity = 1234
     configured = configure_collection(args, "SenseTwin-Sonic-Collide-v0", 1)

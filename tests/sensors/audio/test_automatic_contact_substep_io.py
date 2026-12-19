@@ -261,7 +261,11 @@ def test_disk_stream_matches_live_including_empty_intervals(tmp_path):
     runtime.save(path)
     runtime.reset()
     assert runtime.live_batch() is None
-    replay = list(open_automatic_contacts(path).iter_batches())
+    reader = open_automatic_contacts(path)
+    reader.validate_for_replay(1920, 48000)
+    with pytest.raises(ValueError, match="control intervals"):
+        reader.validate_for_replay(2880, 48000)
+    replay = list(reader.iter_batches())
     assert replay[1].contact_points["point_count"].tolist() == [0, 0]
     for original, restored in zip(live, replay, strict=True):
         require_lossless(original, restored)
@@ -283,16 +287,3 @@ def test_missing_points_rejected_before_append(tmp_path):
     assert runtime.sample_index == 0
     assert runtime.live_batch() is None
     assert not list(tmp_path.iterdir())
-
-
-def test_summary_archive_cannot_supply_points(tmp_path):
-    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
-    from sensetwin.sensors.audio.automatic_contact_io import (
-        open_automatic_contacts, save_automatic_contacts,
-    )
-    from tests.sensors.audio.automatic_contact_fixtures import batch
-
-    path = tmp_path / "summary.npz"
-    save_automatic_contacts(AutomaticContactCfg(), (batch(0),), path)
-    restored, = open_automatic_contacts(path).iter_batches()
-    assert restored.contact_points is None

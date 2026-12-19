@@ -50,9 +50,9 @@ Sonic Collide online audio requires one Newton world. Collection uses the declar
 | `--audio-renderer pbr` | Generate causal microphone features and finalize the physical WAV after close. |
 | `--dub-audio` | Use episode zero's PBR WAV as WorldSonus input and save separate model products. |
 | `--no-audio` | Omit microphones and audio products. |
-| `--substep-forces` | Also save measured pair evidence for each solver step in `audio/contact_substeps.npz`. |
+| `--substep-forces` | Explicitly request PBR. All PBR runs already save measured pair and point evidence for every solver step. |
 
-PBR collection is currently supported only for `SenseTwin-Sonic-Collide-v0`; another task fails clearly instead of producing a partial sidecar set. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon: success termination is disabled and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation.
+PBR collection is currently supported only for `SenseTwin-Sonic-Collide-v0`. Another task fails clearly instead of producing a partial sidecar set. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon. Success is recorded while reset is deferred and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation with its original success label.
 
 ```mermaid
 sequenceDiagram
@@ -63,7 +63,7 @@ sequenceDiagram
     CLI->>ENV: preserve task audio entries + enable automatic contacts
     ENV->>ENV: render the current PBR interval for training
     ENV->>CAP: episode 0 control-step observation and resolved poses
-    CAP->>CAP: save audio/audio_observation.npz and audio/automatic_contacts.npz before reset
+    CAP->>CAP: save observation, point archive and pair sidecar before reset
     ENV->>ENV: close
     CAP->>PBR: apply saved automatic contacts to the observation
     PBR-->>CLI: audio/rendered.wav and video_pbr.mp4
@@ -77,7 +77,7 @@ python scripts/collect.py \
   --episodes 1 --out outputs/sonic_collide_pbr
 ```
 
-The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz`, `audio/rendered.wav` and `video_pbr.mp4`. Dataset and HDF5 features are causal Log-Mel patches from the live PBR stream. Collection finalizes the WAV directly from sidecars after environment close. Optional dubbing preserves that WAV.
+The run directory contains `audio/audio_observation.npz`, `audio/automatic_contacts.npz` with measured points, `audio/contact_substeps.npz` with pair evidence, `audio/rendered.wav` and `video_pbr.mp4`. Dataset and HDF5 features are causal Log-Mel patches from the live PBR stream. Collection finalizes the WAV directly from sidecars after environment close. Optional dubbing preserves that WAV.
 
 `summary.json` carries the additive PBR report under `audio.render`, including encoded-WAV peak/RMS/gated-RMS metrics, event timing and modal-energy allowance diagnostics. Silence is legal during ordinary collection. The explicit `python scripts/benchmark_sonic_collide.py --render` acceptance path instead emits report schema `sensetwin.sonic_collide_benchmark.v6` and applies physical acceptance gates; loudness, full RMS, gated RMS and active-friction levels are informational, while active-friction continuity/silence and the physical evidence checks remain hard gates. It is not part of the collect CLI. The formal duration-bounded entry is `python scripts/benchmark_sonic_collide.py --render --bounded-render-seconds N`, which repeats the fixed artifacts through both apply and render; `--bounded-render-seconds` requires `--render`. `--bounded-apply-seconds N` remains apply-only and cannot be combined with `--render`; the two bounded modes are mutually exclusive. A successful diagnostic render whose formal acceptance fails does not publish `--wav-out`.
 
