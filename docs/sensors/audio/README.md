@@ -21,10 +21,14 @@ Live and replay friction use the first audio sample of the observation window as
 
 ### Point ownership adapter
 
+For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. It matches the original position and normal of each unclaimed point under the automatic contact policy. Ignored shapes and contacts within a member remain inactive. Inconsistent identities, unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
+
 The automatic impact adapter accepts an explicit set of eligible physical interactions independent of later strike classification. It carries forward occupied interactions across captures and releases them at a gap. It emits [normal increments](pbr_engine/core/README.md#incremental-normal-evidence) from original point forces at each completed substep. Its classification check retains one preceding capture because the detector can defer confirmation by one capture. Each contributing shape pair keeps its own rise interval. Missing measurements, inconsistent impulse totals or duplicate rise claims fail before cursor publication.
 
 ```mermaid
 flowchart LR
+    G[Shape registry and posed support ports] --> M[Match physical point geometry]
+    M --> N
     B[Core binding] --> N[Eligible normal observations]
     N --> I[Completed substeps]
     I --> H[Current and previous references]

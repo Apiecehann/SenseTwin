@@ -12,7 +12,7 @@ from ..physics.modal_transfer import retain, transfer
 from ..physics.prefix_balance import Contact, State, Trial, advance
 from .friction_batch import _ForcedWindow, _forced_job
 from .modal_energy_native import _resistance
-from .point_wrench import original_rows, projection
+from .point_wrench import original_rows, paired_projection, projection
 from .rigid.pulse import _native_modes, _native_quad
 from .shared_work import BankInput, Measurement, measure_shared
 
@@ -88,19 +88,44 @@ def _points(binding, step):
     return data
 
 
-def _projections(binding, step, rows, scenes, members):
+def _normal_refs(binding, step, scenes, normals):
+    if normals is None:
+        return {}
+    if normals.binding is not binding:
+        raise ValueError("foreign normal mapping")
+    completed = normals.capture.steps[step.substep_index]
+    return {_ordinal(i, scenes, normals): normals.refs[i.point.ordinal]
+            for i in completed.increments if i.point.status == "normal_only"}
+
+
+def _ordinal(increment, scenes, normals):
+    world = increment.point.world
+    if scenes.get(world) is not normals.scenes[world]:
+        raise ValueError("changed normal scene")
+    return increment.point.ordinal
+
+
+def _projections(binding, step, rows, scenes, members, normals):
     data = _points(binding, step)
     originals = original_rows(binding, rows)
+    refs = _normal_refs(binding, step, scenes, normals)
     result, ports = {}, {}
     for point in step.points:
         if point.status == "ignored":
             continue
         result[point.ordinal] = _project(
-            point, data, originals, scenes, members, ports)
+            point, data, originals, scenes, members, ports, refs)
     return result
 
 
-def _project(point, data, originals, scenes, members, ports):
+def _project(point, data, originals, scenes, members, ports, refs):
+    if point.ordinal in refs:
+        return paired_projection(point, data, refs[point.ordinal],
+                                 scenes[point.world], members, ports)
+    return _friction(point, data, originals, scenes, members, ports)
+
+
+def _friction(point, data, originals, scenes, members, ports):
     if point.status not in ("active", "zero_power"):
         raise ValueError(f"no current friction ports for {point.status}")
     if point.world not in scenes or point.owner not in originals:
@@ -174,7 +199,7 @@ def _compare(job, terminal):
         raise ValueError("native playback diverged from measured trajectory")
 
 
-def fixed_step(batch, binding, index, rows, scenes, *, previous):
+def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None):
     """Supply previous=None only at declared rest, then chain Verified.
 
     Rows are original automatic rows for this binding. Scenes are keyed
@@ -189,7 +214,7 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous):
     state, initial = _opening(step, basis, previous)
     banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
                           initial[k]) for k, c in basis.items()}
-    projections = _projections(binding, step, rows, scenes, members)
+    projections = _projections(binding, step, rows, scenes, members, normals)
     drives = defaultdict(dict)
 
     def measure(loads):

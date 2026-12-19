@@ -106,6 +106,8 @@ class Projection:
         force = self.rotation @ wrench[:3]
         torque = self.rotation @ wrench[3:]
         axial = self.normal[:, None] * (self.normal @ force)
+        if self.point.status == "normal_only":
+            axial = force
         for sign, (key, (origin, linear, angular)) in zip(
                 (1., -1.), self.sides, strict=True):
             offset = self.position - origin
@@ -127,6 +129,10 @@ def _side(world, ref, banks, ports):
 
 def projection(point, data, row, scene, banks, ports):
     refs = _ports(point, row, scene.shape_members)
+    return paired_projection(point, data, refs, scene, banks, ports)
+
+
+def paired_projection(point, data, refs, scene, banks, ports):
     rotation = _rotation(scene.frame)
     normal = rotation @ data["normal_a_to_b"][point.ordinal]
     position = scene.frame.point(data["point_world_m"][point.ordinal])

@@ -1,10 +1,11 @@
 """Measure once per point and link detector output without replay."""
 from dataclasses import replace
-from math import fsum, hypot, isclose, isfinite
+from math import fsum, isclose, isfinite
 
 from .pbr_engine.core.normal_increment import (
     Classification, CompletedStep, NormalCapture, NormalIncrement,
 )
+from .pbr_engine.physics.admissible_solve import compressive_load
 
 
 def normal_binding(binding, *, interactions):
@@ -95,14 +96,14 @@ def _measure(binding, data, step, point, carry):
     index = point.ordinal
     force = data["force_on_body0_world_n"][index]
     normal = data["normal_a_to_b"][index]
-    load = -fsum(float(f) * float(n) for f, n in zip(force, normal))
+    load, _ = compressive_load(force, normal)
     dt = data["duration_s"][step.substep_index]
-    impulse = load / hypot(*normal) * float(dt)
+    impulse = load * float(dt)
     if not isfinite(impulse):
         raise ValueError("invalid measured normal impulse")
     return NormalIncrement(
         binding.sample_index, step.start_s, step.end_s,
-        carry.get(point.interaction, step.start_s), point, max(0., impulse))
+        carry.get(point.interaction, step.start_s), point, impulse)
 
 
 def _link(event, steps, reserved):

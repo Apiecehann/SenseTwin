@@ -1,7 +1,7 @@
 """Bounded CPU re-solve for a declared common point-load envelope."""
 
 from dataclasses import dataclass
-from math import copysign, fsum, isclose, isfinite, sqrt, ulp
+from math import copysign, fsum, hypot, isclose, isfinite, sqrt, ulp
 from typing import Callable, NamedTuple, Protocol
 
 import numpy as np
@@ -85,12 +85,34 @@ def _wrench(data, i):
     return rows.reshape(6, 1)
 
 
+def compressive_load(force, normal):
+    """Return the compressive magnitude and unit body-zero reaction axis."""
+    length = hypot(*normal)
+    if not 0 < length < np.inf:
+        raise ValueError("invalid normal")
+    load = -fsum(float(f) * float(n) for f, n in zip(force, normal))
+    if not isfinite(load):
+        raise ValueError("invalid measured normal impulse")
+    return max(0., load / length), -np.asarray(normal, dtype=float) / length
+
+
+def _load(data, point):
+    wrench = _wrench(data, point.ordinal)
+    if point.status != "normal_only":
+        return wrench
+    normal = data["normal_a_to_b"][point.ordinal]
+    load, axis = compressive_load(wrench[:3, 0], normal)
+    wrench[:3, 0] = axis * load
+    wrench[3:] = 0.
+    return wrench
+
+
 def _loads(step, binding, duration):
     data = binding.contact_points()
     try:
         _measured_time(data["duration_s"][step.substep_index], duration)
-        loads = {p.ordinal: _wrench(data, p.ordinal) for p in step.points
-                 if p.status in ("active", "zero_power")}
+        loads = {p.ordinal: _load(data, p) for p in step.points
+                 if p.participates}
     except (KeyError, IndexError) as error:
         raise ValueError("missing measured wrench or duration") from error
     if not loads:

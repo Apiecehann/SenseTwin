@@ -406,6 +406,8 @@ For uncoupled normal and friction mechanisms, enforce the same inequality separa
 
 ### Bounded substep solve
 
+For a point with normal ownership alone, the admissible family preserves only the measured compressive normal impulse. The imposed load excludes transverse force and free couple. The same envelope and joint balance cover both kinds of point.
+
 The optional CPU reference in `admissible_solve.py` searches a caller-declared convex family of force histories for one completed substep. The contact model must permit redistribution within the step under frozen geometry and fixed contact storage and direct-air claims. Two nonnegative unit-mean piecewise constant envelopes share the same time support and boundary loads. Interpolating them and applying the common envelope to each measured mean point wrench preserves force and torque impulse, direction and load ratios. A mean load alone cannot establish this model.
 
 ```mermaid

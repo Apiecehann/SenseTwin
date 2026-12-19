@@ -640,6 +640,7 @@ The detached CPU trial evaluates a measured constant wrench over each completed,
 
 ```mermaid
 flowchart LR
+    Normal[Current normal increments and paired ports] --> Join
     Evidence[Bound points and original rows] --> Join[Match time, shape members and ports]
     Graph[Frozen vector assemblies] --> Join
     Join --> Wrench[Project paired wrenches by interaction]
@@ -653,5 +654,7 @@ flowchart LR
 ```
 
 Each measured point acts on both members with opposite signs. The authored vector port supplies the elastic force pickup. Its rigid coordinates also receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
+
+An unclaimed bilateral point uses only its measured compressive normal force and the corresponding moment arm. Its frozen assembly, point identity and current substep must agree with the port mapping. Classification may arrive later and has no path into the drive. Friction-owned points already include the normal component once. The trial requires vector traction on both members and cannot project a one-sided external support.
 
 Every physical assembly advances once per interval, including undriven decay. A trial retains one frozen modal basis per world and member set. Missing or ambiguous ownership and changes of basis require a new physical mapping before the trial can continue.
