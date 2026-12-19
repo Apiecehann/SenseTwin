@@ -41,6 +41,8 @@ The binding carries the last measured solver endpoint into the next capture afte
 
 ### Member pose evidence
 
+The optional Newton integration evidence follows the same registered body selection, solve seal and frozen clock as the opening poses. It supplies the [local translation check](pbr_engine/physics/README.md#stalled-translation). Older captures remain usable under strict accounting.
+
 The automatic audio adapter selects registered bodies from the Newton frame history before spooling. Each point uses its own step's opening frame. The separate control endpoint can establish final placement only. Moving evaluation requires complete frozen evidence even for quiet members. Missing, mistimed or inconsistent tracks require recapture.
 
 ```mermaid
@@ -50,6 +52,7 @@ flowchart LR
     C --> A[Archive] --> V[Validate]
     C --> V
     V --> B[Frozen point binding]
+    B --> S[Paired solver endpoints and integration evidence]
     B --> P[Step opening poses]
     B --> E[Control endpoint]
 ```

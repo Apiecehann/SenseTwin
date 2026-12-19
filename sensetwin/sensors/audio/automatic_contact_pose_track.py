@@ -5,6 +5,9 @@ import numpy as np
 
 from .automatic_contact_point_context import BodyPose
 
+_TWISTS = ("body_twist_pre", "body_twist_post")
+_INTEGRATION = {"body_role", "body_pose_post", "final_velocity_dt", *_TWISTS}
+
 
 def _members(registry):
     return sorted(i for i, name in registry.body_members.items()
@@ -23,6 +26,14 @@ def select(data, registry):
     bodies = np.asarray(ids, dtype=np.int32)
     data["pose_body"] = bodies
     data["body_pose_pre"] = frames[:, bodies]
+    _select_integration(data, bodies)
+
+
+def _select_integration(data, bodies):
+    if "body_role" in data:
+        data["body_role"] = data["body_role"][bodies]
+        for key in ("body_pose_post", *_TWISTS):
+            data[key] = data[key][:, bodies]
 
 
 def _raw(data):
@@ -32,7 +43,7 @@ def _raw(data):
 
 
 def validate_track(batch, data, steps):
-    if {"body_pose_pre", "pose_body"}.isdisjoint(data):
+    if {"body_pose_pre", "pose_body", *_INTEGRATION}.isdisjoint(data):
         return
     if "solve_checksum" not in data:
         raise ValueError("missing pose clock evidence")
@@ -41,6 +52,27 @@ def validate_track(batch, data, steps):
     _layout(frames, (steps, len(bodies), 7), np.float32)
     _transforms(frames)
     _endpoint(batch, bodies)
+    _integration(data, steps, len(bodies))
+
+
+def _integration(data, steps, count):
+    if _INTEGRATION.isdisjoint(data):
+        return
+    _layout(data.get("body_role"), (count,), np.int32)
+    _layout(data.get("final_velocity_dt"), (steps,), np.float32)
+    dt = data["final_velocity_dt"]
+    if not np.all(np.isfinite(dt) & (dt > 0)):
+        raise ValueError("invalid integration timestep")
+    _layout(data.get("body_pose_post"), (steps, count, 7), np.float32)
+    _transforms(data["body_pose_post"])
+    _twists(data, steps, count)
+
+
+def _twists(data, steps, count):
+    for key in _TWISTS:
+        _layout(data.get(key), (steps, count, 6), np.float32)
+    if not all(np.isfinite(data[k]).all() for k in _TWISTS):
+        raise ValueError("non-finite step twists")
 
 
 def _endpoint(batch, bodies):

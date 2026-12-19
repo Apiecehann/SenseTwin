@@ -9,6 +9,7 @@ from .newton_contact_accumulator_schema import F32, I32, V3
 
 @wp.struct
 class SolverEvidence:
+    final_velocity_dt: F32
     claims: I32
     sequence: I32
     dimensions: I32
@@ -71,6 +72,20 @@ def _bind_solve(view, solver, sequence, claims):
         data.solver_niter, wp.int32, (data.nworld,), device)
     view.sequence = _checked(sequence, wp.int32, (1,), device)
     view.claims = claims
+    view.final_velocity_dt = _final_velocity(solver, data)
+
+
+def _final_velocity(solver, data):
+    from mujoco_warp import IntegratorType as Mode
+
+    opt = solver.mjw_model.opt
+    modes = (Mode.EULER, Mode.IMPLICIT, Mode.IMPLICITFAST)
+    arrays = data.qpos, data.qvel, opt.timestep
+    if solver.use_mujoco_cpu or opt.integrator not in modes:
+        return None
+    if {a.dtype for a in arrays} == {wp.float32}:
+        return opt.timestep
+    return None
 
 
 def solver_evidence(solver, sequence=None, claims=None):

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import warp as wp
 
-from .newton_contact_pose_track import drain, record
+from .newton_contact_pose_track import drain, record, collect
 from . import newton_contact_accumulator_substeps as substeps
 from . import newton_contact_accumulator_points as points
 from .newton_contact_accumulator_records import PairSubstepForces
@@ -49,6 +49,8 @@ class SubstepCaptureMixin:
     def _reset_substeps(self):
         if self._frames is not None:
             self._frames.zero_()
+        if self._endpoints is not None:
+            self._endpoints[0].zero_()
         self._points.size.zero_()
         self._points.durations.zero_()
         self._substep_count.zero_()
@@ -88,6 +90,7 @@ class SubstepCaptureMixin:
         if overflow:
             return PairSubstepForces({}, True, count, count)
         evidence = points.drain(self._points, steps, self._faces)
+        collect(self, steps, evidence)
         drain(self._frames, steps, evidence)
         return self._records(count, evidence)
 
@@ -103,6 +106,7 @@ class SubstepCaptureMixin:
             int(arrays["sequence"].max()), evidence)
 
     def _close_substeps(self):
+        self._endpoints = None
         self._frames = None
         self._points = points.PointTable()
         self._substep_staging = None

@@ -4,12 +4,15 @@ Simulation owns process-level simulation configuration, backend adapters, depend
 
 ## Solved contact work
 
+For FP32 MJWarp position updates using final velocity, Newton can attest the solver timestep, centered dynamic free roots and potential fixed or kinematic root supports. It supplies both endpoint twists and the actual solver output frame to [automatic audio](../sensors/audio/README.md#member-pose-evidence).
+
 With point capture enabled, Newton retains the same preserved solver-input transforms used for contact geometry in a bounded device buffer. Each step owns one frame even in silence. The control drain also samples the final event frame. Both travel with the [automatic audio evidence](../sensors/audio/README.md#member-pose-evidence).
 
 ```mermaid
 flowchart LR
     P[Preserved solver input] --> G[Contact geometry]
     P --> T[Device body frames]
+    S[Solver output and integration evidence] --> T
     G --> D[Control drain]
     T --> D
     E[Control end state] --> D

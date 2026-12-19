@@ -498,6 +498,23 @@ At each loaded prefix the unallocated remainder bounds possible unloading. It in
 
 During continuous unloading the structural response measured by render under the unchanged constant wrench is charged in full to the prefix. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
 
+#### Stalled translation
+
+```mermaid
+flowchart LR
+    E[Sealed Newton endpoints] --> M[Verify fixed support and free center motion at every point]
+    M --> R[Reproduce FP32 position update]
+    R --> T[Bound unresolved positive translation work]
+    J[Raw midpoint prefix shortfall] --> C{No added output and within local bound?}
+    T --> C
+    C -->|Yes| Z[Accept with zero remainder]
+    C -->|No| F[Reject]
+```
+
+Only separating translation of a centered dynamic free root under compression qualifies. A support must be world geometry or a fixed or kinematic root with unchanged pose and zero twist at both endpoints. Both free center velocities must predict displacements strictly inside the unchanged coordinate's directional rounding cell over one solver step and agree with the point twists.
+
+Only positive normal work from those coordinates contributes to the bound. Tangential motion, rotation, other axes and free couples retain their measured charges. This local bound diagnoses resolution loss and cannot establish whether the solver also injected energy. Raw work remains available for audit. No allowance funds an increase in modal energy, direct air, storage or a later prefix.
+
 ### Verified coupled contact
 
 Only a matching [producer attestation](../core/README.md#coupled-solve-evidence) permits a rigid return in one mechanism to draw on the simultaneous net contact loss. A stale, incomplete or duplicate attestation fails the step. Without one the independent constraints remain in force. Each mechanism retains its signed rigid work, including positive returns. The joint inequality still charges every return. No unused allowance funds extra excitation.
