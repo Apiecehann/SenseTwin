@@ -44,52 +44,56 @@ def _observer(env: CollideEnv) -> ContactAudioObserver:
     )
 
 
-def _sample_step(
+def _observe_physics(
     env: CollideEnv,
     controller: UniformPushController,
-    observer: ContactAudioObserver,
-    step: int,
-    control_dt: float,
-) -> _Step:
-    observer.capture_pre_step()
-    env.step(controller.act(env))
-    time_s = step * control_dt
-    observer.sample(time_s)
-    events, _activity = observer.drain(0)
-    return _Step(
-        step=step,
-        time_s=time_s,
-        phase=controller.phase,
-        force_n=float(env.pair_force.read().item()),
-        events=tuple(events),
-    )
+    rows: list[_Step],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sample solved forces before the next decimated step replaces them."""
+    observer = _observer(env)
+    advance = env.sim.step
+    dt = float(env.cfg.sim.dt)
+
+    def sample_step(*args, **kwargs):
+        observer.capture_pre_step()
+        result = advance(*args, **kwargs)
+        time_s = (len(rows) + 1) * dt
+        observer.sample(time_s)
+        events, _activity = observer.drain(0)
+        rows.append(_Step(
+            step=len(rows) // env.cfg.decimation + 1,
+            time_s=time_s,
+            phase=controller.phase,
+            force_n=float(env.pair_force.read().item()),
+            events=tuple(events),
+        ))
+        return result
+
+    monkeypatch.setattr(env.sim, "step", sample_step)
 
 
-def _finished(step: int, impact_step: int | None) -> bool:
-    return impact_step is not None and step >= impact_step + POST_IMPACT_STEPS
+def _advance_to_impact(
+    env: CollideEnv, controller: UniformPushController, rows: list[_Step],
+) -> int:
+    for step in range(1, MAX_STEPS + 1):
+        env.step(controller.act(env))
+        assert len(rows) == step * env.cfg.decimation
+        if any(row.events for row in rows[-env.cfg.decimation:]):
+            return POST_IMPACT_STEPS
+    return 0
 
 
-def _record_impact(
-    step: int, events: tuple, impact_step: int | None
-) -> int | None:
-    if events:
-        return step
-    return impact_step
-
-
-def _rollout(env: CollideEnv) -> list[_Step]:
+def _rollout(
+    env: CollideEnv, monkeypatch: pytest.MonkeyPatch,
+) -> list[_Step]:
     env.reset()
     controller = UniformPushController()
-    observer = _observer(env)
-    control_dt = float(env.cfg.sim.dt) * float(env.cfg.decimation)
     rows = []
-    impact_step = None
-    for step in range(1, MAX_STEPS + 1):
-        row = _sample_step(env, controller, observer, step, control_dt)
-        rows.append(row)
-        impact_step = _record_impact(step, row.events, impact_step)
-        if _finished(step, impact_step):
-            break
+    _observe_physics(env, controller, rows, monkeypatch)
+    remaining = _advance_to_impact(env, controller, rows)
+    for _ in range(remaining):
+        env.step(controller.act(env))
     return rows
 
 
@@ -110,8 +114,8 @@ def _assert_single_impact(rows: list[_Step]) -> int:
     assert event.kind == "contact_impact"
     assert event.source == "contact"
     assert event.pair_id == PAIR[0]
-    control_dt = rows[1].time_s - rows[0].time_s
-    assert abs(event.time_s - contacts[0].time_s) <= control_dt
+    physics_dt = rows[1].time_s - rows[0].time_s
+    assert abs(event.time_s - contacts[0].time_s) <= physics_dt
     return contacts[0].step
 
 
@@ -125,10 +129,12 @@ def _assert_no_later_impacts(rows: list[_Step], impact_step: int) -> None:
 @pytest.mark.skipif(
     not torch.cuda.is_available(), reason="CUDA device required"
 )
-def test_uniform_push_emits_one_impact_without_repeats() -> None:
+def test_uniform_push_emits_one_impact_without_repeats(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     env = CollideEnv(_test_cfg())
     try:
-        rows = _rollout(env)
+        rows = _rollout(env, monkeypatch)
         impact_step = _assert_single_impact(rows)
         _assert_no_later_impacts(rows, impact_step)
     finally:
