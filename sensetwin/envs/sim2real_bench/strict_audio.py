@@ -64,15 +64,31 @@ def _sensor(env):
     return sensor
 
 
+def needs_fill(task):
+    return (getattr(task, "task_id", "") == "aud_03_shake_classify_canister"
+            and getattr(task, "strict_calibration", None) is not None)
+
+
+def _binding(env, ctx, task):
+    if needs_fill(task):
+        from .aud03_adapter import bind_fill
+        return bind_fill, env
+    water = getattr(ctx, "continuum_water", None)
+    if callable(getattr(water, "subscribe", None)):
+        from .aud01_adapter import bind_liquid
+        return bind_liquid, ctx
+    _require_source(ctx)
+    from .aud05_strings import bind_strings
+    return bind_strings, ctx
+
+
 def start(env, ctx, task):
     factory = getattr(task, "strict_calibration", None)
     if factory is None:
         return False
-    _require_source(ctx)
-    from .aud05_strings import bind_strings
-
+    bind, owner = _binding(env, ctx, task)
     receiver = Receiver(env, _sensor(env))
-    receiver.drive = bind_strings(ctx, factory(ctx), receiver.append)
+    receiver.drive = bind(owner, factory(ctx), receiver.append)
     env._preview_audio = ctx.strict_receiver = receiver
     return True
 
@@ -115,6 +131,8 @@ class Receiver:
         env._append_work(forces)
 
     def capture(self, env, summary):
+        if getattr(self.drive, "kind", None) == "fill":
+            self.drive.capture(summary)
         env._append_work(summary.substep_forces)
 
     def append(self, block):
@@ -150,6 +168,8 @@ class Receiver:
         payload, digest = self.drive.finish(frames * WIDTH)
         model = self.drive.calibration
         return Recording(
-            payload, digest, model.reference, model.tension_n_rad,
+            payload, digest, model.reference,
+            getattr(model, "tension_n_rad", None),
             np.stack(self.pressure), np.stack(self.observed),
+            getattr(self.drive, "kind", "strings"),
         )

@@ -19,3 +19,27 @@ All three 60 g shells retain the sealed tea jar exterior. The hollow collider us
 The bench weight-matched shake task supplies five 4 g steel beads, the 5.5 mm visual radius and bead contact settings. The sphere follows that visual radius. Sand uses the same total 20 g divided among 27 equal spherical parcels on a three-by-three-by-three lattice. Their radius preserves solid volume at the repository mineral stone prior of 2600 kg/m³. Sand uses that prior's friction and leaves restitution to the solver. These are simulation references. Real fill weights, grain distribution, wall dimensions and pair contact response still require measurement. The parcels cannot establish grain-scale contact rates or calibrated acoustic excitation.
 
 The expert uses the assignment only for placement. Success requires the assigned class, four strokes and upright placement near the target, with the fill retained. The final particle positions in the tin frame support inspection. A terminal check cannot exclude transient escape. No acoustic claim follows from the assignment, motion or success.
+
+## Measured fill audio
+
+```mermaid
+flowchart LR
+    Scene[Newton body and shape ownership] --> Filter
+    Points[Complete solved point increments] --> Filter[Fill against shell only]
+    Filter --> Transfer[Signed impulse and midpoint relative motion]
+    Loss[Independent point loss measurements] --> Transfer
+    Transfer --> Events[Resolved beads and statistical grain events]
+    References[Independent size and speed references] --> Events
+    Events --> Response[Measured shell to microphone response]
+    Response --> Receiver[Strict pressure and observed features]
+    Filter --> Archive[Replay evidence]
+    Loss --> Archive
+    References --> Archive
+    Response --> Archive
+```
+
+The single-world strict path binds physical bodies after settling. It accepts either solver ordering and includes the floor and lid. Empty shells contribute no fill drive. Interparticle contacts, expert assignments, custom events and pair summaries supply no acoustic energy. Each loaded point must have verified solver ownership. Replay uses the same relative linear and angular velocity endpoints, point force and free couple as online rendering.
+
+Independent measurements must bound each point's dissipated work and supply the actual sand grain size. The parcel transfers its work once. The [particle renderer](../../sensors/audio/pbr_engine/render/physics.md) uses independent event counts per joule for unresolved grains. The response for each emitting region includes propagation delay, shell filtering and the fixed receiver at the Bench sample rate. Each interval becomes audible only after its completion. A recording covers the observed window, including any silence before arrivals.
+
+This isolates the fill contribution. It omits external handling and interparticle radiation. Measurements and provenance are supplied by the calibration provider and need independent experimental review. The repository supplies no such calibration.

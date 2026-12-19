@@ -70,8 +70,11 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             raise
 
     def _configure_automatic_contacts(self, automatic_cfg):
+        from .strict_audio import needs_fill
+
+        fill = needs_fill(getattr(self.cfg, "benchmark_task", None))
         work = getattr(self.cfg, "benchmark_contact_work", False)
-        if automatic_cfg is None and not work:
+        if not any((fill, work, automatic_cfg is not None)):
             return None
         from sensetwin.sim.backends.newton_contact_force import configure
         from sensetwin.sim.backends.newton_contact_snapshot import (
@@ -82,7 +85,16 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
         if physics is not None:
             self.cfg.sim.physics = configure(physics)
         # Register before build_benchmark_scene fires PHYSICS_READY.
-        recorder = LatestContactRecorder(summary_capacity=getattr(
+        recorder = self._recorder(LatestContactRecorder, automatic_cfg,
+                                  fill, work)
+        self._automatic_contact_recorder = recorder
+        return recorder
+
+    @staticmethod
+    def _recorder(factory, automatic_cfg, fill, work):
+        if fill:
+            return factory(capture_substeps=True)
+        return factory(summary_capacity=getattr(
             automatic_cfg, "summary_capacity", 4096),
             impact_run_capacity=getattr(
                 automatic_cfg, "impact_run_capacity", 4096),
@@ -90,8 +102,6 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
                 automatic_cfg, "capture_substeps", False),
             substep_force_capacity=getattr(
                 automatic_cfg, "substep_force_capacity", 16384))
-        self._automatic_contact_recorder = recorder
-        return recorder
 
     def _start_automatic_contacts(self, automatic_cfg, recorder) -> None:
         if recorder is None:

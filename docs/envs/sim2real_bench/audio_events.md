@@ -131,7 +131,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 
 ## Strict scripted runs
 
-Preview and collection accept `--strict-audio module:factory` on `run_one`. The named local Python factory receives a settled context and returns the installed [instrument calibration](aud05.md#measured-string-audio). Receiver zero must correspond to the fixed Bench microphone. Use the same factory with `strict_audio.configure` for programmatic runs. No calibration ships with the task. Omit the option for the original diagnostic workflow.
+Preview and collection accept `--strict-audio module:factory` on `run_one`. The named local Python factory receives a settled context and returns the [liquid calibration](README.md), installed [instrument calibration](aud05.md#measured-string-audio) or [fill measurements](aud03.md#measured-fill-audio). Receiver zero must correspond to the fixed Bench microphone. Use the same factory with `strict_audio.configure` for programmatic runs. No calibration ships with the task. Omit the option for the original diagnostic workflow.
 
 ```mermaid
 flowchart LR
@@ -154,4 +154,4 @@ flowchart LR
 
 The capture covers the actual completed control intervals, including headless runs. The strict recording contains raw pressure, observed patches and the original model evidence. Verify it with `strict_recording.replay` before use. Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
 
-A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. Granular fills need solver point identities, rolling and slip work and independent losses. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.
+A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. A03 binds verified solver points and requires independent losses for the measured fill work. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.
