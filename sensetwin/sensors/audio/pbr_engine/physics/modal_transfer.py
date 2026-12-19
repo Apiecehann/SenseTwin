@@ -55,6 +55,11 @@ def _projection(before, after, mass):
     _check(before.T @ mass @ before, unit)
     change = dual @ before
     _check(change.T @ change, unit)
+    # Avoid cross-mode roundoff for exact signed permutations, especially
+    # when a mode has strictly zero radiation resistance.
+    signed = np.rint(change)
+    if np.array_equal(after @ signed, before):
+        return signed
     _check(after @ change, before)
     return change
 
