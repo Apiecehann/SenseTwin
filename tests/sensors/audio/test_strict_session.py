@@ -1,6 +1,7 @@
 """Check transaction boundaries around the measured point solver."""
 
 from dataclasses import replace
+from itertools import islice
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio import strict_session as strict
-from sensetwin.sensors.audio.online_pbr import contact_renderer
+from sensetwin.sensors.audio.online_pbr import SR, contact_renderer
 from tests.sensors.audio.test_replay_intervals import (
     OnlinePBR, Observer, SHAPES, _archive, _captures, _control, _equal,
     replay_features,
@@ -122,6 +123,14 @@ class RecordedObserver:
                        group_object_frames=frames, microphone_frames=mics)
 
 
+def _recorded_client(reader, renderer, scene):
+    observer = RecordedObserver(reader.cfg, scene)
+    sensors = Sensor(), Sensor()
+    client = OnlinePBR(observer, sensors, 0, renderer)
+    observer.boundary = 1
+    return client
+
+
 def _recorded_live(source, reader, renderer):
     from sensetwin.learning.visualization.replay_intervals import (
         _scene, open_observation_artifact,
@@ -129,38 +138,78 @@ def _recorded_live(source, reader, renderer):
 
     with open_observation_artifact(source) as opened:
         start = 0
+        elapsed = 0.
         for row in reader.iter_batches():
-            stop = start + round(row.duration_s * 48000)
+            elapsed += row.duration_s
+            stop = round(elapsed * SR)
             scene = _scene(opened, row.duration_s, start, stop)
             if start == 0:
-                observer = RecordedObserver(reader.cfg, scene)
-                sensors = Sensor(), Sensor()
-                client = OnlinePBR(observer, sensors, 0, renderer)
-                observer.boundary = 1
-            observer.scene = scene
+                client = _recorded_client(reader, renderer, scene)
+            client.observer.scene = scene
             wave = client.advance(row)
-            yield wave, tuple(s._data.mel_patch for s in sensors)
+            assert wave.shape == (len(client.sensors), stop - start)
+            assert client.session.position == stop
+            yield wave, tuple(s._data.mel_patch for s in client.sensors)
             start = stop
+        assert start == opened.n_samples
 
 
-def test_three_recorded_windows(monkeypatch):
-    """Set SENSETWIN_POINT_AUDIO to the three-window capture directory."""
+def _compare_streams(live, replay, limit=None):
+    count = start = 0
+    audible = False
+    pairs = zip(live, replay, strict=True)
+    try:
+        for actual, expected in islice(pairs, limit):
+            _equal((actual,), (expected,))
+            audible |= bool(np.any(actual[0]))
+            start += actual[0].shape[1]
+            count += 1
+    except Exception as error:
+        error.add_note(f"window {count}, starting at sample {start}")
+        raise
+    assert audible
+    return count
+
+
+def _check_archive(source, contacts, renderer, limit=None):
     from sensetwin.sensors.audio.automatic_contact_io import (
         open_automatic_contacts,
     )
-    from sensetwin.sensors.audio.pbr_engine.physics import radiation_batch
+
+    reader = open_automatic_contacts(contacts)
+    replay = replay_features(source, contacts, SHAPES, renderer=renderer)
+    live = _recorded_live(source, reader, renderer)
+    return _compare_streams(live, replay, limit)
+
+
+def test_streaming_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(strict, "render_measured_interval", _solver)
+    renderer = strict.StrictRenderer(object())
+    files = _archive(tmp_path, [_control(row) for row in _captures(4)])
+    assert _check_archive(*files, renderer, 2) == 2
+    assert _check_archive(*files, renderer) == 4
+
+
+def test_recorded_windows(monkeypatch):
+    """Set SENSETWIN_POINT_AUDIO and optionally SENSETWIN_POINT_WINDOWS."""
+    from sensetwin.sensors.audio.pbr_engine.physics import (
+        radiation_batch, radiation_geometry_warp, radiation_warp,
+    )
 
     root = os.getenv("SENSETWIN_POINT_AUDIO")
     if not root:
         pytest.skip("requires a recorded moving point scene")
     execute = radiation_batch.execute_window
+    monkeypatch.setattr(radiation_warp, "_MIN_GPU_ELEMENTS", float("inf"))
+    monkeypatch.setattr(radiation_geometry_warp, "_MIN_GPU_ELEMENTS",
+                        float("inf"))
     monkeypatch.setattr(radiation_batch, "execute_window",
                         lambda tasks, **kw: execute(tasks, backend="numpy"))
     renderer = strict.StrictRenderer(contact_renderer().native_batch)
     source = Path(root) / "audio_observation.npz"
     contacts = Path(root) / "automatic_contacts.npz"
-    reader = open_automatic_contacts(contacts)
-    replay = list(replay_features(source, contacts, SHAPES, renderer=renderer))
-    assert len(replay) == 3
-    assert any(np.any(wave) for wave, _ in replay)
-    _equal(replay, _recorded_live(source, reader, renderer))
+    limit = os.getenv("SENSETWIN_POINT_WINDOWS")
+    if limit is None:
+        _check_archive(source, contacts, renderer)
+        return
+    assert _check_archive(source, contacts, renderer, int(limit)) == int(limit)
