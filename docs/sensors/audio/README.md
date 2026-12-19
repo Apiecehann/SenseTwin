@@ -38,6 +38,17 @@ flowchart LR
 
 ### Point ownership adapter
 
+`automatic_contact_point_scene.py` builds a detached scene for the selected world from the complete member inventory. Both pose snapshots of every core capture must agree in the effective group frame. A change of member placement, partial constraint coverage or missing ownership fails before rendering. The same stationary contract applies across accepted intervals. Unloaded members keep their banks through quiet captures. Constraint timing uses the absolute observation origin. Measured loads must already be available at the opening and their constraints must span the entire interval. Stationary microphone tracks supply world poses unless the caller selects separate diagnostic receivers.
+
+```mermaid
+flowchart LR
+    C[Frozen identities and poses] --> W[Place all members in the selected world]
+    O[Observation members and constraints] --> W
+    W --> G[Compile connected components once per interval]
+    G --> S[Stationary scene with world microphones]
+    S --> P[Point interval renderer]
+```
+
 `automatic_contact_point_stream.py` stages the impact history for a complete observation and passes its absolute core bindings, original ports and frozen scenes to the [point renderer](pbr_engine/render/README.md#detached-trial-continuity). Callers retain the last accepted step for continuation or retry. Optional original confirmations classify measured impulses in their capture. Legacy event audio stays outside this path.
 
 ```mermaid
