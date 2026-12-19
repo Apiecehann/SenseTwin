@@ -1,14 +1,21 @@
 """Read authored acoustic support ports into the capture group frame."""
 from __future__ import annotations
 
+from dataclasses import replace
+
+import numpy as np
+
 from .automatic_contact_geometry import Port, unit
+from .automatic_contact_matching import _match_limits
+from .pbr_engine.physics.admissible_solve import compressive_load
+from .pbr_engine.physics.graph.support_topology import bearing_port
 from .automatic_contact_model import AutomaticContactPolicy
 from .pbr_engine.core.cache import ByteLRU
 from .newton_contact import GroupFrame
 
 
 def authored_ports(objects, policy: AutomaticContactPolicy):
-    """Read explicit support ports; automatic mode has no line/ring path."""
+    """Place point and area ports, including prepared bearing points."""
     frame = policy.group_frame or GroupFrame()
     ports = []
     for member in objects:
@@ -84,3 +91,60 @@ def _port(element, port_id):
         if port.id == port_id:
             return port
     raise ValueError(f"Unknown support port {port_id!r}")
+
+
+def _compressed(data, index):
+    force = data["force_on_body0_world_n"][index]
+    normal = data["normal_a_to_b"][index]
+    return compressive_load(force, normal)[0] > 0
+
+
+def _inverse_rotation(pose):
+    return np.eye(3) if pose.rotation is None else np.array(pose.rotation).T
+
+
+def _locations(binding, step, member, world, shape):
+    data = binding.contact_points()
+    pose = member.pose
+    inverse = _inverse_rotation(pose)
+    for point in binding.clock[step].points:
+        if _selected(point, world, shape, data):
+            i = point.ordinal
+            arm = data["point_world_m"][i] - pose.position
+            yield inverse @ arm, inverse @ data["normal_a_to_b"][i]
+
+
+def _selected(point, world, shape, data):
+    if point.world != world or shape not in point.shapes:
+        return False
+    return _compressed(data, point.ordinal)
+
+
+def _with_points(member, element_id, ports):
+    element = _element(member, element_id)
+    updated = replace(element, ports=element.ports + ports)
+    elements = tuple(updated if e is element else e
+                     for e in member.spec.elements)
+    refs = tuple(f"{element_id}.{p.id}" for p in ports)
+    spec = replace(member.spec, elements=elements,
+                   support_ports=member.spec.support_ports + refs)
+    return replace(member, spec=spec)
+
+
+def prepare_bearing_member(member, element_id, candidates, binding, policy,
+                           *, world, shape, step, radius_m=None):
+    """Prepare a world-posed member for one shape and frozen clock row.
+
+    Each distinct loaded location gets one port. The original binding
+    retains all solved rows, including coincident loads. Only supply a
+    radius if the local contact curvature is known independently.
+    """
+    limits = _match_limits(policy)
+    candidates = tuple(candidates)
+    ports = {}
+    for position, normal in _locations(binding, step, member, world, shape):
+        name = f"bearing_{len(ports)}"
+        port = bearing_port(candidates, position, normal, limits, name,
+                            radius_m)
+        ports.setdefault(port.position, port)
+    return _with_points(member, element_id, tuple(ports.values()))

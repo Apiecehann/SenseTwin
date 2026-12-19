@@ -23,6 +23,19 @@ Live and replay friction use the first audio sample of the observation window as
 
 For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. It matches the original position and normal of each unclaimed point under the automatic contact policy. Ignored shapes and contacts within a member remain inactive. Inconsistent identities, unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
 
+For a frozen member, `automatic_contact_ports.py` can prepare a copy before assembly from [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) and one validated step of solved point evidence. The caller selects the world and member shape and supplies the matching pose. Existing point and area ports participate in the usual ambiguity checks. Contact curvature must come from a separate measurement or the opposing face. Live summary mapping alone cannot establish a bearing range.
+
+```mermaid
+flowchart LR
+    Step[Solved step] --> Select[Select compressed points]
+    Pose[Frozen member world pose] --> Local[Transform into member coordinates]
+    Select --> Local
+    Local --> Fit[Match mesh candidates]
+    Fit --> Member[Member copy with measured point ports]
+    Member --> Mapping[Automatic support mapping]
+    Step -->|Original loads| Mapping
+```
+
 The automatic impact adapter accepts an explicit set of eligible physical interactions independent of later strike classification. It carries forward occupied interactions across captures and releases them at a gap. It emits [normal increments](pbr_engine/core/README.md#incremental-normal-evidence) from original point forces at each completed substep. Its classification check retains one preceding capture because the detector can defer confirmation by one capture. Each contributing shape pair keeps its own rise interval. Missing measurements, inconsistent impulse totals or duplicate rise claims fail before cursor publication.
 
 ```mermaid

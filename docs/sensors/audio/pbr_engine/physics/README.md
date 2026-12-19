@@ -2,6 +2,25 @@
 
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
+## Mesh support candidates
+
+`graph/support_topology.py` reads the extreme face of an indexed triangle asset in element coordinates, with the chosen outward axis along local positive or negative Z. A detached object retains the same candidates. Only solved compression establishes bearing.
+
+```mermaid
+flowchart LR
+    Mesh[Asset topology] --> Plane[Extreme vertices and edges]
+    Region[Optional asset edge subset] --> Plane
+    Plane -->|Isolated tip| Point[Point candidate]
+    Plane -->|Connected straight runs| Line[Finite line candidates]
+    Plane -->|Circular boundary| Rim[Ring candidate]
+    Plane -->|Filled face| Area[Require authored surface or explicit edges]
+    Point & Line & Rim --> Match[Match solved positions to actual mesh]
+    Match -->|Unique| Ports[Local point ports at measured positions]
+    Match -->|Missing or ambiguous| Stop[Reject preparation]
+```
+
+Circular loops with at least six corners after removing straight subdivisions are treated as rim candidates. Coarser polygons retain their individual lines so a rectangular frame remains four rails. The ring radius describes the rim, never contact curvature. Mesh chords bound its actual reach. Subdivision along a straight edge preserves the candidate. Ports carry geometry only, so force and moment stay with the original solved observations. A sparse arc never loads the rest of the circle.
+
 ## Recompiled modal coordinates
 
 `modal_transfer.py` expresses retained motion in the coordinates of another compilation of the same immutable assembly. The ordered component shapes span the physical motion, including directions invisible at contact ports. Projection uses the complete mass metric including junction inertia. A rotation inside a repeated eigenspace must preserve the damping and radiation operators as well as the elastic and kinetic energies.
