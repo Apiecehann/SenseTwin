@@ -481,9 +481,27 @@ flowchart LR
     J & P --> V[Require all balances]
 ```
 
-Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Positive modal contributions, direct air and closing contact storage spend that cap together. A verified modal release enters the signed joint balance and cannot enlarge an output cap. Friction has no contact storage here. A rigid friction return therefore allows zero positive friction output, even under compression. The structural solve determines vibration direction independently of input accounting.
+Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Positive modal contributions, direct air and closing contact storage spend that cap together. A verified modal release enters the signed joint balance and cannot enlarge an output cap. Friction has no contact storage here. A rigid friction return allows zero positive friction output unless the local geometric test below certifies a modal residual. The structural solve determines vibration direction independently of input accounting.
 
-These output caps are conservative sufficient conditions. For a bank serving a coupled interaction, opposite signed contributions within each physical interaction exchange work directly. The sum of net withdrawals across interactions must fit the bank's opening energy. This additional safeguard excludes transfers that would rely on another interaction replenishing that bank within the step. The coupled joint inequality, output caps and withdrawal limit reject any positive residual after accurate summation. The existing relative cancellation allowance still applies to the measured modal identity and independent checks.
+These output caps are conservative sufficient conditions. For a bank serving a coupled interaction, opposite signed contributions within each physical interaction exchange work directly. The sum of net withdrawals across interactions must fit the bank's opening energy. This additional safeguard excludes transfers that would rely on another interaction replenishing that bank within the step. The coupled joint inequality, withdrawal limit and unqualified output caps reject any positive residual after accurate summation. The existing relative cancellation allowance still applies to the measured modal identity and independent checks.
+
+#### Local face uncertainty
+
+```mermaid
+flowchart LR
+    F[Independent face and support uncertainty] --> V[Verify full coupled pair and step]
+    W[Captured impulse and midpoint motion] --> V
+    V --> D[Compare signed sliding work in both frames]
+    D --> M[Check positive friction modal sum]
+    W --> J[Strict joint and storage checks]
+    J --> A[Require all checks]
+    M --> A
+```
+
+For a verified plane, `geometry_tolerance.py` compares unit normal distance with the producer’s certified bound. Reprojecting the same world impulse and midpoint motion changes the sliding assignment by the opposite of the normal assignment change. A point with zero measured sliding work cannot add tolerance. Sum the signed differences across the manifold before testing whether the nominal frame would cover the modal residual. A measured friction return consumes that difference first. The tolerance applies only to positive friction modal work on that interaction and step. Direct air receives no tolerance. Missing evidence leaves the strict checks in place. Invalid or stale evidence fails verification.
+
+The diagnostic reports the original residual and the local tolerance separately in joules. The solver retains the measured loads, work, storage and trajectory. No tolerance enters the joint balance or carries forward.
+
 
 ### Bounded substep solve
 

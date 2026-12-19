@@ -202,7 +202,7 @@ def _candidates(samples):
 
 
 def _boundaries(checks):
-    fixed = tuple(fsum(check.signed) for check in checks)
+    fixed = tuple(fsum((*c.signed, -c.local_j)) for c in checks)
     rows = [check.positive for check in checks]
     terms = tuple(zip(*rows, strict=True))
     edges = {0., 1.}

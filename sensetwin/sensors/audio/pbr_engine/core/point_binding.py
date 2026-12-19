@@ -90,12 +90,22 @@ class CoupledSolve:
 
 
 @dataclass(frozen=True, slots=True)
+class Face:
+    """Independent support geometry for an ordered planar manifold."""
+
+    solve: CoupledSolve
+    nominal_a_to_b: tuple[float, float, float]
+    max_chord: float
+
+
+@dataclass(frozen=True, slots=True)
 class Step:
     substep_index: int
     start_s: float
     end_s: float
     points: tuple[BoundPoint, ...]
     coupled_solves: tuple[CoupledSolve, ...] = ()
+    faces: tuple[Face, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

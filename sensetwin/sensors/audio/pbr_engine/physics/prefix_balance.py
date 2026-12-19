@@ -6,6 +6,7 @@ from math import fsum, inf, isfinite
 from typing import NamedTuple
 
 from ..core.point_binding import Binding, Step
+from .geometry_tolerance import tolerances
 
 Interaction = tuple[int, tuple[int, int]]
 Bank = tuple[int, str]  # world and physical bank identity
@@ -57,7 +58,8 @@ def advance(state: State, binding: Binding, trial: Trial) -> State:
     for (event, mechanism), (excess, tolerance) in constraints.items():
         if excess > tolerance:
             raise Infeasible(
-                f"{event} {mechanism} exceeds work by {excess} J")
+                f"{event} {mechanism} exceeds work by {excess} J "
+                f"(tolerance {tolerance} J)")
     return result
 
 
@@ -71,10 +73,11 @@ class Check(NamedTuple):
     signed: tuple[float, ...]
     positive: tuple[float, ...] = ()
     strict: bool = True
+    local_j: float = 0.
 
     def evaluate(self):
         terms = self.signed + tuple(max(0., x) for x in self.positive)
-        return fsum(terms), 0. if self.strict else _tolerance(terms)
+        return fsum(terms), self.local_j if self.strict else _tolerance(terms)
 
 
 def constraints(state, binding, trial):
@@ -88,7 +91,8 @@ def constraints(state, binding, trial):
     sources = {event: {} for event in work}
     checks = {}
     banks = _modal(state, trial, sources, coupled, checks)
-    _events(state, contacts, work, sources, coupled, checks)
+    limits = tolerances(binding, coupled, step.faces)
+    _events(state, contacts, work, sources, coupled, checks, limits)
     storage = tuple((key, c.compression_j) for key, c in contacts.items()
                     if c.compression_j)
     return State(step.end_s, banks, storage), checks
@@ -233,7 +237,7 @@ def _balance(opening, modal, terms):
         raise ValueError("unbalanced modal bank")
 
 
-def _events(state, contacts, work, sources, coupled, checks):
+def _events(state, contacts, work, sources, coupled, checks, limits):
     opening = _unique(state.compression)
     if not opening.keys() <= contacts.keys():
         raise ValueError("unreleased contact storage at separation")
@@ -246,6 +250,15 @@ def _events(state, contacts, work, sources, coupled, checks):
         modal = [w for _, w in sorted(sources[event].items())]
         checks.update(_residuals(event, work[event], modal, previous,
                                  outputs, event in coupled))
+    _friction_limits(checks, limits)
+
+
+def _friction_limits(checks, limits):
+    for event, amount in limits.items():
+        key = event, "friction"
+        cap = checks[key]
+        checks[event, "friction air"] = Check(cap.signed)
+        checks[key] = cap._replace(local_j=amount)
 
 
 def _residuals(event, rigid, modal, previous, outputs, coupled):

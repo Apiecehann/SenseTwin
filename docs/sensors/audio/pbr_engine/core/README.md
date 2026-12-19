@@ -24,11 +24,16 @@ Sliding and rolling work use the tangential components of both load and midpoint
 
 ### Coupled solve evidence
 
+When independent support geometry certifies an oriented face and a bound on the distance between unit normals, the completed step retains that evidence with its original solve for the [local face uncertainty check](../physics/README.md#local-face-uncertainty).
+
 The producer may attest that one simultaneous contact solve covered the normal and friction rows of every participating point in a physical interaction. The attestation identifies the producer solve, capture, completed substep, world and unordered pair, and retains the exact ordered point evidence. Only verification against solved rows can establish this provenance. Matching clocks, ownership or work signs alone are insufficient. Core passes the optional evidence to [joint event feasibility](../physics/README.md#joint-event-feasibility).
 
 ```mermaid
 flowchart LR
     R[Verified simultaneous rows] --> A[Interaction attestation]
+    A --> F[Optional certified face]
+    G[Independent support geometry] --> F
+    F --> S
     P[Bound points and capture clock] --> A
     A --> S[Completed step]
     P --> S
