@@ -79,15 +79,34 @@ def _sequence(data):
         raise ValueError("mixed solve sequences")
 
 
+def loaded_points(data):
+    force = np.any(data["force_on_body0_world_n"] != 0, axis=1)
+    torque = np.any(data["torque_on_body0_contact_nm"] != 0, axis=1)
+    return force | torque
+
+
 def with_solves(binding):
     data = binding.contact_points()
     if "solve_checksum" not in data:
         return binding
-    clock = tuple(_step(binding, step, data) for step in binding.clock)
+    proximity = (data["solve_sequence"] == -1) & ~loaded_points(data)
+    clock = tuple(_step(binding, step, data, proximity)
+                  for step in binding.clock)
     return replace(binding, clock=clock)
 
 
-def _step(binding, step, data):
+def _participants(step, sequence, proximity):
+    verified = {p.interaction for p in step.points
+                if p.participates and sequence[p.ordinal] > 0}
+    for point in step.points:
+        if proximity[point.ordinal] and point.interaction in verified:
+            point = replace(point, status="ignored")
+        yield point
+
+
+def _step(binding, step, data, proximity):
+    points = tuple(_participants(step, data["solve_sequence"], proximity))
+    step = replace(step, points=points)
     groups = defaultdict(list)
     for point in step.points:
         if point.participates:

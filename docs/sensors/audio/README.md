@@ -30,11 +30,14 @@ flowchart LR
     C[Verified export and control clock] --> I[Sealed point increment]
     I --> A[Archive] --> V[Validate identity and coverage]
     I --> V
-    V --> B[Bind friction or select normal channels]
+    V --> A1[Bind friction or select normal channels]
+    A1 --> B[Separate unloaded proximity from solve participants]
     B -->|All participants verified in one solve, world and shape pair| S[Core coupled solve]
     S -->|Eligible support footprint| F[Local sliding projection comparison]
     B -->|Incomplete proof| P[Independent point constraints]
 ```
+
+The binding carries the last measured solver endpoint into the next capture after validating it against the control clock. Within one substep, world and shape pair, a verified participant lets the binding set aside unsolved rows with exactly zero force and torque. Their original ordinals, measurements and lifecycle evidence remain available on every channel selection. Any unsolved participant applying a wrench prevents a coupled claim.
 
 ### Member pose evidence
 

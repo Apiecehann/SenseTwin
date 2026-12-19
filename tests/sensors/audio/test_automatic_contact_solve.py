@@ -6,11 +6,18 @@ from zipfile import ZipFile
 import numpy as np
 import pytest
 
+from sensetwin.sensors.audio.automatic_contact_impact_lineage import (
+    normal_binding,
+)
+from sensetwin.sensors.audio.automatic_contact_point_binding import (
+    BindingCursor,
+)
 from sensetwin.sensors.audio.automatic_contact_point_io import (
     PointReader, write_points,
 )
 from sensetwin.sensors.audio.automatic_contact_solve import seal
 from tests.sensors.audio.test_point_binding import _batch, _bind, _row
+from tests.sensors.audio.test_point_transport import _captures_with_points
 
 
 def _verified():
@@ -21,6 +28,65 @@ def _verified():
     data["captured_counts"] = data["point_count"].copy()
     seal(data)
     return batch
+
+
+def test_mixed_proximity_preserves_face_on_normal_selection():
+    batch = _verified()
+    data = batch.contact_points
+    for name in ("world", "shape0", "shape1", "body0", "body1"):
+        data[name][:5] = data[name][0]
+    data["horizontal_face_chord"] = np.full(7, .001)
+    data["solve_sequence"][1] = -1
+    data["force_on_body0_world_n"][1] = 0
+    seal(data)
+    bound = _bind(batch, _row())
+    first = bound.clock[0]
+    face, = first.faces
+    assert face.solve.points == first.points[:1] + first.points[2:]
+    assert first.points[1].status == "ignored"
+    assert first.points[1].owner == bound.rows[0]
+    fresh = normal_binding(bound, interactions={face.solve.interaction})
+    assert fresh.clock[0] == first
+    for name, column in fresh.contact_points().items():
+        assert column.tobytes() == data[name].tobytes()
+
+
+@pytest.mark.parametrize("field", [
+    "force_on_body0_world_n", "torque_on_body0_contact_nm",
+])
+def test_unsolved_tiny_wrench_blocks_claim(field):
+    batch = _verified()
+    data = batch.contact_points
+    data["solve_sequence"][1] = -1
+    data["force_on_body0_world_n"][1] = 0
+    data[field][1, 2] = np.finfo(float).tiny
+    seal(data)
+    first = _bind(batch, _row()).clock[0]
+    assert first.points[1].participates
+    assert not first.coupled_solves
+
+
+def test_no_verified_peer_in_same_step_and_pair():
+    batch = _verified()
+    data = batch.contact_points
+    data["solve_sequence"][:2] = -1
+    data["force_on_body0_world_n"][1] = 0
+    seal(data)
+    first = _bind(batch, _row()).clock[0]
+    assert first.points[1].participates
+    assert not first.coupled_solves
+
+
+def test_measured_clock_continues_within_and_between_windows():
+    a, b, c, _ = _captures_with_points()
+    for batch in (a, b):
+        ends = batch.contact_points["substep_time_s"]
+        ends[-1] = np.nextafter(batch.time_s, np.inf)
+    cursor = BindingCursor()
+    first, second = cursor.bind((a, b), (), {})
+    third, = cursor.bind((c,), (), {})
+    assert first.clock[-1].end_s == second.clock[0].start_s
+    assert second.clock[-1].end_s == third.clock[0].start_s
 
 
 def test_participants_keep_one_world_and_pair_including_zero():

@@ -1,15 +1,12 @@
 """Join A04 solver evidence before any mixing or temporal projection."""
 
-from dataclasses import replace
 from math import fsum
 from types import SimpleNamespace
-
-import numpy as np
 
 from sensetwin.sensors.audio.automatic_contact_point_binding import (
     bind_increment,
 )
-from sensetwin.sensors.audio.automatic_contact_solve import with_solves
+from sensetwin.sensors.audio.automatic_contact_solve import loaded_points
 from sensetwin.sensors.audio.pbr_engine.core.point_binding import PairClaim
 from sensetwin.sensors.audio.pbr_engine.physics import prefix_balance as pb
 
@@ -91,8 +88,7 @@ class BenchBinding:
         binding = bind_increment(
             source, claims, sample_index=self.index, start_s=self.start,
             substeps=self.steps, funding_interval=(self.start, batch.time_s))
-        loaded = _loaded(binding.contact_points())
-        binding = _separate_proximity(binding, loaded)
+        loaded = loaded_points(binding.contact_points())
         self._probe(binding, loaded)
         self.index += 1
         self.start = binding.clock[-1].end_s
@@ -129,35 +125,6 @@ class BenchBinding:
         self.accepted += 1
         self.carried += sum(opening.get(key, 0.) > 0.
                             for key, _ in self.state.unallocated)
-
-
-def _loaded(data):
-    force = np.any(data["force_on_body0_world_n"] != 0, axis=1)
-    torque = np.any(data["torque_on_body0_contact_nm"] != 0, axis=1)
-    return force | torque
-
-
-def _separate_proximity(binding, loaded):
-    seq = binding.contact_points().get("solve_sequence")
-    if seq is None:
-        return binding
-    clock = tuple(_classify(s, seq, loaded) for s in binding.clock)
-    if clock == binding.clock:
-        return binding
-    return with_solves(replace(binding, clock=clock))
-
-
-def _classify(step, seq, loaded):
-    verified = {p.interaction for p in step.points if seq[p.ordinal] > 0}
-    proximity = (seq == -1) & ~loaded
-    points = tuple(_status(p, verified, proximity) for p in step.points)
-    return replace(step, points=points)
-
-
-def _status(point, verified, proximity):
-    if proximity[point.ordinal] and point.interaction in verified:
-        return replace(point, status="ignored")
-    return point
 
 
 def _work(points, prior=(0.,) * 4):

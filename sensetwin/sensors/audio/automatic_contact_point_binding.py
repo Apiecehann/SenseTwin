@@ -8,7 +8,7 @@ import numpy as np
 
 from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
-from .automatic_contact_solve import with_solves
+from .automatic_contact_solve import loaded_points, with_solves
 from .pbr_engine.core.contact_work import impulse_work_j
 from .pbr_engine.core.point_binding import (
     Binding, BoundPoint, Column, Lifecycle, OriginalRow, PairClaim, Step,
@@ -24,11 +24,14 @@ class BindingCursor:
     def bind(self, batches, rows, manifest):
         bindings = bind_window(batches, rows, manifest, self.previous)
         if bindings:
-            last = batches[-1]
-            self.previous = SimpleNamespace(
-                sample_index=last.sample_index, time_s=last.time_s,
-                capture_sequence=last.capture_sequence)
+            self.previous = _previous(bindings[-1])
         return bindings
+
+
+def _previous(binding):
+    return SimpleNamespace(
+        sample_index=binding.sample_index, time_s=binding.clock[-1].end_s,
+        capture_sequence=binding.capture_sequence)
 
 
 def bind_window(batches, rows, manifest, previous=None):
@@ -39,7 +42,7 @@ def bind_window(batches, rows, manifest, previous=None):
     result = []
     for batch, group in zip(batches, groups, strict=True):
         result.append(_bind(batch, group, previous))
-        previous = batch
+        previous = _previous(result[-1])
     return tuple(result)
 
 
@@ -209,8 +212,7 @@ def _coverage(data, keys, measured):
 
 
 def _loaded(data, keys, measured):
-    loaded = np.any(data["force_on_body0_world_n"] != 0, axis=1)
-    loaded |= np.any(data["torque_on_body0_contact_nm"] != 0, axis=1)
+    loaded = loaded_points(data)
     if any(keys[i] not in measured for i in np.flatnonzero(loaded)):
         raise ValueError("loaded point without measured pair")
 
