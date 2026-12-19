@@ -34,7 +34,10 @@ def write_sensors(
         pose,
     )
     if capture.proprio_extra:
-        _write_sensor(root, "proprio_extra:arm", np.stack(capture.proprio_extra), timing, pose, compress=False)
+        _write_sensor(
+            root, "proprio_extra:arm", np.stack(capture.proprio_extra),
+            timing, pose, compress=False,
+        )
     _write_tactile(root, capture, timing, pose)
     _write_sensor(
         root,
@@ -44,7 +47,23 @@ def write_sensors(
         pose,
         compress=False,
     )
-    mel = audio_mel[..., None] if audio_mel.ndim == 3 else audio_mel
+    _write_audio(root, capture, audio_mel, timing, pose)
+
+
+def _channel(mel):
+    return mel[..., None] if mel.ndim == 3 else mel
+
+
+def _write_audio(root, capture, audio_mel, timing, pose):
+    if capture.contract.get("strict_receiver"):
+        if len(audio_mel) != len(timing):
+            raise ValueError("receiver count differs from capture")
+        from .collector_audio_scene import MIC
+        pose = pose.copy()
+        pose[:, :3] = MIC
+        timing = timing.copy()
+        timing[:, :3] += 1 / 30
+    mel = _channel(audio_mel)
     _write_sensor(
         root,
         "audio:mic",
@@ -68,16 +87,7 @@ def _write_tactile(
         "tactile_depth:pad_left": (capture.depth_left, np.float32),
         "tactile_depth:pad_right": (capture.depth_right, np.float32),
     }
-    if capture.contract:
-        from .multimodal_sensors import compute_tactile_diff_u8
-        for side in ("left", "right"):
-            key = f"tactile:pad_{side}"
-            frames, dtype = values[key]
-            diff = [compute_tactile_diff_u8(f, frames[0], capture.contract["tactile_diff_gain"]) for f in frames]
-            values[f"tactile_raw:pad_{side}"] = (frames, dtype)
-            values[f"tactile_diff:pad_{side}"] = (diff, dtype)
-            if capture.contract["tactile_repr"] == "diff":
-                values[key] = (diff, dtype)
+    _maybe_add_diffs(values, capture.contract)
     for name, (frames, dtype) in values.items():
         _write_sensor(
             root,
@@ -94,6 +104,25 @@ def _write_tactile(
         timing,
         pose,
     )
+
+
+def _maybe_add_diffs(values, contract):
+    if contract:
+        _add_diffs(values, contract)
+
+
+def _add_diffs(values, contract):
+    from .multimodal_sensors import compute_tactile_diff_u8
+
+    gain = contract["tactile_diff_gain"]
+    for side in ("left", "right"):
+        key = f"tactile:pad_{side}"
+        frames, dtype = values[key]
+        diff = [compute_tactile_diff_u8(f, frames[0], gain) for f in frames]
+        values[f"tactile_raw:pad_{side}"] = (frames, dtype)
+        values[f"tactile_diff:pad_{side}"] = (diff, dtype)
+        if contract["tactile_repr"] == "diff":
+            values[key] = (diff, dtype)
 
 
 def _write_quad(

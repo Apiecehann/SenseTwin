@@ -1,0 +1,155 @@
+"""Bind measured Bench audio after settle and publish per control step."""
+
+from copy import copy
+from importlib import import_module
+
+import numpy as np
+
+from sensetwin.sensors.audio.audio_sensor import audio_entity_name
+from sensetwin.sensors.audio.online_pbr import CausalMel, SR
+
+from .strict_recording import Recording, WIDTH, require
+
+
+def configure(task, factory):
+    """Return an independent task with a per-attempt calibration factory."""
+    require(callable(factory), "provide a settled calibration factory")
+    configured = copy(task)
+    configured.strict_calibration = factory
+    return configured
+
+
+def selected(task, spec):
+    if spec is None:
+        return task
+    module, _, name = spec.partition(":")
+    require(all((module, name)), "supply --strict-audio module:factory")
+    return configure(task, getattr(import_module(module), name))
+
+
+def _available(ctx, key):
+    try:
+        return ctx.scene[key] is not None
+    except KeyError:
+        return False
+
+
+def _require_source(ctx):
+    if getattr(ctx, "continuum_water", None) is not None:
+        raise ValueError(
+            "Liquid.subscribe requires measured wall and surface losses, "
+            "crossings, entrainment, independent marks and propagation"
+        )
+    if _available(ctx, "beads_0"):
+        raise ValueError(
+            "bind fill solver points, transfers, independent losses, "
+            "grain and bead calibration and propagation"
+        )
+    require(all(_available(ctx, k) for k in ("ukulele", "plectrum")),
+            "unsupported scene: supply attested solver points, loaded "
+            "ports, materials, support response and verified work. "
+            "A04 diagnostics cannot establish acoustic passivity")
+
+
+def _sensor(env):
+    from .collector_audio_scene import MIC
+
+    names = tuple(env.cfg.sensors.audio_observe)
+    require(names == ("mic",), "declare one observed Bench mic")
+    sensor = env.scene[audio_entity_name("mic")]
+    cfg = sensor.cfg
+    require(cfg.sample_rate == SR, "expected 48 kHz Bench receiver")
+    require(cfg.bind == "world" and np.allclose(cfg.pos, MIC),
+            "calibrate the fixed Bench listener")
+    return sensor
+
+
+def start(env, ctx, task):
+    factory = getattr(task, "strict_calibration", None)
+    if factory is None:
+        return False
+    _require_source(ctx)
+    from .aud05_strings import bind_strings
+
+    receiver = Receiver(env, _sensor(env))
+    receiver.drive = bind_strings(ctx, factory(ctx), receiver.append)
+    env._preview_audio = ctx.strict_receiver = receiver
+    return True
+
+
+def publish(env, ctx):
+    receiver = getattr(ctx, "strict_receiver", None)
+    if receiver is not None:
+        receiver.commit(env)
+
+
+def finish(ctx, frames):
+    receiver = getattr(ctx, "strict_receiver", None)
+    if receiver is not None:
+        return receiver.finish(frames)
+
+
+def save(recording, path):
+    if recording is not None:
+        recording.save(path)
+
+
+class Receiver:
+    """Expose only the most recent complete scripted microphone patch."""
+
+    archive = None
+    evidence = None
+
+    def __init__(self, env, sensor):
+        self.sensor = sensor
+        self.step = env.sim.get_physics_step_count()
+        self.received = 0
+        self.blocks = []
+        self.pressure = []
+        self.observed = []
+        cfg = sensor.cfg
+        self.mel = CausalMel(cfg.n_mels, cfg.n_frames)
+        self.sensor.publish_pressure_features(self.mel.patch)
+
+    def capture_runtime(self, env, batch, forces):
+        env._append_work(forces)
+
+    def capture(self, env, summary):
+        env._append_work(summary.substep_forces)
+
+    def append(self, block):
+        require(block.start_sample == self.received, "receiver clock gap")
+        self.blocks.append(block.pressure_pa.copy())
+        self.received += len(block.pressure_pa)
+
+    def commit(self, env):
+        step = env.sim.get_physics_step_count()
+        require(step == self.step + env.cfg.decimation, "physics clock gap")
+        expected = (len(self.observed) + 1) * WIDTH
+        require(self.received == expected, "missing receiver intervals")
+        pressure = np.vstack(self.blocks)
+        patch = self.mel.push(pressure[:, 0])
+        self.sensor.publish_pressure_features(patch)
+        self.step = step
+        from sensetwin.envs.audio_sensed import audio_source_sensed
+        sensed = audio_source_sensed(env, "mic", {})
+        observed = sensed["values"][0, ..., 0]
+        require(np.array_equal(patch, observed), "microphone disagreement")
+        self.observed.append(observed.copy())
+        self.pressure.append(pressure)
+        self.blocks.clear()
+
+    def read(self, env, sensor):
+        require(sensor is self.sensor, "unregistered microphone")
+        require(self.step == env.sim.get_physics_step_count(),
+                "missing current pressure")
+        return sensor
+
+    def finish(self, frames):
+        require(frames == len(self.observed), "incomplete microphone read")
+        payload, digest = self.drive.finish(frames * WIDTH)
+        model = self.drive.calibration
+        return Recording(
+            payload, digest, model.reference, model.tension_n_rad,
+            np.stack(self.pressure), np.stack(self.observed),
+        )

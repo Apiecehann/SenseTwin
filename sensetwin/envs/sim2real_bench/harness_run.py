@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
+from . import strict_audio
 from .benchmark_scripted import controller_step, outcome, set_context
 from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
@@ -60,7 +61,7 @@ def execute_preview(
         controller = task.controller_factory(ctx)
         ready = bool(getattr(ctx, "tabletop_ready", False))
         env.settle(8, render=ready and not headless)
-        _enable_audio(env, headless)
+        _start_audio(env, headless, ctx, task)
     audit = EpisodeAudit(ctx)
     steps = total_steps(task, max_steps)
     writer = make_writer(output, layout, headless)
@@ -99,6 +100,8 @@ def execute_preview(
     success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
     state.total_steps = len(state.times)
+    recording = strict_audio.finish(ctx, state.total_steps)
+    strict_audio.save(recording, output / "strict_audio.npz")
     state.friction = env.drain_contact_work()
     with stage("driver_save"):
         state.finish(output, task, ctx.custom_events)
@@ -110,6 +113,13 @@ def execute_preview(
         "events": list(ctx.custom_events),
         "state": state,
     }
+
+
+def _start_audio(env, headless, ctx, task):
+    if strict_audio.start(env, ctx, task):
+        env.enable_contact_audio()
+    else:
+        _enable_audio(env, headless)
 
 
 def _enable_audio(env, headless):
@@ -174,6 +184,7 @@ def run_step(
         return True
     with stage("advance"):
         env.advance(render=not headless)
+    strict_audio.publish(env, ctx)
     with stage("driver_sample"):
         impacts, slip = env.drain_contact_audio()
         state.contact_impacts.extend(impacts)

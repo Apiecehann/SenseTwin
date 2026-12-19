@@ -37,7 +37,8 @@ class ContactAudioLifecycle:
 
     def _retry_audio(self):
         preview = getattr(self, "_preview_audio", None)
-        if preview is None or preview.evidence.pending is None:
+        evidence = getattr(preview, "evidence", None)
+        if getattr(evidence, "pending", None) is None:
             return False
         preview.publish(self)
         return True

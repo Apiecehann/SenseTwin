@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from . import strict_audio
 from .benchmark_scripted import controller_step, outcome, set_context
 from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
@@ -99,6 +100,9 @@ def _record_successful_attempt(
     env: Any, writer: Any, task: Any, result: dict[str, Any], *,
     index: int, driver_dir: Path, out_dir: Path, tactile_type: str,
 ) -> None:
+    strict_audio.save(
+        result.get("recording"), driver_dir / f"ep_{index:04d}_strict.npz",
+    )
     _save_automatic_contacts(env, driver_dir, index)
     _record_result(
         writer, task, result, index=index, driver_dir=driver_dir,
@@ -152,6 +156,7 @@ def _run_attempt(
     controller = task.controller_factory(ctx)
     env.settle(8)
     env.enable_contact_audio()
+    strict_audio.start(env, ctx, task)
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(
@@ -196,6 +201,7 @@ def _run_attempt(
         "metrics": metrics,
         "elapsed_s": round(time.monotonic() - started, 2),
         "capture": capture,
+        "recording": strict_audio.finish(ctx, len(times)),
         "times": np.asarray(times, dtype=np.float64),
         "forces": np.asarray(forces, dtype=np.float64),
         "speeds": np.asarray(speeds, dtype=np.float64),
@@ -229,6 +235,7 @@ def _run_step(
     if controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
+    strict_audio.publish(env, ctx)
     step_impacts, slip = env.drain_contact_audio()
     impacts.extend(step_impacts)
     peak_pair, peak_pad = force_peaks(env)

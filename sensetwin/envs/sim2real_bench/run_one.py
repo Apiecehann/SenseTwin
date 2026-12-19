@@ -1,11 +1,13 @@
-"""Run one Sim2Real benchmark task: single HD preview, headless multi-episode stress test, or OSL HDF5 dataset collection."""
+"""Run a Bench preview, headless stress test or HDF5 collection."""
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
 
-from sensetwin.envs.sim2real_bench import all_tasks as sim26_tasks, legacy_all_tasks
+from sensetwin.envs.sim2real_bench import (
+    all_tasks as sim26_tasks, legacy_all_tasks,
+)
 from sensetwin.envs.sim2real_bench.collector import collect_benchmark_dataset
 from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
 
@@ -16,24 +18,31 @@ def all_tasks():
     return merged
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Run or collect a Sim2Real benchmark task.")
-    ap.add_argument("task_id", help="Task identifier (e.g. 3d_01_stack_blocks_three)")
-    ap.add_argument("--headless", action="store_true", help="Disable OVRTX rendering for fast 240 Hz physics verification")
-    ap.add_argument("--collect", action="store_true", help="Collect multi-episode randomized OSL HDF5 dataset")
-    ap.add_argument("--episodes", type=int, default=0, help="Number of randomized episodes to run (enables collector)")
-    ap.add_argument("--variant", type=int, default=0, help="Geometry variant index for single preview run")
-    ap.add_argument("--variants", type=str, default=None, help="Comma-separated variant IDs for multi-episode collection (e.g. 0,1)")
-    ap.add_argument("--seed", type=int, default=None, help="Random seed (base seed in multi-episode mode)")
-    ap.add_argument("--out-dir", type=Path, default=None, help="Optional custom output directory")
-    ap.add_argument("--max-attempts", type=int, default=3, help="Max attempts per episode in collection mode")
+def options():
+    ap = argparse.ArgumentParser(
+        description="Run or collect a Sim2Real benchmark task."
+    )
+    ap.add_argument("task_id", help="Task identifier")
+    ap.add_argument("--headless", action="store_true",
+                    help="Disable OVRTX rendering for physics checks")
+    ap.add_argument("--collect", action="store_true",
+                    help="Collect randomized OSL HDF5 episodes")
+    ap.add_argument("--episodes", type=int, default=0,
+                    help="Randomized episode count (enables collection)")
+    ap.add_argument("--variant", type=int, default=0,
+                    help="Geometry variant for preview")
+    ap.add_argument("--variants", help="Collection variants, e.g. 0,1")
+    ap.add_argument("--seed", type=int, help="Random seed or base seed")
+    ap.add_argument("--out-dir", type=Path, help="Custom output directory")
+    ap.add_argument("--max-attempts", type=int, default=3,
+                    help="Collection attempts per episode")
     ap.add_argument(
         "--tactile-type",
         choices=("xense", "gelsight", "none"),
         default="xense",
-        help="Optical tactile sensor hardware & GPU-Taxim model (`xense` default, `gelsight` GelSight Mini, or `none` for stock bare gripper)",
+        help="Tactile hardware and GPU-Taxim model or none for bare grip",
     )
-    ap.add_argument("--width", type=int, default=None, help="Camera width [px]")
+    ap.add_argument("--width", type=int, help="Camera width [px]")
     ap.add_argument(
         "--height", type=int, default=None, help="Camera height [px]"
     )
@@ -67,32 +76,60 @@ def main():
         default=None,
         help="Cap a preview at N control steps",
     )
-    args = ap.parse_args()
+    ap.add_argument(
+        "--strict-audio", metavar="MODULE:FACTORY",
+        help="Require measured audio from a local calibration factory",
+    )
+    return ap.parse_args()
+
+
+def value_or_default(value, default):
+    return default if value is None else value
+
+
+def variants(text):
+    if not text:
+        return None
+    return [int(x.strip()) for x in text.split(",") if x.strip()]
+
+
+def collect(task, args):
+    n_eps = args.episodes if args.episodes > 0 else 10
+    summary = collect_benchmark_dataset(
+        task,
+        num_episodes=n_eps,
+        base_seed=value_or_default(args.seed, 1000),
+        headless=args.headless,
+        out_dir=args.out_dir,
+        max_attempts_per_ep=args.max_attempts,
+        variant_ids=variants(args.variants),
+        tactile_type=args.tactile_type,
+        camera_width=value_or_default(args.width, 320),
+        camera_height=value_or_default(args.height, 240),
+    )
+    count_key = "passed_episodes" if args.headless else "saved_episodes"
+    return summary[count_key] >= n_eps
+
+
+def resolve(args):
+    from sensetwin.envs.sim2real_bench.strict_audio import selected
 
     tasks = all_tasks()
     if args.task_id not in tasks:
-        print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks.keys())}")
+        print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks)}")
         sys.exit(2)
-    task = tasks[args.task_id]
+    return selected(tasks[args.task_id], args.strict_audio)
 
+
+def main():
+    args = options()
+    task = resolve(args)
     if args.collect or args.episodes > 0:
-        n_eps = args.episodes if args.episodes > 0 else 10
-        v_list = [int(x.strip()) for x in args.variants.split(",") if x.strip()] if args.variants else None
-        summary = collect_benchmark_dataset(
-            task,
-            num_episodes=n_eps,
-            base_seed=1000 if args.seed is None else args.seed,
-            headless=args.headless,
-            out_dir=args.out_dir,
-            max_attempts_per_ep=args.max_attempts,
-            variant_ids=v_list,
-            tactile_type=args.tactile_type,
-            camera_width=320 if args.width is None else args.width,
-            camera_height=240 if args.height is None else args.height,
-        )
-        count_key = "passed_episodes" if args.headless else "saved_episodes"
-        sys.exit(0 if summary[count_key] >= n_eps else 1)
+        sys.exit(int(not collect(task, args)))
+    sys.exit(int(not preview(task, args)))
 
+
+def preview(task, args):
     rep = run_benchmark_task(
         task,
         out_dir=args.out_dir,
@@ -108,7 +145,7 @@ def main():
         denoise=args.denoise,
         max_steps=args.max_steps,
     )
-    sys.exit(0 if rep["success"] else 1)
+    return rep["success"]
 
 
 if __name__ == "__main__":

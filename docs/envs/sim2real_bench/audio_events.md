@@ -128,3 +128,30 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Compatibility force or speed diagnostics disagree with pair motion | Preserve the diagnostics for investigation without changing impact or activity. |
 | Optional impact export is disabled or fails | Leave authoritative in-memory event generation unchanged; report the export failure through the existing artifact path. |
 | Pair state survives an episode reset | Treat this as a lifecycle defect; pair state must not leak into the next episode. |
+
+## Strict scripted runs
+
+Preview and collection accept `--strict-audio module:factory` on `run_one`. The named local Python factory receives a settled context and returns the installed [instrument calibration](aud05.md#measured-string-audio). Receiver zero must correspond to the fixed Bench microphone. Use the same factory with `strict_audio.configure` for programmatic runs. No calibration ships with the task. Omit the option for the original diagnostic workflow.
+
+```mermaid
+flowchart LR
+    Preview --> Settlement
+    Collection --> Settlement
+    Settlement --> Bind{Supported measurement and observed receiver}
+    Bind -->|Missing| Abort
+    Bind -->|Available| Drive[Substep measurements]
+    Drive --> Pressure[Receiver pressure]
+    Pressure --> Patch[Current microphone features]
+    Patch --> Read[Read back each control interval]
+    Drive --> Evidence[Lossless model and inputs]
+    Evidence --> Replay[Fresh replay from sample zero]
+    Read --> Check{Exact pressure and feature match}
+    Replay --> Check
+    Check -->|Mismatch| Abort
+    Check -->|Match| Archive[Strict recording]
+    Archive -->|Successful collection| Dataset
+```
+
+The capture covers the actual completed control intervals, including headless runs. The strict recording contains raw pressure, observed patches and the original model evidence. Verify it with `strict_recording.replay` before use. Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
+
+A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. Granular fills need solver point identities, rolling and slip work and independent losses. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.

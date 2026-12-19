@@ -107,8 +107,15 @@ def benchmark_cfg(
             cfg.sim.physics,
             coupling=cfg.sensors.pad_coupling,
         )
+    _place_receiver(task, cfg.sensors)
     cfg.sim.render_interval = int(cfg.decimation)
     return cfg
+
+
+def _place_receiver(task, sensors):
+    if getattr(task, "strict_calibration", None) is not None:
+        from .audio_preview import place_microphone
+        place_microphone(sensors)
 
 
 def _robot_profile(robot_mode: str, tactile_type: str) -> str:

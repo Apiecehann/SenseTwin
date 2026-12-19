@@ -29,22 +29,51 @@ def record_success(
 ) -> None:
     """Synthesizes the driver, then writes one HDF5 episode."""
     capture = result["capture"]
+    impacts = result["impacts"]
+    impulses = impulse_payload(result["events"], impacts)
+    recording = result.get("recording")
+    if recording is not None:
+        capture.contract = dict(capture.contract, strict_receiver=True)
+        audio = recording.patches
+    else:
+        audio = _legacy_audio(task, result, impulses)
+    _save_driver(result, driver_dir, index, impulses, task)
+    write_episode(
+        writer,
+        capture,
+        index=index,
+        task=task,
+        tactile_type=tactile_type,
+        control_hz=control_hz,
+        metrics=result["metrics"],
+        spec=result["spec"],
+        audio_mel=audio,
+        impulses=len(impulses),
+    )
+    _write_visuals(capture, out_dir, index)
+
+
+def _legacy_audio(task, result, impulses):
+    if getattr(task, "strict_calibration", None) is not None:
+        raise ValueError("missing strict recording")
+    return synthesize_fast_audio_mel(
+        task.audio_meta,
+        impulses,
+        task.duration_s,
+        len(result["times"]),
+        int(result["seed"]),
+        impacts=result["impacts"],
+        friction=result["friction"],
+    )
+
+
+def _save_driver(result, driver_dir, index, impulses, task):
     times = result["times"]
     forces = result["forces"]
     speeds = result["speeds"]
     activities = result["activities"]
     impacts = result["impacts"]
     friction = result["friction"]
-    impulses = impulse_payload(result["events"], impacts)
-    audio = synthesize_fast_audio_mel(
-        task.audio_meta,
-        impulses,
-        task.duration_s,
-        len(times),
-        int(result["seed"]),
-        impacts=impacts,
-        friction=friction,
-    )
     np.savez(
         driver_dir / f"ep_{index:04d}_driver.npz",
         times=times,
@@ -64,19 +93,6 @@ def record_success(
         audio_seed=int(result["seed"]),
         friction_json=friction_json(friction),
     )
-    write_episode(
-        writer,
-        capture,
-        index=index,
-        task=task,
-        tactile_type=tactile_type,
-        control_hz=control_hz,
-        metrics=result["metrics"],
-        spec=result["spec"],
-        audio_mel=audio,
-        impulses=len(impulses),
-    )
-    _write_visuals(capture, out_dir, index)
 
 
 def _write_visuals(capture, out_dir, index):
