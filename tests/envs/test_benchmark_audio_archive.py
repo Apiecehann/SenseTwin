@@ -48,7 +48,7 @@ def _record(folder, monkeypatch):
             _capture(env, state, contacts)
             env.drain_contact_audio()
             patch = _read(env)
-            preview.archive.write(preview.pressure, {"audio:mic": {
+            preview.archive.verify(preview, {"audio:mic": {
                 "values": patch}})
         return audio_archive.finish(env)
 

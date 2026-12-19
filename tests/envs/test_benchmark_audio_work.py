@@ -66,7 +66,8 @@ def _capture(env, state, contacts):
     acc = PairAcousticAccumulator(
         "cpu", 4, capture_substeps=True, substep_force_capacity=16)
     acc.bind(_model(shape_world=(0, 0, 1, 1)))
-    archive = getattr(getattr(env, "_preview_audio", None), "archive", None)
+    preview = getattr(env, "_preview_audio", None)
+    archive = getattr(preview, "evidence", None)
     start = getattr(archive, "start_s", 0.01)
     acc.seek(start, getattr(archive, "index", 1))
     steps = env.cfg.sim.physics.num_substeps
@@ -82,8 +83,11 @@ def _capture(env, state, contacts):
     for index in range(steps):
         rows = solved if index == steps // 2 else _contacts([], [])
         acc.capture(rows, before, None, dt, state_post=before)
-    env._read_work(acc.read_summary(start + env.cfg.sim.dt))
-    acc.close()
+    try:
+        summary = acc.read_summary(start + env.cfg.sim.dt)
+    finally:
+        acc.close()
+    env._read_work(summary)
 
 
 def _solve(steps=1):

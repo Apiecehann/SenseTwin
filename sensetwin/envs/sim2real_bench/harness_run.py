@@ -219,7 +219,7 @@ def capture_step(
         sensed, frames = read_preview(env, observer, specs)
     preview = getattr(env, "_preview_audio", None)
     if getattr(preview, "archive", None):
-        preview.archive.write(preview.pressure, sensed)
+        preview.archive.verify(preview, sensed)
     force = max(pair.values(), default=0.0)
     tactile = read_tactile(env, force, pads)
     write_montage(state, frames, tactile, layout)

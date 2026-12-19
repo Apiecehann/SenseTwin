@@ -7,8 +7,8 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
-from sensetwin.envs.sim2real_bench.audio_lifecycle import (
-    ContactAudioLifecycle,
+from sensetwin.envs.sim2real_bench.benchmark_advance import (
+    ControlAdvance,
 )
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
@@ -17,7 +17,7 @@ from sensetwin.envs.sim2real_bench.benchmark_state import (
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec
 
 
-class _LifecycleMixin(ContactAudioLifecycle):
+class _LifecycleMixin(ControlAdvance):
     """Implements the environment contract over one batched scene."""
 
     def reset(
@@ -50,103 +50,6 @@ class _LifecycleMixin(ContactAudioLifecycle):
         rewards = torch.zeros(self.num_envs, device=self.device)
         self._finish_successes(rewards)
         return None, rewards, False, False, {"log": {}}
-
-    def advance(self, *, render: bool = False) -> dict[str, Any]:
-        """Advances one control step after a controller wrote targets."""
-        self.prepare_automatic_contacts()
-        self.scene.write_data_to_sim()
-        for values in self._last_pair_forces.values():
-            values.zero_()
-        for values in self._last_pad_forces.values():
-            values.zero_()
-        self._advance_physics(
-            int(self.cfg.decimation), render=render, sample_contacts=True
-        )
-        self.capture_automatic_contacts()
-        self._sync_context_forces()
-        self._post_physics()
-
-        return {
-            "pair_forces": self._last_pair_forces,
-            "pad_forces": self._last_pad_forces,
-        }
-
-    def _post_physics(self):
-        for state in self._episodes:
-            self._finish_context(state.context)
-
-    def _finish_context(self, ctx):
-        if ctx.collision_gate is not None:
-            ctx.collision_gate.sample(ctx.step_idx, ctx.phase)
-        if ctx.on_post_physics is not None:
-            ctx.on_post_physics(ctx)
-
-    def settle(self, steps: int = 8, *, render: bool = False) -> None:
-        """Settles the current worlds through the shared physics core."""
-        self._advance_physics(int(steps), render=render)
-
-    def contact_forces(self) -> dict[str, dict[str, torch.Tensor]]:
-        """Returns the latest pair and pad force batches."""
-        return {
-            "pair": self._last_pair_forces,
-            "pad": self._last_pad_forces,
-        }
-
-    def contact_force_per_env(self) -> torch.Tensor:
-        """Returns peak resolved contact force per environment."""
-        totals = torch.zeros(self.num_envs, device=self.device)
-        for values in self._last_pair_forces.values():
-            totals = torch.maximum(totals, values)
-        for values in self._last_pad_forces.values():
-            totals = torch.maximum(totals, values)
-        return totals
-
-    def _sample_contacts(self, sub):
-        self._read_contact_peaks()
-        for state in self._episodes:
-            self._sample_context(state.context, sub)
-
-    def _sample_context(self, ctx, sub):
-        if ctx.collision_gate is not None:
-            ctx.collision_gate.contacts(ctx.step_idx)
-        if ctx.on_contact_substep is None:
-            return
-        ctx.pair_forces.update({
-            name: float(values[ctx.env_id].item())
-            for name, values in self._last_pair_forces.items()
-        })
-        ctx.on_contact_substep(ctx, ctx.time_s + (sub + 1) * self.cfg.sim.dt)
-
-    def _read_contact_peaks(self) -> None:
-        self._read_monitor_peaks(
-            self.pair_monitors,
-            self._last_pair_forces,
-        )
-        self._read_monitor_peaks(
-            self.pad_monitors,
-            self._last_pad_forces,
-        )
-
-    def _read_monitor_peaks(
-        self,
-        monitors: dict[str, Any],
-        target: dict[str, torch.Tensor],
-    ) -> None:
-        for name, monitor in monitors.items():
-            values = torch.nan_to_num(monitor.read()).clamp_min(0.0)
-            target[name] = torch.maximum(target[name], values)
-
-    def _sync_context_forces(self) -> None:
-        for env_id, state in enumerate(self._episodes):
-            state.context.pair_forces = {
-                name: float(values[env_id].item())
-                for name, values in self._last_pair_forces.items()
-            }
-
-            state.context.pad_forces = {
-                name: float(values[env_id].item()) for name, values in self._last_pad_forces.items()
-            }
-            state.context.max_finger_force = max(state.context.pad_forces.values(), default=0.0)
 
     def drain_episodes(self) -> list[dict[str, Any]]:
         """Returns each completed environment once."""
@@ -227,7 +130,7 @@ class _LifecycleMixin(ContactAudioLifecycle):
         return episode, context
 
     def _write_reset(self, ids: torch.Tensor) -> None:
-        # Indexed writes mark the worlds for Newton to clear warm starts in forward().
+        # Indexed writes clear Newton warm starts on the next forward.
         self._reset_robots(ids)
         self._reset_entities(ids)
 
@@ -267,7 +170,8 @@ class _LifecycleMixin(ContactAudioLifecycle):
                 device=positions.device,
             )
             arm_ids = self._arm_ids(name)
-            limits = self.scene[name].data.joint_pos_limits.torch[env_id, arm_ids]
+            limits = self.scene[name].data.joint_pos_limits.torch[
+                env_id, arm_ids]
             positions[row, arm_ids] = (positions[row, arm_ids] + values).clamp(
                 limits[:, 0] + 0.05, limits[:, 1] - 0.05,
             )
@@ -303,7 +207,8 @@ class _LifecycleMixin(ContactAudioLifecycle):
         rows = []
         for row, env_id in enumerate(ids.tolist()):
             raw = self._episodes[env_id].spec.entity_poses.get(name)
-            values = self.scene[name].data.default_root_state.torch[env_id, :7].clone()
+            root = self.scene[name].data.default_root_state.torch
+            values = root[env_id, :7].clone()
             if raw is not None:
                 values = torch.tensor(
                     raw, dtype=torch.float32, device=self.device

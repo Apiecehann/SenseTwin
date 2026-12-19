@@ -1,5 +1,6 @@
 """Preserve A04 solved increments and the microphone read at each frame."""
 
+from copy import copy, deepcopy
 from dataclasses import asdict
 from io import BytesIO
 import json
@@ -28,14 +29,16 @@ from .audio_preview import MIC, SR
 ARCHIVE = "bench_audio.zip"
 
 
-def _header(env):
+def _header(env, preview):
     observer = env._contact_audio_observer
     meta = env.task.audio_meta
-    preview = env._preview_audio
     name, = env.cfg.sensors.audio_observe
     steps = env.cfg.sim.physics.num_substeps * env.cfg.decimation
+    runtime = getattr(env, "_automatic_contact_runtime", None)
+    cfg = getattr(runtime, "cfg", None)
     return dict(
-        version=2, task=env.task.task_id, mic=name, listener=MIC,
+        version=2, mic=name, listener=MIC,
+        cumulative=getattr(cfg, "capture_substeps", False),
         sample_rate=SR, mel_shape=preview.session.mel.patch.shape,
         mass_kg=meta.mass_kg, material=meta.material,
         observer_model=model_inputs(observer), advances=env.cfg.decimation,
@@ -58,7 +61,8 @@ def _encode(batch, pressure, patch):
 
 
 def _clock(header, index, sequence):
-    if sequence != header["substeps"]:
+    intervals = index + 1 if header.get("cumulative") else 1
+    if sequence != intervals * header["substeps"]:
         raise ValueError("invalid Bench substep capture count")
     dt = header["duration"]
     return SimpleNamespace(
@@ -128,17 +132,25 @@ def _check_times(rows, points):
         raise ValueError("Bench pair clock mismatch")
 
 
-class AudioArchive:
-    """Commit a bounded control interval only after the sensor read."""
+def _freeze(columns):
+    for array in columns.values():
+        if isinstance(array, np.ndarray):
+            array.flags.writeable = False
+    return columns
 
-    def __init__(self, env, output, outputs):
-        self.header = _header(env)
+
+class LiveEvidence:
+    """Retain a single solved interval until microphone publication."""
+
+    def __init__(self, env, preview):
+        self.header = _header(env, preview)
         self.cursor = BenchBinding(self.header)
         self.samples = []
-        env._contact_audio_observer.record = self.record
-        self.file = outputs.enter_context(ZipFile(output / ARCHIVE, "w"))
-        self.index = 0
         self.pending = None
+
+    @property
+    def index(self):
+        return self.cursor.index
 
     def record(self, time_s, motion, contacts):
         self.samples.append(snapshot(time_s, motion, contacts))
@@ -147,13 +159,21 @@ class AudioArchive:
     def start_s(self):
         return self.header["origin"] + self.index * self.header["duration"]
 
-    def capture(self, env, summary):
+    def capture(self, env, summary, recording):
         if self.pending is not None or summary.substep_forces is None:
             raise RuntimeError("missing Bench read or solver evidence")
+        batch = self._solver_batch(summary)
+        batch.start = env._episodes[0].context.time_s
+        batch.impacts = tuple(env._contact_audio_observer.events[0])
+        if recording:
+            batch.samples = _freeze(pack(self.samples, self.header))
+        self.pending = batch
+
+    def _solver_batch(self, summary):
         batch = _clock(self.header, self.index, summary.last_sequence)
         if abs(summary.time_s - self.start_s - batch.duration_s) > 1e-10:
             raise ValueError("Bench capture clock mismatch")
-        forces = summary.substep_forces
+        forces = deepcopy(summary.substep_forces)
         batch.arrays = forces.arrays
         _check_sequence(batch)
         bound = _bind_sequence(
@@ -161,21 +181,57 @@ class AudioArchive:
             self.header["substeps"])
         batch.contact_points = bound.contact_points
         _check_pairs(batch)
-        batch.binding = self.cursor.bind(batch)
-        batch.impacts = tuple(env._contact_audio_observer.events[0])
-        batch.samples = pack(self.samples, self.header)
-        self.samples.clear()
-        self.pending = batch
+        _freeze(batch.arrays)
+        _freeze(batch.contact_points)
+        return batch
 
-    def write(self, pressure, sensed):
-        name = self.header["mic"]
-        patch = sensed[f"audio:{name}"]["values"][0, ..., 0]
+    def trial(self):
+        cursor = copy(self.cursor)
+        cursor.bind(self.pending)
+        return cursor
+
+    def commit(self, cursor):
+        self.cursor = cursor
+        self.samples.clear()
+        self.pending = None
+
+
+class AudioArchive(LiveEvidence):
+    """Append validated frames before the live state becomes visible."""
+
+    def __init__(self, env, output, outputs):
+        super().__init__(env, env._preview_audio)
+        self.header["task"] = env.task.task_id
+        self.file = outputs.enter_context(ZipFile(output / ARCHIVE, "w"))
+        env._contact_audio_observer.record = self.record
+        self.failed = False
+
+    def write(self, pressure, patch):
+        if self.failed:
+            raise RuntimeError("Bench archive write failed, recapture")
         payload = _encode(self.pending, pressure, patch)
         recovered = decode(payload, self.header, self.index)
         require_lossless(self.pending, recovered)
-        self.file.writestr(f"{self.index}.npz", payload)
-        self.pending = None
-        self.index += 1
+        self._append(payload)
+
+    def _append(self, payload):
+        stream = self.file.fp
+        offset = stream.tell()
+        self.failed = True
+        try:
+            self.file.writestr(f"{self.index}.npz", payload)
+        except Exception:
+            self.failed = stream.tell() != offset
+            if self.failed:
+                raise RuntimeError("uncertain Bench archive, recapture")
+            raise
+        self.failed = False
+
+    def verify(self, preview, sensed):
+        name = self.header["mic"]
+        patch = sensed[f"audio:{name}"]["values"][0, ..., 0]
+        if not np.array_equal(patch, preview.session.mel.patch):
+            raise ValueError("Bench microphone read differs from archive")
 
     def finish(self):
         if self.pending is not None or not self.index:
@@ -211,4 +267,5 @@ def start(env, output, outputs, headless):
 def _attach(env, output, outputs):
     if getattr(env, "_preview_audio", None) is None:
         raise RuntimeError("A04 requires online microphone reads")
-    env._preview_audio.archive = AudioArchive(env, output, outputs)
+    preview = env._preview_audio
+    preview.evidence = preview.archive = AudioArchive(env, output, outputs)

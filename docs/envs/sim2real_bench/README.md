@@ -113,13 +113,23 @@ Read [audio_events.md](audio_events.md) for the canonical contact-pair observer,
 ```mermaid
 flowchart LR
     Reset[Settled episode] --> Initial[Empty microphone history]
-    Capture[Complete Newton substeps] --> Pair[Pair impacts and work]
-    Pair --> Driver[Episode records]
-    Pair --> PBR[Current interval Bench PBR]
-    PBR --> Mel[Causal microphone history]
+    Capture[Complete Newton substeps] --> Pending[One retained interval]
+    Pending --> Bind[Trial point binding and pair work]
+    Bind --> PBR[Trial pair sessions and tails]
+    PBR --> Mel[Trial causal features and microphone read]
     Initial --> Mel
-    Mel --> Read[Current sensed patch]
+    Mel --> Archive{Recording enabled?}
+    Archive -->|Yes| Append[Validate and append one archive frame]
+    Archive -->|No| Publish
+    Append --> Publish[Commit microphone, driver work and cursors]
+    Publish --> Read[Current sensed patch]
+    Append -->|Uncertain write| Stop[Abort recording]
+    PBR -->|Retry| Pending
+    Mel -->|Retry| Pending
+    Append -->|Failed before writing| Pending
 ```
+
+`benchmark_advance.py` coordinates control advances and contact sampling. A retry of the control advance resumes the retained interval before completing the episode update. Physics and observer sampling run once. The preview shares prepared assets and keeps only the current interval and trial render state beyond the committed state. Recording reads the staged microphone before publication and checks the published read during preview capture. When the optional automatic-contact runtime records substeps, its cumulative sequence also anchors replay. The preview reuses the drained interval on retry and leaves the runtime recording intact. A write that may have changed the archive ends the recording and requires recapture.
 
 After settling, only a complete solver interval can advance the microphone. Missing recorder data, unresolved pairs and stale reads fail. Each pair and mechanism keeps a render session anchored at its first contact. The two-body renderer computes a finite unforced response to each interval. The preview retains up to half a second of that response and adds it to subsequent microphone samples, even in intervals without new excitation. This preview limit and the texture phase chosen per interval can produce differences from whole-episode replay.
 

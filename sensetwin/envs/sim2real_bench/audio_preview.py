@@ -1,6 +1,8 @@
 """Publish the current solved Bench interval to the preview microphone."""
 
+from copy import copy
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -8,6 +10,7 @@ from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.audio.online_pbr import CausalMel, SR
 from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
 
+from .audio_work import append_work
 from .collector_audio_pbr import (
     MIC, _BenchLibrary, _BenchRenderer, _library_path, _voice, _voices,
 )
@@ -50,6 +53,11 @@ class _PairSession(RenderSession):
         self.center = tuple(center)
         self.tail = np.zeros(TAIL, dtype=np.float32)
 
+    def trial_core(self):
+        trial = super().trial_core()
+        trial.tail = self.tail.copy()
+        return trial
+
     def _trim_core(self, audio, observation):
         core = super()._trim_core(audio, observation)
         self.tail += np.asarray(audio).reshape(-1)[core.size:]
@@ -77,6 +85,14 @@ class BenchSession:
         self.sessions = {}
         self.position = 0
 
+    def trial(self):
+        trial = copy(self)
+        trial.sessions = {k: v.trial_core() for k, v in self.sessions.items()}
+        trial.mel = copy(self.mel)
+        trial.mel.history = self.mel.history.copy()
+        trial.mel.patch = self.mel.patch.copy()
+        return trial
+
     def render(self, meta, start, duration, impacts, work):
         voices = _voices(
             list(_local(impacts, start, duration)),
@@ -101,6 +117,8 @@ class PreviewAudio:
     """Keep one feature history and enforce the preview physics clock."""
 
     def __init__(self, env):
+        from .audio_archive import LiveEvidence
+
         _check_capture(env)
         env._contact_audio_observer.strict = True
         name, = env.cfg.sensors.audio_observe
@@ -109,17 +127,51 @@ class PreviewAudio:
         self.session = BenchSession(cfg.n_mels, cfg.n_frames)
         self.archive = None
         self.step = env.sim.get_physics_step_count()
+        self.evidence = LiveEvidence(env, self)
         self.sensor.publish_pressure_features(self.session.mel.patch)
 
-    def advance(self, env, impacts, work):
+    def _step(self, env):
         step = env.sim.get_physics_step_count()
         if step != self.step + env.cfg.decimation:
             raise RuntimeError("Bench audio requires consecutive intervals")
-        start = env._episodes[0].context.time_s
-        duration = env.cfg.sim.dt * env.cfg.decimation
-        self.pressure, patch = self.session.render(
-            env.task.audio_meta, start, duration, impacts, work)
-        self.sensor.publish_pressure_features(patch)
+        return step
+
+    def capture_runtime(self, env, batch, forces):
+        if forces is None or forces.contact_points is None:
+            raise RuntimeError("missing Bench solver evidence")
+        sequence = len(forces.contact_points["duration_s"])
+        if self.evidence.header["cumulative"]:
+            sequence = batch.capture_sequence
+        self.capture(env, SimpleNamespace(
+            time_s=batch.time_s, last_sequence=sequence,
+            substep_forces=forces))
+
+    def capture(self, env, summary):
+        self._step(env)
+        self.evidence.capture(env, summary, self.archive is not None)
+        self.publish(env)
+
+    def publish(self, env):
+        step = self._step(env)
+        batch = self.evidence.pending
+        cursor = self.evidence.trial()
+        observer = env._contact_audio_observer
+        work = _work(observer, batch, self.evidence.header)
+        trial = self.session.trial()
+        pressure, patch = trial.render(
+            env.task.audio_meta, batch.start, batch.duration_s,
+            batch.impacts, work[0])
+        staged = copy(self.sensor)
+        staged._data = copy(self.sensor._data)
+        staged.publish_pressure_features(patch)
+        if self.archive is not None:
+            self.archive.write(pressure, staged.frames_mel()[0, ..., 0])
+        for world, rows in work.items():
+            observer.friction[world].extend(rows)
+        self.evidence.commit(cursor)
+        self.sensor._data.mel_patch = staged._data.mel_patch
+        self.session = trial
+        self.pressure = pressure
         self.step = step
 
     def read(self, env, sensor):
@@ -128,3 +180,13 @@ class PreviewAudio:
         if self.step != env.sim.get_physics_step_count():
             raise RuntimeError("Missing current Bench contact evidence")
         return sensor
+
+
+def _work(observer, batch, header):
+    work = {world: [] for world in observer.friction}
+    staged = SimpleNamespace(specs=observer.specs, friction=work)
+    context = SimpleNamespace(time_s=batch.start)
+    episodes = [SimpleNamespace(context=context)] * len(work)
+    append_work(staged, episodes, batch.arrays,
+                batch.duration_s / header["substeps"])
+    return work

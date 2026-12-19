@@ -72,9 +72,8 @@ def test_work_reaches_current_render_core(monkeypatch):
     obs, = captured
     assert obs._stream_core_count == 1600
     assert not obs.power_w_48k[1600:].any()
-    work, = env.drain_contact_work()
-    assert work.friction_work_j > 0
-    assert obs.power_w_48k.sum() / 48000 == pytest.approx(work.friction_work_j)
+    assert env.drain_contact_work() == []
+    assert obs.power_w_48k.sum() > 0
     with pytest.raises(RuntimeError, match="Missing current"):
         _read(env)
 

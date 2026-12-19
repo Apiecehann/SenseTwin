@@ -21,7 +21,7 @@ class ContactAudioLifecycle:
         """Drain solved contacts outside physics after one control advance."""
         runtime = getattr(self, "_automatic_contact_runtime", None)
         recorder = getattr(self, "_automatic_contact_recorder", None)
-        if not any((runtime, recorder)):
+        if not self._needs_capture(runtime, recorder):
             return
         dt = float(self.cfg.sim.dt)
         end = int(self.sim.get_physics_step_count()) * dt
@@ -32,11 +32,25 @@ class ContactAudioLifecycle:
         summary = recorder.read_acoustic_summary(end)
         self._read_work(summary)
 
+    def _needs_capture(self, runtime, recorder):
+        return any((runtime, recorder)) and not self._retry_audio()
+
+    def _retry_audio(self):
+        preview = getattr(self, "_preview_audio", None)
+        if preview is None or preview.evidence.pending is None:
+            return False
+        preview.publish(self)
+        return True
+
     def _capture_runtime(self, runtime, end, duration):
         index = getattr(runtime, "sample_index", None)
-        runtime.capture(self.sim.physics_manager, end, duration)
-        if index != getattr(runtime, "sample_index", None):
-            self._append_work(runtime.live_forces)
+        batch = runtime.capture(self.sim.physics_manager, end, duration)
+        if index == getattr(runtime, "sample_index", None):
+            return
+        preview = getattr(self, "_preview_audio", None)
+        if preview is None:
+            return self._append_work(runtime.live_forces)
+        preview.capture_runtime(self, batch, runtime.live_forces)
 
     def _read_work(self, summary):
         from sensetwin.sensors.audio import automatic_contact_runtime_summary
@@ -46,9 +60,8 @@ class ContactAudioLifecycle:
         if summary.substep_count != count * self.cfg.decimation:
             raise RuntimeError("Bench solver substep capture incomplete")
         preview = getattr(self, "_preview_audio", None)
-        archive = getattr(preview, "archive", None)
-        if archive is not None:
-            archive.capture(self, summary)
+        if preview is not None:
+            return preview.capture(self, summary)
         self._append_work(summary.substep_forces)
 
     def _append_work(self, forces):
@@ -56,12 +69,7 @@ class ContactAudioLifecycle:
         if observer is None or forces is None:
             return
         dt = self.cfg.sim.dt / self.cfg.sim.physics.num_substeps
-        start = len(observer.friction[0])
         append_work(observer, self._episodes, forces.arrays, dt)
-        preview = getattr(self, "_preview_audio", None)
-        if preview is not None:
-            preview.advance(self, observer.events[0],
-                            observer.friction[0][start:])
 
     def prepare_automatic_contacts(self) -> None:
         """Anchor exact substep clocks before physics advances."""
@@ -73,10 +81,10 @@ class ContactAudioLifecycle:
             return
         steps = int(self.sim.get_physics_step_count())
         preview = getattr(self, "_preview_audio", None)
-        archive = getattr(preview, "archive", None)
+        evidence = getattr(preview, "evidence", None)
         index = getattr(runtime, "sample_index", 0)
         recorder.seek_acoustic_clock(
-            steps * self.cfg.sim.dt, getattr(archive, "index", index),
+            steps * self.cfg.sim.dt, getattr(evidence, "index", index),
         )
 
     def save_automatic_contacts(self, path) -> None:
