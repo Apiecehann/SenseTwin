@@ -86,3 +86,48 @@ The links below locate the closest available evidence. A gap means the inspected
 - [Golden comparator](../../../../tests/sensors/pbr_engine/golden.py) sets absolute and relative diagnostic tolerances of 1e-6 each. Ordinary float32 canaries require exact equality. Neither bounds physical error.
 - [Fixture references](regression.md#scene-and-model-contracts) support 2% rail frequency and 25 ms settling agreement, and 2 dB pad landing, 5% port frequency and pressure and 15% low-frequency centroid limits only for the documented fixtures.
 - For open checks, record the reference source, device or specimen, units, operating range, measurement uncertainty and repeatability before fixing acceptance bands. Reserve independent conditions for validation. For statistical sources compare multiple seeds and resolutions. For numerical residuals use precision and convergence studies separately from physical uncertainty. Missing or out-of-range evidence leaves formal acceptance blocked.
+
+## Sim-26 strict startup
+
+Run `python -m pytest -q -s tests/envs/test_sim26_strict_startup.py` for the CPU admission checks against the [Bench entry point](../../../../sensetwin/envs/sim2real_bench/run_one.py) at `56a3dfda`. Bare `--strict-audio` requires a factory argument on every task. A second check supplies a test factory returning no measurements to inspect independent prerequisites. It checks receiver declarations before source binding to isolate configuration gaps. The live runner binds after settling and checks sources first.
+
+```mermaid
+flowchart LR
+    R[26 official tasks] --> C[Resolve strict configuration]
+    C --> M[16 missing observed microphone]
+    C --> S[10 variant zero scenes with microphone]
+    S --> L[Water and canister losses missing]
+    S --> P[7 without supported source binding]
+    S --> I[Ukulele lacks measured instrument]
+```
+
+The table uses the track and number from each registered ID. The last column identifies physical inputs to establish from the declared interactions. The shared unsupported-source error alone cannot diagnose any particular loss. No measured calibration was supplied. These are 26 setup checks, zero simulated episodes and zero demonstrated successes. The checks stop before controller actions, event synthesis, scoring or recording.
+
+| Task | Setup blocker | Physical evidence still needed |
+|---|---|---|
+| 3d_01 | No observed mic | Work at both block interfaces |
+| 3d_02 | No observed mic | Ceramic mug and rack impact response |
+| 3d_03 | No observed mic | Book and shelf sliding loads |
+| 3d_04 | No observed mic | Cabinet hinge work and placement impacts |
+| 3d_05 | No observed mic | Stem grip and vase contact losses |
+| 3d_06 | No observed mic | Mating work for both pen caps |
+| 3d_07 | No observed mic | Hinge torque and case damping |
+| 3d_08 | No observed mic | Frame and peg support response |
+| tac_01 | No observed mic | Chip shard and plate impulses |
+| tac_02 | No observed mic | Blade and receptacle insertion work |
+| tac_03 | No observed mic | Distributed felt traction across wipe zones |
+| tac_04 | No observed mic | Lug, ramp and stop loads |
+| tac_05 | No observed mic | Card slip across the read head |
+| tac_06 | No observed mic | Slider and pouch coupling beyond jaw load |
+| tac_07 | No observed mic | Lid damping beyond tray and table support |
+| tac_08 | No observed mic | Closure torque and thread losses |
+| aud_01 | Liquid binding | Wall and surface dissipation, crossings and entrainment from the CPU liquid initialized with seed 42 |
+| aud_02 | Source binding | Resolve each of six capsule impacts and steel cup radiation |
+| aud_03 | Fill binding | Separate sand and bead transfers, losses and wall response |
+| aud_04 | Source binding | Blade slip work and plate passivity |
+| aud_05 | Missing instrument | Settled strings, shaft tension, blade, body and cavity losses and exterior response |
+| omni_01 | Source binding | Loaded driver power and screw work |
+| omni_02 | Source binding | Module insertion forces and latch release |
+| omni_03 | Source binding | Wing and lid snap energy |
+| omni_04 | Source binding | Head, pin and cardstock penetration work |
+| omni_05 | Source binding | Cell, spring and terminal contact losses |
