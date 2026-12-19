@@ -11,6 +11,9 @@ from sensetwin.sensors.audio.automatic_contact_stream import (
 from sensetwin.sensors.audio.pbr_engine.core.friction_tracks import (
     resample_friction_source, resample_friction_source_active,
 )
+from tests.sensors.audio.test_automatic_contact_substep_friction import (
+    _captures as _substep_captures, _save_capture, _write_sidecar,
+)
 from tests.sensors.audio.test_automatic_contact_v5_stream_apply import (
     ContactReader, ObservationReader, Sink, StreamingApplyTransformer,
     capture, motion_record,
@@ -67,11 +70,9 @@ def test_grouped_reader_follows_unequal_intervals(core, bounds):
 
 def _late_controls():
     from dataclasses import replace
-    from tests.sensors.audio.test_replay_intervals import (
-        _captures, _control,
-    )
+    from tests.sensors.audio.test_replay_intervals import _control
 
-    first, second = _captures(2)
+    first, second = _substep_captures(2)
     first.duration_s = first.time_s = 449 / 30
     second.duration_s = 1 / 30
     second.time_s = 15.0
@@ -108,9 +109,6 @@ def _late_source(rows):
 
 
 def test_late_friction_uses_observation_sample_origin(tmp_path):
-    from tests.sensors.audio.test_replay_intervals import (
-        _save_capture, _write_sidecar,
-    )
     from sensetwin.sensors.audio.automatic_contact_io import (
         open_automatic_contacts,
     )
