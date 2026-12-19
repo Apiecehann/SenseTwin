@@ -7,9 +7,11 @@ import numpy as np
 from ..core.constants import C_AIR, LOG_RT60_AMPLITUDE_RATIO, SR
 from .aperture_pose import PosedAperture
 from .point_arrivals import _advance, _leaves, _real, _silent
-from .posed_geometry import _TrackGeometry
-from .posed_track import _snap_samples
-from .retarded_time import solve_retarded_geometry
+from .posed_geometry import _TrackGeometry, _rotate
+from .posed_track import _snap_samples, pose_at
+from .retarded_time import (
+    _converged, _fixed_point, solve_retarded_geometry,
+)
 
 
 @dataclass(frozen=True)
@@ -87,28 +89,81 @@ def _roots(points, pose, times, receivers):
     return distance, _snap_samples(emitted * SR)
 
 
+def _front(points, endpoint, receivers):
+    local = _rotate(receivers - endpoint[:3], endpoint[3:], inverse=True)
+    distance = np.linalg.norm(points[:, None] - local, axis=-1)
+    if not np.all(np.isfinite(distance)):
+        raise ValueError("propagation geometry must be finite")
+    return distance / C_AIR
+
+
+def _overlap(nodes, times, receivers):
+    # Subsonic receivers cross each endpoint wave at most once.
+    # Pad by a full sample for snapping and solver roundoff.
+    first = _front(nodes.points, nodes.pose[0], receivers[-1:])
+    last = _front(nodes.points, nodes.pose[-1], receivers[:1])
+    future = first[:, 0] > times[-1] + 1 / SR
+    past = last[:, 0] < times[0] - len(nodes.pose) / SR
+    return ~future & ~past, bool(np.any(future))
+
+
 def _pressure(packet, nodes, times, receivers, out):
-    # Bound the temporary node-by-sample geometry work arrays.
+    # Preserve block boundaries and node order for reproducible sums.
     width = max(1, 16384 // len(times))
-    pending = False
+    active, pending = _overlap(nodes, times, receivers)
     for begin in range(0, len(nodes.points), width):
-        part = slice(begin, begin + width)
-        distance, samples = _roots(
-            nodes.points[part], nodes.pose, times, receivers)
-        pending |= bool(np.any(samples[:, -1] < packet.motion.shape[1]))
-        _mix(packet, nodes.gains[:, part], samples[:, :-1],
-             distance[:, :-1], out)
+        indices = begin + np.flatnonzero(active[begin:begin + width])
+        if len(indices):
+            pending |= _block(packet, nodes, indices, times, receivers, out)
     return pending
 
 
-def _mix(packet, gains, samples, distances, out):
-    valid = (samples >= 0) & (samples < packet.motion.shape[1])
-    node, receive = np.nonzero(valid)
-    distance = distances[valid]
+def _block(packet, nodes, indices, times, receivers, out):
+    points = nodes.points[indices]
+    pose = nodes.pose
+    count = packet.motion.shape[1]
+    first = _front(points, pose[0], receivers)
+    last = _front(points, pose[-1], receivers)
+    early = times < first - 1 / SR
+    late = times > last + (count + 1) / SR
+    pending = bool(np.any(early[:, -1]))
+    node, row = np.nonzero(~early & ~late)
+    distance, samples = _candidate_roots(points, pose, times, receivers,
+                                         node, row)
+    pending |= bool(np.any(samples[row == len(out)] < count))
+    valid = (samples >= 0) & (samples < count) & (row < len(out))
+    if np.any(valid):
+        _mix(packet, nodes.gains, indices[node[valid]], row[valid],
+             samples[valid], distance[valid], out)
+    return pending
+
+
+def _candidate_roots(points, pose, times, receivers, node, row):
+    # Emission already checked translation plus angular arc for every
+    # segment. Each selected pair has its own emission time.
+    current = _TrackGeometry(pose, times, receivers, SR).current(points, times)
+    offset = current[node, row] - receivers[row]
+    initial = times[row] - np.linalg.norm(offset, axis=-1) / C_AIR
+    xyz = receivers[row]
+    selected = points[node]
+
+    def geometry(emitted):
+        position, rotation = pose_at(pose, emitted, SR)
+        local = _rotate(xyz - position, rotation, inverse=True)
+        return np.linalg.norm(local - selected, axis=-1)
+
+    distance, emitted = _fixed_point(geometry, times[row], initial)
+    if np.all(_converged(times[row], emitted, distance)):
+        return distance, _snap_samples(emitted * SR)
+    distance, samples = _roots(points, pose, times, receivers)
+    return distance[node, row], samples[node, row]
+
+
+def _mix(packet, gains, node, receive, samples, distance, out):
     if np.any(distance <= 0):
         raise ValueError("expected nonzero microphone distance")
-    index = samples[valid].astype(int)
-    dt = (samples[valid] - index) / SR
+    index = samples.astype(int)
+    dt = (samples - index) / SR
     pressure = np.zeros(len(dt))
     for i, (w, g) in enumerate(zip(packet.omega, packet.gamma)):
         state = packet.motion[i, index]

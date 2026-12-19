@@ -2,6 +2,22 @@
 
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
+## Tracked point arrivals
+
+`point_flight.py` receives accepted modal motion at the measured microphone positions. Subsonic source motion orders the emitted wavefronts at each receiver position. Subsonic receiver motion lets a wavefront cross the microphone at most once. Keep uncertain boundary samples in the solve and use the same sample snapping for arrival and continuation.
+
+```mermaid
+flowchart LR
+    A[Accepted aperture motion] --> B[Opening and closing wavefronts]
+    M[Receiver path] --> B
+    B -->|Still approaching| H[Retain emission]
+    B -->|Already passed| D[No contribution]
+    B -->|Possible overlap| S[Retarded time at candidate samples]
+    S -->|Unresolved| F[Full block solver]
+    S & F --> P[Ordered pressure sum and closing boundary check]
+    P -->|Trailing wave| H
+```
+
 ## Mesh support candidates
 
 `graph/support_topology.py` reads the extreme face of an indexed triangle asset in element coordinates, with the chosen outward axis along local positive or negative Z. A detached object retains the same candidates. Only solved compression establishes bearing.
