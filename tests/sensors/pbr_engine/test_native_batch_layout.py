@@ -23,7 +23,7 @@ SIZES = {
     "PbrForcedAudioJob": 104, "PbrModalEnergyJob": 88,
     "PbrForcedEnergyJob": 104, "PbrForcedSummaryJob": 80,
     "PbrForcedCheckpointsJob": 104, "PbrForcedSparseSummaryJob": 104,
-    "PbrFluidJob": 184,
+    "PbrFluidJob": 184, "PbrSharedWorkJob": 64,
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
     "PbrJob": 200, "PbrBatchOptions": 8,
 }
@@ -32,6 +32,7 @@ SIZES = {
 def _declarations():
     text = HEADER.read_text(encoding="utf-8") + "\n"
     text += (HEADER.parent / "pbr_moving_job.h").read_text(encoding="utf-8")
+    text += (HEADER.parent / "pbr_shared_job.h").read_text(encoding="utf-8")
     return {
         name: [(" ".join(decl.split()), field)
                for decl, field in FIELD.findall(body)]

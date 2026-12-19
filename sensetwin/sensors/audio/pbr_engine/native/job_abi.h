@@ -10,21 +10,8 @@
 extern "C" {
 #endif
 
-#ifndef PBR_ABI
-# if defined(_WIN32)
-#  ifdef __cplusplus
-#   define PBR_ABI extern "C" __declspec(dllexport)
-#  else
-#   define PBR_ABI __declspec(dllexport)
-#  endif
-# else
-#  ifdef __cplusplus
-#   define PBR_ABI extern "C" __attribute__((visibility("default")))
-#  else
-#   define PBR_ABI __attribute__((visibility("default")))
-#  endif
-# endif
-#endif
+#include "pbr_export.h"
+#include "pbr_shared_job.h"
 
 #ifndef PBR_FIXED_PARALLELISM
 #define PBR_FIXED_PARALLELISM 8
@@ -48,7 +35,8 @@ typedef enum PbrJobKind {
     PBR_JOB_SDT_LUGRE = 10,
     PBR_JOB_FORCED_SPARSE_SUMMARY = 11,
     PBR_JOB_MOVING_DISTANCE = 12,
-    PBR_JOB_KIND_COUNT = 13
+    PBR_JOB_SHARED_WORK = 13,
+    PBR_JOB_KIND_COUNT = 14
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -261,6 +249,7 @@ typedef union PbrJobData {
     PbrFluidJob fluid;
     PbrLugreJob lugre;
     PbrMovingDistanceJob moving_distance;
+    PbrSharedWorkJob shared_work;
 } PbrJobData;
 
 typedef struct PbrJob {

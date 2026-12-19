@@ -1,5 +1,6 @@
 // Serial, side-effect-free layout and alias checks for every job descriptor.
 #include "job_layout.h"
+#include "shared_job.hpp"
 
 #include <algorithm>
 #include <array>
@@ -211,6 +212,7 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
     [](LayoutBuilder &b, const PbrJob &j) {
         return moving_distance_layout(b, j.data.moving_distance);
     },
+    shared_layout,
 }};
 
 }  // namespace

@@ -2,6 +2,21 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
+## Shared modal work
+
+The CPU adapter in `shared_work.py` evaluates a candidate interval independently of live playback. Each interaction supplies separate normal and friction forces in the bank's modal basis. Silent banks advance through the entire interval. A rejected batch or invalid balance yields no candidate, including when the loaded library lacks shared work support.
+
+```mermaid
+flowchart LR
+    A[All bank states] --> J[One job per bank]
+    D[Interaction drives] --> J
+    J --> N[Native batch]
+    N -->|Energy and signed work prefixes| V[Check balance]
+    N -->|Terminal motion| V
+    V -->|Bank claims| P[Physics prefix check]
+    V --> Q[Candidate next motion]
+```
+
 ## Contact resolution
 
 `contact_resolution.py` applies an optional per-element modal limit to a private copy of the measured contact scene before assembly. Each element keeps at most its authored modal allowance. Rigid coordinates, physical loads, contact timing and the audio clock stay unchanged. The selected basis determines both pressure and the modal energy audit. Reducing the basis can change resonances, coupling and energy partition, and may have no effect when few modes are available. Resolution stays fixed for the session and never changes in response to load.

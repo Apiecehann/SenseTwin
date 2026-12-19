@@ -4,17 +4,19 @@ import ctypes as C
 from enum import IntEnum
 from threading import RLock
 import numpy as np
+from .native_descriptors import (
+    DoublePtr, Int32Ptr, PbrMovingDistanceJob, PbrSharedWorkJob,
+)
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
 PBR_JOB_ABI_VERSION = 2
-DoublePtr, Int32Ptr = C.POINTER(C.c_double), C.POINTER(C.c_int32)
 class PbrJobKind(IntEnum):
     PREPARE_IMPACT_PULSES = 0
     IMPACT, PULSE_BANK, CONTINUOUS_BANK = 1, 2, 3
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
-    MOVING_DISTANCE, KIND_COUNT = 12, 13
+    MOVING_DISTANCE, SHARED_WORK, KIND_COUNT = 12, 13, 14
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -133,28 +135,17 @@ class PbrLugreJob(C.Structure):
         ("out_audio", DoublePtr), ("n_samples", C.c_int32)]
 
 
-class PbrMovingDistanceJob(C.Structure):
-    _fields_ = [
-        ("pose_track", DoublePtr), ("n_poses", C.c_int32),
-        ("points", DoublePtr), ("n_nodes", C.c_int32),
-        ("receivers", DoublePtr), ("n_samples", C.c_int32),
-        ("times", DoublePtr), ("current", DoublePtr),
-        ("ratios", DoublePtr), ("travel", DoublePtr),
-        ("minimum_distance", C.c_double),
-        ("out_distances", DoublePtr), ("out_flags", Int32Ptr),
-    ]
-
 class PbrJobData(C.Union):
     _fields_ = list(zip(
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
-         "moving_distance"),
+         "moving_distance", "shared_work"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
-          PbrMovingDistanceJob),
+         PbrMovingDistanceJob, PbrSharedWorkJob),
     ))
 
 class PbrJob(C.Structure):
@@ -168,7 +159,7 @@ class PbrBatchOptions(C.Structure):
 _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
-    "fluid lugre forced_sparse_summary moving_distance").split()))
+    "fluid lugre forced_sparse_summary moving_distance shared_work").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

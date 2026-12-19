@@ -94,6 +94,18 @@ flowchart TD
 
 The formulas behind the physical models are recorded next to the code that owns them: [contact and modal formulas](core/physics.md), [physics models](physics/physics.md), [rendering physics](render/physics.md) and [extraction physics](extraction/physics.md).
 
+## Shared modal work
+
+The native batch dispatcher accepts a shared force history per physical bank and returns energy prefixes, source work and terminal motion to the [renderer](render/README.md#shared-modal-work). All banks participate in the same transactional batch.
+
+```mermaid
+flowchart LR
+    R[Renderer] -->|Bank histories and prior motion| B[Native batch]
+    B --> S[Shared forced integrator]
+    S -->|Prefixes and terminal motion| B
+    B -->|Joint success| R
+```
+
 ## Dependency direction
 
 | From \ To | core | material | evidence | physics | extraction | render |

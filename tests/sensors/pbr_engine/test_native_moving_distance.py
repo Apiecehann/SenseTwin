@@ -63,7 +63,8 @@ def _problem(track=None, *, nested=False):
 
     geometry = _TrackGeometry(track, times, receiver_at(times), 1000.0)
     if nested:
-        first = PosedAperture(None, _rotation(0.31), np.array([0.2, -0.1, 0.3]),
+        first = PosedAperture(None, _rotation(0.31),
+                              np.array([0.2, -0.1, 0.3]),
                               receivers[0], np.array([1000.0]))
         second = PosedAperture(None, _rotation(-0.17),
                                np.array([-0.04, 0.2, 0.1]),
@@ -237,13 +238,14 @@ def test_many_calls_execute_in_one_native_batch(native_batch):
     jobs, expected = [], []
     for index in range(6):
         problem = _problem(nested=bool(index % 2))
-        minimum = 0.0 if index < 3 else 1.5
+        minimum = 1.5 * (index >= 3)
         arrays = _native_inputs(problem, minimum=minimum)
         job, _, _ = moving_distance_job(
             *arrays, sample_rate=1000.0, minimum_distance=minimum)
         jobs.append(job)
         expected.append(_expected(problem, minimum=minimum))
-    np.testing.assert_array_equal(native_batch.run(jobs), np.zeros(6, np.int32))
+    statuses = native_batch.run(jobs)
+    np.testing.assert_array_equal(statuses, np.zeros(6, np.int32))
     for job, wanted in zip(jobs, expected):
         payload = job.data.moving_distance
         shape = wanted.shape
@@ -283,7 +285,7 @@ def test_native_rejects_nonunit_quaternion_without_commit(native_batch):
 
 def test_moving_descriptor_matches_c_abi_layout():
     assert int(abi.PbrJobKind.MOVING_DISTANCE) == 12
-    assert int(abi.PbrJobKind.KIND_COUNT) == 13
+    assert int(abi.PbrJobKind.KIND_COUNT) == 14
     assert C.sizeof(abi.PbrMovingDistanceJob) == 104
     assert (C.sizeof(abi.PbrJob), C.sizeof(abi.PbrJobData)) == (200, 184)
     assert abi.PbrJobData.moving_distance.offset == 0

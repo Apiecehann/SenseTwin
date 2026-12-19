@@ -31,6 +31,14 @@ bool reserve_layout_scratch(const JobLayout &layout, ScratchPlan &plan) {
         && add_checked(plan.kernel_bytes, layout.scratch_bytes);
 }
 
+bool allocate_extra(ScratchPlan &plan, size_t count) {
+    size_t total = plan.output_bytes;
+    if (!add_checked(total, plan.kernel_bytes)) return false;
+    if (total > scratch_limit_bytes()) return false;
+    plan.per_job_extra = (scratch_limit_bytes() - total) / count;
+    return true;
+}
+
 }  // namespace
 
 bool make_scratch_plan(const std::vector<JobLayout> &layouts,
@@ -38,10 +46,7 @@ bool make_scratch_plan(const std::vector<JobLayout> &layouts,
     for (const JobLayout &layout : layouts) {
         if (!reserve_layout_scratch(layout, plan)) return false;
     }
-    const size_t total = plan.output_bytes + plan.kernel_bytes;
-    if (total > scratch_limit_bytes()) return false;
-    plan.per_job_extra = (scratch_limit_bytes() - total) / layouts.size();
-    return true;
+    return allocate_extra(plan, layouts.size());
 }
 
 size_t job_scratch_budget(const JobLayout &layout, const ScratchPlan &plan) {
