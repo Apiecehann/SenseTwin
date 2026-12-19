@@ -4,6 +4,8 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
+For a [continuous point interval](../../README.md#point-ownership-adapter), the renderer advances every bank in the supplied full scene even through quiet substeps. The fixed history holds measured loads constant and claims zero compression and direct air energy. Each verified result links the opening energy and accepted work to the bound evidence for residual inspection. Stationary microphone pressure excludes propagation delay. This path remains separate from default playback.
+
 The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
 
 `point_trial.py` owns trial motion by world, group and member set. The [physics transfer](../physics/README.md#recompiled-modal-coordinates) must account for every bank, including undriven banks. A failed transfer leaves the last verified interval available for retry. An assembly change requiring a physical transition model remains unsupported.

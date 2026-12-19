@@ -10,7 +10,7 @@ from ..core.constants import SR
 from ..core.point_binding import absolute_sample as _sample
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
-from ..physics.prefix_balance import Contact, State, Trial, advance
+from ..physics.prefix_balance import Contact, State, Trial, advance, assess
 from .point_readout import readout, _verify  # noqa: F401
 from .modal_energy_native import _resistance
 from .point_wrench import original_rows, paired_projection, projection
@@ -39,6 +39,12 @@ class Verified:
     pressure: dict
     fraction: float
     geometry: dict
+    opening: State
+    trial: Trial
+
+    def residuals(self, binding):
+        """Signed excess and tolerance in joules by owner and constraint."""
+        return assess(self.opening, binding, self.trial)[1]
 
 
 @dataclass(frozen=True)
@@ -140,9 +146,16 @@ def _projections(binding, step, rows, scenes, members, normals, data):
     for point in step.points:
         if point.status == "ignored":
             continue
-        result[point.ordinal] = _project(
+        result[point.ordinal] = _located_projection(
             point, data, originals, scenes, members, ports, refs)
     return result
+
+
+def _located_projection(point, *args):
+    try:
+        return _project(point, *args)
+    except (KeyError, ValueError, StopIteration) as exc:
+        raise ValueError(f"{point.interaction} projection {exc}") from exc
 
 
 def _project(point, data, originals, scenes, members, ports, refs):
@@ -194,12 +207,13 @@ def _family(projections, samples, family):
 def _check(state, binding, step, projections, measure, samples, family):
     if projections:
         model = _family(projections, samples, family)
-        return solve(state, binding, step.substep_index, model, measure)
+        solution = solve(state, binding, step.substep_index, model, measure)
+        return (*solution, model.contacts)
     if family is not None:
         raise ValueError("load family without current points")
     result = measure({})
     trial = Trial(step.substep_index, step.end_s, result.banks, ())
-    return 0., advance(state, binding, trial), result
+    return 0., advance(state, binding, trial), result, ()
 
 
 def _stationary(scenes, previous):
@@ -235,9 +249,10 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     def measure(loads):
         return _measure(batch, banks, samples, projections, loads)
 
-    fraction, state, selected = _check(
+    fraction, final, selected, claims = _check(
         state, binding, step, projections, measure, samples, family)
     audio, pressure = readout(batch, basis, span, selected.drives, initial,
                               selected.result, scenes)
-    return Verified(span, state, selected.result, selected.drives, basis,
-                    audio, pressure, fraction, geometry)
+    trial = Trial(index, step.end_s, selected.banks, claims)
+    return Verified(span, final, selected.result, selected.drives, basis,
+                    audio, pressure, fraction, geometry, state, trial)

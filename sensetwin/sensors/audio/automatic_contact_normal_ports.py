@@ -27,20 +27,34 @@ def map_normals(binding, scenes, registry, policy, cursor, events=()):
     data = binding.contact_points()
     eligible, refs, ports = set(), {}, {}
     unloaded = set()
-    for point in _candidates(binding, registry):
-        scene = _scene(scenes, point.world)
-        pair = _members(point, scene, registry)
+    for step, point in _candidates(binding, registry):
+        match = _located(step, point, data, scenes, registry, policy, ports)
         eligible.add(point.interaction)
-        if _unloaded(data, point.ordinal):
+        if match is None:
             unloaded.add(point.ordinal)
             continue
-        placed = _world_ports(ports, point.world, scene, policy)
-        refs[point.ordinal] = _match(
-            data, point, scene.frame, placed, pair, policy)
+        refs[point.ordinal] = match
     current = normal_binding(binding, interactions=eligible, unloaded=unloaded)
     capture = cursor.advance(current, events, unloaded=unloaded)
     return NormalPorts(current, capture, MappingProxyType(refs),
                        MappingProxyType(dict(scenes)))
+
+
+def _located(step, point, data, scenes, registry, policy, ports):
+    try:
+        return _resolve(data, point, scenes, registry, policy, ports)
+    except ValueError as exc:
+        key = point.interaction
+        raise ValueError(f"substep {step} {key} {exc}") from exc
+
+
+def _resolve(data, point, scenes, registry, policy, ports):
+    scene = _scene(scenes, point.world)
+    pair = _members(point, scene, registry)
+    if _unloaded(data, point.ordinal):
+        return None
+    placed = _world_ports(ports, point.world, scene, policy)
+    return _match(data, point, scene.frame, placed, pair, policy)
 
 
 def _unloaded(data, index):
@@ -51,7 +65,8 @@ def _unloaded(data, index):
 
 def _candidates(binding, registry):
     for step in binding.clock:
-        yield from (p for p in step.points if _candidate(p, registry))
+        for point in filter(lambda p: _candidate(p, registry), step.points):
+            yield step.substep_index, point
 
 
 def _candidate(point, registry):

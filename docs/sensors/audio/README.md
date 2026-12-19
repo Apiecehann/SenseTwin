@@ -38,6 +38,18 @@ flowchart LR
 
 ### Point ownership adapter
 
+`automatic_contact_point_stream.py` stages the impact history for a complete observation and passes its absolute core bindings, original ports and frozen scenes to the [point renderer](pbr_engine/render/README.md#detached-trial-continuity). Callers retain the last accepted step for continuation or retry. Optional original confirmations classify measured impulses in their capture. Legacy event audio stays outside this path.
+
+```mermaid
+flowchart LR
+    O[Observation core] --> M[Map each capture]
+    P[Last accepted step] -->|Impact history| M
+    P -->|Motion| R[Render every completed substep]
+    M --> R
+    R -->|Entire interval accepted| A[Pressure, evidence and next state]
+    R -->|Failure| D[Discard staged interval]
+```
+
 For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. Ignored shapes and contacts within a member remain inactive. Inconsistent identities stop the trial even for unloaded points. Each unclaimed load must match the original position and normal under the automatic contact policy. Unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
 
 For a frozen member, `automatic_contact_ports.py` can prepare a copy before assembly from [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) and one validated step of solved point evidence. The caller selects the world and member shape and supplies the matching pose. Existing point and area ports participate in the usual ambiguity checks. Contact curvature must come from a separate measurement or the opposing face. Live summary mapping alone cannot establish a bearing range.
