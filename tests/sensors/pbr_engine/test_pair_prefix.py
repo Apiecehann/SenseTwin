@@ -5,6 +5,9 @@ from dataclasses import replace
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics.admissible_solve import solve
+from sensetwin.sensors.audio.pbr_engine.physics.pair_prefix import (
+    Prescribed, measured,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
     Contact, Infeasible, Modal, State, Trial, Work, advance, assess,
 )
@@ -120,13 +123,58 @@ def test_candidate_search_must_replay_without_extra_drive():
     assert prior.unallocated == ((A, 1.),)
 
 
-def _continuous_binding():
+def _response(state, normal, slide, work):
+    data = step(state.time_s, normal, slide)
+    energy = dict(state.banks)[LEFT] + sum(work)
+    modal = Modal(energy, 0., 0., ((A, work),))
+    claim = trial(banks=((LEFT, modal),))
+    claim = replace(claim, end_s=state.time_s + 1.)
+    return advance(state, data, measured(claim, Prescribed(), state, data))
+
+
+def test_one_returning_point_cannot_override_net_loading():
+    data = capture(UP, (0., 0., -1.), [(0., 0., -.25), (0., 0., .375)],
+                   (A, A))
+    state = State(0., ((LEFT, 0.),), unallocated=((A, 1.),))
+    modal = Modal(.25, 0., 0., ((A, Work(.25, 0.)),))
+    claim = trial(banks=((LEFT, modal),))
+    with pytest.raises(Infeasible, match="normal"):
+        advance(state, data, measured(claim, Prescribed(), state, data))
+
+
+def test_mixed_unloading_preserves_friction_cap_and_joint_balance():
+    prior = at(State(0., ((LEFT, 0.),)), -1.)
+    result = _response(prior, .25, -.5, Work(.125, .5))
+    assert result.unallocated == ((A, .625),)
+    with pytest.raises(Infeasible, match="friction"):
+        _response(prior, .25, -.5, Work(.125, .625))
+    with pytest.raises(Infeasible, match="joint"):
+        _response(prior, .25, -.5, Work(1., .5))
+    with pytest.raises(Infeasible, match="normal"):
+        _response(prior, -.25, .5, Work(.375, 0.))
+    with pytest.raises(Infeasible, match="current joint"):
+        _response(prior, -.25, .5, Work(.125, 0.))
+
+
+def test_measured_unloading_subdivision_and_disconnect():
+    prior = at(State(0., ((LEFT, 0.),)), -1.)
+    whole = _response(prior, .5, 0., Work(.25, 0.))
+    half = _response(prior, .25, 0., Work(.125, 0.))
+    split = _response(half, .25, 0., Work(.125, 0.))
+    assert whole.unallocated == split.unallocated == ((A, .25),)
+    assert whole.banks == split.banks
+    gap = at(prior, 0., force=0.)
+    with pytest.raises(Infeasible, match="joint"):
+        _response(gap, .25, 0., Work(.125, 0.))
+
+
+def _continuous_binding(second_speed=-.1):
     data = _data()
     data["point_count"][:] = 1
     data["shape1"][:] = 1
     data["force_on_body0_world_n"][:] = [0., 0., -1.]
     for key in ("relative_velocity_m_s", "post_relative_velocity_m_s"):
-        data[key][1] = [0., 0., -.1]
+        data[key][1] = [0., 0., second_speed]
     row = replace(_row(), shape_pairs=((0, 1),),
                   end_s=data["substep_time_s"][-1])
     binding = _bind(data, (row,))
@@ -137,6 +185,18 @@ def _continuous_binding():
                              key, t.points, "verified")
         steps.append(replace(t, coupled_solves=(claim,)))
     return replace(binding, clock=tuple(steps))
+
+
+@pytest.mark.parametrize("speed", [1.e-10, 0.])
+def test_fixed_response_requires_unloading(native_lib, scene, speed):
+    binding = _continuous_binding(speed)
+    batch = NativeBatch(native_lib)
+    args = (binding.original_rows, {0: scene})
+    first = fixed_step(batch, binding, 0, *args, previous=None)
+    assert first.state.unallocated[0][1] > 0.
+    assert binding.clock[1].points[0].signed_work_j[0] <= 0.
+    with pytest.raises(Infeasible, match="normal"):
+        fixed_step(batch, binding, 1, *args, previous=first)
 
 
 def test_fixed_response_origin_and_split(native_lib, scene):

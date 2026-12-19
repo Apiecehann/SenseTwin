@@ -489,14 +489,17 @@ flowchart TD
     C -->|No| D[Clear pair balance and apply ordinary checks]
     C -->|Yes| B[Previous unallocated balance for this world and unordered shape pair]
     B --> J[Subtract signed rigid work, signed modal work and direct sound]
-    J --> V{Nonnegative prefix and all bank and output checks pass?}
+    J --> U{Prior balance, normal unloading and original prescribed response?}
+    U -->|Yes| N[Charge normal modal work to prefix and retain friction cap]
+    U -->|No| P[Require current funding for new output and retain both caps]
+    N & P --> V{Nonnegative prefix and all bank and output checks pass?}
     V -->|Yes| A[Commit together for the next substep]
     V -->|No| R[Retry from unchanged opening]
 ```
 
 At each loaded prefix the unallocated remainder bounds possible unloading. It includes unresolved dissipation and makes no prediction about recoverable compression. A gap, lost attestation or zero compressive force ends continuity even if the same shape pair reappears. Silent bank decay and delayed pressure continue independently. A modal return reduces the bank and offsets the pair debit exactly once. Neither bank radiation nor numerical allowances enter the remainder as credits.
 
-During continuous unloading the structural response measured by render under the unchanged constant wrench is charged in full to the prefix. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
+Normal unloading requires strictly positive signed rigid normal work summed over all verified points of the pair in this substep. Friction enters the signed joint balance independently, so even a large sliding loss leaves the normal unloading test unchanged. During unloading the prefix pays for the normal structural response measured by render under the unchanged constant wrench. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. The friction cap always applies. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
 
 #### Stalled translation
 

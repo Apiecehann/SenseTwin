@@ -41,7 +41,7 @@ def carry(opening, state, binding, trial, coupled, checks):
     for key, solve in coupled.items():
         if key in stored or not _loaded(data, solve):
             continue
-        amount = _charge(checks, key, opening.get(key, 0.), fixed)
+        amount = _charge(checks, solve, opening.get(key, 0.), fixed)
         remaining.append((key, _local(
             checks, key, amount, data, solve, trial)))
     return tuple(remaining)
@@ -69,12 +69,13 @@ def _compressed(force, normal, index):
     return fsum(float(f) * float(n) for f, n in rows) < 0.
 
 
-def _charge(checks, key, prior, fixed):
+def _charge(checks, solve, prior, fixed):
+    key = solve.interaction
     if not isfinite(prior) or prior < 0.:
         raise ValueError("invalid opening pair balance")
     joint = checks[key, "joint"]
     if prior:
-        _current_limits(checks, key, joint, fixed)
+        _current_limits(checks, solve, joint, fixed)
     terms = (*joint.signed, -prior)
     checks[key, "joint"] = joint._replace(signed=terms)
     return _remainder(terms)
@@ -88,19 +89,20 @@ def _remainder(terms):
     return amount
 
 
-def _current_limits(checks, key, joint, fixed):
-    channels = ("normal", "friction")
-    if fixed:
-        # Actual prescribed work remains in the signed joint check.
-        for name in channels:
-            checks[key, name] = checks[key, name]._replace(positive=())
+def _current_limits(checks, solve, joint, fixed):
+    key = solve.interaction
+    normal = fsum(p.signed_work_j[0] for p in solve.points)
+    if fixed and normal > 0.:
+        # The signed prefix still charges the measured normal response.
+        cap = checks[key, "normal"]
+        checks[key, "normal"] = cap._replace(positive=())
         return
-    _limit_additions(checks, key, joint, channels)
+    _limit_additions(checks, key, joint)
 
 
-def _limit_additions(checks, key, joint, channels):
+def _limit_additions(checks, key, joint):
     additions = []
-    for name in channels:
+    for name in ("normal", "friction"):
         cap = checks[key, name]
         additions.extend(cap.positive)
         additions.extend(cap.signed[1:])
