@@ -1,4 +1,4 @@
-"""Detached fixed-history CPU trial over one absolute physics interval."""
+"""Detached point-load CPU trial over one absolute physics interval."""
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
@@ -10,10 +10,10 @@ from ..core.constants import SR
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
 from ..physics.prefix_balance import Contact, State, Trial, advance
-from .friction_batch import _ForcedWindow, _forced_job
+from .point_readout import readout, _verify  # noqa: F401
 from .modal_energy_native import _resistance
 from .point_wrench import original_rows, paired_projection, projection
-from .rigid.pulse import _native_modes, _native_quad
+from .rigid.pulse import _native_modes
 from .shared_work import BankInput, Measurement, measure_shared
 
 
@@ -24,6 +24,7 @@ class Scene:
     plan: object
     frame: object
     shape_members: dict
+    microphones: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,23 @@ class Verified:
     drives: dict
     basis: dict
     audio: dict
+    pressure: dict
+    fraction: float
+    geometry: dict
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    result: Measurement
+    drives: dict
+
+    @property
+    def banks(self):
+        return self.result.banks
+
+    @property
+    def terminal(self):
+        return self.result.terminal
 
 
 def _inventory(scenes):
@@ -159,73 +177,54 @@ def _add(drives, event, load):
     drives[event].friction[:] += load.friction
 
 
-def _measure(batch, banks, samples, projections, drives, loads):
+def _measure(batch, banks, samples, projections, loads):
+    drives = defaultdict(dict)
     for ordinal, wrench in loads.items():
         point = projections[ordinal]
         for key, load in point.drives(wrench):
             _add(drives[key], point.event, load)
-    return measure_shared(batch, banks, drives, samples=samples,
-                          sample_rate=SR)
+    result = measure_shared(batch, banks, drives, samples=samples,
+                            sample_rate=SR)
+    return _Candidate(result, dict(drives))
 
 
-def _check(state, binding, step, projections, measure, samples):
-    if not projections:
-        result = measure({})
-        trial = Trial(step.substep_index, step.end_s, result.banks, ())
-        return advance(state, binding, trial), result
+def _family(projections, samples, family):
+    if family is not None:
+        if not isinstance(family, Family) or family.sample_rate != SR:
+            raise ValueError("expected a 48 kHz point-load family")
+        return family
     events = dict.fromkeys(p.event for p in projections.values())
     contacts = tuple((event, Contact(0.)) for event in events)
     constant = (1.,) * samples
-    family = Family(constant, constant, SR, contacts)
-    solution = solve(state, binding, step.substep_index, family, measure)
-    return solution.state, solution.measurement
+    return Family(constant, constant, SR, contacts)
 
 
-def _playback(bank, key, span, sources, initial):
-    # Match shared_work.hpp summation order before mass normalization.
-    drive = np.zeros((len(bank.mass_kg), span.stop - span.start))
-    for source in sources.values():
-        drive += source.normal
-        drive += source.friction
-    drive /= bank.mass_kg[:, None]
-    gains = (_native_modes(bank)[:, 3].copy(), _native_quad(bank), 0)
-    window = _ForcedWindow(bank, drive, span.start, span.start, span.stop,
-                           gains, key)
-    return _forced_job(_Playback({key: initial}), window)
+def _check(state, binding, step, projections, measure, samples, family):
+    if projections:
+        model = _family(projections, samples, family)
+        return solve(state, binding, step.substep_index, model, measure)
+    if family is not None:
+        raise ValueError("load family without current points")
+    result = measure({})
+    trial = Trial(step.substep_index, step.end_s, result.banks, ())
+    return 0., advance(state, binding, trial), result
 
 
-@dataclass
-class _Playback:
-    modal_state: dict
+def _stationary(scenes, previous):
+    geometry = {w: (s.frame, tuple(s.microphones))
+                for w, s in scenes.items()}
+    if previous is not None and previous.geometry != geometry:
+        raise ValueError("expected stationary scenes and microphones")
+    return geometry
 
 
-def _verify(batch, basis, span, drives, initial, measurement):
-    jobs = {
-        k: _playback(c.bank, k, span, drives.get(k, {}), initial[k])
-        for k, c in basis.items() if len(c.bank.mass_kg)}
-    if jobs:
-        batch.run(jobs.values())
-    for key, job in jobs.items():
-        _compare(job, measurement.terminal[key])
-    return _audio(jobs, basis, span)
+def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
+               family=None):
+    """Chain verified steps from declared rest on the absolute sample grid.
 
-
-def _audio(jobs, basis, span):
-    return {k: jobs[k]._audio_output if k in jobs
-            else np.zeros(span.stop - span.start) for k in basis}
-
-
-def _compare(job, terminal):
-    final = np.array([job._final_q, job._final_v])
-    if not np.array_equal(final, terminal):
-        raise ValueError("native playback diverged from measured trajectory")
-
-
-def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None):
-    """Supply previous=None only at declared rest, then chain Verified.
-
-    Rows are original automatic rows for this binding. Scenes are keyed
-    by world. Diagnostic audio uses the frozen bank's reference readout.
+    Use original automatic rows and frozen scenes keyed by world. Pressure
+    is keyed by world and microphone ID. Without a declared load family,
+    apply a fixed wrench and zero contact claims.
     """
     step = binding.clock[index]
     if index != step.substep_index:
@@ -233,18 +232,20 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None):
     data = _points(binding, step)
     span = _span(data, step)
     samples = span.stop - span.start
+    geometry = _stationary(scenes, previous)
     basis, members = _inventory(scenes)
     state, initial = _opening(step, basis, previous)
     banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
                           initial[k]) for k, c in basis.items()}
     projections = _projections(
         binding, step, rows, scenes, members, normals, data)
-    drives = defaultdict(dict)
 
     def measure(loads):
-        return _measure(batch, banks, samples, projections, drives, loads)
+        return _measure(batch, banks, samples, projections, loads)
 
-    state, measurement = _check(
-        state, binding, step, projections, measure, samples)
-    audio = _verify(batch, basis, span, drives, initial, measurement)
-    return Verified(span, state, measurement, dict(drives), basis, audio)
+    fraction, state, selected = _check(
+        state, binding, step, projections, measure, samples, family)
+    audio, pressure = readout(batch, basis, span, selected.drives, initial,
+                              selected.result, scenes)
+    return Verified(span, state, selected.result, selected.drives, basis,
+                    audio, pressure, fraction, geometry)

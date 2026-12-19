@@ -18,6 +18,8 @@ flowchart LR
     B -->|Balanced| N[Next candidate]
 ```
 
+`point_readout.py` verifies [stationary microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion.
+
 ## Detached normal patch
 
 `modal_patch.py` checks a single stationary patch in a frozen scene at playback rate. Supply its measured position, oriented normal, two distinct member ports, area, calibrated law, initial gap and completed interval evidence. The caller owns the initial modal motion and must carry the returned motion and fitted gap together. Initial compression represents previously stored elastic energy. Other simultaneous loads, sliding, changing bases and a contact already compiled between the two members are outside this trial.

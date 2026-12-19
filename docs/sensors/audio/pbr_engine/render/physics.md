@@ -636,22 +636,26 @@ by semitones around \(r_c\), so nearby cavities share one Minnaert mode.
 
 ## Fixed point histories
 
-The detached CPU trial evaluates a measured constant wrench over each completed, sample-aligned substep. It models modal excitation alone, starting from declared rest with no contact storage or direct air claim. A positive normal work deficit rejects the history. Live playback remains independent.
+The detached CPU trial starts at declared rest and defaults to constant measured wrenches without contact storage. An explicitly supplied admissible family can vary their common envelope while preserving impulse, support and boundary loads under the same contact claims. A contact-free interval accepts only unforced decay. Live playback remains independent.
 
 ```mermaid
 flowchart LR
-    Normal[Current normal increments and paired ports] --> Join
-    Evidence[Bound points and original rows] --> Join[Match time, shape members and ports]
-    Graph[Frozen vector assemblies] --> Join
-    Join --> Wrench[Project paired wrenches by interaction]
-    Wrench --> Shared[Joint native motion and work]
-    Prior[Previous modal state] --> Shared
-    Prior --> Replay[Native forced audio]
-    Wrench --> Replay
-    Shared --> Check[Check prefix work and terminal agreement]
-    Replay --> Check
-    Check -->|accepted| Prior
+    Evidence[Bound points, frozen ports and measured loads] --> Candidate[Fresh projected drives]
+    Candidate --> Joint[Joint native motion and work]
+    Prior[Same opening state] --> Joint
+    Joint --> Check{All work constraints pass?}
+    Check -->|Retry another allowed envelope| Candidate
+    Check -->|Accepted drives| Replay[Native readout per microphone]
+    Prior --> Replay
+    Mics[Fixed world microphones] --> Gains[Assembly gains in group coordinates]
+    Gains --> Replay
+    Joint --> Match{Every terminal state agrees?}
+    Replay --> Match
+    Match -->|Yes| Result[One next state and world-local pressures]
+    Match -->|No| Reject[Discard trial]
 ```
+
+Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. The readout uses absolute-phase modal gains and carries modal decay across intervals. It has no separate time-of-flight buffer for transient arrivals. Parent-relative microphones and moving geometry require a resolved motion model. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
 
 Each measured point acts on both members with opposite signs. The authored vector port supplies the elastic force pickup. Its rigid coordinates also receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
 
