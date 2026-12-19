@@ -83,7 +83,8 @@ class SubstepCaptureMixin:
         overflow = bool(int(wp.to_torch(self._substep_overflow).item()))
         if overflow:
             return PairSubstepForces({}, True, count, count)
-        return self._records(count, points.drain(self._points, steps))
+        evidence = points.drain(self._points, steps, self._faces)
+        return self._records(count, evidence)
 
     def _records(self, count, evidence):
         if count == 0:

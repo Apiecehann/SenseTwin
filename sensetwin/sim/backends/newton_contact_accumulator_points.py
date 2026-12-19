@@ -5,6 +5,8 @@ import warp as wp
 from .newton_contact_accumulator_schema import I32, Spatial, V3, Xform
 from .newton_contact_accumulator_work import motion
 from .newton_contact_solve import SolverEvidence, solve_sequence
+from .newton_contact_accumulator_geometry import _body_transform
+from .newton_contact_faces import certify
 
 
 @wp.struct
@@ -25,6 +27,8 @@ class PointRow:
     relative_angular_velocity_rad_s: wp.vec3
     post_relative_velocity_m_s: wp.vec3
     post_relative_angular_velocity_rad_s: wp.vec3
+    pose0: wp.transform
+    pose1: wp.transform
 
 
 @wp.struct
@@ -81,10 +85,11 @@ def record(
     sequence = solve_sequence(evidence, row, count, world, raw_normal)
     table.rows[index] = PointRow(
         table.step[0], row, sequence, world, a, b, bodies[a], bodies[b],
-        point, normal, force, torque, velocity, angular, after_v, after_w)
+        point, normal, force, torque, velocity, angular, after_v, after_w,
+        _body_transform(bodies[a], poses), _body_transform(bodies[b], poses))
 
 
-def drain(table, steps):
+def drain(table, steps, assets=None):
     size = int(table.size.numpy()[0])
     rows = (table.rows[:size].numpy() if size
             else np.empty(0, dtype=PointRow.numpy_dtype()))
@@ -94,5 +99,6 @@ def drain(table, steps):
         "duration_s": table.durations.numpy()[:steps].copy(),
         "substep_index": np.arange(steps, dtype=np.int32),
         "point_count": counts.astype(np.int32),
-        **{name: rows[name][order] for name in rows.dtype.names[1:]},
+        **{name: rows[name][order] for name in rows.dtype.names[1:-2]},
+        **certify(assets, rows, order),
     }

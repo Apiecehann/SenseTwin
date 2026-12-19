@@ -106,6 +106,20 @@ Set `SENSETWIN_FP_ORIGIN=1` for the [origin probe](../../tests/sim/test_newton_f
 
 The probe separately bounds the change in signed tangential work from projecting the same impulses and velocities onto the horizontal plane. This conditional bound excludes changes in motion, contact timing and solver output. Neither comparison identifies which collision algorithm operation produced the tilt or supplies a general rounding tolerance.
 
+### Planar support evidence
+
+`newton_contact_faces.py` certifies one narrow case at drain. A convex collider has a rectangular lowest face with four distinct corners, wholly inside a horizontal box top. The collision shapes coincide with their body frames. Both frozen orientations must agree with identity within binary32 directional resolution. All four measured midpoints must match the transformed corner projections halfway to the support plane, one to one. Edges, partial footprints and unresolved rotations receive no certificate.
+
+```mermaid
+flowchart LR
+    A[Bound collision assets] --> G[Reconstruct support footprint]
+    B[Frozen poses and measured midpoints] --> G
+    G --> C[Independent plane and directional resolution]
+    C --> S[Sealed automatic contact evidence]
+```
+
+The eligibility policy uses a spatial resolution of one binary32 relative spacing times the sum of the two local bounding radii. The sum bounds the length of a difference between shape offsets, independent of the world origin. Each end of a footprint edge can move one resolution along a candidate normal. For orthogonal spans \(a,b\) and resolution \(r\), the allowed sine is therefore \(2r\sqrt{a^{-2}+b^{-2}}\). Convert to a unit-vector chord on the acute branch. Require its squared sine to fit within one relative spacing so an ill-conditioned footprint cannot admit a large tilt. This is a geometric comparison scale for the [audio adapter](../sensors/audio/README.md#solve-provenance). It makes no assertion about the source or maximum size of errors inside Newton.
+
 ```mermaid
 flowchart LR
     Start["Common initial motion and material"] --> Replay["Double precision block integration"]

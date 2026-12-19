@@ -21,6 +21,8 @@ Live and replay friction use the first audio sample of the observation window as
 
 ### Solve provenance
 
+`automatic_contact_faces.py` attaches [planar support evidence](../../sim/physics.md#planar-support-evidence) only to complete four-point solves with unchanged loads and measured normals inside the certified range. The certificate travels with the sealed increment. Missing geometry leaves the usual work constraints in force.
+
 The automatic adapter binds the [recorded solve](../../sim/README.md) to the capture clock and ordered point measurements. The optional archive extension preserves the original solver row order and verifies each increment containing a verified solve against its capture checksum. This detects inconsistent records in trusted captures and does not authenticate their origin. Earlier archives and unsupported solves retain independent point constraints.
 
 ```mermaid
@@ -30,6 +32,7 @@ flowchart LR
     I --> V
     V --> B[Bind friction or select normal channels]
     B -->|All participants verified in one solve, world and shape pair| S[Core coupled solve]
+    S -->|Eligible support footprint| F[Local sliding projection comparison]
     B -->|Incomplete proof| P[Independent point constraints]
 ```
 

@@ -6,6 +6,7 @@ from hashlib import sha256
 import numpy as np
 
 from .pbr_engine.core.point_binding import CoupledSolve
+from .automatic_contact_faces import faces, validate
 
 
 def seal(data):
@@ -27,6 +28,7 @@ def _checksum(data):
 
 
 def validate_solve(data, count):
+    validate(data, count)
     fields = {"solver_row", "solve_sequence", "solve_checksum"}
     if fields.isdisjoint(data):
         return
@@ -91,7 +93,7 @@ def _step(binding, step, data):
         if point.participates:
             groups[point.interaction].append(point)
     solves = tuple(_solves(binding, step, groups, data))
-    return replace(step, coupled_solves=solves)
+    return replace(step, coupled_solves=solves, faces=faces(data, solves))
 
 
 def _solves(binding, step, groups, data):
