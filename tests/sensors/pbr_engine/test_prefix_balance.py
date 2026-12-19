@@ -166,6 +166,17 @@ def test_context_and_ignored_are_unavailable():
         advance(EMPTY, evidence, trial(texture=1.))
 
 
+def test_normal_only_keeps_debits_without_unclaimed_credit():
+    item = replace(point(normal=-1., slide=-2.), owner=None,
+                   status="normal_only")
+    assert advance(EMPTY, bind([item]), trial(impact=1.)) == State(1., ())
+    with pytest.raises(Infeasible):
+        advance(EMPTY, bind([item]), trial(texture=.1))
+    debit = replace(item, signed_work_j=(-1., -2., .5, 0.))
+    with pytest.raises(Infeasible, match="friction"):
+        advance(EMPTY, bind([debit]), trial())
+
+
 def test_shared_native_output(measure):
     rows, _ = _run(measure, [DRIVE, -.5 * DRIVE])
     stored, _, radiation, loss, _, a, b = rows[:, -1]

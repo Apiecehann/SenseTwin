@@ -114,11 +114,16 @@ def _rigid(step: Step):
     work = defaultdict(list)
     points = _unique(tuple((p.ordinal, p) for p in step.points))
     for point in points.values():
-        if point.status in ("active", "zero_power"):
-            normal, slide, roll, spin = map(_signed, point.signed_work_j)
-            friction = fsum((slide, roll, spin))
-            work[point.interaction].append(Work(normal, friction))
+        if point.participates:
+            work[point.interaction].append(_point_work(point))
     return dict(work)
+
+
+def _point_work(point):
+    normal, *friction = map(_signed, point.signed_work_j)
+    if point.status == "normal_only":
+        friction = [max(0., value) for value in friction]
+    return Work(normal, fsum(friction))
 
 
 def _modal(state, trial, work):

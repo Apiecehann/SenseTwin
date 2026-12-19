@@ -21,6 +21,17 @@ Live and replay friction use the first audio sample of the observation window as
 
 ### Point ownership adapter
 
+The automatic impact adapter accepts an explicit set of eligible physical interactions independent of later strike classification. It carries forward occupied interactions across captures and releases them at a gap. It emits [normal increments](pbr_engine/core/README.md#incremental-normal-evidence) from original point forces at each completed substep. Its classification check retains one preceding capture because the detector can defer confirmation by one capture. Each contributing shape pair keeps its own rise interval. Missing measurements, inconsistent impulse totals or duplicate rise claims fail before cursor publication.
+
+```mermaid
+flowchart LR
+    B[Core binding] --> N[Eligible normal observations]
+    N --> I[Completed substeps]
+    I --> H[Current and previous references]
+    D[Motion detector] --> R[Original shape rises and capture of confirmation]
+    H & R --> V[Verified classification only]
+```
+
 Automatic application binds each point-bearing capture to its original absolute friction rows before continuous source projection. Grouped windows bind only core captures, so overlapping context cannot claim work twice. The transport leaves playback unchanged. Rows may carry capture-wide shape lists. Measured pairs identify contributors at each occupied step. Without pair evidence each listed pair must have points at every occupied step. Missing contributors, inconsistent bodies, partial occupied steps and competing claims fail the join.
 
 ```mermaid

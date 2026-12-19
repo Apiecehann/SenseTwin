@@ -8,6 +8,7 @@ from .automatic_contact_impact_closing import precontact_closing
 from .automatic_contact_impact_diagnostics import (
     DIAGNOSTIC_CAPACITY, ImpactStreamDiagnostics)
 from .automatic_contact_impact_evidence import qualifies, strike_event
+from .automatic_contact_impact_event import impact_payload
 from .automatic_contact_impact_onset import (
     ImpactPairState, ImpactPending, awaiting_capture_candidate, flush_pending,
     pending_macro_candidate, pending_motion, push_confirmation, retained_row,
@@ -185,11 +186,8 @@ class MotionImpactDetector:
         state.latch = "impact"
         state.pending = None
         self._bump("impacts")
-        payload = {"kind": "impact", "source_id": row.source_id,
-                   "event": strike_event(candidate, row),
-                   "telemetry": telemetry(row, motion)}
-        if candidate.confirmed_s is not None:
-            payload["confirmed_s"] = candidate.confirmed_s
+        payload = impact_payload(strike_event(candidate, row), row,
+                                 candidate, batch, telemetry(row, motion))
         self._write(batch, candidate.first_contact_s, payload)
         self._note("impact", row.source_id)
 

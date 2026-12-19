@@ -262,7 +262,7 @@ def _point(data, i, key, work, owners, funding):
     shapes = int(data["shape0"][i]), int(data["shape1"][i])
     bodies = int(data["body0"][i]), int(data["body1"][i])
     owner = owners.get(key)
-    status = _status(owner, step in funding) if owner else "ignored"
+    status = _status(owner, step in funding)
     return BoundPoint(i, world, shapes, bodies, tuple(map(float, work[i])),
                       owner, status)
 
@@ -270,4 +270,10 @@ def _point(data, i, key, work, owners, funding):
 def _status(owner, current):
     if not current:
         return "context"
+    return _current_status(owner)
+
+
+def _current_status(owner):
+    if owner is None:
+        return "ignored"
     return "active" if owner.power_w else "zero_power"

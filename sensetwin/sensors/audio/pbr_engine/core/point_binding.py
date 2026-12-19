@@ -37,7 +37,12 @@ class BoundPoint:
     bodies: tuple[int, int]
     signed_work_j: tuple[float, float, float, float]
     owner: Lifecycle | None
-    status: Literal["ignored", "context", "zero_power", "active"]
+    status: Literal["ignored", "context", "zero_power", "active",
+                    "normal_only"]
+
+    @property
+    def participates(self):
+        return self.status in ("active", "zero_power", "normal_only")
 
     @property
     def interaction(self):

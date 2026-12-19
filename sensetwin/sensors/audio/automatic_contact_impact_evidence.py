@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import math
 
 from .automatic_contact_geometry import unit
-from .automatic_contact_impact_event import AutomaticStrikeEvent
+from .automatic_contact_impact_event import AutomaticStrikeEvent, Rise
 from .automatic_contact_impact_macro import (
     aggregate_macro_evidence, contribution_index, impact_speed,
     measured_closing_speed,
@@ -64,6 +64,7 @@ class ImpactCandidate:
     qualification_peak_force_n: float | None = None
     closing_speed_source: str = ""
     confirmed_s: float | None = None
+    rises: tuple[Rise, ...] = ()
 
     @property
     def impulse_ns(self):
@@ -223,6 +224,8 @@ def _candidate(occupancy, start_s, index, items, release, macro_release,
         representative.normal_a_to_b,
         min(item.normal_cosine for item in items), macro_release,
         min(item.relative_normal_speed_m_s for item in items),
+        rises=tuple(Rise(i.shape_pair, i.rise_duration_s, i.rise_impulse_ns)
+                    for i in items),
         qualification_impulse_ns=normal_impulse_total(items, ambiguous),
         qualification_peak_force_n=max(item.peak_force_n for item in items),
         closing_speed_source=(

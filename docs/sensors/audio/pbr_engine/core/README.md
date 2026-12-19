@@ -17,6 +17,23 @@ flowchart LR
     I --> G[Unoccupied lifecycle intervals without points]
 ```
 
+### Incremental normal evidence
+
+A completed substep owns the measured normal impulse of each participating point once. The point retains signed work through compression and restitution. An eligible point without a friction lifecycle contributes only its normal channel. An ignored interaction or replay context contributes nothing. The point identity combines the capture, absolute substep interval and original ordinal. Contact continuity follows consecutive occupied steps of the same physical interaction.
+
+```mermaid
+flowchart LR
+    P[Bound point] --> F[Owned friction and normal channels]
+    P --> N[Eligible normal channel alone]
+    F & N --> S[One measured increment per point]
+    S --> T[Completed step on session clock]
+    T --> H[Bounded history of references]
+    H --> C[Classification at confirmation]
+    R[Original rise intervals] --> C
+```
+
+Classification links to measured increments and supplies no additional impulse or work. A reconstructed drive must consume the same increment in place of the raw drive. A late classification cannot change a published increment.
+
 ## Signed contact work
 
 The [audio producer](../../README.md#shared-contact-evidence) supplies contact measurements in a common world frame. Each point pairs the wrench on the first body with its motion relative to the second at the same location and physical time. The free couple excludes the moment already represented by contact point velocity.
