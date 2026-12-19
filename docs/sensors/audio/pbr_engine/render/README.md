@@ -2,6 +2,21 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
+## Contact resolution
+
+`contact_resolution.py` applies an optional per-element modal limit to a private copy of the measured contact scene before assembly. Each element keeps at most its authored modal allowance. Rigid coordinates, physical loads, contact timing and the audio clock stay unchanged. The selected basis determines both pressure and the modal energy audit. Reducing the basis can change resonances, coupling and energy partition, and may have no effect when few modes are available. Resolution stays fixed for the session and never changes in response to load.
+
+```mermaid
+flowchart LR
+    S[Measured scene and pose frames] --> C[Private scene]
+    L[Explicit mode limit] --> C
+    S -->|Default| G[Group assembly]
+    C --> G
+    G --> B[Modal solve]
+    B --> P[Listener pressure]
+    B --> A[Energy audit]
+```
+
 ## Contact drive
 
 Measured rolling power gates excitation at emission time. Listener pressure can arrive after a short powered interval has ended because propagation and modal decay take time.
