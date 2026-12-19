@@ -2,6 +2,22 @@
 
 The ordinary canaries are pinned to the **current pinned golden** as reference PCM, with a same-process determinism check and exact float32 comparison. [tests/sensors/pbr_engine/golden.py](../../../../tests/sensors/pbr_engine/golden.py) is the version authority through `GOLDEN_VERSION`; documentation does not own a parallel version number. The shared comparator's analytic tolerance supports diagnostics, while the ordinary-canary gate requires exact sample equality. The canary debt ledger must be empty.
 
+## Task evidence manifest
+
+Run `python -m scripts.audit_acoustic_tasks OUTPUT.json` from the repository root in the project environment. The [audit](../../../../scripts/audit_acoustic_tasks.py) checks registered defaults before collector overrides and live scene binding. Use the resulting manifest to group follow-up runs by missing prerequisites.
+
+```mermaid
+flowchart LR
+    R[Live registrations] --> I[Inventory reconciliation]
+    C[Coverage priorities] --> I
+    I --> H[Compatibility only]
+    I --> D[Official task defaults]
+    D --> A[Scene declarations and observable contact evidence]
+    A --> M[Manifest with episode untested]
+```
+
+The [coverage inventory](coverage.md#task-inventory) supplies the first mechanism to verify. Scene objects and benchmark synthesis hints alone cannot establish acoustic binding. A blocked default may gain contact mappings, substep capture or receivers during setup. Even a complete declaration needs a live probe and independent episode evidence under the contact criteria below. Keep episode results separately keyed by task and run identity.
+
 ## Contact acceptance
 
 These checks define acceptance criteria. Record results with input identity, hardware, backend and sample rate.
