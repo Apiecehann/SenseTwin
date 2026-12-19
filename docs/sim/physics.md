@@ -196,3 +196,21 @@ The accumulator's public module owns device allocation, capture orchestration, r
 The [audio producer](../sensors/audio/README.md#contact-audio) receives pair occupancy, measured mechanism work and motion, separate positive impact runs and, when requested, the solved substep stream. World selection filters both evidence tables by Newton world. Summary or impact evidence selects the pre-step member-pose path even when the latest contact manifold is empty.
 
 Synthetic CPU/CUDA coverage exercises the artifact and acquisition contracts. The [acoustic regression baseline](../sensors/audio/pbr_engine/regression.md#verification-layers) owns current verification entry points, and the [automatic contact model](../sensors/audio/pbr_engine/physics/contact_groups.md#automatic-production-contact-model) owns application and rendering boundaries. The real desktop 562 Hz load-removal measurement remains pending.
+
+### A04 contact diagnostic
+
+Set `SENSETWIN_A04_CONSTRAINTS=1` to run the [bounded A04 preview probe](../../tests/sim/test_a04_constraints.py) with CUDA and xense assets. Eager execution exposes native rows before the next solve overwrites them. The probe stops after observing the first rejected energy prefix. It preserves the task timestep and the rejection.
+
+```mermaid
+flowchart LR
+    G[Loaded materials] --> C[Native contact and friction cone]
+    C --> S[Elliptic solve]
+    S --> M[Dense or packed sparse Jacobian]
+    M --> J[Constraint impulse and projected velocity]
+    S --> F[Exported world wrench]
+    F --> P[Contact frame projection]
+    P --> D[Compare impulses and work]
+    J --> D
+```
+
+The [Bench object factory](../../sensetwin/envs/sim2real_bench/task_kit.py) assigns the [kit material](../../sensetwin/envs/kit_objects.py) at spawn. Check both loaded surfaces before interpreting a force ratio from the asset alone. For equal priorities the contact uses the larger sliding coefficient. Inside the cone the regularized force depends on the difference between reference and solved acceleration. A separating point can still carry a positive normal load if coupled motion decelerates separation faster than the reference. Neither that load nor the generalized dynamics residual establishes an energy allowance.

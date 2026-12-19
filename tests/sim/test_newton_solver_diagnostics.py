@@ -1,6 +1,7 @@
 """Check native MJWarp evidence against an isolated sliding sphere."""
 
 import os
+from types import SimpleNamespace
 
 import newton
 import numpy as np
@@ -8,9 +9,24 @@ import pytest
 import warp as wp
 
 from sensetwin.sim.backends.newton_solver_diagnostics import (
-    diagnose_point, quadratic_comparison,
+    _jacobian, diagnose_point, quadratic_comparison,
 )
 from tests.sim.test_contact_observability import DT
+
+
+def test_sparse_jacobian_uses_row_addresses():
+    def array(values):
+        return wp.array(np.array(values), device="cpu")
+
+    efc = SimpleNamespace(
+        J=array([[[8., 0., 1., -2., 99.]]]),
+        J_rowadr=array([[2, 0, 4]]),
+        J_rownnz=array([[2, 1, 1]]),
+        J_colind=array([[[1, 0, 0, 2, 0]]]),
+    )
+    data = SimpleNamespace(efc=efc, qvel=np.empty((1, 3)))
+    np.testing.assert_array_equal(
+        _jacobian(data, 0, 2), [[1., 0., -2.], [0., 8., 0.]])
 
 
 def _sphere():

@@ -79,9 +79,22 @@ def _rows(data, world, point, count):
     return rows
 
 
+def _sparse_jacobian(efc, world, count, width, values):
+    starts = efc.J_rowadr.numpy()[world, :count]
+    lengths = efc.J_rownnz.numpy()[world, :count]
+    columns = efc.J_colind.numpy()[world, 0]
+    jac = np.zeros((count, width))
+    for row, (start, size) in enumerate(zip(starts, lengths, strict=True)):
+        span = slice(start, start + size)
+        jac[row, columns[span]] = values[span]
+    return jac
+
+
 def _jacobian(data, world, count):
     jac = _world(data.efc.J, world)
     width = data.qvel.shape[1]
+    if data.efc.J_rownnz.shape[1]:
+        return _sparse_jacobian(data.efc, world, count, width, jac[0])
     if jac.ndim != 2 or jac.shape[1] < width:
         raise ValueError("expected dense constraint Jacobian")
     return jac[:count, :width]
