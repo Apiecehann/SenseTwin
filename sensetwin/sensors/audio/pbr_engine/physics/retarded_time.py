@@ -15,9 +15,9 @@ class RetardedTimeError(ValueError):
 
 
 def solve_retarded_geometry(
-        source_at, receiver_at, times, sample_rate, source_now, receiver_now, *,
-        minimum_distance=0.0, reject_zero=False, geometry_at=None,
-        source_hold=None):
+        source_at, receiver_at, times, sample_rate, source_now, receiver_now,
+        *, minimum_distance=0.0, reject_zero=False, geometry_at=None,
+        source_hold=None, source_travel_bound=None):
     """Solve R=||xs(t-R/c)-xr(t)|| with endpoint-clamped tracks.
 
     ``source_at`` is evaluated only at candidate emission times. The receiver
@@ -26,11 +26,12 @@ def solve_retarded_geometry(
     positions, including any leading source-node broadcast dimensions.
     ``geometry_at(emission_times, receive_times)`` may explicitly evaluate a
     local-frame distance while ``source_now`` remains in the speed-bound frame.
+    For a validated subsonic track extending before the receive window,
+    ``source_travel_bound`` bounds total source displacement in metres.
     """
     times, source_now, receiver_now = _inputs(
         times, sample_rate, source_now, receiver_now)
-    ratio = _source_speed_bound(source_now, sample_rate, source_hold)
-    bracket_ratio, travel = _bracket_bound(source_now, sample_rate)
+    _source_speed_bound(source_now, sample_rate, source_hold)
     receiver = _current_receiver(receiver_at, times)
     geometry = _geometry_callback(
         source_at, receiver, times, geometry_at, minimum_distance, reject_zero)
@@ -40,6 +41,8 @@ def solve_retarded_geometry(
     distance, retarded = _fixed_point(geometry, times, retarded)
     pending = ~_converged(times, retarded, distance)
     if np.any(pending):
+        bracket_ratio, travel = _bracket_bound(
+            source_now, sample_rate, source_travel_bound)
         distance, retarded = _fallback(
             geometry, times, bracket_ratio, travel, current, distance,
             retarded, pending)
@@ -218,8 +221,11 @@ def _continuous_pose_change(row, changed):
     return row.shape[-1] == 7 and bool(np.any(row[1:, 3:] != row[:-1, 3:]))
 
 
-def _bracket_bound(source_now, sample_rate):
+def _bracket_bound(source_now, sample_rate, source_travel_bound=None):
     """Bound continuous paths independently of the physical ZOH correction."""
+    if source_travel_bound is not None:
+        # Sound speed bounds the entire track, including hidden motion.
+        return 1.0, source_travel_bound
     if source_now.shape[-2] < 2:
         return 0.0, 0.0
     steps = np.linalg.norm(np.diff(source_now, axis=-2), axis=-1)

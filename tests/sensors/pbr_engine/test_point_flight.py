@@ -61,6 +61,33 @@ def test_slow_convergence_uses_dense_solver(monkeypatch):
     assert np.any(out)
 
 
+@pytest.mark.parametrize("start", [8, 12, 15, 16, 23])
+@pytest.mark.parametrize("ratio, delay", [(-.8, 8.6), (-.875, 8.), (.8, 8.4)])
+def test_late_reception_against_linear_motion(start, ratio, delay):
+    packet = _packet(ratio * C_AIR)
+    nodes, = packet.surfaces
+    point = np.array([[0., 0., -delay * C_AIR / SR]])
+    nodes = flight._Nodes(point, np.ones((1, 1)), nodes.pose)
+    packet = replace(packet, surfaces=(nodes,))
+    receivers = np.zeros((9, 3))
+    receive = start + np.arange(9)
+    # In sample units, reception = emission + delay - ratio * emission.
+    interior = (receive - delay) / (1 - ratio)
+    travel = delay - ratio * np.clip(interior, 0, 8)
+    expected = receive - travel
+    distance, samples = flight._roots(point, nodes.pose, receive / SR,
+                                      receivers)
+    np.testing.assert_allclose(samples[0], expected, atol=1e-9, rtol=0)
+    np.testing.assert_allclose(distance[0], travel * C_AIR / SR, rtol=1e-10)
+    out = np.zeros(8)
+    pending = flight.receive(packet, start, receivers, out)
+    valid = (receive >= delay) & (receive < delay + 8 * (1 - ratio))
+    pressure = np.cos(packet.omega * expected / SR) / (travel * C_AIR / SR)
+    np.testing.assert_allclose(out, np.where(valid, pressure, 0.)[:-1],
+                               atol=1e-10, rtol=1e-10)
+    assert pending == (receive[-1] < delay + 8 * (1 - ratio))
+
+
 def _large(speed):
     packet = _packet(speed)
     nodes, = packet.surfaces
@@ -75,7 +102,7 @@ def test_packet_workers_match_serial_solver(monkeypatch, speed):
     packet = _large(speed)
     positions = np.zeros((9, 3))
     positions[:, 2] = np.arange(9) * 11. / SR
-    packets = tuple(replace(packet, start=i) for i in range(1, 9))
+    packets = tuple(replace(packet, start=i) for i in range(9))
     args = ({(0, "mic"): ()}, packets, 8, {"mic": positions})
     pressure, pending = point_motion._arrivals(*args)
     monkeypatch.setattr(flight, "_accelerated", lambda p: False)

@@ -97,6 +97,7 @@ def _roots(points, pose, times, receivers):
     current = geometry.current(points, times)
     distance, emitted = solve_retarded_geometry(
         None, lambda t: receivers, times, SR, current, receivers,
+        source_travel_bound=(len(pose) - 1) * C_AIR / SR,
         geometry_at=lambda t, r: geometry.distance(points, t, r))
     return distance, _snap_samples(emitted * SR)
 
