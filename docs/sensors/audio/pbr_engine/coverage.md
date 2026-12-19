@@ -52,7 +52,7 @@ All 43 rejected configurations lack observed PBR microphones with poses. The add
 | Rigid member bindings | All except HangMug | - |
 | Declared materials for both procedural cuboids | - | Slide, Spin |
 | Cuboid materials and acoustic bindings for static ridges | - | Scrape |
-| Sphere traction and material models | - | Bounce, Roll, RollRamp |
+| Sphere material and scene bindings | - | Bounce, Roll, RollRamp |
 | Glazed disc geometry, material and load binding | - | Place |
 | Rigid specimen USD binding | — | Stir |
 | Local traction and slip history | — | Latch, Peel, SheetCrumple, SheetDrag, SheetFold, SheetRub, SoftCompress, SoftStretch, SoftTwist, Tear, Wipe |
@@ -63,7 +63,7 @@ For the six tasks in the last row, the test separately checks both USD assets ag
 
 The [cuboid tests](../../../../tests/sensors/audio/test_rigid_cuboids.py) use Slide geometry with synthetic hardwood and aluminum stocks, compatible masses and a kinematic support. The collector resolves the stereo rig. Synthetic recorder labels and robot geometry exercise the observer and all six independent groups compile on the CPU. This leaves the unmodified Slide task unqualified. Mass and friction alone cannot establish an elastic response or damping.
 
-The [vector traction validator](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/validate_vector.py) excludes spheres and cylindrical rods. RollRamp also needs the kinematic ramp binding. The [free-edge circular thin plate](../../../../sensetwin/sensors/audio/pbr_engine/physics/modal/free_disk.py) supports vector point and whole-face traction. Place still needs verified disc geometry, material properties and scene loads bound to that model.
+The [vector traction validator](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/validate_vector.py) supports [homogeneous sphere point traction](physics/assembly_graph.md#sphere-point-traction). Bounce, Roll and RollRamp still need verified stock, inertia, contact geometry and measured loads. Cylindrical rods remain separate. RollRamp also needs the kinematic ramp binding. The [free-edge circular thin plate](../../../../sensetwin/sensors/audio/pbr_engine/physics/modal/free_disk.py) supports vector point and whole-face traction. Place still needs verified disc geometry, material properties and scene loads bound to that model.
 
 Collide retains its diagnostic [steel and hardwood presets](../../../../sensetwin/envs/audio_motion/rigid_graphs.py) at [7800 and 720 kg/m³](../../../../sensetwin/sensors/audio/pbr_engine/material/si/catalog.py). The [authored metal and wood](../../../../sensetwin/content/audio_geometry/collide.py) are 2700 and 650 kg/m³. Reproducing the run does not validate these presets.
 

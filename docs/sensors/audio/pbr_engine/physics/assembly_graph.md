@@ -133,7 +133,22 @@ A port also states the outward normal of the face it sits on. That normal is the
 
 A spec states a second port set beside its contact ports: the support ports, the places where another object may meet it. The two sets are separate because the questions are separate — a place can be struck without being a place something rests on, and the vessel's floor rim is exactly that, while its lip carries a nested object and is never struck. A member of a group also has a pose, so the same port reaches the group frame through one transform instead of a per-object convention.
 
-A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
+A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A legacy scalar solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
+
+### Sphere point traction
+
+```mermaid
+flowchart LR
+  P[Local surface point and force] --> B[Affine displacement basis]
+  B --> R[Translation and rotation]
+  B --> E[Five shear strains and dilation]
+  R --> A[Surface normal velocity]
+  E --> A
+  A --> S[Spherical radiation integral]
+  B --> V[Reciprocal point velocity]
+```
+
+A free homogeneous isotropic solid sphere can opt into vector traction at outward radial point ports. The six rigid motions use the centre of mass and the sphere's own inertia. The first-order Rayleigh–Ritz approximation retains the full symmetric strain tensor so that rotating the point cannot change the available elastic subspace. Integrating the squared linear displacement over the ball gives one fifth of its mass for each unit Frobenius strain in rim displacement coordinates. The shear quintet follows the quadrupole estimate of [Bastrukov, 1994](https://doi.org/10.1103/PhysRevE.49.3166). Volumetric stiffness follows from bulk modulus times squared dilatation integrated over the ball. These are low-order estimates. They omit higher spatial orders, local indentation and elastic torsion. Rigid spin has identically zero normal surface speed.
 
 ### Circular plate traction
 

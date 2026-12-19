@@ -755,3 +755,17 @@ flowchart LR
 ```
 
 The full fixed drive is the sole candidate. Failure leaves the prior state untouched. Missing endpoint motion, ambiguous ownership and carried vibration are unsupported. Existing observations without a point binding retain their legacy allowance path.
+
+### Measured sphere points
+
+```mermaid
+flowchart LR
+  W[Measured point and opening pose] --> L[Local sphere surface location]
+  L --> D[Change from port strain pickup]
+  F[Measured force] --> D
+  F --> M[Moment about sphere centre]
+  C[Measured contact couple] --> R[Rigid angular pickup]
+  M --> R
+```
+
+The [sphere point basis](../physics/assembly_graph.md#sphere-point-traction) uses the measured surface position for elastic work. The reference port lever arm plus the measured offset gives the centre moment once. Only a separately measured contact couple adds angular work. No spin resistance, patch pressure distribution or slip power is inferred from motion.
