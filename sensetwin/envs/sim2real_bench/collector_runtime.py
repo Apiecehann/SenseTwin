@@ -204,7 +204,7 @@ def _run_attempt(
         "metrics": metrics,
         "elapsed_s": round(time.monotonic() - started, 2),
         "capture": capture,
-        "recording": strict_audio.finish(ctx, len(times)),
+        "recording": strict_audio.finish_attempt(ctx, len(times), success),
         "times": np.asarray(times, dtype=np.float64),
         "forces": np.asarray(forces, dtype=np.float64),
         "speeds": np.asarray(speeds, dtype=np.float64),

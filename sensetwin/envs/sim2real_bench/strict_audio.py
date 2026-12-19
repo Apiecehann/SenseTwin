@@ -100,6 +100,13 @@ def publish(env, ctx):
         receiver.commit(env)
 
 
+def finish_attempt(ctx, frames, success):
+    """Only successful attempts produce strict recording evidence."""
+    if success:
+        return finish(ctx, frames)
+    return None
+
+
 def finish(ctx, frames):
     receiver = getattr(ctx, "strict_receiver", None)
     if receiver is not None:

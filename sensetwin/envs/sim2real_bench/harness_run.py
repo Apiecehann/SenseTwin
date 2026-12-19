@@ -100,7 +100,7 @@ def execute_preview(
     success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
     state.total_steps = len(state.times)
-    recording = strict_audio.finish(ctx, state.total_steps)
+    recording = strict_audio.finish_attempt(ctx, state.total_steps, success)
     strict_audio.save(recording, output / "strict_audio.npz")
     state.friction = env.drain_contact_work()
     with stage("driver_save"):

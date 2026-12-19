@@ -2,6 +2,19 @@
 
 `sensetwin.envs.sim2real_bench` owns the 26 Bench task definitions and the native batch environment that executes them. A task definition supplies scene assets, episode sampling, success semantics, scripted demonstration behavior and sensor metadata. `BenchmarkEnv` owns the live scene, robot state, observations, actions, partial resets, success latches and episode records.
 
+## Strict audio in scripted attempts
+
+The collector and preview check microphone coverage at each completed control step. A controller failure before the first advance still produces the original failure metrics. Each retry starts a fresh receiver after settling.
+
+```mermaid
+flowchart LR
+    A[Audited attempt] -->|Failure| F[Report failure without a strict recording]
+    F -->|Collection budget remains| R[Reset with the next seed]
+    A -->|Success| C{Complete receiver evidence?}
+    C -->|Yes| P[Save strict recording]
+    C -->|No| E[Reject recording]
+```
+
 ## Blind pouring
 
 The single-world pouring task owns one fixed-mass position-based fluid (PBF) simulation. Newton supplies vessel motion through one-way coupling. The water reacts to the moving walls and gravity, with no reaction force on the arm. Particle centres inside the cup bore determine retained volume, so the measured prefill is quantized to the nearest particle. The expert begins returning before the measured cup volume reaches the target to allow for residual flow. Spillage and delayed inflow can still cause failure.
