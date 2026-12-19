@@ -4,6 +4,17 @@ The audio tier turns contact evidence into listener pressure and causal Log-Mel 
 
 ## Contact audio
 
+Grouped contact replay uses measured interval boundaries to align observation windows and publish audio. A capture index identifies the interval, while elapsed time comes from the capture clock so unequal durations preserve the same audio boundaries as individual replay.
+
+```mermaid
+flowchart LR
+    Captures[Timed captures] --> Groups[Bounded capture groups]
+    Groups --> Clock[Measured core and context boundaries]
+    Clock --> Audio[Observation audio samples]
+    Audio --> Apply[Streaming contact application]
+    Groups --> Apply
+```
+
 ### Shared contact evidence
 
 Each live or replay session can receive its own renderer from `online_pbr.contact_renderer`. An explicit [modal resolution](pbr_engine/render/README.md#contact-resolution) affects that solve alone. Both sessions default to the full authored basis. A replay can therefore use full resolution after a reduced live solve without recapture.

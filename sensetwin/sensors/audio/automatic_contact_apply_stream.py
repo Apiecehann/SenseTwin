@@ -25,7 +25,7 @@ from .automatic_contact_impact_stream import MotionImpactDetector
 from .automatic_contact_poses import event_time_aliases
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_stream import (
-    audio_origin, audio_window, observed_start, observed_stop,
+    audio_window, boundary, endpoint_shift, observed_tick,
 )
 from .automatic_contact_timeline import derive_automatic_contact_timeline
 from .automatic_contact_window_clock import (
@@ -65,7 +65,7 @@ class StreamingApplyTransformer:
             "captured_work_j", "allowance_work_j", "active_friction_samples",
             "push_onset_count", "motion_unknown_count"), 0.0)
         self._unknown_total = 0
-        self._audio_origin = None
+        self._shift = 0
         self._pending_records = []
         self._activity_state = {"active": False, "release_left": 0.0}
         self._derivation_cache = DerivationCache()
@@ -81,20 +81,23 @@ class StreamingApplyTransformer:
             yield applied
 
     def _within_observation(self, window):
+        if getattr(self, "first", False):
+            self._shift = endpoint_shift(window.batches[0])
         duration = _observation_duration(self.observation_reader)
-        step = window.batches[0].duration_s
-        start_s = window.start_sample * step
+        start_s = boundary(window, window.start_sample,
+                           getattr(self, "_shift", 0))
         return start_s < duration - 1e-12
 
     def _align(self, pending, observations, window):
-        start_s = window.start_sample * window.batches[0].duration_s
+        start_s = boundary(window, window.start_sample, self._shift)
         pending = _skip_observations(pending, observations, start_s)
-        if pending is None or observed_start(pending) > start_s:
+        if pending is None or pending.start_sample > observed_tick(
+                pending, start_s):
             raise ValueError("observation window does not cover contact core")
         return pending
 
     def _next_observation(self, pending, observations):
-        if observed_stop(pending) <= self._stop_s:
+        if pending.stop_sample <= observed_tick(pending, self._stop_s):
             return next(observations, None)
         return pending
 
@@ -106,8 +109,8 @@ class StreamingApplyTransformer:
         offset, self._stop_s = sample_times(batches)
         if audible is None:
             offset = window_offset(observed)
-            self._stop_s = window.stop_sample * batches[0].duration_s
-            audible = self._audible(window, batches, observed)
+            self._stop_s = boundary(window, window.stop_sample, self._shift)
+            audible = self._audible(window, observed)
         registry = resolve_registry(self.contact_reader.cfg, batches)
         policy = self.contact_reader.manifest["policy"]
         ports = AutomaticContactPortContext(objects, policy)
@@ -141,10 +144,8 @@ class StreamingApplyTransformer:
             audible.pre_roll_start_sample, audible.tail_stop_sample,
             changed, merged, chunks, window, window.batches,
             acoustics.diagnostics, dict(self.metrics))
-    def _audible(self, window, batches, observed):
-        if self._audio_origin is None:
-            self._audio_origin = audio_origin(window, batches, observed)
-        window = audio_window(window, batches, observed, self._audio_origin)
+    def _audible(self, window, observed):
+        window = audio_window(window, observed, self._shift)
         stop = min(window.stop_sample, observed.stop_sample)
         tail = min(window.tail_stop_sample, observed.stop_sample)
         return replace(window, stop_sample=stop, tail_stop_sample=tail)
@@ -187,10 +188,11 @@ class StreamingApplyTransformer:
     def _core_batches(self, window):
         first = self.first
         start = window.pre_roll_start_sample if first else (
-            window.start_sample + 1)
+            window.start_sample + 1 - self._shift)
         self.first = False
         return tuple(batch for batch in window.batches
-                     if start <= batch.sample_index <= window.stop_sample)
+                     if start <= batch.sample_index
+                     <= window.stop_sample - self._shift)
 
     def _defer_boundary_events(self, events, batches):
         start = batches[0].time_s - batches[0].duration_s
@@ -261,7 +263,8 @@ def _core_rows(rows, start, stop):
     return (row for row in rows if _row_overlaps(row, start, stop))
 
 def _skip_observations(pending, observations, start_s):
-    while pending is not None and observed_stop(pending) <= start_s:
+    while pending is not None and pending.stop_sample <= observed_tick(
+            pending, start_s):
         pending = next(observations, None)
     return pending
 

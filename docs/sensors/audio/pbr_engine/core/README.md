@@ -94,6 +94,17 @@ flowchart LR
 
 ## Continuous friction sources
 
+Resampling compares audio ticks and measurements in the same time frame. For sample-aligned windows, the episode tick is converted to seconds before subtracting the window origin. This preserves half-open contact spans and ensures a measurement between ticks takes effect at the next tick, regardless of how captures are grouped.
+
+```mermaid
+flowchart LR
+    Tick[Episode audio tick] --> Local[Window-relative comparison time]
+    Origin[Window origin] --> Local
+    Local --> Hold[Latest available measurement inside contact span]
+    Measurements[Local friction measurements] --> Hold
+    Hold --> Tracks[Audio tracks]
+```
+
 The observation may additionally carry independent `ContinuousFrictionSource` records. Each source names one acoustic contact pair, its causal sample-aligned contact geometry, measured normal load, tangential traction and power, slip and material identity. A stable `source_id` follows the canonical pair across recontacts; `segment_id` identifies the producer segment, including a change of acoustic port or compiled graph. Each `(source_id, segment_id)` identifies exactly one emitted source, so `source_id` alone is not unique. Positions and forces remain world-space evidence, while member and port identities address group-space acoustic geometry.
 
 Automatic batches carry per-member start/end linear and angular motion. That evidence qualifies impacts before strike construction: known closing motion and passive-member change are required, while sustained velocity without a transient change remains a `push_onset`. The producer classifies explicit passive, static and actuated member roles and projects their motion along the canonical port-A-to-port-B normal. Core treats this as producer evidence crossing the observation boundary; it does not infer motion from force or synthesize missing motion. Bounded render windows retain absolute sample time and only the configured pre-roll/tail needed by physics and retarded listener evaluation.

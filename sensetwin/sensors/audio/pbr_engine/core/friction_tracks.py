@@ -119,9 +119,9 @@ def resample_friction_source(
     """ZOH one source to an audio prefix, zero outside its physical span."""
     _check_source(source)
     _check_request(n_samples, sr)
-    query = np.arange(n_samples, dtype=np.float64) / float(sr)
+    query, indices, valid = _sample_query(source, 0, n_samples, sr)
     fields = _alignment_fields(n_samples, sr, query)
-    fields.update(_resampled_tracks(source, query))
+    fields.update(_resampled_tracks(source, indices, valid))
     return replace(source, **fields)
 
 
@@ -142,7 +142,8 @@ def resample_friction_source_active(source, n_samples: int, sr: int = SR):
     first, last = int(active[0]), int(active[-1]) + 1
     query = query[first:last]
     fields = _alignment_fields(len(query), sr, query)
-    fields.update(_resampled_tracks(source, query))
+    fields.update(_resampled_tracks(
+        source, indices[first:last], valid[first:last]))
     return replace(source, **fields), int(round(query[0] * sr))
 
 
@@ -164,13 +165,20 @@ def _traction_track(source) -> np.ndarray:
 def _active_query(source, n_samples: int, sr: int):
     first = max(0, int(np.floor(source.start_s * sr)) - 1)
     stop = min(n_samples, int(np.ceil(source.end_s * sr)) + 1)
-    if stop <= first:
-        return (np.empty(0, dtype=np.float64), np.empty(0, dtype=np.int64),
-                np.empty(0, dtype=bool))
-    query = np.arange(first, stop, dtype=np.float64) / float(sr)
-    indices = np.searchsorted(source.sample_times_s, query, side="right") - 1
-    valid = ((query >= source.start_s) & (query < source.end_s)
-             & (indices >= 0) & (indices < len(source.sample_times_s)))
+    return _sample_query(source, first, stop, sr)
+
+
+def _sample_query(source, first, stop, sr):
+    ticks = np.arange(first, stop, dtype=np.float64)
+    query = ticks / sr
+    origin = source.time_origin_s
+    times = query
+    if origin and round(origin * sr) / sr == origin:
+        # Match the subtraction used to localize measured timestamps.
+        times = (ticks + round(origin * sr)) / sr - origin
+    indices = np.searchsorted(source.sample_times_s, times, side="right") - 1
+    valid = ((times >= source.start_s) & (times < source.end_s)
+             & (indices >= 0))
     return query, indices, valid
 
 
@@ -192,14 +200,13 @@ def _alignment_fields(n_samples: int, sr: int, query):
     }
 
 
-def _resampled_tracks(source, query):
+def _resampled_tracks(source, indices, active):
     from .friction_motion import ANGULAR
 
-    active = (query >= source.start_s) & (query < source.end_s)
     names = _VECTOR_TRACKS + _SCALAR_TRACKS + _GEOMETRY_TRACKS + ANGULAR
     fields = {}
     for name in names:
-        values = _resample_track(source, name, query, active)
+        values = _resample_track(source, name, indices, active)
         if values is not None:
             fields[name] = values
     return fields
@@ -221,14 +228,11 @@ def _check_sample_rate(sr: int) -> None:
         raise ValueError("sr must be finite and positive")
 
 
-def _resample_track(source, name: str, query, active):
+def _resample_track(source, name: str, indices, active):
     values = getattr(source, name)
     if values is None:
         return None
-    indices = np.searchsorted(source.sample_times_s, query, side="right") - 1
     held = values[np.clip(indices, 0, len(values) - 1)].copy()
-    unavailable = indices < 0
     if name not in _HELD_TRACKS:
-        inactive = np.logical_or(unavailable, ~active)
-        held[inactive] = 0.0
+        held[~active] = 0.0
     return held

@@ -99,87 +99,94 @@ class WindowReader:
         yield from self._iterate(iterator, first)
 
     def _iterate(self, iterator, first):
+        _positive(first.duration_s, "capture duration")
         pending = [first]
-        index = 0
+        start = 0
+        shift = endpoint_shift(first)
         while True:
-            next(self._fill(iterator, pending, index), None)
-            if not _has_core(pending, index):
+            self._fill(iterator, pending, start, shift)
+            if not _has_core(pending, start, shift):
                 return
-            yield self._window(pending, index)
-            step = _step(pending)
-            pending = self._carry(pending, index)
-            index += int(self.core_s / step)
+            window = self._window(pending, start, shift)
+            yield window
+            start = window.stop_sample
+            cutoff = boundary(window, start, shift) - self.pre_roll_s
+            pending = [row for row in pending if row.time_s > cutoff + 1e-12]
 
-    def _fill(self, iterator, pending, index):
-        for batch in iterator:
-            if self._admit(batch, pending) and self._complete(
-                    pending, index):
-                yield batch
+    def _fill(self, iterator, pending, start, shift):
+        while not self._complete(pending, start, shift):
+            batch = next(iterator, None)
+            if batch is None:
                 return
+            self._admit(batch, pending)
 
     def _admit(self, batch, pending):
-        if pending and _same_sample(batch, pending[-1]):
-            return False
+        if pending and batch.sample_index == pending[-1].sample_index:
+            return
+        _positive(batch.duration_s, "capture duration")
         pending.append(batch)
         if len(pending) > self.max_batches:
             raise ValueError("contact window batch capacity exceeded")
-        return True
 
-    def _complete(self, pending, index):
-        step = _step(pending)
-        stop = index + int(self.core_s / step)
-        tail = stop + int(self.tail_s / step)
-        return _sample(pending[-1]) >= tail - 1e-12 * max(1.0, tail)
+    def _complete(self, pending, start, shift):
+        stop = _core_end(pending, start, shift, self.core_s)
+        if stop is None:
+            return False
+        return pending[-1].time_s >= stop.time_s + self.tail_s - 1e-12
 
-    def _carry(self, pending, index):
-        step = _step(pending)
-        stop = index + int(self.core_s / step)
-        count = int(self.pre_roll_s / step)
-        first = max(0, stop - count)
-        return [batch for batch in pending if first <= _sample(batch)]
-
-    def _window(self, pending, index):
-        step = _step(pending)
-        stop = index + int(self.core_s / step)
-        pre = max(0, index - int(self.pre_roll_s / step))
-        tail = min(stop + int(self.tail_s / step),
-                   _sample(pending[-1]) + 1)
+    def _window(self, pending, start, shift):
+        end = _core_end(pending, start, shift, self.core_s)
+        end = pending[-1] if end is None else end
+        first = max(0, pending[0].sample_index + shift - 1)
         return ContactWindow(
-            index, stop, pre, tail, tuple(pending), self.chunk_id(index))
+            start, end.sample_index + shift, first,
+            pending[-1].sample_index + shift, tuple(pending),
+            self.chunk_id(start))
 
     def chunk_id(self, sample: int) -> int:
         """Stable chunk identity from core start and fixed capacity."""
         return sample
 
 
-def _sample(batch) -> int:
-    return int(batch.sample_index)
+def endpoint_shift(first):
+    """Zero-based intervals end one boundary after their capture index."""
+    return int(first.sample_index == 0 and first.time_s > 0)
 
 
-def _step(pending) -> float:
-    sampled = _sampled_step(pending)
-    if sampled is not None:
-        return sampled
-    duration = float(getattr(pending[0], "duration_s", 0.0))
-    if duration <= 0:
-        raise ValueError("window batches need positive sample spacing")
-    return duration
+def _has_core(pending, start, shift):
+    return pending and pending[-1].sample_index + shift > start
 
 
-def _sampled_step(pending):
-    if len(pending) <= 1:
+def _core_end(pending, start, shift, duration):
+    first = next((row for row in pending
+                  if row.sample_index + shift > start), None)
+    if first is None:
         return None
-    spacing = _sample(pending[1]) - _sample(pending[0])
-    duration = float(pending[0].duration_s)
-    return duration / spacing if spacing > 0 and duration > 0 else None
+    target = first.time_s - first.duration_s + duration
+    return next((row for row in pending if row.time_s >= target - 1e-12),
+                None)
 
 
-def _same_sample(first, second) -> bool:
-    return first.sample_index == second.sample_index
+def boundary(window, index, shift):
+    """Resolve a capture boundary using the preceding measured endpoint."""
+    first = window.batches[0]
+    if not hasattr(first, "time_s"):
+        return index * first.duration_s
+    return _measured_boundary(window, index, shift)
 
 
-def _has_core(pending, index):
-    return any(_sample(batch) >= index for batch in pending)
+def _measured_boundary(window, index, shift):
+    for row in window.batches:
+        if row.sample_index + shift == index:
+            return row.time_s
+    return _edge_time(window, index, shift)
+
+
+def _edge_time(window, index, shift):
+    first = window.batches[0]
+    if index < first.sample_index + shift:
+        return max(0.0, first.time_s - first.duration_s)
+    return window.batches[-1].time_s
 
 
 def _positive(value, name):
@@ -192,34 +199,17 @@ def _nonnegative(value, name):
         raise ValueError(f"{name} must be nonnegative")
 
 
-def audio_window(window, batches, observed, origin=None):
-    """Convert control-step window bounds to the observation sample clock."""
-    duration = float(batches[0].duration_s)
-    sample_rate = float(observed.sample_rate)
-    if origin is None:
-        origin = observed.start_sample - window.start_sample * duration
-        origin *= sample_rate
+def audio_window(window, observed, shift):
+    """Convert measured control boundaries to observation samples."""
+    def tick(index):
+        return observed_tick(observed, boundary(window, index, shift))
+
     return replace(
-        window,
-        start_sample=round(origin + window.start_sample * duration
-                           * sample_rate),
-        stop_sample=round(origin + window.stop_sample * duration
-                          * sample_rate),
-        pre_roll_start_sample=round(origin + window.pre_roll_start_sample
-                                    * duration * sample_rate),
-        tail_stop_sample=round(origin + window.tail_stop_sample * duration
-                               * sample_rate))
+        window, start_sample=tick(window.start_sample),
+        stop_sample=tick(window.stop_sample),
+        pre_roll_start_sample=tick(window.pre_roll_start_sample),
+        tail_stop_sample=tick(window.tail_stop_sample))
 
 
-def audio_origin(window, batches, observed):
-    """Anchor the first contact core to the observation's audio clock."""
-    scale = float(batches[0].duration_s) * float(observed.sample_rate)
-    return observed.start_sample - window.start_sample * scale
-
-
-def observed_start(window):
-    return window.start_sample / window.sample_rate
-
-
-def observed_stop(window):
-    return window.stop_sample / window.sample_rate
+def observed_tick(window, time_s):
+    return round(time_s * window.sample_rate)
