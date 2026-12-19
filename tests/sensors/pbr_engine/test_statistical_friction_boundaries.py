@@ -30,10 +30,7 @@ def _batch(index):
 
 
 def _transformer():
-    transformer = StreamingApplyTransformer.__new__(StreamingApplyTransformer)
-    transformer.first = True
-    transformer._pending_records = []
-    return transformer
+    return StreamingApplyTransformer(None, None, None, None)
 
 
 def _core_chunks(core_s):

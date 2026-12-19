@@ -6,6 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from sensetwin.sensors.audio.online_pbr import _require_bilateral_evidence
 from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
 from test_render_session import ModalRenderer, _window
 from fixtures import make_renderer, observation
@@ -84,8 +85,8 @@ def test_physical_render_core_matches_window_and_fresh_plan(tmp_path):
     core = _session(make_renderer(), tmp_path / "core")
     window = _session(make_renderer(), tmp_path / "window")
     first_obs = obs
-    for start in (0, 1600):
-        obs = replace(obs, events=[] if start else first_obs.events)
+    for start, events in zip((0, 1600), (first_obs.events, []), strict=True):
+        obs = replace(obs, events=events)
         actual = core.render_core(obs, start)
         if start == 0:
             first_actual = actual
@@ -122,9 +123,6 @@ def test_delivery_clip_is_final_only_and_reports_overload(tmp_path):
 
 
 def test_bilateral_modal_evidence_failure_is_explicit():
-    from sensetwin.learning.visualization.render_driver import (
-        _require_bilateral_evidence,
-    )
     from types import SimpleNamespace
 
     row = SimpleNamespace(power_w=1.0)
@@ -136,9 +134,6 @@ def test_bilateral_modal_evidence_failure_is_explicit():
 
 def test_zero_power_friction_chunks_remain_silent_measured_evidence():
     from types import SimpleNamespace
-    from sensetwin.learning.visualization.render_driver import (
-        _require_bilateral_evidence,
-    )
 
     row = SimpleNamespace(power_w=0.0, tangential_force_world_n=(1., 0., 0.))
     window = SimpleNamespace(friction_chunks=(SimpleNamespace(rows=(row,)),),
@@ -149,9 +144,6 @@ def test_zero_power_friction_chunks_remain_silent_measured_evidence():
 @pytest.mark.parametrize("power", [0.0, 1.0e-15])
 def test_subthreshold_friction_power_matches_source_filter(power):
     from types import SimpleNamespace
-    from sensetwin.learning.visualization.render_driver import (
-        _require_bilateral_evidence,
-    )
 
     row = SimpleNamespace(power_w=power)
     window = SimpleNamespace(friction_chunks=(SimpleNamespace(rows=(row,)),),
@@ -177,7 +169,9 @@ def test_render_session_propagates_collision_cluster_evidence(tmp_path):
 def test_flushed_tail_contributes_to_delivery_overload_statistics():
     from types import SimpleNamespace
     from sensetwin.learning.visualization.render_driver import _flush_tail
-    from sensetwin.sensors.audio.pbr_engine.render.metrics import MetricsReducer
+    from sensetwin.sensors.audio.pbr_engine.render.metrics import (
+        MetricsReducer,
+    )
 
     tail = np.zeros((2, 1600))
     tail[0, 0] = 2.5
