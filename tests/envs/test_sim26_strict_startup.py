@@ -9,9 +9,24 @@ import pytest
 from sensetwin.envs.sim2real_bench import all_tasks, run_one, strict_audio
 from sensetwin.envs.sim2real_bench.aud01_liquid import Liquid
 from sensetwin.sensors.audio.audio_sensor import AUDIO_KIND
+from sensetwin.sim.upstream import resolve_symbol
 from tests.envs.test_benchmark_audio_preview import _Sensor
 from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
 from sensetwin.envs.sim2real_bench.benchmark_scene import _entities
+
+
+@pytest.fixture(autouse=True)
+def cleanup_scene_callbacks(monkeypatch, request):
+    """This setup never starts the model that consumes scene callbacks."""
+    manager = resolve_symbol("NewtonManager")[0]
+    register = manager.register_callback
+
+    def track(*args, **kwargs):
+        handle = register(*args, **kwargs)
+        request.addfinalizer(handle.deregister)
+        return handle
+
+    monkeypatch.setattr(manager, "register_callback", track)
 
 
 def missing(ctx):
