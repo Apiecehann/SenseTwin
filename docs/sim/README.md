@@ -4,6 +4,18 @@ Simulation owns process-level simulation configuration, backend adapters, depend
 
 ## Solved contact work
 
+With point capture enabled, Newton retains the same preserved solver-input transforms used for contact geometry in a bounded device buffer. Each step owns one frame even in silence. The control drain also samples the final event frame. Both travel with the [automatic audio evidence](../sensors/audio/README.md#member-pose-evidence).
+
+```mermaid
+flowchart LR
+    P[Preserved solver input] --> G[Contact geometry]
+    P --> T[Device body frames]
+    G --> D[Control drain]
+    T --> D
+    E[Control end state] --> D
+    D --> A[Audio]
+```
+
 Newton/MJWarp mixes object-level collision materials automatically. Six-dimensional contacts resolve normal force, tangential force, rolling torque and spin torque. Rotational resistance has units of length. Preserve solver defaults for unrelated shapes.
 
 ```mermaid

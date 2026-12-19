@@ -36,9 +36,24 @@ flowchart LR
     B -->|Incomplete proof| P[Independent point constraints]
 ```
 
+### Member pose evidence
+
+The automatic audio adapter selects registered bodies from the Newton frame history before spooling. Each point uses its own step's opening frame. The separate control endpoint can establish final placement only. Moving evaluation requires complete frozen evidence even for quiet members. Missing, mistimed or inconsistent tracks require recapture.
+
+```mermaid
+flowchart LR
+    D[Newton drain] --> R[Select registered bodies]
+    R --> C[Bind to point clock]
+    C --> A[Archive] --> V[Validate]
+    C --> V
+    V --> B[Frozen point binding]
+    B --> P[Step opening poses]
+    B --> E[Control endpoint]
+```
+
 ### Point ownership adapter
 
-`automatic_contact_point_scene.py` builds a detached scene for the selected world from the complete member inventory. Both pose snapshots of every core capture must agree in the effective group frame. A change of member placement, partial constraint coverage or missing ownership fails before rendering. The same stationary contract applies across accepted intervals. Unloaded members keep their banks through quiet captures. Constraint timing uses the absolute observation origin. Measured loads must already be available at the opening and their constraints must span the entire interval. Stationary microphone tracks supply world poses unless the caller selects separate diagnostic receivers.
+`automatic_contact_point_scene.py` builds a detached scene for the selected world from the complete member inventory. All available step frames and both snapshots of every core capture must agree in the effective group frame. A change of member placement, partial constraint coverage or missing ownership fails before rendering. The same stationary contract applies across accepted intervals. Unloaded members keep their banks through quiet captures. Constraint timing uses the absolute observation origin. Measured loads must already be available at the opening and their constraints must span the entire interval. Stationary microphone tracks supply world poses unless the caller selects separate diagnostic receivers.
 
 ```mermaid
 flowchart LR
