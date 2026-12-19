@@ -82,7 +82,8 @@ flowchart LR
     P[New emissions] --> Q
     Q --> W[Visit each receiver and its emissions in order]
     W --> A[One reusable packet buffer per receiver]
-    A --> S[Sum in emission order per receiver]
+    A --> L[Share receiver transforms within each accelerated surface]
+    L --> S[Sum in emission order per receiver]
     S --> F[Validate all channels before publication]
     W --> T[Retain packets with pending waves]
 ```

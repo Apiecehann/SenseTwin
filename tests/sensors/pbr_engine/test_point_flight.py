@@ -61,13 +61,17 @@ def test_slow_convergence_uses_dense_solver(monkeypatch):
     assert np.any(out)
 
 
+@pytest.mark.parametrize("size", [1, 128])
 @pytest.mark.parametrize("start", [8, 12, 15, 16, 23])
-@pytest.mark.parametrize("ratio, delay", [(-.8, 8.6), (-.875, 8.), (.8, 8.4)])
-def test_late_reception_against_linear_motion(start, ratio, delay):
+@pytest.mark.parametrize("ratio, delay", [
+    (-.8, 8.6), (-.875, 8.), (.8, 8.4), (-.99, 8.), (.99, 8.96),
+])
+def test_late_reception_against_linear_motion(start, ratio, delay, size):
     packet = _packet(ratio * C_AIR)
     nodes, = packet.surfaces
     point = np.array([[0., 0., -delay * C_AIR / SR]])
-    nodes = flight._Nodes(point, np.ones((1, 1)), nodes.pose)
+    nodes = flight._Nodes(np.tile(point, (size, 1)),
+                          np.full((1, size), 1 / size), nodes.pose)
     packet = replace(packet, surfaces=(nodes,))
     receivers = np.zeros((9, 3))
     receive = start + np.arange(9)
@@ -177,3 +181,21 @@ def test_silent_history_still_checks_distance():
     positions = np.tile(packet.surfaces[0].points[0], (9, 1))
     with pytest.raises(ValueError, match="nonzero microphone distance"):
         flight.receive(packet, 0, positions, np.zeros(8))
+
+
+@pytest.mark.parametrize("speed", [0., .03])
+def test_zero_gains_preserve_pressure_bytes_and_pending(speed):
+    packet = _large(speed)
+    nodes, = packet.surfaces
+    gains = np.vstack((np.zeros_like(nodes.gains), nodes.gains))
+    sparse = replace(packet, surfaces=(replace(nodes, gains=gains),),
+                     motion=np.tile(packet.motion, (2, 1)),
+                     omega=np.tile(packet.omega, 2),
+                     gamma=np.tile(packet.gamma, 2))
+    receivers = np.zeros((9, 3))
+    receivers[:, 1] = np.arange(9) * .0001
+    expected = np.zeros(8)
+    actual = np.zeros(8)
+    pending = flight.receive(packet, 8, receivers, expected)
+    assert flight.receive(sparse, 8, receivers, actual) == pending
+    assert actual.tobytes() == expected.tobytes()
