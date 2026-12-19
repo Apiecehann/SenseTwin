@@ -1,6 +1,7 @@
 """Resolve automatic point wrenches on a frozen vector assembly."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -52,12 +53,17 @@ def _ports(point, row, registry):
     return tuple(ports[name] for name in members)
 
 
+@lru_cache(maxsize=64)
+def _inertia(element, named):
+    """Keep only the immutable records from the component build."""
+    return build_component(element, named).modal_inertia
+
+
 def _angular_rows(compiled, element, index):
     """Rigid rotations dual to the tilt and twist in rigid_traction_columns."""
     named = boundary_names(compiled.spec)
-    component = build_component(element, named.get(element.id, frozenset()))
+    inertia = _inertia(element, named.get(element.id, frozenset()))
     rows = compiled.radiation_source.blocks[index]
-    inertia = component.modal_inertia
     if not element.vector_traction or len(rows) != len(inertia):
         raise ValueError("missing rigid vector coordinates")
     x, y = element.dims_m[:2]

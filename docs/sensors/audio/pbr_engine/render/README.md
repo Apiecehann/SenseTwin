@@ -24,10 +24,16 @@ flowchart LR
 
 `point_wrench.py` uses the opening component placement for a tracked trial. The force and couple share the same measured orientation and port origin throughout the solve. The closing placement contributes to propagation and continuity.
 
+The renderer keeps a bounded cache of immutable modal inertia records. A change to the element or its named boundary ports requires a matching entry. The current assembly supplies the mode shapes even on a cache hit.
+
 ```mermaid
 flowchart LR
     P[Opening component placement] --> G[Place port and rotate modal maps]
-    A[Local mechanical assembly] --> G
+    E[Element and named boundary ports] --> I[Reusable modal inertia]
+    I --> C[Angular pickup]
+    A[Local mechanical assembly] --> C
+    C --> G
+    A --> G
     G --> L[Project frozen point wrench]
     L --> V[Verify modal work]
     V --> R[Receive accepted emissions]
