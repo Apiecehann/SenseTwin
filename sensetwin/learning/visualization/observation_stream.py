@@ -74,17 +74,25 @@ def _validate_dtype(shape, dtype, n_samples) -> None:
         raise ValueError("invalid audio NPY dtype or sample count")
 
 
+def _shared_lines(source):
+    source.seek(0)
+    while line := source.readline():
+        position = source.tell()
+        yield line
+        source.seek(position)
+
+
 class OrderedStreamReader:
-    """Filter seekable JSONL with bounded per-kind cursors and overlap."""
+    """Read from independent JSONL handles or one shared seekable source."""
 
     def __init__(self, source, arrays) -> None:
-        self.source = source
         self.arrays = arrays
         self.buffers = {kind: deque() for kind in ("droplet", "event",
                                                    "frame", "microphone")}
-        self.previous = {kind: None for kind in self.buffers}
-        self.pending = {kind: None for kind in self.buffers}
-        self._positions = dict.fromkeys(self.buffers, 0)
+        self.previous = dict.fromkeys(self.buffers)
+        self.pending = dict.fromkeys(self.buffers)
+        self._lines = {kind: iter(source()) if callable(source)
+                       else _shared_lines(source) for kind in self.buffers}
         self._frame_bases = None
 
     def events(self, first: int, last: int) -> tuple:
@@ -123,12 +131,9 @@ class OrderedStreamReader:
 
     def _next(self, kind: str, first: int, last: int) -> tuple:
         self._drop_before(kind, first)
-        self.source.seek(self._positions[kind])
         buffered = self.buffers[kind]
-        while True:
-            row = self.pending[kind] or self._read_row(kind)
-            if row is None:
-                break
+        rows = map(json.loads, self._lines[kind])
+        while (row := self.pending[kind] or next(rows, None)) is not None:
             self.pending[kind] = None
             if self._retain(kind, row, last, buffered):
                 break
@@ -147,13 +152,6 @@ class OrderedStreamReader:
         buffered = self.buffers[kind]
         while buffered and _sample(buffered[0]) < first:
             self.previous[kind] = buffered.popleft()
-
-    def _read_row(self, kind):
-        line = self.source.readline()
-        if not line:
-            return None
-        self._positions[kind] = self.source.tell()
-        return json.loads(line)
 
 
 def _restore(row, arrays):
@@ -177,10 +175,7 @@ class _FrameBases:
                                 for member in self.templates)
 
     def restore_member(self, item, arrays, cache):
-        fields = _member_fields(item)
-        index = self.indices.get(fields.get("id"))
-        if index is None:
-            raise ValueError("unknown streamed group object member")
+        fields, index = _member_fields(item, self.indices)
         if _member_signature(fields, self.templates[index]) == (
                 self.signatures[index]):
             return self._restore_pose(index, fields, arrays, cache)
@@ -196,17 +191,20 @@ class _FrameBases:
             {"__member__": index, "pose": pose}, self.objects, cache, arrays)
 
 
-def _member_fields(item):
-    if not isinstance(item, dict):
-        raise ValueError("streamed group object member must be an object")
+def _member_fields(item, indices):
     _check_member_type(item)
     fields = item.get("fields", item)
     if not isinstance(fields, dict):
         raise ValueError("streamed group object member must be an object")
-    return fields
+    index = indices.get(fields.get("id"))
+    if index is None:
+        raise ValueError("unknown streamed group object member")
+    return fields, index
 
 
 def _check_member_type(item):
+    if not isinstance(item, dict):
+        raise ValueError("streamed group object member must be an object")
     if item.get("__type__", "GroupObject") != "GroupObject":
         raise ValueError("invalid streamed group object member type")
 
@@ -217,7 +215,7 @@ def _encoded_member(member):
     else:
         arrays = {}
         encoded = json.dumps(_json_default(member, {})["fields"],
-                             default=lambda value: _json_default(value, arrays))
+                             default=lambda obj: _json_default(obj, arrays))
         fields = json.loads(encoded)
     return {key: value for key, value in fields.items() if key != "pose"}
 
@@ -253,8 +251,8 @@ def _expected_fields(expected):
 
 def _canonical_list(value, expected):
     template = expected if isinstance(expected, list) else ()
-    return [_canonical(item, template[index] if index < len(template) else None)
-            for index, item in enumerate(value)]
+    return [_canonical(item, template[i] if i < len(template) else None)
+            for i, item in enumerate(value)]
 
 
 def _check_marker(value, expected):
@@ -284,7 +282,8 @@ def _frame_items(row):
 
 def _restore_frame(row, bases, arrays, cache):
     fields, items = _frame_items(row)
-    objects = tuple(bases.restore_member(item, arrays, cache) for item in items)
+    objects = tuple(bases.restore_member(item, arrays, cache)
+                    for item in items)
     if len(objects) != len(bases.objects):
         raise ValueError("streamed group object frame is missing members")
     return GroupObjectFrame(fields["time_s"], objects)

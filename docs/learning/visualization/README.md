@@ -16,9 +16,21 @@ flowchart LR
     A -->|pressure before encoding| M[Causal Log-Mel comparison]
 ```
 
+## Observation windows
+
+The reader owns one forward cursor per record kind for the lifetime of the archive. Each cursor advances independently so alternating between kinds never requires decompressing an earlier part of the recording again. Only overlapping records and the neighbors needed to bracket a window stay buffered.
+
+```mermaid
+flowchart LR
+    A[Observation archive] -->|compressed records| C[Independent cursors]
+    C -->|events and poses| B[Bounded overlap buffers]
+    B --> W[Observation window]
+    A -->|requested audio samples| W
+```
+
 ## Source ownership
 
-`observation_reader.py` and `observation_stream.py` lazily seek stored audio fields and ordered event/frame streams with bounded overlap. `replay_audio.py` validates recording duration and formats replay reports. `render_driver.py` owns the shared finalization boundary, streaming render execution, provenance binding and atomic PCM commit; `render_validation.py` supplies finalization manifests, isolated telemetry roots and excitation checks, while `render_driver_metrics.py` computes scalar window energy deltas.
+`observation_reader.py` owns the archive and assembles windows. `observation_stream.py` seeks stored audio fields and advances ordered record cursors. `replay_audio.py` validates recording duration and formats replay reports. `render_driver.py` owns the shared finalization boundary, streaming render execution, provenance binding and atomic PCM commit. `render_validation.py` supplies finalization manifests, isolated telemetry roots and excitation checks, while `render_driver_metrics.py` computes scalar window energy deltas.
 
 ## Incoming connections
 

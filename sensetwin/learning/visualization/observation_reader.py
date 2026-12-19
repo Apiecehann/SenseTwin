@@ -1,6 +1,7 @@
 """Lazy observation access with fixed scene and bounded array windows."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 from copy import copy
 from dataclasses import fields, replace
 import json
@@ -20,9 +21,6 @@ class _LazyArrays:
     def __getitem__(self, name):
         return self.payload[name]
 
-    def close(self) -> None:
-        self.payload.close()
-
 
 class ObservationReader:
     """Own one compressed artifact and materialize only requested samples."""
@@ -31,21 +29,30 @@ class ObservationReader:
                  pre_roll_s: float = 2.0, tail_s: float = 4.0) -> None:
         _validate_window_duration(core_s, pre_roll_s, tail_s)
         self.path = path
-        self._archive = ZipFile(path)
-        manifest = _read_manifest(self._archive)
-        self.world = int(manifest.get("world", 0))
-        encoded = manifest.get("observation", {})
-        record = encoded.get("fields", encoded)
         self.core_s = float(core_s)
         self.pre_roll_s = float(pre_roll_s)
         self.tail_s = float(tail_s)
         self._read_ranges = {}
-        arrays = _LazyArrays(np.load(
-            self._archive.open("arrays.npz"), allow_pickle=False))
+        with ExitStack() as stack:
+            self._archive = stack.enter_context(ZipFile(path))
+            self._load_scene(stack)
+            self._resources = stack.pop_all()
+
+    def _load_scene(self, stack):
+        manifest = _read_manifest(self._archive)
+        self.world = int(manifest.get("world", 0))
+        encoded = manifest.get("observation", {})
+        record = encoded.get("fields", encoded)
+        source = stack.enter_context(self._archive.open("arrays.npz"))
+        arrays = _LazyArrays(stack.enter_context(
+            np.load(source, allow_pickle=False)))
         self._record = record
         self._arrays = arrays
-        self._stream = OrderedStreamReader(
-            self._archive.open("streams.jsonl"), arrays)
+
+        def open_records():
+            return stack.enter_context(self._archive.open("streams.jsonl"))
+
+        self._stream = OrderedStreamReader(open_records, arrays)
         fixed = {key: value for key, value in record.items()
                  if not _stream_field(key)}
         self.scene = _restore_observation(fixed, arrays)
@@ -67,8 +74,7 @@ class ObservationReader:
             yield _Window(self, start, stop, first, last)
 
     def close(self) -> None:
-        self._arrays.close()
-        self._archive.close()
+        self._resources.close()
 
     def stream_window(self, name, first, last):
         return _stream_window(self, name, first, last)
