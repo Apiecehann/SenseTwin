@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from math import hypot
 from types import MappingProxyType
 
 from .automatic_contact_geometry import quaternion_from_matrix
@@ -44,15 +43,14 @@ def trajectory(scene, placements, listen):
 def poses(binding, registry):
     for step in binding.clock:
         yield step_poses(binding, step)
-    yield tuple(_normalized(p) for p in binding.context.event_body_poses
+    yield tuple(_endpoint(p) for p in binding.context.event_body_poses
                 if p.body_id in registry.body_members)
 
 
-def _normalized(pose):
+def _endpoint(pose):
+    # Capture already normalized this rotation from the same solver frame.
     rotation = quaternion(pose.quaternion_world_xyzw)
-    norm = hypot(*rotation)
-    return pose._replace(quaternion_world_xyzw=tuple(
-        v / norm for v in rotation))
+    return pose._replace(quaternion_world_xyzw=rotation)
 
 
 def _step(scene, world, listen, step, opening, closing):

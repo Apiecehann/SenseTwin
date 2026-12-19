@@ -58,13 +58,14 @@ flowchart LR
 ```mermaid
 flowchart LR
     O[Complete selected world] --> A[Compile independent members once]
-    S[Measured step openings] --> P[Place authored ports]
+    F[Raw solver frames] -->|Normalize rotations once| S[Measured step openings]
+    S --> P[Place authored ports]
     S --> T[Pair adjacent poses]
-    E[Final control endpoint] --> T
+    E[Normalized control endpoint] -->|Validate and preserve| T
     M[World microphone evidence] --> T
     A & P & T --> R[Stage each completed step]
     R --> V[Verified motion and pending arrivals]
-    V --> R
+    V -->|Require exact continuity| R
 ```
 
 `automatic_contact_point_scene.py` builds a detached scene for the selected world from the complete member inventory. All available step frames and both snapshots of every core capture must agree in the effective group frame. A change of member placement, partial constraint coverage or missing ownership fails before rendering. The same stationary contract applies across accepted intervals. Unloaded members keep their banks through quiet captures. Constraint timing uses the absolute observation origin. Measured loads must already be available at the opening and their constraints must span the entire interval. Stationary microphone tracks supply world poses unless the caller selects separate diagnostic receivers.

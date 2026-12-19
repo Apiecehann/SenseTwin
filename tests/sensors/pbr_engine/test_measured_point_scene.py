@@ -1,11 +1,13 @@
 """Exercise measured point motion at the automatic observation boundary."""
 
 from dataclasses import replace
+from math import hypot
 
 import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.automatic_contact_point_binding import _freeze
+from sensetwin.sensors.audio.automatic_contact_point_motion import poses
 from sensetwin.sensors.audio.automatic_contact_point_scene import (
     render_measured_interval as render, render_observed_interval,
 )
@@ -20,7 +22,7 @@ from test_point_trial import scene
 
 
 def _pose(pose, index):
-    angle = .003 * index
+    angle = .014 * index
     delta = np.array([.0005 * index, 0., 0.])
     position = np.asarray(pose.position_world_m + delta, np.float32)
     rotation = np.asarray((0., 0., np.sin(angle), np.cos(angle)), np.float32)
@@ -28,17 +30,25 @@ def _pose(pose, index):
                          quaternion_world_xyzw=tuple(rotation))
 
 
+def _event(pose):
+    rotation = tuple(map(float, pose.quaternion_world_xyzw))
+    norm = hypot(*rotation)
+    unit = tuple(v / norm for v in rotation)
+    return pose._replace(quaternion_world_xyzw=unit)
+
+
 def _binding(binding, moving):
-    poses = binding.context.event_body_poses[:2]
+    initial = binding.context.event_body_poses[:2]
     start = binding.sample_index * 6
-    values = [tuple(_pose(p, i * moving) for p in poses)
+    values = [tuple(_pose(p, i * moving) for p in initial)
               for i in range(start, start + 7)]
     frames = [[(*p.position_world_m, *p.quaternion_world_xyzw) for p in row]
               for row in values[:-1]]
     cols = (_freeze("body_pose_pre", np.array(frames, np.float32)),
-            _freeze("pose_body", np.array([p.body_id for p in poses],
+            _freeze("pose_body", np.array([p.body_id for p in initial],
                                            np.int32)))
-    context = replace(binding.context, event_body_poses=values[-1])
+    end = tuple(map(_event, values[-1]))
+    context = replace(binding.context, event_body_poses=end)
     return replace(binding, context=context, columns=binding.columns + cols)
 
 
@@ -53,6 +63,22 @@ def _record(obs, moving=True):
     frames = tuple(_frame(obs.microphones, i) for i in range(25))
     return replace(obs, point_bindings=bindings, duration_s=.04,
                    microphone_frames=frames if moving else ())
+
+
+def test_exact_rotation_at_boundary(observations):
+    a, b = _record(observations[0]).point_bindings
+    closing = tuple(poses(a, a.context.registry))[-1]
+    opening = next(poses(b, b.context.registry))
+    assert closing == opening
+
+
+def test_jump_rejected(native_lib, observations):
+    first = _record(observations[0])
+    a, b = first.point_bindings
+    jump = replace(a.context, event_body_poses=b.context.event_body_poses)
+    broken = replace(first, point_bindings=(replace(a, context=jump), b))
+    with pytest.raises(ValueError, match="continuous tracked scene"):
+        render(NativeBatch(native_lib), broken, observation_start_s=0.)
 
 
 def test_static_limit(native_lib, observations):
@@ -86,7 +112,7 @@ def test_moving_boundaries_and_retry(native_lib, observations):
     assert whole[-1].normals.scenes[0].plan is whole[0].normals.scenes[0].plan
     motion = retry[-1].normals.scenes[0].motion
     assert motion.receivers["near"][-1][0] == .024
-    assert motion.sources["A.face"][0][5] == pytest.approx(np.sin(.003 * 23))
+    assert motion.sources["A.face"][0][5] == pytest.approx(np.sin(.014 * 23))
 
 
 def test_missing_evidence(native_lib, observations):
