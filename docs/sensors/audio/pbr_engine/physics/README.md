@@ -1,5 +1,7 @@
 # Physics compilation
 
+The [vented gap](air_pumping.md) supplies independent air storage, opening flow and pressure to the [render work check](../render/air_pumping.md).
+
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
 ## Tracked point arrivals

@@ -1,5 +1,7 @@
 # Pressure rendering
 
+The optional [vented gap](air_pumping.md) consumes [air pumping](../physics/air_pumping.md) increments alongside the fixed structural trial.
+
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
 ## Detached trial continuity
