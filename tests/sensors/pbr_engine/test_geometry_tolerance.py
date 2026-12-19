@@ -8,8 +8,13 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.core.contact_work import impulse_work_j
 from sensetwin.sensors.audio.pbr_engine.core.point_binding import Column, Face
 from sensetwin.sensors.audio.pbr_engine.physics.admissible_solve import solve
+from sensetwin.sensors.audio.pbr_engine.physics.pair_prefix import measured
 from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
     Contact, Infeasible, Modal, State, Work, advance, assess,
+)
+from sensetwin.sensors.audio.pbr_engine.render.point_trial import _Fixed
+from sensetwin.sensors.audio.pbr_engine.render.point_wrench import (
+    Projection, face_change,
 )
 from test_admissible_solve import MODEL, OPEN, balance
 from test_coupled_balance import verified
@@ -180,3 +185,31 @@ def test_search_and_wrench():
                 + result.fraction * np.array(MODEL.second))
     expected = np.outer((*FORCE, 0., 0., 0.), envelope)
     np.testing.assert_array_equal(observed[-1], expected)
+
+
+def test_prescribed_slide_change_keeps_joint_charge():
+    data = attach(capture(force=(0., 0., -1.), speed=(3.e-6, 0., 1.)))
+    face, = data.clock[0].faces
+    normal = np.array(TILT) / np.linalg.norm(TILT)
+    pickup = np.array([[1., 0., 0.]])
+    side = np.zeros(3), pickup, pickup
+    projection = Projection(face.solve.points[0], np.zeros(3), normal,
+                            np.eye(3), ((LEFT, side), (RIGHT, side)))
+    loads = {0: np.array([[0., 0., -1., 1., 0., 0.]]).T}
+    initial = {LEFT: [[0.]], RIGHT: [[0.]]}
+    terminal = {LEFT: np.array([[2.e-6]]), RIGHT: np.array([[1.e-6]])}
+    shift = face_change(face, {0: projection}, loads, initial, terminal)
+    assert shift == pytest.approx(4.e-12, abs=1.e-22)
+    origin = _Fixed(None, {}, (shift,))
+    opening = State(0., ((LEFT, 0.),))
+    claim = measured(candidate(6.e-12), origin, opening, data)
+    result, checks = assess(opening, data, claim)
+    excess, limit = checks[A, "friction"]
+    assert 0. < excess < limit == shift
+    assert advance(opening, data, claim) == result
+    assert dict(result.unallocated)[A] <= -checks[A, "joint"][0]
+    with pytest.raises(Infeasible, match="friction"):
+        advance(opening, data, replace(claim))
+    with pytest.raises(Infeasible, match="friction"):
+        larger = measured(candidate(9.e-12), origin, opening, data)
+        advance(opening, data, larger)

@@ -9,18 +9,21 @@ from .stalled_translation import allowance
 class Prescribed:
     """Render origin for a measured constant-wrench response."""
 
+    face_changes = ()
+
 
 def measured(trial, result, state, binding):
     if isinstance(result, Prescribed):
         # Any caller replacement must lose the native origin.
         trial = replace(trial)
-        object.__setattr__(trial, "_reference", (state, binding))
+        origin = state, binding, result.face_changes
+        object.__setattr__(trial, "_reference", origin)
     return trial
 
 
 def _unchanged(trial, state, binding):
     expected = (state, binding)
-    return all(a is b for a, b in zip(expected, trial._reference,
+    return all(a is b for a, b in zip(expected, trial._reference[:2],
                                       strict=True))
 
 
@@ -37,6 +40,7 @@ def carry(opening, state, binding, trial, coupled, checks):
     stored.update((k, c.compression_j) for k, c in trial.contacts
                   if c.compression_j)
     fixed = _fixed(trial, state, binding)
+    _face_limits(checks, trial, fixed, binding.clock[trial.substep_index])
     remaining = []
     for key, solve in coupled.items():
         if key in stored or not _loaded(data, solve):
@@ -45,6 +49,15 @@ def carry(opening, state, binding, trial, coupled, checks):
         remaining.append((key, _local(
             checks, key, amount, data, solve, trial)))
     return tuple(remaining)
+
+
+def _face_limits(checks, trial, fixed, step):
+    if not fixed:
+        return
+    for face, delta in zip(step.faces, trial._reference[2], strict=True):
+        key = face.solve.interaction, "friction"
+        cap = checks[key]
+        checks[key] = cap._replace(local_j=max(cap.local_j, delta))
 
 
 def _local(checks, key, amount, data, solve, trial):

@@ -551,13 +551,18 @@ flowchart LR
     F[Independent face and support uncertainty] --> V[Verify full coupled pair and step]
     W[Captured impulse and midpoint motion] --> V
     V --> D[Compare signed sliding work in both frames]
-    D --> M[Check positive friction modal sum]
+    D --> M[Check friction modal sum]
+    V --> P[Unchanged prescribed full wrench]
+    P --> T[Compare sliding drive work on the same modal displacement]
+    T --> M
     W --> J[Strict joint and storage checks]
     J --> A[Require all checks]
     M --> A
 ```
 
 For a verified plane, `geometry_tolerance.py` compares unit normal distance with the producer’s certified bound. Reprojecting the same world impulse and midpoint motion changes the sliding assignment by the opposite of the normal assignment change. A point with zero measured sliding work cannot add tolerance. Sum the signed differences across the manifold before testing whether the nominal frame would cover the modal residual. A measured friction return consumes that difference first. The tolerance applies only to positive friction modal work on that interaction and step. Direct air receives no tolerance. Missing evidence leaves the strict checks in place. Invalid or stale evidence fails verification.
+
+For a prescribed constant full wrench, the face direction also affects how much of the modal response is attributed to sliding. Multiply the change in projected sliding force by the measured modal displacement over the interval. Constant force makes this equivalent to summing the work over all samples. Sum signed changes across both sides and all points before taking the positive part. Free couples stay fixed. This comparison bounds the attribution error against the measured friction budget. Use the larger of this bound and the rigid comparison alone so the same direction error cannot grant two allowances.
 
 The diagnostic reports the original residual and the local tolerance separately in joules. The solver retains the measured loads, work, storage and trajectory. No tolerance enters the joint balance or carries forward.
 

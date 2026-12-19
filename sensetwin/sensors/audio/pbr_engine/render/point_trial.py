@@ -15,7 +15,9 @@ from ..physics.prefix_balance import Contact, State, Trial, advance, assess
 from .point_readout import _verify  # noqa: F401
 from .point_motion import Motion, readout
 from .modal_energy_native import _resistance
-from .point_wrench import original_rows, paired_projection, projection
+from .point_wrench import (
+    face_change, original_rows, paired_projection, projection,
+)
 from .rigid.pulse import _native_modes
 from .shared_work import BankInput, Measurement, measure_shared
 
@@ -65,8 +67,11 @@ class _Candidate:
         return self.result.terminal
 
 
+@dataclass(frozen=True)
 class _Fixed(_Candidate, Prescribed):
     """Native response to the original constant loads only."""
+
+    face_changes: tuple
 
 
 def _inventory(scenes):
@@ -248,7 +253,10 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     def measure(loads):
         value = _measure(batch, banks, samples, projections, loads)
         if family is None:
-            return _Fixed(value.result, value.drives)
+            changes = tuple(
+                face_change(f, projections, loads, initial, value.terminal)
+                for f in step.faces)
+            return _Fixed(value.result, value.drives, changes)
         return value
 
     fraction, final, selected, claims = _check(

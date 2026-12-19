@@ -1,7 +1,8 @@
 """Resolve automatic point wrenches on a frozen vector assembly."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
+from math import fsum
 
 import numpy as np
 
@@ -137,6 +138,30 @@ class Projection:
 def point_pickup(position, origin, linear, angular):
     moment = np.cross(np.asarray(position) - origin, np.eye(3)).T
     return linear + angular @ moment
+
+
+def face_change(face, projections, loads, initial, terminal):
+    """Signed sliding attribution shift on the measured displacement."""
+    terms = []
+    for point in face.solve.points:
+        i = point.ordinal
+        terms.extend(_shift(projections[i], loads[i], face.nominal_a_to_b,
+                            initial, terminal))
+    return fsum(terms)
+
+
+def _shift(projection, wrench, axis, initial, terminal):
+    normal = projection.rotation @ axis
+    nominal = replace(projection, normal=normal / np.linalg.norm(normal))
+    # Constant force. The unchanged free couple drops out exactly.
+    force = wrench[:, :1].copy()
+    force[3:] = 0.
+    actual = projection.drives(force)
+    other = nominal.drives(force)
+    for (key, a), (_, b) in zip(actual, other, strict=True):
+        dq = terminal[key][0] - initial[key][0]
+        yield from a.friction[:, 0] * dq
+        yield from -b.friction[:, 0] * dq
 
 
 def _side(world, ref, banks, ports, motion):
