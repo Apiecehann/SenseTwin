@@ -144,3 +144,85 @@ Set `PBR_NATIVE_LIB` to test a specific library. Parity uses `rtol=1e-9`, two-ca
 ## Release audit boundary
 
 The 91-scene release gate is an external audit requiring `SENSETWIN_SONIC_BENCH_ROOT` and release manifests that are not part of this checkout. `scripts/audit_acoustic_geometry.py` owns its geometry portion and exits `2` without the release root rather than silently passing.
+
+## Collide first interval
+
+The [live benchmark](../../../../tests/sensors/pbr_engine/benchmark_collide_prefix.py) measures a single seeded control attempt after reset. Report accepted substep timings separately from elapsed time through rejection. An incomplete interval publishes no stereo observation. The camera comparison changes the configured views, keeping the Lab scene, robot and physics clock fixed.
+
+
+On an RTX 5070 (12 GiB), Warp 1.20.0 and the native Release library, each row used one new process, seed 42, Panda, no tactile, the same initial action, and a pre-step sensor read outside timing. The camera runs configured OVRTX and requested scene and wrist RGB and depth. The 30 Hz environment advances 20 ticks at 600 Hz with 200 solved substeps per interval. Stereo pressure uses 8 samples per 6 kHz substep at 48 kHz. Both receiver implementations use FP64.
+
+| Cameras | Receiver | Step + sensing + drain (s) | Accepted advances (s) | Readout within advances (s) | Advance P95 (ms) | CUDA Warp calls | Host launch time (ms) | Final drain (ms) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | Audio off | 0.539 | — | — | — | 3904 | 223 | 0.047 |
+| Off | Before | 12.073 | 10.913 | 10.035 | 185.3 | 4118 | 272 | 0.187 |
+| Off | Shared transforms | 10.177 | 9.063 | 8.187 | 152.1 | 4118 | 253 | 0.184 |
+| On | Audio off | 0.587 | — | — | — | 4004 | 238 | 0.163 |
+| On | Before | 12.182 | 11.028 | 9.875 | 186.9 | 4218 | 257 | 0.303 |
+| On | Shared transforms | 10.282 | 9.161 | 8.277 | 151.0 | 4218 | 243 | 0.212 |
+
+The PBR attempts include the failure at capture 0, substep 66, where normal work exceeds the budget by roughly 31–32 nJ. The accepted totals and linear P95 cover only substeps 0–65 (11 ms of simulated time). The audio-off runs completed the control interval. The first-attempt times exclude setup, controller computation, export and the profiler summary. They cannot establish steady-state throughput or episode latency. A second attempt after an in-process reset during development failed with inconsistent solve evidence, so repetitions require separate processes.
+
+[LoopProfile](../../../runtime/profiling.md) records the environment step, sensed read and explicit final CUDA synchronization. The Python Warp hook totals host time inside CUDA launch calls across these stages, including any blocking or setup. It misses native launches outside that API. The final drain measures remaining work only. CUDA event spans can include host idle time, so these measurements cannot isolate kernel or total synchronization costs.
+
+### Replay and repeatability
+
+A paired retry on the same no-camera live batch held solver evidence fixed. Accepted pressure bytes matched exactly, both attempts rejected the same normal-work excess (30.8024 nJ), and accepted P95 fell from 187.3 to 149.2 ms. The original advance and both retries ran before any further physics step.
+
+Across the six independent runs, opening block state and action digests matched, while closing digests varied. In two additional no-camera runs per condition, closing block positions matched exactly. The largest differences in any linear and angular velocity component were 2.29 × 10⁻⁷ m/s and 1.23 × 10⁻⁶ rad/s between audio-off repeats, 3.50 × 10⁻⁸ m/s and 1.87 × 10⁻⁸ rad/s between optimized repeats, and 2.29 × 10⁻⁷ m/s and 1.23 × 10⁻⁶ rad/s across conditions. These boundary checks leave full trajectory invariance unverified.
+
+### Reproduction
+
+Run in the project environment with a fresh scratch directory as the working directory and the repository root on PYTHONPATH. Use one OpenBLAS thread. Export only the pre-optimization receiver from the repository into that scratch directory using the first command below from the repository root. Keep the benchmark and all other modules fixed at the measured implementation (`ab71b260` for the receiver).
+
+```powershell
+git show ab71b260^:sensetwin/sensors/audio/pbr_engine/physics/point_flight_cpu.py |
+    Set-Content "$env:TEMP/point_flight_cpu.py"
+$env:PYTHONPATH = $PWD.Path
+$env:OPENBLAS_NUM_THREADS = "1"
+Set-Location $env:TEMP
+$bench = "tests.sensors.pbr_engine.benchmark_collide_prefix"
+python -m $bench --off
+python -m $bench
+python -m $bench --camera --off
+python -m $bench --camera
+```
+
+For the baseline, add the scratch directory to the physics package search path in a fresh process. Repeat with `--camera` after the final dash.
+
+```powershell
+@'
+import os
+from sensetwin.sensors.audio.pbr_engine import physics
+physics.__path__.insert(0, os.environ["TEMP"])
+from tests.sensors.pbr_engine.benchmark_collide_prefix import main
+main()
+'@ | python -
+```
+
+
+For the paired retry, load the old implementation under a second module name. The benchmark checks the digest of the concatenated pressure arrays from the 66 accepted advances and propagates unexpected failures.
+
+```powershell
+@'
+import os
+import sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from tests.sensors.pbr_engine.benchmark_collide_prefix import main
+from sensetwin.sensors.audio.pbr_engine import physics
+
+path = Path(os.environ["TEMP"]) / "point_flight_cpu.py"
+spec = spec_from_file_location(physics.__name__ + ".old_flight", path)
+old = module_from_spec(spec)
+sys.modules[spec.name] = old
+spec.loader.exec_module(old)
+main(reference=old)
+'@ | python -
+```
+
+### Isolated costs
+
+`python -m tests.sensors.pbr_engine.test_micro_opening` measured the isolated two-port patch over eight samples. Median time per substep across five sets of 500 CPU trials was 28.2 µs for the exact gap and 238 µs when fitting the gap within measured uncertainty.
+
+The [rim-support fixture](../../../../tests/sensors/pbr_engine/test_support_footprint.py) took 270 ms per 100 ms plate render at both 10³ and 10⁸ N/m. For each stiffness, create a fresh reference renderer and observation, warm one render, then take the median of five sets of five stream-window calls on that observation. This includes the entire reference render with CUDA radiation. Neither isolated fixture establishes the incremental cost of adding a support or micro-opening to Collide.
