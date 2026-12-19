@@ -35,11 +35,18 @@ flowchart LR
   EVAL[scripts/eval.py] --> ENV
   COLLECT[Bench collector] --> ENV
   PREVIEW[Bench preview] --> ENV
+  PREVIEW -->|optional host timings| PROFILE[Capture profile]
   RENDER --> COLLECT
   RENDER --> PREVIEW
 ```
 
 The render statement separates the dataset grid from the observer grid. The collector builds its cameras at the dataset resolution; the preview builds its observer cameras at the presentation resolution and writes a montage of the camera views and, when the task has pads, the tactile views. Neither channel rewrites a camera after the environment is built.
+
+## Capture timing
+
+Set `SENSETWIN_CAPTURE_PROFILE=1` before launching a preview or mug sweep to write `capture_profile.json` in each completed capture directory. Profiling is off by default. Each measured stage reports its sample count, total, median and 95th percentile in milliseconds. Video writes and closes count individual stream calls across all outputs. Stages that never run are absent.
+
+Timings measure host wall time without forcing GPU synchronization. A later stage may wait for earlier work. Capture starts at environment construction and ends after environment shutdown, excluding process startup, audio replay and muxing. Stage totals cover selected operations, so they can leave part of capture time unaccounted for.
 
 ## Incoming Connections
 

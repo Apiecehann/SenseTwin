@@ -2,7 +2,7 @@
 
 The observer frames come from the observer RenderProducts, not from the
 scene's camera buffers. The tactile tiles come from the live tactile sensor;
-they are the pad's own frame and not a second camera render. This module is the
+they come from the pad's own frame. This module is the
 bridge between the preview loop and the two render producers, and it owns the
 montage writer.
 """
@@ -12,6 +12,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
+
+from .harness_profile import stage, write_frame
 from sensetwin.envs.sim2real_bench.harness_montage import (
     MontageLayout,
     compose_montage,
@@ -32,6 +35,7 @@ __all__ = [
     "read_observer",
     "read_tactile",
     "write_montage",
+    "write_views",
 ]
 
 FRANKA_PADS: tuple[str, ...] = ("left", "right")
@@ -87,7 +91,7 @@ def read_observer(
     """Reads one observer frame per product from the shared native renderer.
 
     The camera batch must have run for the frame, because that batch is what
-    updates the camera pose the observer product shares. The observer reference
+    updates the shared camera pose. The observer reference
     is attached to the loaded native renderer on the first read.
 
     Args:
@@ -107,7 +111,8 @@ def read_observer(
             "the observer preview needs the OVRTX renderer; these camera "
             "views do not render with it"
         )
-    if getattr(renderer, "_sensetwin_observer_epoch", None) != renderer.export_epoch:
+    epoch = getattr(renderer, "_sensetwin_observer_epoch", None)
+    if epoch != renderer.export_epoch:
         attach_observer_products(renderer, observer)
         renderer._sensetwin_observer_epoch = renderer.export_epoch
     return render_observer(renderer, observer.paths, render_cfg)
@@ -153,12 +158,13 @@ def write_montage(
     """
     if state.writer is None:
         return
-    frame = compose_montage(
-        dict(observer),
-        _tactile_frames(tactile),
-        layout,
-    )
-    state.writer.write(frame)
+    with stage("montage"):
+        frame = compose_montage(
+            dict(observer),
+            _tactile_frames(tactile),
+            layout,
+        )
+    write_frame(state.writer, frame)
 
 
 def _tactile_frames(
@@ -175,3 +181,21 @@ def _tactile_frames(
         str(name): pad.frame.rgb
         for name, pad in pads.items()
     }
+
+
+def write_views(state, frames):
+    if state.writer is None:
+        return
+    # Keep the settled first pose aligned with the first driver sample.
+    if state.ready_frames is not None:
+        frames, state.ready_frames = state.ready_frames, frames
+    _write_strip(state, frames)
+
+
+def _write_strip(state, frames):
+    images = []
+    for view, stream in state.view_writers.items():
+        image = frames[view][..., :3]
+        write_frame(stream, image)
+        images.append(image)
+    write_frame(state.camera_strip, np.concatenate(images, axis=1))

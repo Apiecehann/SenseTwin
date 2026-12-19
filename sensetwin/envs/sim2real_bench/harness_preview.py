@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 from typing import Any
 
+from .harness_profile import capture_profile, stage
 from sensetwin.envs.sim2real_bench.benchmark_render import (
     render_metadata,
 )
@@ -52,36 +53,39 @@ def run_preview(
     started = time.monotonic()
     output = out_dir or (out_root / task.task_id)
     output.mkdir(parents=True, exist_ok=True)
-    env, observer = build_env(
-        task,
-        variant_id,
-        headless,
-        tactile_kind,
-        width,
-        height,
-        spp,
-        samples_per_iteration,
-        render_mode,
-        denoise,
-        camera_profile,
-    )
-    layout = (
-        None if headless else observer_layout(env, width, height)
-    )
-    try:
-        result = execute_preview(
-            env,
-            task,
-            output=output,
-            headless=headless,
-            seed=task.default_episode_seed if seed is None else seed,
-            tactile_type=tactile_kind,
-            observer=observer,
-            layout=layout,
-            max_steps=max_steps,
+    with capture_profile(output):
+        with stage("startup"):
+            env, observer = build_env(
+                task,
+                variant_id,
+                headless,
+                tactile_kind,
+                width,
+                height,
+                spp,
+                samples_per_iteration,
+                render_mode,
+                denoise,
+                camera_profile,
+            )
+        layout = (
+            None if headless else observer_layout(env, width, height)
         )
-    finally:
-        env.close()
+        try:
+            result = execute_preview(
+                env,
+                task,
+                output=output,
+                headless=headless,
+                seed=_episode_seed(task, seed),
+                tactile_type=tactile_kind,
+                observer=observer,
+                layout=layout,
+                max_steps=max_steps,
+            )
+        finally:
+            with stage("shutdown"):
+                env.close()
     document = report(task, result, tactile_type=tactile_kind)
     document["render"] = render_metadata(
         env.cfg,
@@ -104,6 +108,10 @@ def run_preview(
         )
     _print_report(task, headless, tactile_kind, document)
     return document
+
+
+def _episode_seed(task, seed):
+    return task.default_episode_seed if seed is None else seed
 
 
 def _print_report(

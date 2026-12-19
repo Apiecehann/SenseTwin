@@ -14,6 +14,7 @@ from .benchmark_scripted import controller_step, outcome, set_context
 from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
 from .harness_io import Mp4PipeWriter
+from .harness_profile import stage
 from sensetwin.envs.sensed import read_sensed
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
@@ -33,6 +34,7 @@ from sensetwin.envs.sim2real_bench.harness_observer import (
     read_observer,
     read_tactile,
     write_montage,
+    write_views,
 )
 from sensetwin.envs.sim2real_bench.harness_state import PreviewState
 
@@ -53,12 +55,13 @@ def execute_preview(
     max_steps: int | None,
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and returns its outcome buffers."""
-    env.reset(seed=int(seed or 0), env_ids=[0])
-    ctx = prepare_script(env, headless)
-    controller = task.controller_factory(ctx)
-    ready = bool(getattr(ctx, "tabletop_ready", False))
-    env.settle(8, render=ready and not headless)
-    env.enable_contact_audio()
+    with stage("reset"):
+        env.reset(seed=int(seed or 0), env_ids=[0])
+        ctx = prepare_script(env, headless)
+        controller = task.controller_factory(ctx)
+        ready = bool(getattr(ctx, "tabletop_ready", False))
+        env.settle(8, render=ready and not headless)
+        env.enable_contact_audio()
     audit = EpisodeAudit(ctx)
     steps = total_steps(task, max_steps)
     writer = make_writer(output, layout, headless)
@@ -96,7 +99,8 @@ def execute_preview(
     success = audit.finish(success, metrics)
     state.total_steps = len(state.times)
     state.friction = env.drain_contact_work()
-    state.finish(output, task, ctx.custom_events)
+    with stage("driver_save"):
+        state.finish(output, task, ctx.custom_events)
     _save_automatic_contacts(env, output)
     return {
         "success": bool(success),
@@ -109,7 +113,7 @@ def execute_preview(
 def _open_views(state, outputs, observer, layout, output, ready, env, specs):
     if state.writer is None:
         return
-    outputs.callback(state.writer.close)
+    outputs.callback(close_writer, state.writer)
     state.view_writers = {}
     order = _view_order(observer)
     width, height = layout.tile_width, layout.tile_height
@@ -117,11 +121,14 @@ def _open_views(state, outputs, observer, layout, output, ready, env, specs):
     state.camera_strip = Mp4PipeWriter(
         output / "multiview_preview.mp4", width * len(order), height,
     )
-    outputs.callback(state.camera_strip.close)
+    outputs.callback(close_writer, state.camera_strip)
     if ready:
-        read_sensed(env, specs)
-        frames = read_observer(env, observer, env.cfg.benchmark_render)
-        _save_initial(frames, order, output)
+        with stage("initial_sensed"):
+            read_sensed(env, specs)
+        with stage("initial_observer"):
+            frames = read_observer(env, observer, env.cfg.benchmark_render)
+        with stage("initial_diagnostics"):
+            _save_initial(frames, order, output)
         state.ready_frames = frames
 
 
@@ -131,7 +138,7 @@ def _open_streams(order, output, width, height, state, outputs):
         path = output / f"{label}_{width}x{height}.mp4"
         stream = Mp4PipeWriter(path, width, height)
         state.view_writers[view] = stream
-        outputs.callback(stream.close)
+        outputs.callback(close_writer, stream)
 
 
 def _view_order(observer):
@@ -174,22 +181,28 @@ def run_step(
     """Runs one control step and captures its artifacts."""
     if controller_step(controller, ctx):
         return True
-    env.advance(render=not headless)
-    impacts, slip = env.drain_contact_audio()
-    state.contact_impacts.extend(impacts)
-    pair, pads = force_peaks(env)
-    speed = object_speed(env, previous)
-    active = activity(ctx, max(pair.values(), default=0.0), speed, slip)
-    state.append_driver(
-        ctx,
-        pair=max(pair.values(), default=0.0),
-        speed=speed,
-        active=active,
-    )
+    with stage("advance"):
+        env.advance(render=not headless)
+    with stage("driver_sample"):
+        impacts, slip = env.drain_contact_audio()
+        state.contact_impacts.extend(impacts)
+        pair, pads = force_peaks(env)
+        speed = object_speed(env, previous)
+        active = activity(ctx, max(pair.values(), default=0.0), speed, slip)
+        state.append_driver(
+            ctx,
+            pair=max(pair.values(), default=0.0),
+            speed=speed,
+            active=active,
+        )
+    sensed = None
+    if specs is not None:
+        with stage("sensed"):
+            sensed = read_sensed(env, specs)
     capture_step(
         env,
         state,
-        read_sensed(env, specs) if specs is not None else None,
+        sensed,
         output,
         step,
         pair,
@@ -220,43 +233,28 @@ def capture_step(
     force = max(pair.values(), default=0.0)
     tactile = read_tactile(env, force, pads)
     if not headless and layout is not None and observer is not None:
-        frames = read_observer(env, observer, env.cfg.benchmark_render)
+        with stage("observer"):
+            frames = read_observer(env, observer, env.cfg.benchmark_render)
         write_montage(state, frames, tactile, layout)
-        _write_views(state, frames)
-    capture_visuals(
-        env,
-        state,
-        sensed,
-        output,
-        step,
-        pair=force,
-        pads=pads,
-        tactile=tactile,
-    )
-
-
-def _write_views(state, frames):
-    if state.writer is None:
-        return
-    # Keep the settled first pose aligned with the first driver sample.
-    if state.ready_frames is not None:
-        frames, state.ready_frames = state.ready_frames, frames
-    _write_strip(state, frames)
-
-
-def _write_strip(state, frames):
-    images = []
-    for view, stream in state.view_writers.items():
-        image = frames[view][..., :3]
-        stream.write(image)
-        images.append(image)
-    state.camera_strip.write(np.concatenate(images, axis=1))
+        write_views(state, frames)
+    with stage("diagnostics"):
+        capture_visuals(
+            env,
+            state,
+            sensed,
+            output,
+            step,
+            pair=force,
+            pads=pads,
+            tactile=tactile,
+        )
 
 
 def close_writer(writer: Any | None) -> None:
     """Closes the montage writer when the preview has one."""
     if writer is not None:
-        writer.close()
+        with stage("ffmpeg_close"):
+            writer.close()
 
 
 def write_presentation(
