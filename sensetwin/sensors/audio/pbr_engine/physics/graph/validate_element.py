@@ -20,7 +20,7 @@ from .validate_vector import validate_vector_traction
 _DRIVE_KINDS = frozenset({"solid", "shell", "cap"})
 _THICKNESS_KINDS = frozenset(
     {"plate", "shell", "cap", "thick_plate", "wall"})
-_RIGID_KINDS = frozenset({"plate", "solid"})
+_RIGID_KINDS = frozenset({"plate", "solid", "rod"})
 _OPTIONAL_SCALES = ("thickness_m", "modal_mass_kg", "section_area_m2")
 _BASIS_RULES = {
     "solid_basis": (("block", "sphere"), frozenset({"solid"})),
@@ -45,8 +45,7 @@ def _validate_element_properties(element: ElementSpec) -> None:
         raise AssemblySpecError(
             f"element {element.id!r}: unknown kind {element.kind!r}"
         )
-    if not element.material:
-        raise AssemblySpecError(f"element {element.id!r}: material is required")
+    _require(bool(element.material), element, "material is required")
     _validate_grain_axis(element)
 
 
@@ -228,7 +227,7 @@ def _validate_rigid_mass(element: ElementSpec) -> None:
 def _validate_basis_owner(element: ElementSpec) -> None:
     owned = not element.rigid_body or element.kind in _RIGID_KINDS
     _require(owned, element,
-             "only a plate or a solid carries rigid-body coordinates")
+             "only a plate, solid or vector rod carries rigid coordinates")
     _validate_rigid_mass(element)
 
 

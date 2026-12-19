@@ -209,13 +209,16 @@ def _sphere(face, rows):
     radius = face.dims[0]
     max_hz = max((frequency for _, frequency, _ in rows), default=1.0)
     nodes, weights = sphere_surface(radius, max_hz)
-    orders = [order[0] for order, _, _ in rows]
+    orders = [order for order, _, _ in rows]
     table = [(frequency, mass) for _, frequency, mass in rows]
 
     def shape(index, points):
+        if len(orders[index]) == 2:
+            from .modal.sphere import normal_shape
+            return normal_shape(orders[index][1], points / radius)
         x = np.clip(points[:, 2] / radius, -1.0, 1.0)
         return np.polynomial.legendre.legval(
-            x, [0.0] * orders[index] + [1.0])
+            x, [0.0] * orders[index][0] + [1.0])
 
     return SurfaceAperture(nodes, weights, table, shape)
 

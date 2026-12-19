@@ -116,6 +116,9 @@ def _torsion_value(face, point, radius: float) -> float:
 
 
 def _sphere_value(face, point, radius: float) -> float:
+    if len(face.order) == 2:
+        from .modal.sphere import normal_shape
+        return normal_shape(face.order[1], np.asarray(point) / face.dims[0])
     order = _order(face)
     norm = math.sqrt(point[0] ** 2 + point[1] ** 2 + point[2] ** 2)
     cosine = point[2] / norm if norm > 0.0 else 1.0

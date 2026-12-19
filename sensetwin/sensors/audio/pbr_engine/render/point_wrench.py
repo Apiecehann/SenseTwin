@@ -73,12 +73,22 @@ def _angular_rows(compiled, element, index, metadata=None):
     rows = compiled.radiation_source.blocks[index]
     if not element.vector_traction or len(rows) != len(inertia):
         raise ValueError("missing rigid vector coordinates")
+    if element.kind == "rod" or element.solid_basis == "sphere":
+        return _rim_rotation(element, rows, inertia)
     x, y, yaw = _rotation_lengths(element)
     return np.column_stack((
         -2 * rows[2] / (y * np.sqrt(inertia[2].value)),
         2 * rows[1] / (x * np.sqrt(inertia[1].value)),
         rows[5] / (yaw * np.sqrt(inertia[5].value)),
     ))
+
+
+def _rim_rotation(element, rows, inertia):
+    radius = element.dims_m[0]
+    if element.kind == "rod":
+        radius = element.dims_m[1] / 2
+    masses = np.array([v.value for v in inertia[3:6]])
+    return rows[3:6].T / (radius * np.sqrt(masses))
 
 
 def _rotation_lengths(element):
@@ -107,8 +117,18 @@ def _resolve(compiled, ref, motion):
     base = (origin, rotate_traction_map(mapping, axes),
             rotate_traction_map(angular, rotation))
     rows = compiled.radiation_source.blocks[index]
-    sample = sampler(element, port, rows, metadata, axes, rotation)
+    sample = _sampler(element, port, rows, metadata, axes, rotation)
     return base, sample
+
+
+def _sampler(element, port, rows, metadata, axes, rotation):
+    if element.kind == "rod":
+        from ..physics.graph.rod_vector import rod_sampler
+        return rod_sampler(element, port, rows, rotation)
+    if element.solid_basis == "sphere":
+        from ..physics.graph.sphere_vector import sphere_sampler
+        return sphere_sampler(element, port, rows, rotation, metadata[0])
+    return sampler(element, port, rows, metadata, axes, rotation)
 
 
 def _placement(motion, element, port):

@@ -14,13 +14,29 @@ def _require(condition: bool, element: ElementSpec, message: str) -> None:
 
 
 def validate_vector_traction(element: ElementSpec) -> None:
-    """Keep vector channels inside the rigid plate/block reduced model."""
+    """Dispatch physical traction by element geometry."""
     _require(isinstance(element.vector_traction, bool),
              element, "vector_traction must be boolean")
     if not element.vector_traction:
         _require((element.planform, element.boundary) != ("circular", "free"),
                  element, "free disk requires vector traction")
+        _require(not (element.kind == "rod" and element.rigid_body),
+                 element, "rigid rod requires vector traction")
         return
+    _geometry(element)
+
+
+def _geometry(element):
+    if element.kind == "rod":
+        from .validate_rod import validate_rod
+        return validate_rod(element)
+    if element.solid_basis == "sphere":
+        from .sphere_vector import validate_sphere
+        return validate_sphere(element)
+    _flat(element)
+
+
+def _flat(element):
     rigid = element.kind in {"plate", "solid"} and element.rigid_body
     _require(rigid, element, "vector traction needs a rigid plate or block")
     block = element.kind != "solid" or element.solid_basis == "block"

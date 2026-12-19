@@ -139,6 +139,9 @@ def _solid_aperture(spec: ElementSpec, faces, frequencies, masses):
 def build_solid(spec: ElementSpec) -> ComponentModel:
     """Compile a solid body into its bulk mode coordinates."""
     mat = resolve_si_material(spec.material)
+    if (spec.solid_basis, spec.vector_traction) == ("sphere", True):
+        from .sphere_vector import build_sphere
+        return build_sphere(spec, mat, _mass(mat, spec))
     if spec.solid_basis == "sphere":
         frequencies, labels, faces = _sphere_families(mat, spec.dims_m[0])
     else:
