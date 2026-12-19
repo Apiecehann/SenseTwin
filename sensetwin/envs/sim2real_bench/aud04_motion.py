@@ -10,6 +10,9 @@ from .aud04_assets import BLADE_TIP_X, BLADE_Z_OFFSET
 from .tac_01_fragile_chip import PLATE_FLOOR_Z
 from .task_kit import obj_pos, obj_quat_xyzw, quat_rotate_vec
 
+TIP_STANDOFF = 0.029
+DESCENT_STEP = 0.00082
+
 
 def _tcp(ctx):
     return ctx.servo.tool_pos()[0].detach().cpu().numpy()
@@ -26,10 +29,12 @@ def _seated(ctx):
     inverse = obj_quat_xyzw(ctx, "spatula") * [-1.0, -1.0, -1.0, 1.0]
     relative = obj_pos(ctx, "patty") - obj_pos(ctx, "spatula")
     x, y, z = quat_rotate_vec(inverse, relative)
+    # Keep the disc clear of the rear lip and the lower face over both
+    # tines. These are plan-view bounds, independent of solver overlap.
     return all(
         (
-            0.110 < x < 0.132,
-            abs(y) < 0.014,
+            0.0995 + 0.022 < x < 0.132,
+            abs(y) < 0.0185 - 0.016,
             BLADE_Z_OFFSET - 0.006 < z < BLADE_Z_OFFSET + 0.010,
         )
     )
@@ -53,7 +58,8 @@ class ScrapeMotion:
         tip_dz = -BLADE_TIP_X * math.sin(
             grazing_rad
         ) + BLADE_Z_OFFSET * math.cos(grazing_rad)
-        self.y_entry_handle = source[1] - 0.029 - tip_dy
+        self.entry = np.array([self.scrape_x, source[1] - TIP_STANDOFF])
+        self.y_entry_handle = self.entry[1] - tip_dy
         self.y_scoop_handle = source[1] + 0.0740 - tip_dy
         self.floor_handle_z = PLATE_FLOOR_Z - 0.015 - tip_dz + grasp_dz
 
@@ -84,7 +90,7 @@ class ScrapeMotion:
         if all((ctx.latched_handle_z is None, force >= 0.15, tcp[2] <= 0.105)):
             ctx.latch_z0 = float(tcp[2])
             ctx.glide_y = float(tcp[1])
-            ctx.latched_handle_z = ctx.latch_z0 - 0.00072
+            ctx.latched_handle_z = ctx.latch_z0
 
     def _advance_glide(self, ctx, force, tcp):
         if ctx.latched_handle_z is None:
@@ -111,11 +117,12 @@ class ScrapeMotion:
             ctx.scoop_ty = float(tcp[1])
 
     def touchdown_pos(self, ctx):
+        tcp = _tcp(ctx)
         if ctx.latched_handle_z is not None:
-            return _tcp(ctx)
-        return np.array(
-            [self.scrape_x, self.y_entry_handle, self.floor_handle_z]
-        )
+            return tcp
+        xy = tcp[:2] + self.entry - _tip(ctx)[:2]
+        height = max(self.floor_handle_z, tcp[2] - DESCENT_STEP)
+        return np.array([*xy, height])
 
     def glide_pos(self, ctx):
         tcp = _tcp(ctx)
@@ -147,7 +154,7 @@ class ScrapeMotion:
         return np.array([x, y + 0.005, 0.165])
 
 
-def _withdrawal(desired, trim):
+def _withdrawal(desired):
     start_step = None
     start_tip = None
 
@@ -155,7 +162,6 @@ def _withdrawal(desired, trim):
         nonlocal start_step, start_tip
         if start_step is None:
             start_step, start_tip = ctx.step_idx, tip.copy()
-            trim[2] = getattr(ctx, "setdown_trim_z", 0.0)
         # Blend off the placement pose continuously to avoid rocking the disc.
         fraction = min((ctx.step_idx - start_step) / 95.0, 1.0)
         blend = fraction**2 * (3.0 - 2.0 * fraction)
@@ -168,16 +174,14 @@ def place_blade_tip(plate, y_offset, tip_height, x_offset=0.0, withdraw=False):
     desired = np.array([plate[0] + x_offset, plate[1] + y_offset, tip_height])
     trim = np.zeros(3)
     waypoint = (
-        _withdrawal(desired, trim) if withdraw else lambda _ctx, _tip: desired
+        _withdrawal(desired) if withdraw else lambda _ctx, _tip: desired
     )
 
     def target(ctx):
         tip = _tip(ctx)
         error = waypoint(ctx, tip) - tip
-        if abs(error[2]) < 0.012:
+        if abs(error[2]) < 0.012 and ctx.phase != "set_on_target":
             trim[2] = np.clip(trim[2] + 0.10 * error[2], -0.006, 0.006)
-        if ctx.phase == "set_on_target":
-            ctx.setdown_trim_z = trim[2]
         return _tcp(ctx) + error + trim
 
     return target

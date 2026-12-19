@@ -6,7 +6,9 @@ import math
 
 from .aud04_assets import HANDLE_REST_Z
 from .aud04_scene import _spec
-from .aud04_motion import ScrapeMotion, place_blade_tip
+from .aud04_motion import (
+    DESCENT_STEP, TIP_STANDOFF, ScrapeMotion, place_blade_tip,
+)
 from .servos import top_down_franka
 from .tac_01_fragile_chip import PLATE_FLOOR_Z
 from .task_kit import FrankaWaypoint, FrankaWaypointController, poise_ready
@@ -112,10 +114,10 @@ def _pick_and_scrape(r_xy, r_pick, r_graze_y, motion):
             motion.touchdown_pos,
             r_graze_y,
             0.0022,
-            tol=0.003,
+            tol=1e-5,
             dwell=1,
             max_steps=280,
-            speed=0.00082,
+            speed=DESCENT_STEP,
         ),
         _waypoint(
             "scoop_slide_under",
@@ -197,13 +199,14 @@ def _place(t_xy, r_place):
             0.0022,
             tol=0.001,
             dwell=18,
-            max_steps=90,
-            speed=0.0028,
+            max_steps=280,
+            speed=DESCENT_STEP,
         ),
         _waypoint(
             "withdraw_blade",
             place_blade_tip(
-                t_xy, 0.0, PLATE_FLOOR_Z + 0.0010, -0.040, withdraw=True
+                t_xy, 0.0, PLATE_FLOOR_Z + 0.0010, -TIP_STANDOFF,
+                withdraw=True,
             ),
             r_place,
             0.0022,

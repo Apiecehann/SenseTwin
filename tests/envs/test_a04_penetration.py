@@ -260,3 +260,16 @@ def test_probe_distinguishes_lateral_and_axial_overlap():
     rows[1, 5] = 1
     with pytest.raises(AssertionError, match="loaded normal reversal"):
         _audit(rows, roles, 2, ["lift"])
+
+
+def test_rejects_seed_42_lift_even_without_simultaneous_plate_load():
+    # Two compressed contacts from the same preview substep. The deepest
+    # gap is lateral at the heel and must not mask the axial tine overlap.
+    roles = Roles((160, 161, 162), (125,), (79,), (101,), 28, .46)
+    t = 458 * 32 + 9
+    rows = np.array([
+        [t, 125, 160, -6.314228, 5.042995, -.058749],
+        [t, 125, 162, -.892337, 3.559136, -.995843],
+    ])
+    with pytest.raises(AssertionError, match="deep axial overlap"):
+        _audit(rows, roles, 32, ["scoop_clear_rim"] * 459)
