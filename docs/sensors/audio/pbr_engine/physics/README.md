@@ -363,3 +363,26 @@ flowchart LR
 ```
 
 The isolated friction event has no initial stored energy or external funding. Returned work reduces its remaining allowance. An unexplained deficit fails the event.
+
+## Joint event feasibility
+
+The independent CPU reference in `prefix_balance.py` tests a fixed drive at each completed physical substep. The caller supplies bound evidence and the corresponding interval differences from a shared modal trajectory, including silent decay for every bank. The caller keeps the last accepted state for retry. This reference neither solves for replacement forces nor changes live rendering.
+
+```mermaid
+flowchart LR
+    P[Core bound points] --> E[World and unordered shape pair]
+    T[Shared trajectory per bank] --> B[Storage change plus radiation and loss]
+    T --> W[Signed source work]
+    W --> B
+    W --> E
+    A[Direct air and closing contact storage] --> E
+    S[Previous clock and storage] --> B
+    S --> E
+    B --> C[Accept together or reject]
+    E --> C
+    C -->|accepted| S
+```
+
+Within an interaction, sum signed rigid work, signed modal work across both bodies and any robot or shared group, contact storage change and separate direct-air energy. Their sum must be nonpositive. The remainder dissipates immediately. A bank counts its own modal radiation once in its balance against signed source work. A negative source contribution represents work returned along that same physical port.
+
+For uncoupled normal and friction mechanisms, enforce the same inequality separately. Compression can enter normal storage or pay for impact once. Restitution draws on that storage or returned normal modal work. Sliding, rolling and spin share signed friction work. No additional impulse allowance enters either balance. The caller supplies physical closing normal storage for every current interaction and must release it by separation. A gap cannot pass contact storage into a recontact. Bank storage persists through gaps. Only bound active and zero-power points participate. The caller selects the current funding interval and supplies one aggregate per interaction per bank, including both ports when they share a bank.
