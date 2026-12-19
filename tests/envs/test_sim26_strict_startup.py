@@ -8,7 +8,8 @@ import pytest
 
 from sensetwin.envs.sim2real_bench import all_tasks, run_one, strict_audio
 from sensetwin.envs.sim2real_bench.aud01_liquid import Liquid
-from sensetwin.envs.sim2real_bench.aud05_strings import Drive
+from sensetwin.sensors.audio.audio_sensor import AUDIO_KIND
+from tests.envs.test_benchmark_audio_preview import _Sensor
 from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
 from sensetwin.envs.sim2real_bench.benchmark_scene import _entities
 
@@ -26,12 +27,11 @@ def water(task):
     )
 
 
-def check_source(task, scene):
-    ctx = NS(scene=scene)
+def check_source(task, scene, env):
+    ctx = NS(scene=scene, time_s=0., on_contact_substep=None)
     if "kettle" in scene:
         ctx.continuum_water = water(task)
-    strict_audio._require_source(ctx)
-    Drive(ctx, task.strict_calibration(ctx))
+    strict_audio.start(env, ctx, task)
 
 
 def check_setup(task):
@@ -39,18 +39,22 @@ def check_setup(task):
     sensors = {
         f"audio_{s.name}": NS(cfg=s) for s in cfg.sensors.audio_entries()
     }
-    strict_audio._sensor(NS(cfg=cfg, scene=sensors))
+    env = NS(cfg=cfg, scene=sensors)
+    sensor = _Sensor()
+    sensor.cfg = AUDIO_KIND.build(strict_audio._sensor(env).cfg)
+    env.scene["audio_mic"] = sensor
+    env.sim = NS(get_physics_step_count=lambda: 0)
     scene = _entities(task, 0)
     print(task.task_id, sorted(scene))
-    check_source(task, scene)
+    check_source(task, scene, env)
 
 
 def rejection(key):
     if key.startswith(("3d_", "tac_")):
         return "declare one observed Bench mic"
     return {
-        "aud_01": "entrainment",
-        "aud_03": "independent losses",
+        "aud_01": "supply LiquidCalibration",
+        "aud_03": "supply independent losses",
         "aud_05": "Instrument measurements",
     }.get(key[:6], "verified work")
 

@@ -14,11 +14,22 @@ def test_manifest():
     counts = Counter(row["suite"] for row in tasks)
     assert counts == {"General": 18, "Sonic": 26, "Sim": 26}
     assert len(report["compatibility_only"]) == 25
+    startup = {row["task_id"]: row["startup"] for row in tasks}
+    ready = [key for key, check in startup.items() if not check["blockers"]]
+    assert ready == ["SenseTwin-Sonic-Collide-v0"]
+    scrape = startup["aud_04_spatula_scrape"]
+    assert scrape["blockers"] == ["Quarantined"]
+    assert "solver points" in startup["aud_03_shake_classify_canister"][
+        "required"
+    ]
     for row in tasks:
         _check_row(row)
 
 
 def _check_row(row):
+    assert row["physical_acceptance"] == "unverified"
+    if row["cpu_fixture"]:
+        assert (audit.ROOT / row["cpu_fixture"]).is_file()
     assert row["episode"] == "untested"
     assert row["primary_check"]
     assert row["configuration"]

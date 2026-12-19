@@ -100,8 +100,11 @@ def _record_successful_attempt(
     env: Any, writer: Any, task: Any, result: dict[str, Any], *,
     index: int, driver_dir: Path, out_dir: Path, tactile_type: str,
 ) -> None:
+    from .collector_record import checked_recording
+
     strict_audio.save(
-        result.get("recording"), driver_dir / f"ep_{index:04d}_strict.npz",
+        checked_recording(task, result),
+        driver_dir / f"ep_{index:04d}_strict.npz",
     )
     _save_automatic_contacts(env, driver_dir, index)
     _record_result(

@@ -152,6 +152,8 @@ flowchart LR
     Archive -->|Successful collection| Dataset
 ```
 
+Calibration must bind successfully before the first microphone publication. A successful strict collection requires a replayable recording even when the HDF5 writer is disabled. Fill replay accepts a transfer only in the control interval where its solver step ended.
+
 The capture covers the actual completed control intervals, including headless runs. The strict recording contains raw pressure, observed patches and the original model evidence. Verify it with `strict_recording.replay` before use. Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
 
 A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. A03 binds verified solver points and requires independent losses for the measured fill work. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.

@@ -31,7 +31,7 @@ def record_success(
     capture = result["capture"]
     impacts = result["impacts"]
     impulses = impulse_payload(result["events"], impacts)
-    recording = result.get("recording")
+    recording = checked_recording(task, result)
     if recording is not None:
         capture.contract = dict(capture.contract, strict_receiver=True)
         audio = recording.patches
@@ -53,9 +53,21 @@ def record_success(
     _write_visuals(capture, out_dir, index)
 
 
-def _legacy_audio(task, result, impulses):
+def checked_recording(task, result):
+    recording = result.get("recording")
     if getattr(task, "strict_calibration", None) is not None:
+        _check_frames(recording, result)
+    return recording
+
+
+def _check_frames(recording, result):
+    if recording is None:
         raise ValueError("missing strict recording")
+    if len(recording.patches) != len(result["times"]):
+        raise ValueError("incomplete strict recording")
+
+
+def _legacy_audio(task, result, impulses):
     return synthesize_fast_audio_mel(
         task.audio_meta,
         impulses,

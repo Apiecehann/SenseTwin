@@ -4,7 +4,9 @@
 
 The [general and Sonic registry](../../../../sensetwin/envs/registry.py) supplies 18 general and 26 Sonic tasks. The [Sim-26 registry](../../../../sensetwin/envs/sim2real_bench/sim26_registry.py) adds 26. The [historical collection](../../../../sensetwin/envs/sim2real_bench/__init__.py) contains 27 entries. Sim-26 takes precedence for `3d_02_hang_mug` and `aud_01_blind_pouring`, leaving 25 compatibility lookups. Counting the union would overstate the target by 25.
 
-Each row names the first physical evidence to inspect, inferred from task intent. Every formal task also needs material, contact, robot or actuator where present, propagation and receiver checks. A row records scope only. The [collection gate](../../../../scripts/collect_args.py) admits explicit generic PBR only for Sonic Collide. The other 43 generic tasks lack that route. Sim-26 uses its own runner. No row has complete end-to-end physical acceptance recorded here.
+Run `python -m scripts.audit_acoustic_tasks report.json` to compare default contact inputs with explicit startup evidence. The report joins generic capability checks and documented Bench setup results by task. CPU fixture paths identify synthetic tests. Each task still requires independent physical validation. The episode field describes what the audit itself runs.
+
+Each row names the first physical evidence to inspect, inferred from task intent. Every formal task also needs material, contact, robot or actuator where present, propagation and receiver checks. A row records scope only. With current default assets and sensors, only Sonic Collide passes the [generic collection startup gate](../../../../scripts/collect_args.py) for explicit PBR. This gate evaluates capabilities, so additional measured configurations can qualify. Sim-26 uses its own runner. No row has complete end-to-end physical acceptance recorded here.
 
 | Suite | Primary check | Registered IDs |
 |---|---|---|
@@ -51,7 +53,7 @@ All 43 rejected configurations lack observed PBR microphones with poses. The add
 | Declared materials for both procedural cuboids | - | Slide, Spin |
 | Cuboid materials and acoustic bindings for static ridges | - | Scrape |
 | Sphere traction and material models | - | Bounce, Roll, RollRamp |
-| Free-edge disc bending and traction | - | Place |
+| Glazed disc geometry, material and load binding | - | Place |
 | Rigid specimen USD binding | — | Stir |
 | Local traction and slip history | — | Latch, Peel, SheetCrumple, SheetDrag, SheetFold, SheetRub, SoftCompress, SoftStretch, SoftTwist, Tear, Wipe |
 | Striker and fixture rail models | — | Tap |
@@ -61,7 +63,7 @@ For the six tasks in the last row, the test separately checks both USD assets ag
 
 The [cuboid tests](../../../../tests/sensors/audio/test_rigid_cuboids.py) use Slide geometry with synthetic hardwood and aluminum stocks, compatible masses and a kinematic support. The collector resolves the stereo rig. Synthetic recorder labels and robot geometry exercise the observer and all six independent groups compile on the CPU. This leaves the unmodified Slide task unqualified. Mass and friction alone cannot establish an elastic response or damping.
 
-The [vector traction validator](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/validate_vector.py) excludes spheres and cylindrical rods. RollRamp also needs the kinematic ramp binding. The glazed Place disc is free while circular plate traction requires a clamped or simply supported edge.
+The [vector traction validator](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/validate_vector.py) excludes spheres and cylindrical rods. RollRamp also needs the kinematic ramp binding. The [free-edge circular thin plate](../../../../sensetwin/sensors/audio/pbr_engine/physics/modal/free_disk.py) supports vector point and whole-face traction. Place still needs verified disc geometry, material properties and scene loads bound to that model.
 
 Collide retains its diagnostic [steel and hardwood presets](../../../../sensetwin/envs/audio_motion/rigid_graphs.py) at [7800 and 720 kg/m³](../../../../sensetwin/sensors/audio/pbr_engine/material/si/catalog.py). The [authored metal and wood](../../../../sensetwin/content/audio_geometry/collide.py) are 2700 and 650 kg/m³. Reproducing the run does not validate these presets.
 
@@ -84,9 +86,9 @@ The links below locate the closest available evidence. A gap means the inspected
 | Material and contact | [Authored presets](../../../../sensetwin/sensors/audio/pbr_engine/material/preset/catalog.py) give density, modulus, damping and friction. [Plate calibration](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/plate_calibration.py) applies fixture profiles. | Trace each specimen, finish and pair to a measurement or applicable publication with units and conditions. Check force, slip, rolling, spin and losses under held-out loads. Direct air excitation needs its own pressure and work evidence. |
 | Assembly | [Assembly graph](physics/assembly_graph.md) describes structural coupling. | Check distributed load, port work and opening times against resolved contact histories. A static preload alone cannot identify dynamic separation or air pumping. |
 | Deformation | [Soft tasks](../../../../sensetwin/envs/audio_soft/mdp.py) and [sheet models](render/README.md) provide motion and material priors. | Establish local Wipe traction and slip, final distributed loads, strain history, fold or fracture energy and onset against instrumented specimens. |
-| Fluid and bubbles | [A01 surface](../../../../sensetwin/envs/sim2real_bench/aud01_water_surface.py) and [solver tables](../../../../sensetwin/sensors/audio/pbr_engine/data/sim_calibration_tables.json) provide simulated motion and solver response. [Statistical voices](render/physics.md) model bubble sound. | Reconcile prefill and transported volume first. Across held-out impact speeds and depths measure entrained volume, radius distribution, event rate and band energy. Check splash and continuous noise share one power budget. Solver calibration alone cannot set acoustic amplitudes. |
-| Particles | [Sonic contents](../../../../sensetwin/envs/audio_contents/env.py) selects granular motion. [A03](../../../../sensetwin/envs/sim2real_bench/aud03_sorting.py) uses empty, sand and bead classes with scripted emission. | Measure size distribution, fill mass, restitution and wall friction. Compare wall impulse, dissipation, event rate and spectrum on unseen trajectories, including an empty control. Check individual pill and bead impacts separately from bulk sand. Class-driven loudness cannot validate sorting. |
-| Instrument | [A05](../../../../sensetwin/envs/sim2real_bench/aud05_tuning.py) emits a fixed pluck allowance. The [guitar preset](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/presets.py) supplies a coupled body model. | Obtain ukulele geometry, string tension, pluck force and displacement, tuning work, bridge mobility, cavity modes and intrinsic losses. Compare pitch, decay and directional radiation independently. Separate radiation from measured total damping. |
+| Fluid and bubbles | [A01 liquid](../../../../sensetwin/envs/sim2real_bench/aud01_liquid.py) supplies particle motion. Its [surface](../../../../sensetwin/envs/sim2real_bench/aud01_water_surface.py) is a read-only view. The [liquid adapter](../../../../sensetwin/envs/sim2real_bench/aud01_adapter.py) requires independent interval measurements. The [solver tables](../../../../sensetwin/sensors/audio/pbr_engine/data/sim_calibration_tables.json) provide solver response. [Statistical voices](render/physics.md) model bubble sound. | Reconcile prefill and transported volume first. Across held-out impact speeds and depths measure entrained volume, radius distribution, event rate and band energy. Check splash and continuous noise share one power budget. Solver calibration alone cannot set acoustic amplitudes. |
+| Particles | [Sonic contents](../../../../sensetwin/envs/audio_contents/env.py) selects granular motion. [A03](../../../../sensetwin/envs/sim2real_bench/aud03_sorting.py) uses empty shells, sand parcels and resolved beads. [Strict fill audio](../../../envs/sim2real_bench/aud03.md#measured-fill-audio) requires verified solver loads and external loss measurements. | Measure size distribution, fill mass, restitution and wall friction. Compare wall impulse, dissipation, event rate and spectrum on unseen trajectories, including an empty control. Check individual pill and bead impacts separately from bulk sand. Class-driven loudness cannot validate sorting. |
+| Instrument | [A05](../../../../sensetwin/envs/sim2real_bench/aud05_tuning.py) uses pluck observations for tuning. [Strict string audio](../../../envs/sim2real_bench/aud05.md#measured-string-audio) needs an independently calibrated instrument. The [guitar preset](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/presets.py) supplies a coupled body model. | Obtain ukulele geometry, string tension, pluck force and displacement, tuning work, bridge mobility, cavity modes and intrinsic losses. Compare pitch, decay and directional radiation independently. Separate radiation from measured total damping. |
 | Robot and powered tools | [Action handling](../../../../sensetwin/envs/sim2real_bench/benchmark_actions.py) supplies drive context. | Match actuator, transmission and tool models to electrical input, shaft power, load and speed. Measure idle and loaded spectra and vibration transfer separately from contact reaction. Joint speed alone leaves supplied energy unknown. |
 | Space | [Listener model](physics/listener.md) and [spatial tests](../../../../tests/sensors/pbr_engine/test_spatial_render.py) cover direct projection. | Obtain source directivity and surface responses by band. Compare free-field and single-wall impulse responses for arrival, gain, phase and duplicate paths before room decay and crossover tests. |
 | Microphone | [Pose contract](../../../../sensetwin/sensors/audio/pbr_engine/core/microphone.py) and [Sim audio fixture](../../../../sensetwin/envs/sim2real_bench/sim26_tasks_audio.py) locate the receiver. | Independently calibrate sensitivity, gain, phase, latency, polar response by frequency and noise for the recorded device. Check source power remains unchanged with receiver count and gain. |
@@ -99,15 +101,16 @@ The links below locate the closest available evidence. A gap means the inspected
 
 ## Sim-26 strict startup
 
-Run `python -m pytest -q -s tests/envs/test_sim26_strict_startup.py` for the CPU admission checks against the [Bench entry point](../../../../sensetwin/envs/sim2real_bench/run_one.py) at `56a3dfda`. Bare `--strict-audio` requires a factory argument on every task. A second check supplies a test factory returning no measurements to inspect independent prerequisites. It checks receiver declarations before source binding to isolate configuration gaps. The live runner binds after settling and checks sources first.
+Run `python -m pytest -q -s tests/envs/test_sim26_strict_startup.py` for the CPU admission checks against the [Bench entry point](../../../../sensetwin/envs/sim2real_bench/run_one.py). Bare `--strict-audio` requires a factory argument on every task. A second check supplies a test factory returning no measurements to inspect independent prerequisites. It checks receiver declarations before calling the strict startup path to isolate configuration gaps. The live runner binds after settling and checks sources first.
 
 ```mermaid
 flowchart LR
     R[26 official tasks] --> C[Resolve strict configuration]
     C --> M[16 missing observed microphone]
     C --> S[10 variant zero scenes with microphone]
-    S --> L[Water and canister losses missing]
-    S --> P[7 without supported source binding]
+    S --> L[Liquid and fill adapters reject missing measurements]
+    S --> P[6 unsupported sources]
+    S --> Q[A04 quarantined]
     S --> I[Ukulele lacks measured instrument]
 ```
 
@@ -131,10 +134,10 @@ The table uses the track and number from each registered ID. The last column ide
 | tac_06 | No observed mic | Slider and pouch coupling beyond jaw load |
 | tac_07 | No observed mic | Lid damping beyond tray and table support |
 | tac_08 | No observed mic | Closure torque and thread losses |
-| aud_01 | Liquid binding | Wall and surface dissipation, crossings and entrainment from the CPU liquid initialized with seed 42 |
+| aud_01 | Missing liquid calibration | Wall and surface dissipation, crossings and entrainment from the CPU liquid initialized with seed 42 |
 | aud_02 | Source binding | Resolve each of six capsule impacts and steel cup radiation |
-| aud_03 | Fill binding | Separate sand and bead transfers, losses and wall response |
-| aud_04 | Source binding | Blade slip work and plate passivity |
+| aud_03 | Missing fill calibration | Verified solver points, independent sand and bead losses and measured shell response |
+| aud_04 | Quarantined | Blade slip work and plate passivity |
 | aud_05 | Missing instrument | Settled strings, shaft tension, blade, body and cavity losses and exterior response |
 | omni_01 | Source binding | Loaded driver power and screw work |
 | omni_02 | Source binding | Module insertion forces and latch release |

@@ -41,6 +41,7 @@ def test_disabled_and_missing():
     env = environment(ctx)
     with pytest.raises(ValueError, match="Instrument"):
         strict_audio.start(env, ctx, selected)
+    assert not vars(ctx.scene["audio_mic"]._data)
     env.cfg.sensors.audio_observe = ()
     with pytest.raises(ValueError, match="observed"):
         strict_audio.start(env, ctx, selected)
@@ -143,6 +144,21 @@ def test_collect_uses_receiver(recording, tmp_path, monkeypatch):
         collector_record.record_success(
             None, task, result, index=0, control_hz=30,
             driver_dir=tmp_path, out_dir=tmp_path, tactile_type="none",
+        )
+
+
+def test_missing_driver_without_writer(tmp_path, recording):
+    from sensetwin.envs.sim2real_bench import collector_runtime
+
+    task = strict_audio.configure(tuning(), calibration)
+    with pytest.raises(ValueError, match="missing strict recording"):
+        collector_runtime._record_successful_attempt(
+            None, None, task, {}, index=0, driver_dir=tmp_path,
+            out_dir=tmp_path, tactile_type="none",
+        )
+    with pytest.raises(ValueError, match="incomplete strict recording"):
+        collector_record.checked_recording(
+            task, dict(recording=recording, times=[]),
         )
 
 

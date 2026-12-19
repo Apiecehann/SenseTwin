@@ -83,7 +83,26 @@ def _contact_gaps(inputs):
         yield "no shared acoustic member in shape and body maps"
 
 
-def _task(key, suite, check):
+def _bench_checks(document):
+    rows = re.findall(
+        r"^\| (\w+_\d{2}) \| ([^|]+) \| ([^|]+) \|$",
+        document, re.MULTILINE,
+    )
+    return {key: (gap, evidence) for key, gap, evidence in rows}
+
+
+def _startup(cfg, key, bench):
+    from sensetwin.envs import rigid_audio
+
+    if key in bench:
+        gap, evidence = bench[key]
+        return dict(source="Sim-26 strict startup", blockers=[gap],
+                    required=evidence)
+    gaps = rigid_audio.capability_gaps(cfg)
+    return dict(source="generic PBR declarations", blockers=gaps)
+
+
+def _task(key, suite, check, bench):
     cfg = registry.load_cfg(key)()
     inputs = _observability(cfg)
     missing = list(_blockers(inputs))
@@ -97,8 +116,22 @@ def _task(key, suite, check):
         "defaults": inputs,
         "default_status": "blocked" if missing else "needs_live_probe",
         "missing": missing,
+        "startup": _startup(cfg, key, bench),
+        "cpu_fixture": _fixture(key),
+        "physical_acceptance": "unverified",
         "episode": "untested",
     }
+
+
+def _fixture(key):
+    return {
+        "aud_01_blind_pouring": "tests/envs/test_a01_adapter.py",
+        "aud_03_shake_classify_canister": "tests/envs/test_a03_evidence.py",
+        "aud_05_bimanual_ukulele_tuning":
+            "tests/envs/test_benchmark_strict_audio.py",
+        "SenseTwin-Sonic-Slide-v0":
+            "tests/sensors/audio/test_rigid_cuboids.py",
+    }.get(key)
 
 
 def manifest():
@@ -110,8 +143,11 @@ def manifest():
         for suite, ids in suites.items()
     }
     legacy = sorted(priorities.pop("Legacy"))
+    rows = _bench_checks(document)
+    bench = {key: rows["_".join(key.split("_")[:2])]
+             for key in suites["Sim"]}
     tasks = [
-        _task(key, suite, checks[key])
+        _task(key, suite, checks[key], bench)
         for suite, checks in priorities.items()
         for key in sorted(checks)
     ]

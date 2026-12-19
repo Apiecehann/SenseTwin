@@ -89,6 +89,7 @@ def start(env, ctx, task):
     bind, owner = _binding(env, ctx, task)
     receiver = Receiver(env, _sensor(env))
     receiver.drive = bind(owner, factory(ctx), receiver.append)
+    receiver.sensor.publish_pressure_features(receiver.mel.patch)
     env._preview_audio = ctx.strict_receiver = receiver
     return True
 
@@ -125,7 +126,6 @@ class Receiver:
         self.observed = []
         cfg = sensor.cfg
         self.mel = CausalMel(cfg.n_mels, cfg.n_frames)
-        self.sensor.publish_pressure_features(self.mel.patch)
 
     def capture_runtime(self, env, batch, forces):
         env._append_work(forces)

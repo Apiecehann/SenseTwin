@@ -116,6 +116,8 @@ class Mixer:
         self.events = []
 
     def admit(self, point, measured):
+        require(self.stop < point.end_sample <= self.stop + WIDTH,
+                "fill transfer outside control interval")
         require(isinstance(measured, Measurement),
                 "missing independent losses")
         require(measured.identity == point.identity, "wrong loss identity")

@@ -74,6 +74,16 @@ def extract(s):
     return list(contacts(model, model.bind(), bind(s, 0, 2), 0))
 
 
+def test_wrong_interval():
+    from sensetwin.envs.sim2real_bench.aud03_acoustics import Mixer
+
+    mixer = Mixer(inventory(), calibration())
+    point = extract(summary())[0]
+    mixer.render()
+    with pytest.raises(ValueError, match="outside control interval"):
+        mixer.admit(point, calibration().measurements(point.identity))
+
+
 def test_projection():
     model = inventory()
     sand, bead = extract(summary())
