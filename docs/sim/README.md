@@ -48,7 +48,7 @@ On CUDA, the drain packs the count, sequence, both body-pose sets and all contac
 
 ## Acoustic pair-summary acquisition
 
-For rejected intervals, see [Invalid Newton contact normals](newton_contact_normals.md) for the meaning of the count, the known near-contact failure and the evidence needed to distinguish it from a loaded contact.
+At each solved substep the accumulator omits an exactly zero normal only when the matching MJWarp row proves the contact inactive and unconstrained with a zero frame and zero exported wrench. The omitted row contributes neither occupancy nor load. The substep clock still advances. [Invalid Newton contact normals](newton_contact_normals.md) defines the required evidence and rejection behavior. [Known upstream bugs](known_upstream_bugs.md) records the Newton near-contact investigation and how to evaluate a fix.
 
 The acoustic pair accumulator is split by responsibility. `newton_contact_accumulator.py` owns allocation, capture launches, destructive draining and reset. `newton_contact_accumulator_kernels.py` owns the Warp launch bodies and re-exports their fixed table schemas. Geometry and pre-step velocity helpers live in `newton_contact_accumulator_geometry.py`, exact occupancy in `newton_contact_accumulator_occupancy.py`, and positive-run scratch transitions in `newton_contact_accumulator_runs.py`. `newton_contact_accumulator_schema.py` owns table layouts; `newton_contact_accumulator_records.py` constructs immutable CPU records; `newton_contact_accumulator_validation.py` owns host validation; and `newton_contact_accumulator_staging.py` retains contiguous CUDA drain packing and pinned transfer. The accumulator module remains the public import boundary for the accumulator and its records.
 

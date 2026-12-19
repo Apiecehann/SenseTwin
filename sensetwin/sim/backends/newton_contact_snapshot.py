@@ -9,16 +9,11 @@ import warp as wp
 from sensetwin.sim.upstream import resolve_symbol
 from . import newton_contact_snapshot_kernels as snapshot_kernels
 from .newton_contact_accumulator import PairAcousticAccumulator
+from .newton_contact_inactivity import solver_evidence
 from .newton_contact_snapshot_records import (
-    Point,
-    ControlContactSample,
-    ControlBodyPose,
-    ControlContactBatch,
+    Point, ControlContactSample, ControlBodyPose, ControlContactBatch,
     checked_capture as _checked_capture,
-    _checked_clock,
-    _sample,
-    _contact_body_ids,
-    _pose,
+    _checked_clock, _sample, _contact_body_ids, _pose,
 )
 
 _CONTACT_SPECS = snapshot_kernels.CONTACT_SPECS
@@ -133,7 +128,7 @@ class LatestContactRecorder:
         self._pre_step_state.body_q = self.contact_body_q
         self._pre_step_state.body_qd = self.contact_body_qd
 
-    def capture(self, contacts, state_pre, dt):
+    def capture(self, contacts, state_pre, dt, **capture_options):
         """Refresh the device snapshot after one solved solver substep."""
         if not self.ready:
             return
@@ -143,7 +138,7 @@ class LatestContactRecorder:
             wp.copy(self.contact_body_qd, state_pre.body_qd)
         self._launch(contacts)
         self._acoustic_accumulator.capture(
-            contacts, state_pre, None, dt)
+            contacts, state_pre, None, dt, **capture_options)
 
     def _launch(self, contacts):
         inputs = [
@@ -212,7 +207,8 @@ class LatestContactRecorder:
             {name: _cpu(array) for name, array in self._arrays.items()},
         )
 
-    def _batch(self, samples, sequence, contact_q, event_q, time_s, duration_s):
+    def _batch(self, samples, sequence, contact_q, event_q, time_s,
+               duration_s):
         body_world = self._body_world_cpu
         body_ids = _contact_body_ids(samples)
         contact_poses = tuple(
@@ -280,7 +276,9 @@ def capture_solved_contacts(state_pre, dt, *, solver=None):
     state_pre = _capture_state(recorder, state_pre)
     solver = solver or _rigid_solver(manager)
     solver.update_contacts(recorder.solved, state_pre)
-    recorder.capture(recorder.solved, state_pre, dt)
+    evidence = solver_evidence(solver)
+    options = {} if evidence is None else dict(evidence=evidence)
+    recorder.capture(recorder.solved, state_pre, dt, **options)
 
 
 def _capture_state(recorder, state_pre):

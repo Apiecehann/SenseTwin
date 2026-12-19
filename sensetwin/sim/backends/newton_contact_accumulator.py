@@ -108,11 +108,12 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
                 self.device, self.pair_capacity, self.impact_run_capacity)
         return None
 
-    def capture(self, contacts, state_pre, substep_index=None, dt=0.0):
+    def capture(self, contacts, state_pre, substep_index=None, dt=0.0,
+                *, evidence=None):
         """Capture the next device substep or an explicit sparse index."""
         self._check_capture(contacts, state_pre, substep_index, dt)
         self._launch_begin(contacts, substep_index, dt)
-        self._launch_rows(contacts, state_pre, dt)
+        self._launch_rows(contacts, state_pre, dt, evidence)
         if self.capture_substeps:
             self._record_substep_pairs(contacts, state_pre, dt)
         self._launch_finish(contacts, state_pre, dt)

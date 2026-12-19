@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import warp as wp
 
-from .newton_contact_accumulator_geometry import (
-    _canonical_row, _record_invalid_normal,
-)
+from .newton_contact_accumulator_geometry import _canonical_row
 from .newton_contact_accumulator_occupancy import (
     _finish_absent, _finish_occupied,
 )
@@ -16,6 +14,7 @@ from .newton_contact_accumulator_schema import (
 )
 from .newton_contact_accumulator_staging import _find_or_insert
 from .newton_contact_accumulator_work import mean_speeds, point_evidence
+from .newton_contact_inactivity import SolverEvidence, check_invalid
 
 
 @wp.kernel(enable_backward=False)
@@ -55,7 +54,8 @@ def accumulate_pair_rows(
     overflowed: I32, dropped_rows: I32, out_substep_impulse: F32,
     invalid_count: I32, invalid_row: I32, invalid_world: I32,
     invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
-    com: V3, out_world: I32, out_shape0: I32, out_shape1: I32,
+    com: V3, evidence: SolverEvidence,
+    out_world: I32, out_shape0: I32, out_shape1: I32,
     tangent: V3, work: V3, weighted: V3, first_positive_row: I32,
 ):
     i = wp.tid()
@@ -63,8 +63,9 @@ def accumulate_pair_rows(
         i, count[0], shapes_a, shapes_b, points_a, points_b, normals,
         forces, shape_body, shape_world, body_q)
     if a < 0:
-        _record_invalid_normal(
-            i, count[0], normals[i], shapes_a, shapes_b, shape_world,
+        check_invalid(
+            evidence, i, count[0], normals[i], forces[i],
+            shapes_a, shapes_b, shape_world,
             invalid_count, invalid_row, invalid_world,
             invalid_shape0, invalid_shape1, invalid_normal)
         return

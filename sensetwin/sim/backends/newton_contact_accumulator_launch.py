@@ -3,6 +3,7 @@ import warp as wp
 
 from . import newton_contact_accumulator_kernels as kernels
 from .newton_contact_accumulator_schema import INVALID_NORMAL_FIELDS
+from .newton_contact_inactivity import launch_evidence
 
 _NEXT_DEVICE_SUBSTEP = -1
 
@@ -22,7 +23,7 @@ class CaptureLaunchMixin:
             device=self.device,
         )
 
-    def _launch_rows(self, contacts, state_pre, dt):
+    def _launch_rows(self, contacts, state_pre, dt, evidence):
         arrays = self._arrays
         inputs = [
             contacts.rigid_contact_count, contacts.rigid_contact_shape0,
@@ -35,6 +36,7 @@ class CaptureLaunchMixin:
             self._substep_impulse,
             *(self._drain_arrays[name] for name in INVALID_NORMAL_FIELDS),
             self.body_com,
+            launch_evidence(evidence, self.device, contacts.rigid_contact_max),
         ]
         outputs = [
             arrays["world"], arrays["shape0"], arrays["shape1"],
