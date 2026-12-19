@@ -43,7 +43,7 @@ flowchart LR
 
 ## Streaming finalization contract
 
-Every consumer uses `finalize_observation_render`. Fixed scene structure is checked before contact application. A non-automatic first-window preflight preserves the existing event-only replay contract; automatic mode defers active-excitation validation until contacts have been applied, so a legal quiet lead-in is accepted while a truly unexcited observation still fails. Nonfinite applied inputs fail before PCM commit.
+Every consumer uses `finalize_observation_render`. Finalization checks scene structure before applying contacts. Event-only replay requires excitation in the first window. Automatic replay accepts quiet lead-ins and fully silent recordings when measured evidence covers the observation. Missing evidence or nonfinite applied inputs prevent publication.
 
 Automatic finalization binds the actual contacts archive SHA-256 and its declared policy/code identities. Each invocation receives a distinct temporary telemetry root, removed after success or failure, so repeated renders can publish to the same output path without reusing diagnostic records. Contact cores and render tails cannot exceed the observation duration. The endpoint batch at `t=T` remains available to complete the last half-open core, but a new core starting at `T` is skipped.
 

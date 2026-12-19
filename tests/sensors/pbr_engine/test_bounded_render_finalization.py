@@ -4,9 +4,11 @@ from dataclasses import fields
 import hashlib
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from scipy.io import wavfile
 
 from sensetwin.learning.visualization import observation_reader, replay_audio
 from sensetwin.learning.visualization import render_driver
@@ -20,10 +22,10 @@ def _automatic_contacts(tmp_path, monkeypatch):
     path = tmp_path / "automatic_contacts.npz"
     path.write_bytes(b"recorded contacts")
     manifest = {"policy_hash": "policy", "code_hash": "code"}
-    reader = SimpleNamespace(manifest=manifest)
+    reader = SimpleNamespace(manifest=manifest, validate_for_replay=Mock())
     monkeypatch.setattr(automatic_contact_io, "open_automatic_contacts",
                         lambda _path: reader)
-    return path, manifest
+    return path, reader
 
 
 def _observe_without_apply(monkeypatch):
@@ -50,7 +52,7 @@ def _record_telemetry_roots(monkeypatch):
 def test_automatic_quiet_lead_in_is_legal_and_output_is_repeatable(
         tmp_path, monkeypatch):
     artifact = _artifact(tmp_path, observation())
-    automatic, contacts_manifest = _automatic_contacts(tmp_path, monkeypatch)
+    automatic, contacts = _automatic_contacts(tmp_path, monkeypatch)
     _observe_without_apply(monkeypatch)
     roots = _record_telemetry_roots(monkeypatch)
     renderer = FakeRenderer()
@@ -77,23 +79,48 @@ def test_automatic_quiet_lead_in_is_legal_and_output_is_repeatable(
     assert all(not root.exists() for root in roots)
     assert {path.name for path in tmp_path.iterdir()} == {
         artifact.name, automatic.name, out.name}
-    assert contacts_manifest == {"policy_hash": "policy", "code_hash": "code"}
+    assert contacts.manifest == {"policy_hash": "policy", "code_hash": "code"}
+    assert contacts.validate_for_replay.call_count == 2
+    contacts.validate_for_replay.assert_called_with(96000, 48000)
 
 
-def test_automatic_without_real_excitation_still_rejects(
-        tmp_path, monkeypatch):
+def test_automatic_silence_requires_measured_points(tmp_path):
+    from tests.sensors.audio.test_automatic_contact_archive import _archive
+
     source = observation()
     source.events.clear()
     artifact = _artifact(tmp_path, source)
-    automatic, _ = _automatic_contacts(tmp_path, monkeypatch)
+    automatic, _, _ = _archive(tmp_path)
+    renderer = FakeRenderer()
+    out = tmp_path / "silent.wav"
+    with replay_audio.open_observation_artifact(artifact) as reader:
+        with pytest.raises(ValueError, match="point_stream.*recapture"):
+            replay_audio.render_replay_audio(
+                recording(), reader, out,
+                renderer=renderer, automatic=automatic)
+    assert not renderer.observations
+    assert not out.exists()
+
+
+def test_automatic_validated_silence_is_published(tmp_path, monkeypatch):
+    class QuietRenderer:
+        def render_stream_window(self, observation):
+            return np.zeros((2, observation.n_samples), dtype=np.float32), {}
+
+    source = observation()
+    source.events.clear()
+    artifact = _artifact(tmp_path, source)
+    automatic, contacts = _automatic_contacts(tmp_path, monkeypatch)
     _observe_without_apply(monkeypatch)
     out = tmp_path / "silent.wav"
     with replay_audio.open_observation_artifact(artifact) as reader:
-        with pytest.raises(ValueError, match="no finite excitation"):
-            replay_audio.render_replay_audio(
-                recording(), reader, out,
-                renderer=FakeRenderer(), automatic=automatic)
-    assert not out.exists()
+        replay_audio.render_replay_audio(
+            recording(), reader, out,
+            renderer=QuietRenderer(), automatic=automatic)
+    contacts.validate_for_replay.assert_called_once_with(96000, 48000)
+    rate, pcm = wavfile.read(out)
+    assert rate == 48000 and pcm.shape == (96000, 2)
+    assert not pcm.any()
 
 
 def test_leading_silence_skip_requires_zero_drive_and_empty_state():
