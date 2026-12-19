@@ -70,6 +70,24 @@ def pending():
     return _prepare(LEFT, BANK, {A: Drive(DRIVE, ZERO)}, N, SR)
 
 
+def test_driven_empty_basis(native_lib):
+    empty = BankInput(MODES[:0], RADIATION[:0], REST[:, :0])
+    source = Drive(DRIVE[:0], ZERO[:0])
+    drives = {LEFT: {A: source}, RIGHT: {A: Drive(DRIVE, ZERO)}}
+    both = run(native_lib, {LEFT: empty, RIGHT: BANK}, drives)
+    claim = dict(both.banks)[LEFT]
+    assert claim.sources == ((A, (0., 0.)),)
+    assert claim.stored_j == claim.loss_j == claim.radiated_j == 0.
+    assert both.terminal[LEFT].shape == (2, 0)
+    assert np.any(both.terminal[RIGHT])
+    only = run(native_lib, {LEFT: empty}, {LEFT: drives[LEFT]})
+    assert only.banks == ((LEFT, claim),)
+    with pytest.raises(ValueError, match="sample rate"):
+        measure_shared(None, {LEFT: empty}, {}, samples=N, sample_rate=0.)
+    with pytest.raises(ValueError, match="shape"):
+        run(native_lib, {LEFT: empty}, {LEFT: drives[RIGHT]})
+
+
 @pytest.mark.parametrize("field,value", [
     ("n_sources", -1), ("initial", None), ("forces", None),
     ("terminal", None), ("prefixes", None), ("n_modes", 0),

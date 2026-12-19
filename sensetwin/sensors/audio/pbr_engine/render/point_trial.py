@@ -1,7 +1,7 @@
 """Detached fixed-history CPU trial over one absolute physics interval."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ulp
 
 import numpy as np
@@ -71,14 +71,32 @@ def _opening(step, basis, previous):
     terminal = previous.measurement.terminal
     initial = {k: transfer(previous.basis[k], c, terminal[k])
                for k, c in basis.items()}
-    return previous.state, initial
+    return _resume(previous.state, step.start_s), initial
+
+
+def _resume(state, start):
+    # Independent captures reconstruct their shared boundary differently.
+    if _sample(state.time_s) != _sample(start):
+        raise ValueError("discontinuous clock")
+    return replace(state, time_s=start)
 
 
 def _sample(time):
     index = round(SR * time)
-    if abs(time - index / SR) > 2 * ulp(time):
+    # Capture uses start + cumsum(dt). Use its absolute clock tolerance
+    # without scaling the allowed fraction of a sample with elapsed time.
+    if abs(time - index / SR) > 1e-10:
         raise ValueError("substep off absolute sample grid")
     return index
+
+
+def _span(data, step):
+    span = slice(_sample(step.start_s), _sample(step.end_s))
+    measured = data["duration_s"][step.substep_index]
+    duration = (span.stop - span.start) / SR
+    if duration <= 0 or not abs(measured - duration) <= 2 * ulp(duration):
+        raise ValueError("substep duration off absolute sample grid")
+    return span
 
 
 def _points(binding, step):
@@ -105,8 +123,7 @@ def _ordinal(increment, scenes, normals):
     return increment.point.ordinal
 
 
-def _projections(binding, step, rows, scenes, members, normals):
-    data = _points(binding, step)
+def _projections(binding, step, rows, scenes, members, normals, data):
     originals = original_rows(binding, rows)
     refs = _normal_refs(binding, step, scenes, normals)
     result, ports = {}, {}
@@ -185,12 +202,17 @@ class _Playback:
 def _verify(batch, basis, span, drives, initial, measurement):
     jobs = {
         k: _playback(c.bank, k, span, drives.get(k, {}), initial[k])
-        for k, c in basis.items()}
+        for k, c in basis.items() if len(c.bank.mass_kg)}
     if jobs:
         batch.run(jobs.values())
     for key, job in jobs.items():
         _compare(job, measurement.terminal[key])
-    return {key: job._audio_output for key, job in jobs.items()}
+    return _audio(jobs, basis, span)
+
+
+def _audio(jobs, basis, span):
+    return {k: jobs[k]._audio_output if k in jobs
+            else np.zeros(span.stop - span.start) for k in basis}
 
 
 def _compare(job, terminal):
@@ -208,13 +230,15 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None):
     step = binding.clock[index]
     if index != step.substep_index:
         raise ValueError("invalid substep index")
-    span = slice(_sample(step.start_s), _sample(step.end_s))
+    data = _points(binding, step)
+    span = _span(data, step)
     samples = span.stop - span.start
     basis, members = _inventory(scenes)
     state, initial = _opening(step, basis, previous)
     banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
                           initial[k]) for k, c in basis.items()}
-    projections = _projections(binding, step, rows, scenes, members, normals)
+    projections = _projections(
+        binding, step, rows, scenes, members, normals, data)
     drives = defaultdict(dict)
 
     def measure(loads):

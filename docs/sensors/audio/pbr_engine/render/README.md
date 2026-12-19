@@ -4,6 +4,8 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
+The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
+
 `point_trial.py` owns trial motion by world, group and member set. The [physics transfer](../physics/README.md#recompiled-modal-coordinates) must account for every bank, including undriven banks. A failed transfer leaves the last verified interval available for retry. An assembly change requiring a physical transition model remains unsupported.
 
 ```mermaid
@@ -22,8 +24,11 @@ The CPU adapter in `shared_work.py` evaluates a candidate interval independently
 
 ```mermaid
 flowchart LR
-    A[All bank states] --> J[One job per bank]
-    D[Interaction drives] --> J
+    A[All bank states] --> F[Validate modal dimensions]
+    D[Interaction drives] --> F
+    F -->|Retained modes| J[One job per bank]
+    F -->|Empty basis| Z[Empty motion and zero work per interaction]
+    Z --> V
     J --> N[Native batch]
     N -->|Input rejected| C[Check a known valid silent bank in isolation]
     C -->|Accepted| E[Keep original input error]

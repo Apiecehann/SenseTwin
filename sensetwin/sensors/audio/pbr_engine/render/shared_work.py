@@ -69,8 +69,16 @@ class _Pending:
     terminal: np.ndarray
 
 
+def _empty(drives, samples, initial, rate):
+    # Every projected drive and state has zero coordinates.
+    if not 0 < rate < np.inf:
+        raise ValueError("invalid sample rate")
+    rows = np.zeros((5 + 2 * len(drives), samples))
+    return _Pending(None, tuple(drives), 0., rows, initial.copy())
+
+
 def _prepare(key, bank, drives, samples, rate):
-    count = _count(len(bank.modes))
+    count = len(bank.modes)
     modes = _array(bank.modes, (count, 4))
     radiation = _array(bank.radiation, (count,))
     initial = _array(bank.initial, (2, count))
@@ -79,6 +87,9 @@ def _prepare(key, bank, drives, samples, rate):
     if sources:
         _count(sources)
         forces = _forces(key, drives, count, samples)
+    if not count:
+        return _empty(drives, samples, initial, rate)
+    _count(count)
     rows = np.full((5 + sources, samples), np.nan)
     terminal = np.full_like(initial, np.nan)
     job = make_job(
@@ -129,9 +140,9 @@ def _check_support(batch):
         ) from error
 
 
-def _submit(batch, pending):
+def _submit(batch, jobs):
     try:
-        batch.run(p.job for p in pending.values())
+        batch.run(jobs)
     except ValueError:
         if isinstance(batch, NativeBatch):
             _check_support(batch)
@@ -152,7 +163,8 @@ def measure_shared(
         key: _prepare(key, bank, drives.get(key, {}), samples, sample_rate)
         for key, bank in banks.items()
     }
-    if pending:
-        _submit(batch, pending)
+    jobs = [p.job for p in pending.values() if p.job is not None]
+    if jobs:
+        _submit(batch, jobs)
     claims = tuple((key, _claim(p)) for key, p in pending.items())
     return Measurement(claims, {k: p.terminal for k, p in pending.items()})

@@ -22,7 +22,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
 )
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.point_trial import (
-    Scene, fixed_step,
+    Scene, _sample, _span, fixed_step,
 )
 from test_native_parity import native_lib
 from test_traction_ports import _vector_scene
@@ -113,6 +113,25 @@ def test_shared_pairs_decay_and_absolute_span(native_lib, scene):
     assert second.span.start == first.span.stop
     assert not second.drives
     assert 0 < second.state.banks[0][1] < first.state.banks[0][1]
+
+
+def test_capture_roundoff_and_sample_gaps(native_lib, scene):
+    ends = np.cumsum(np.full(200, 1 / 6000))
+    assert list(map(_sample, ends)) == list(range(8, 1601, 8))
+    with pytest.raises(ValueError, match="sample grid"):
+        _sample(ends[-1] + .01 / 48000)
+    data = _data()
+    step = _bind(data, (_row(),)).clock[0]
+    data["duration_s"][0] += .01 / 48000
+    with pytest.raises(ValueError, match="duration"):
+        _span(data, step)
+    first = _run(native_lib, scene, _data())
+    end = first.state.time_s
+    shifted = replace(first.state, time_s=np.nextafter(end, 0.))
+    _run(native_lib, scene, _data(), previous=replace(first, state=shifted))
+    gap = replace(first.state, time_s=end - 1 / 48000)
+    with pytest.raises(ValueError, match="discontinuous"):
+        _run(native_lib, scene, _data(), previous=replace(first, state=gap))
 
 
 def test_reversed_and_independent_sources(native_lib, scene):
