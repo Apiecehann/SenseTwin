@@ -1,5 +1,21 @@
 # Physics compilation
 
+## Local soft response
+
+`soft_response.py` evolves one compliant patch per interaction. Its strain, unloading, slip and fracture drives are independent statistical bending responses. Separating friction from crumpling follows the distinction in [An, James and Marschner](https://research.cs.cornell.edu/Sound/cloth/). The following reduced model is a project approximation.
+
+```mermaid
+flowchart LR
+    Measurements[Completed local work and motion] --> Drives[Signed energy amplitudes]
+    Drives --> Modes[Rotate flexural state and exchange energy]
+    Modes --> Modes
+    Modes --> Loss[Intrinsic loss]
+    Modes --> Radiation[Radiated energy and signed amplitude]
+    Modes --> Ledger[Shared bank work]
+```
+
+Each branch carries two quadratures whose squared norm is stored energy. An orthogonal rotation advances the measured resonance. A second rotation couples the incoming square root of work through the intrinsic loss port, with the outgoing component dissipated. Piston resistance attenuates the remaining velocity component and the removed energy radiates. This preserves the energy sum even when a stroke opposes existing vibration. The interval must resolve the mode. The model assumes independent radiation channels and reports source amplitudes for [render admission](../render/README.md#local-soft-response).
+
 The [vented gap](air_pumping.md) supplies independent air storage, opening flow and pressure to the [render work check](../render/air_pumping.md).
 
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.

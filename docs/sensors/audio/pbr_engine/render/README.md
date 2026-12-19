@@ -1,5 +1,25 @@
 # Pressure rendering
 
+## Local soft response
+
+The producer assigns a vibration share of each point's dissipative sliding work. Other banks and friction-driven vents can use the remainder subject to the joint check. The uniform patch mode receives the signed projection across points, while opposing motion dissipates the unresolved share.
+
+`soft_response.py` admits a fixed patch's [mechanical response](../physics/README.md#local-soft-response) alongside existing banks and optional openings. Each interval supplies closing compression energy, signed local slip at each participating point, strain change and its measured vibration work. Slip draws only from dissipative sliding work. Positive sliding work remains a debit in the common check. Release draws at most the measured drop in compression storage. A fracture increment requires new crack area and independently measured released work. A fold alone never creates a tear.
+
+```mermaid
+flowchart LR
+    Step[Bound interval and patch measurements] --> Proposal[Soft bank and compression trial]
+    Proposal --> Check[Joint prefix admission]
+    Gap[Optional measured gap volumes] --> Check
+    Other[Other structural banks] --> Check
+    Check -->|accepted| Output[Independent source amplitudes and air pulses]
+    Check -->|accepted| Next[Carry patch, bank and air state]
+    Next --> Proposal
+    Check -->|infeasible| Reject[Discard entire proposal]
+```
+
+Online and replay consume the same chronological records. Separation requires prior unloading and allows free vibration and vent discharge. Without an opening, compression supplies no direct air sound. Source amplitudes represent signed square roots of interval joules, before listener projection. This interface assumes a fixed material, patch and resonance over the stream and independent evidence for incremental work, including any fracture release available after irreversible loss.
+
 The optional [vented gap](air_pumping.md) consumes [air pumping](../physics/air_pumping.md) increments alongside the fixed structural trial.
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
