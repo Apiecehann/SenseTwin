@@ -258,3 +258,29 @@ The legacy compiler's mode labels resolve through `physics/body/families.py`; ev
 - **Degenerate modes.** A repeated eigenvalue leaves the mode basis inside the subspace non-unique, so the per-mode complex gain can rotate within it. The total radiated power is the stable quantity; a symmetric assembly must not assume a unique per-mode phase.
 - **Signed gains.** The native kernel accepts a negative real or imaginary gain. The old non-negative validation was a velocity-only convention, not a physical constraint.
 - **A face without a bank.** The pluck's mount and base are non-resonant faces with no modal bank, so their level comes from the interface-coupling estimate and the aperture supplies only the phase. A synthetic click built directly in a render kernel (`_seated_face`) has neither a bank nor an aperture and stays an energy-consistent monopole.
+
+## Coupled exterior load
+
+The fixed exterior solver supplies one acoustic reaction and one coherent receiver field for prescribed structural and opening velocities.
+
+```mermaid
+flowchart LR
+  G[Fixed radiating patches and rigid obstacles] --> B[Exterior boundary integral]
+  W[Rigid side wall] --> B
+  B --> Z[Complex force impedance]
+  B --> H[Receiver pressure transfer]
+  P[Analytic baffled disk] --> Z
+  P --> H
+  Z --> F[Passive oscillator fit]
+  F --> A[Acoustic state]
+  M[Mechanical and cavity driver] -->|Outward speeds| A
+  A -->|Mean opposing pressure| M
+  A --> S[Stored energy and exported work]
+  M -->|Coherent velocity spectrum| H
+```
+
+Each port spans a uniform normal-speed region. An opening closes the acoustic mesh with a moving air patch. Subdivide it to resolve a nonuniform profile. The driver reverses the cavity inward speed, balances pressures and owns the shared velocity. It must remove any pre-existing radiation damping and exterior end correction for these ports. The field is an observation of the same work. Never charge receiver pressure or a separate opening loss to the ledger.
+
+Use the [Rayleigh integral and disk solution](https://www.comsol.com/model/baffled-piston-radiation-10137) for an infinite rigid baffle. A perpendicular rigid wall contributes an in-phase image to both load and receiver field. The [exterior Helmholtz integral](https://www.boundary-element-method.com/helmholtz/manual/chap5/chap5intro.htm) handles stationary closed shells, including scattering by rigid faces. The constant-element approximation requires outward, watertight convex components with resolved gaps. Refine the mesh and frequency sampling until the desired observable converges. Reject poor conditioning, unresolved wavelengths, excessive reciprocity error and nonpassive samples. Air is homogeneous and lossless. Moving meshes, porous boundaries and interior resonances of the integral equation are outside this model.
+
+Peak phasors use positive time phase. Half the real velocity-conjugate force product gives total average outgoing power, including interference. The runtime approximates that force law with damped oscillators with positive semidefinite coupling. Midpoint integration pairs interval speed with mean pressure, separating reversible near-field storage from irreversible export. Fit error constrains the matrix norms of impedance and resistance at the supplied samples. Near a cancellation null the relative error in a particular velocity pattern can be much larger. Use the full boundary solution to verify quiet patterns before relying on the fitted power. Check intermediate frequencies and temporal resolution before driving broadband motion. The frequency-domain field retains propagation phase independently of the load fit.

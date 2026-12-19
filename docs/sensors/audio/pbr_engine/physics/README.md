@@ -454,7 +454,7 @@ Incoming: render compiles plans from an observation, including measured preload 
 - [Engine architecture](../README.md)
 - [Physical models](physics.md)
 - [Listener evaluation](listener.md)
-- [Complex radiation](radiation.md)
+- [Complex radiation](radiation.md) and [coupled exterior load](radiation.md#coupled-exterior-load)
 - [One acoustic assumption](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)
 - [Contact groups](contact_groups.md)
