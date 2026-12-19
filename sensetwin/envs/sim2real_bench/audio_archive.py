@@ -18,6 +18,10 @@ from sensetwin.sensors.audio.automatic_contact_substep_io import (
     FIELD_ORDER, _validate_array,
 )
 
+from sensetwin.sensors.audio.automatic_contact_point_io import (
+    check_pairs,
+)
+from .audio_strike_evidence import model_inputs, pack, snapshot, unpack
 from .audio_preview import MIC, SR
 
 ARCHIVE = "bench_audio.zip"
@@ -30,9 +34,10 @@ def _header(env):
     name, = env.cfg.sensors.audio_observe
     steps = env.cfg.sim.physics.num_substeps * env.cfg.decimation
     return dict(
-        version=1, task=env.task.task_id, mic=name, listener=MIC,
+        version=2, task=env.task.task_id, mic=name, listener=MIC,
         sample_rate=SR, mel_shape=preview.session.mel.patch.shape,
         mass_kg=meta.mass_kg, material=meta.material,
+        observer_model=model_inputs(observer), advances=env.cfg.decimation,
         specs=observer.specs, substeps=steps,
         origin=preview.step * env.cfg.sim.dt,
         duration=env.cfg.sim.dt * env.cfg.decimation,
@@ -45,13 +50,15 @@ def _encode(batch, pressure, patch):
         stream, pressure=pressure, patch=patch,
         sequence_id=batch.capture_sequence,
         strikes=json.dumps([asdict(row) for row in batch.impacts]),
-        **batch.arrays,
+        **batch.arrays, **batch.samples,
         **{"point." + k: v for k, v in batch.contact_points.items()},
     )
     return stream.getvalue()
 
 
 def _clock(header, index, sequence):
+    if sequence != header["substeps"]:
+        raise ValueError("invalid Bench substep capture count")
     dt = header["duration"]
     return SimpleNamespace(
         sample_index=index, capture_sequence=sequence, dropped_samples=0,
@@ -70,6 +77,7 @@ def decode(payload, header, index):
         substeps=header["substeps"])
     batch.arrays = {name: fields[name] for name in FIELD_ORDER}
     _check_pairs(batch)
+    batch.samples = tuple(unpack(fields, header, index))
     batch.impacts = json.loads(fields["strikes"].item())
     batch.pressure = fields["pressure"]
     batch.patch = fields["patch"]
@@ -82,7 +90,13 @@ def _check_pairs(batch):
     if np.any(rows["sample_index"] != batch.sample_index):
         raise ValueError("Bench pair sample mismatch")
     _check_sequence(batch)
-    _check_times(rows, batch.contact_points)
+    points = batch.contact_points
+    _check_times(rows, points)
+    _check_duration(points, batch.duration_s)
+    if not np.array_equal(points.get("captured_counts"),
+                          points["point_count"]):
+        raise ValueError("Bench point counts disagree with capture")
+    check_pairs(points, rows)
 
 
 def _check_sequence(batch):
@@ -96,6 +110,12 @@ def _validate_rows(rows):
         _validate_array(name, values, count)
         if not np.isfinite(values).all():
             raise ValueError("nonfinite Bench pair evidence")
+
+
+def _check_duration(points, duration):
+    dt = points["duration_s"]
+    if not np.allclose(dt, duration / len(dt), atol=1e-10, rtol=0):
+        raise ValueError("Bench solver timestep mismatch")
 
 
 def _check_times(rows, points):
@@ -112,9 +132,14 @@ class AudioArchive:
 
     def __init__(self, env, output, outputs):
         self.header = _header(env)
+        self.samples = []
+        env._contact_audio_observer.record = self.record
         self.file = outputs.enter_context(ZipFile(output / ARCHIVE, "w"))
         self.index = 0
         self.pending = None
+
+    def record(self, time_s, motion, contacts):
+        self.samples.append(snapshot(time_s, motion, contacts))
 
     @property
     def start_s(self):
@@ -135,6 +160,8 @@ class AudioArchive:
         batch.contact_points = bound.contact_points
         _check_pairs(batch)
         batch.impacts = tuple(env._contact_audio_observer.events[0])
+        batch.samples = pack(self.samples, self.header)
+        self.samples.clear()
         self.pending = batch
 
     def write(self, pressure, sensed):

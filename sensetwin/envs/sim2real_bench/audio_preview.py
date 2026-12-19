@@ -102,6 +102,7 @@ class PreviewAudio:
 
     def __init__(self, env):
         _check_capture(env)
+        env._contact_audio_observer.strict = True
         name, = env.cfg.sensors.audio_observe
         self.sensor = env.scene[audio_entity_name(name)]
         cfg = self.sensor.cfg

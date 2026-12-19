@@ -31,6 +31,9 @@ from .audio_contact_geometry import _canonical_contact, _world_point
 class ContactAudioObserver:
     """Observe configured entity pairs without task-specific semantics."""
 
+    strict = False
+    record = None
+
     def __init__(self, manager: Any, pairs: Iterable, num_envs: int = 1):
         self.manager = manager
         self.num_envs = int(num_envs)
@@ -78,12 +81,30 @@ class ContactAudioObserver:
 
     def sample(self, time_s: float, world: int | None = None) -> None:
         """Sample current contacts using only frozen pre-step motion."""
-        if not self._ready():
-            return
-        contacts = contact_arrays(self.manager)
+        contacts = self._contacts()
         if contacts is None:
             return
-        self._sample_all(float(time_s), contacts, world)
+        self.observe(float(time_s), contacts, world)
+
+    def _contacts(self):
+        if self.strict:
+            return contact_arrays(self.manager, strict=True)
+        if self._ready():
+            return contact_arrays(self.manager)
+        return None
+
+    def observe(self, time_s, contacts, world):
+        if self.strict:
+            self._validate_motion()
+        if self.record is not None:
+            self.record(time_s, self.pre_step, contacts)
+        self._sample_all(time_s, contacts, world)
+
+    def _validate_motion(self):
+        if not self._ready():
+            raise RuntimeError("missing Bench pre-step motion or COM")
+        if not all(np.isfinite(x).all() for x in (*self.pre_step, self.com)):
+            raise ValueError("nonfinite Bench pre-step motion or COM")
 
     def _sample_all(self, time_s, contacts, world) -> None:
         worlds = range(self.num_envs) if world is None else (int(world),)

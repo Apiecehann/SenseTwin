@@ -62,6 +62,7 @@ def _mux(folder):
             ffmpeg, "-nostdin", "-v", "error", "-y",
             "-i", "video_silent.mp4", "-i", "audio.wav",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-aac_coder", "fast",
             "-movflags", "faststart", "showcase.mp4",
         ],
         cwd=folder, check=True,

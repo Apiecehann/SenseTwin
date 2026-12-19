@@ -132,8 +132,12 @@ flowchart LR
     Capture[Validated solver interval] --> Online[Incremental pair renderer]
     Capture --> Archive[bench_audio.zip]
     Online --> Read[Online pressure and sensed features] --> Archive
-    Archive --> Restore[Validate and reconstruct pair work]
-    Restore --> Replay[Fresh incremental pair renderer]
+    Archive --> Restore[Check point counts, pair identities and clocks]
+    Restore --> Work[Reconstruct pair work] --> Replay
+    Archive --> Motion[Pre-step motion and measured contacts]
+    Motion --> Detector[Fresh observer with approach history]
+    Detector --> Check[Compare detected strikes with online events] --> Replay
+    Replay[Fresh incremental pair renderer]
     Read --> Compare[Compare each interval]
     Replay --> Compare
     Compare --> WAV[audio.wav]
@@ -141,4 +145,6 @@ flowchart LR
     Montage[Silent montage] --> Video
 ```
 
-`audio_replay.py` repeats the same interval boundaries, texture seeds, tail handling and causal feature history. Missing evidence, a frame count mismatch or a numerical disagreement fails export. A legacy contact driver alone requires recapture. The solver point table remains available for physical audits. The renderer consumes the solver's pair reductions and the observer's strikes. The comparison precedes playback gain, PCM conversion and AAC encoding.
+The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
+
+`audio_replay.py` repeats the same interval boundaries, texture seeds, tail handling and causal feature history. `audio_strike_evidence.py` restores the observer inputs and reconstructs strikes across interval boundaries. Missing evidence, a frame count mismatch or a numerical disagreement fails export. Earlier archives without observer inputs require recapture. The comparison precedes playback gain, PCM conversion and AAC encoding. The shared preview exporter selects the fast AAC coder to keep sparse microphone tracks from stalling export.

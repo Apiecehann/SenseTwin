@@ -131,39 +131,68 @@ def _valid_body_shapes(poses: np.ndarray, twists: np.ndarray) -> bool:
     return valid and twists.shape == (poses.shape[0], 6)
 
 
-def contact_arrays(manager: Any) -> dict | None:
+CONTACT_FIELDS = (
+    "rigid_contact_shape0", "rigid_contact_shape1",
+    "rigid_contact_point0", "rigid_contact_point1",
+    "rigid_contact_normal", "force",
+)
+
+
+def contact_arrays(manager: Any, strict=False) -> dict | None:
     try:
-        contacts = manager.get_contacts()
-        arrays = {
-            name: array_values(getattr(contacts, name, None))
-            for name in (
-                "rigid_contact_shape0", "rigid_contact_shape1",
-                "rigid_contact_point0", "rigid_contact_point1",
-                "rigid_contact_normal", "force",
-            )
-        }
-        count = array_values(contacts.rigid_contact_count)
-        if not _ready_contacts(count, arrays):
-            return None
-        arrays["count"] = min(
-            max(0, int(count.reshape(-1)[0])),
-            len(arrays["rigid_contact_shape0"]),
-        )
-        return arrays
-    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return _reader(strict)(manager.get_contacts())
+    except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
+        if strict:
+            raise RuntimeError(f"Bench contact evidence: {exc}") from exc
         return None
 
 
-def _ready_contacts(count, arrays) -> bool:
-    if not _valid_count(count):
-        return False
+def _reader(strict):
+    return _read_contacts if strict else _optional_contacts
+
+
+def _optional_contacts(contacts):
+    count = array_values(contacts.rigid_contact_count)
+    if count is None or not count.size:
+        return None
+    arrays = _buffers(contacts)
+    size = min(max(0, int(count.flat[0])), len(arrays["force"]))
+    return dict(arrays, count=size)
+
+
+def _read_contacts(contacts):
+    count = array_values(contacts.rigid_contact_count)
+    if count is None or count.size != 1:
+        raise ValueError("missing contact count")
+    size = count.item()
+    if not (np.isfinite(size) and size.is_integer() and size >= 0):
+        raise ValueError("invalid contact count")
+    return _active_contacts(contacts, int(size))
+
+
+def _active_contacts(contacts, size):
+    if not size:
+        return {"count": 0}
+    arrays = _buffers(contacts)
+    if len(arrays["force"]) < size:
+        raise ValueError("contact count exceeds buffer capacity")
+    _validate_finite(arrays, size)
+    return dict(arrays, count=size)
+
+
+def _buffers(contacts):
+    arrays = {name: array_values(getattr(contacts, name))
+              for name in CONTACT_FIELDS}
     if any(value is None for value in arrays.values()):
-        return False
-    return _valid_contact_shapes(arrays)
+        raise ValueError("missing contact geometry or force")
+    if not _valid_contact_shapes(arrays):
+        raise ValueError("invalid contact geometry or force layout")
+    return arrays
 
 
-def _valid_count(count) -> bool:
-    return count is not None and count.size > 0
+def _validate_finite(arrays, size):
+    if not all(np.isfinite(v[:size]).all() for v in arrays.values()):
+        raise ValueError("nonfinite contact geometry or force")
 
 
 def _valid_contact_shapes(arrays: dict) -> bool:

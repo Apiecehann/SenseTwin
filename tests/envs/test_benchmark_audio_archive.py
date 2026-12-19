@@ -32,6 +32,8 @@ def _record(folder, monkeypatch):
     env, state, contacts = _preview()
     env.task.task_id = "aud_04_spatula_scrape"
     env.cfg.sim.physics.num_substeps = 4
+    observer = env._contact_audio_observer
+    observer.reset()
     preview = env._preview_audio
     with ExitStack() as stack:
         audio_archive.start(env, folder, stack, False)
@@ -39,7 +41,9 @@ def _record(folder, monkeypatch):
             env._episodes[0].context.time_s = i / 30
             env.sim.step += 1
             state.body_qd[0, 1] = 2 * (i == 1)
-            contacts.force[0] = (-5, -6, 0, 0, 0, 0)
+            contacts.force[0] = (-5, -6, 0, 0, 0, 0) if i else 0
+            observer.capture_pre_step()
+            observer.sample(i / 30, world=0)
             _capture(env, state, contacts)
             env.drain_contact_audio()
             patch = _read(env)
@@ -108,3 +112,73 @@ def test_reject_different_replay_pressure(tmp_path, monkeypatch):
     monkeypatch.setattr(_PairSession, "render_core", different_drive)
     with pytest.raises(ValueError, match="pressure replay mismatch"):
         replay(tmp_path / ARCHIVE, 3)
+
+
+@pytest.mark.parametrize("field", ["force", "rigid_contact_count"])
+def test_missing_contact_inputs_fail_only_in_preview(field):
+    env, _, contacts = _preview()
+    observer = env._contact_audio_observer
+    setattr(contacts, field, None)
+    with pytest.raises(RuntimeError, match="contact evidence"):
+        observer.sample(0.0)
+    observer.strict = False
+    observer.sample(0.0)
+
+
+@pytest.mark.parametrize("field", ["pre_step", "com"])
+def test_preview_requires_motion(field):
+    env, *_ = _preview()
+    observer = env._contact_audio_observer
+    setattr(observer, field, None)
+    with pytest.raises(RuntimeError, match="motion or COM"):
+        observer.sample(0.0)
+
+
+def test_explicit_zero_count_needs_no_contact_buffers():
+    env, _, contacts = _preview()
+    observer = env._contact_audio_observer
+    contacts.rigid_contact_count[:] = 0
+    contacts.force = None
+    observer.sample(0.01, world=0)
+    assert observer.drain() == ([], 0.0)
+
+
+def _frame(path):
+    with ZipFile(path) as archive:
+        header = json.loads(archive.read("manifest.json"))
+        with np.load(BytesIO(archive.read("1.npz"))) as data:
+            return header, dict(data)
+
+
+@pytest.mark.parametrize(("name", "match"), [
+    ("sequence_id", "capture count"),
+    ("point.captured_counts", "point counts"),
+    ("point.shape0", "missing point"),
+    ("substep_time_s", "clock"),
+    ("strike.0.time_s", "impact clock"),
+    ("strike.0.rigid_contact_count", "impact count"),
+])
+def test_reject_corrupt_increment(tmp_path, monkeypatch, name, match):
+    _record(tmp_path, monkeypatch)
+    header, fields = _frame(tmp_path / ARCHIVE)
+    fields[name] += 10
+    payload = BytesIO()
+    np.savez(payload, **fields)
+    with pytest.raises(ValueError, match=match):
+        decode(payload.getvalue(), header, 1)
+
+
+def test_impact_recomputed_from_pre_step_motion(tmp_path, monkeypatch):
+    from sensetwin.envs.sim2real_bench.audio_strike_evidence import (
+        fresh_observer, reconstruct,
+    )
+    _record(tmp_path, monkeypatch)
+    with ZipFile(tmp_path / ARCHIVE) as archive:
+        header = json.loads(archive.read("manifest.json"))
+        observer = fresh_observer(SimpleNamespace(**header))
+        first = decode(archive.read("0.npz"), header, 0)
+        assert not reconstruct(observer, first)
+        second = decode(archive.read("1.npz"), header, 1)
+    second.samples[0][1][1][0, 0] = 2.0
+    with pytest.raises(ValueError, match="strike replay mismatch"):
+        reconstruct(observer, second)

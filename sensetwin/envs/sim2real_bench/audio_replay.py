@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import numpy as np
 
 from .audio_archive import ARCHIVE, decode
-from .audio_impact import ContactImpact
+from .audio_strike_evidence import fresh_observer, reconstruct
 from .audio_preview import BenchSession, MIC, SR
 from .audio_work import append_work
 from .run_hang_mug import _gain, _write
@@ -33,7 +33,7 @@ def _coverage(archive, frames, header):
 
 
 def _check_settings(header):
-    if header["version"] != 1 or header["sample_rate"] != SR:
+    if header["version"] != 2 or header["sample_rate"] != SR:
         raise ValueError("unsupported A04 archive, recapture required")
     if tuple(header["listener"]) != MIC or header["duration"] != 1 / 30:
         raise ValueError("incompatible A04 listener or clock")
@@ -47,13 +47,13 @@ def _error(name, value, reference):
     return float(np.max(np.abs(value - reference)))
 
 
-def _render(session, meta, index, batch):
+def _render(session, meta, index, batch, observer):
     start = index / 30
     dt = meta.duration / meta.substeps
-    observer = SimpleNamespace(specs=meta.specs, friction=[[]])
+    observer.friction[0].clear()
     episode = SimpleNamespace(context=SimpleNamespace(time_s=start))
     append_work(observer, [episode], batch.arrays, dt)
-    impacts = [ContactImpact(**row) for row in batch.impacts]
+    impacts = reconstruct(observer, batch)
     return session.render(
         meta, start, meta.duration, impacts, observer.friction[0])
 
@@ -63,6 +63,7 @@ def replay(path, frames):
     with ZipFile(path) as archive:
         meta = _manifest(archive, frames)
         session = BenchSession(*meta.mel_shape)
+        observer = fresh_observer(meta)
         wave = []
         pressure_error = mel_error = 0.0
         points = 0
@@ -70,7 +71,7 @@ def replay(path, frames):
             payload = archive.read(f"{index}.npz")
             batch = decode(payload, vars(meta), index)
             points += int(batch.contact_points["point_count"].sum())
-            audio, patch = _render(session, meta, index, batch)
+            audio, patch = _render(session, meta, index, batch, observer)
             error = _error("pressure", audio, batch.pressure)
             pressure_error = max(pressure_error, error)
             error = _error("Mel", patch, batch.patch)
