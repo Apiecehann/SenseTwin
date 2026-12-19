@@ -91,7 +91,9 @@ The [CPU probes](../../tests/sim/test_contact_observability.py) compare short tr
 | --- | --- |
 | MJWarp with Newton collisions | Each solved point carries a wrench. The box test checks the summed contact impulse against the change in linear momentum after accounting for gravity. The substep bounds provide velocities, with the initial pose owning the contact geometry. |
 | VBD sliding particles | Particle motion changes under contact. The requested force buffer stays empty of usable loads and the solver does not implement the contact update. Local friction work remains unavailable through this interface. |
-| Hydroelastic | CPU model construction requires CUDA for texture SDFs. The public visualization surface describes geometry, depth, shape pairs and capacity. Solved face loads and observation effects remain unverified on GPU. |
+| Hydroelastic | Texture SDFs require CUDA. The [CUDA probe](../../tests/sim/test_hydroelastic_observability.py) compares the collision surface with reduced MJWarp contacts, checks linear impulse balance and compares motion with observation disabled and enabled. |
+
+On Newton 1.6.1, one eager 2 ms CUDA step with two overlapping boxes produced 2,892 surface triangles and 42 solved points. The public surface exposes geometry, separation and shape pairs. The solved point forces accounted for the free box's gravity-corrected vertical momentum change (3.332 N·s). This balance does not identify individual triangle loads. Enabling surface output and reading solved wrenches together preserved pose and velocity within the probe tolerance for that step.
 
 Check collision counts against capacity before solving and check the separate destination capacity before reading solved contacts. Overflow invalidates the sample. Neither an incomplete manifold nor an unpopulated force buffer establishes zero load.
 
