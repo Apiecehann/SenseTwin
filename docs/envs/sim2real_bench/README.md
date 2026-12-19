@@ -16,6 +16,8 @@ flowchart LR
   EVAL[scripts/eval.py] --> ENV
   COLLECT[Bench collector] --> ENV
   PREVIEW[Bench preview] --> ENV
+  PREVIEW -->|Observer products and sampling request| SIM[Simulation]
+  SIM -->|Copied observer frames| PREVIEW
   RENDER --> COLLECT
   RENDER --> PREVIEW
 ```
@@ -26,7 +28,11 @@ The render statement separates the dataset grid from the observer grid. The coll
 
 Runtime entry points supply a Bench task id, a batch width, the requested simulation device and reset seeds. They also supply the benchmark render statement: the dataset camera resolution, the presentation camera resolution, the observer render mode and its samples. The collector supplies scripted controller targets through the environment's common `advance` path. Policy evaluation supplies absolute joint and gripper targets with one row per environment.
 
+For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.
+
 ## Outgoing Connections
+
+Before reading the sensors, the preview declares its observer products and sampling request to [Simulation](../../sim/README.md#incoming-connections). The [Vision](../../sensors/vision/README.md) sensor interface stays unchanged.
 
 The environment returns the standard task spec, observation manager and action manager surfaces, device-resident camera and tactile observations, per-environment episode records, and current scene state. Collection converts those values into its existing HDF5 schema; evaluation converts them into its existing trial and summary records. The preview returns the observer montage and its `presentation.json`, whose observer frames are not policy observations.
 
@@ -53,4 +59,4 @@ Camera and tactile data use the normal sensor configuration and `read_sensed` pa
 
 ## Rendering
 
-Read [rendering.md](rendering.md) for the dataset and observer channels, the observer RenderProduct contract, the montage layout and the render statement's performance.
+Read [rendering.md](rendering.md) for capture order, video timing, montage layout and the separation between preview and dataset images.
