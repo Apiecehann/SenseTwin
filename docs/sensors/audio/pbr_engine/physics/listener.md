@@ -108,7 +108,7 @@ Phase-free statistical sources retain the existing power-versus-coherence schedu
 
 ## Scope
 
-The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. Listener behavior uses the generic native ABI and oneTBB dispatch. The [regression baseline](../regression.md#verification-layers) owns current verification; ordinary canaries use the **current pinned golden** selected by [tests/sensors/pbr_engine/golden.py](../../../../../tests/sensors/pbr_engine/golden.py).
+The task listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. Listener behavior uses the generic native ABI and oneTBB dispatch. The [regression baseline](../regression.md#verification-layers) owns current verification; ordinary canaries use the **current pinned golden** selected by [tests/sensors/pbr_engine/golden.py](../../../../../tests/sensors/pbr_engine/golden.py).
 
 ## Moving point arrivals
 
@@ -137,3 +137,33 @@ Large underdamped surfaces use Warp on the CPU to solve candidate arrivals and s
 At or beyond either end of a motion track, the CPU solver reads the endpoint pose directly. For a constant pose every sample uses that pose. An exactly zero modal history needs no oscillator evaluation. Geometry, residual and continuation checks still apply.
 
 Near sonic speed, fixed-point iteration can exhaust its budget. The dense solver then brackets distance between zero and the current distance plus the distance sound travels during the full emission interval. This bounds every validated subsonic node's displacement even when reception begins after motion has ended. An invalid bracket or unresolved residual prevents publication of that interval.
+
+## Detached room evaluation
+
+The CPU room stream accepts signed compact source strength before travel and spreading. It replaces free-field readout for that source. The existing task renderer still uses free field.
+
+```mermaid
+flowchart LR
+    E[Exterior loading and near scattering] -->|Outgoing compact approximation| S[Emission block]
+    S --> D[One Green function per visible path]
+    S --> W[Retarded panel quadrature]
+    P[Current finite panels] --> W
+    P --> B[Batched segment hits]
+    B --> D
+    B --> W
+    W --> L[Low band]
+    D --> H[Complementary geometric band]
+    D --> R[Repeated image echoes]
+    L --> Q[Delayed directional pressures]
+    H --> Q
+    R --> Q
+    Q --> M[Reception at current orientation]
+```
+
+The [exterior solver](radiation.md#coupled-exterior-load) alone owns nearby feedback, including its rigid images. Declare those surface identities separately to exclude duplicate room surfaces. Supply an independently resolved outgoing monopole equivalent in Pa m. Receiver transfers already contain flight and direct sound and cannot serve as that strength. The room does no load fitting or feedback.
+
+The low band uses the time-domain [Rayleigh–Sommerfeld integral](https://qiweb.tudelft.nl/aoi/scalardiffractiontheory/scalardiffractiontheory/) with prescribed incident pressure on each rectangular patch. The normal derivative gives a delayed pressure term plus a backward time difference. Subtract intercepted waves from the incident field across a screen and add reflected waves on the source side. This single-scattering approximation resolves finite-edge diffraction and interference. Refine the panel spacing until results converge, particularly near a boundary. Multiple screens in series, grazing incidence and near-surface sources require a fuller boundary solve.
+
+The high band uses the [image method](https://doi.org/10.1121/1.382599) with finite specular footprints and opaque visibility. Higher orders use delayed images across both bands. Reverberation ends at the selected reflection order. Each bounce scales pressure by the supplied real coefficient. Repeated paths decay through reflection, spreading and optional frequency-dependent air loss. Air uses a causal smoothing kernel fitted to supplied Nyquist loss per metre. This simplified spectrum needs calibration for the intended atmosphere.
+
+The complementary filters sum to a pure delay, reported separately from acoustic flight. Each emission block freezes source and obstacle geometry. Already scheduled waves retain their original geometry. The receiver position stays fixed and its [polar response](../core/microphone.md#directional-reception) follows orientation at reception. Split blocks at changes and feed silence to drain pending waves. This model omits in-flight scene interaction, diffuse scattering and continuous Doppler. Axis-aligned disjoint panels, bounded quadrature and finite path enumeration constrain this CPU reference. A batch backend must return the same nearest panel index for open segments, using scene order for ties and a miss for parallel rays.
