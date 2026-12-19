@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..core.constants import LOG_RT60_AMPLITUDE_RATIO
 from ..physics.point_arrivals import arrivals
 from .friction_batch import _ForcedWindow, _forced_job
 from .listener import _specs
@@ -36,12 +37,14 @@ def _gains(compiled, receivers):
     if not receivers:
         yield None, 0, compiled.bank.radiation_gain
         return
-    yield from _listener_gains(compiled.radiation_source, receivers)
+    yield from _listener_gains(compiled, receivers)
 
 
-def _listener_gains(source, receivers):
+def _listener_gains(compiled, receivers):
+    source = compiled.radiation_source
+    decay = compiled.bank.rt60_s
     for name, position in receivers.items():
-        for delay, gain in arrivals(source, position).items():
+        for delay, gain in arrivals(source, position, decay).items():
             yield name, delay, gain
 
 
@@ -62,7 +65,9 @@ def _jobs(compiled, key, span, sources, initial, receivers):
         gains = _validated(bank, gain)
         window = _ForcedWindow(bank, drive, span.start, span.start, span.stop,
                                gains, key)
-        jobs[key, name, delay] = _forced_job(opening, window)
+        job = _forced_job(opening, window)
+        job._opening = initial
+        jobs[key, name, delay] = job
     return jobs
 
 
@@ -70,6 +75,23 @@ def _compare(job, terminal):
     final = np.array([job._final_q, job._final_v])
     if not np.array_equal(final, terminal):
         raise ValueError("native playback diverged from measured trajectory")
+
+
+def _retarded(job):
+    window = job._window
+    bank = window.bank
+    omega = 2 * np.pi * bank.frequency_hz
+    gamma = LOG_RT60_AMPLITUDE_RATIO / bank.rt60_s
+    q, v = job._opening
+    real, imag, _ = window.gains
+    force = window.drive
+    acceleration = force[:, 0] - 2 * gamma * v - omega**2 * q
+    wave = np.empty_like(job._audio_output)
+    wave[0] = real @ v + imag @ (acceleration / omega)
+    # Native acceleration at the preceding close uses the old load.
+    correction = (imag / omega) @ np.diff(force, axis=1)
+    wave[1:] = job._audio_output[:-1] + correction
+    return wave
 
 
 def _mix(jobs, measurement, audio, pressure, previous):
@@ -81,7 +103,7 @@ def _mix(jobs, measurement, audio, pressure, previous):
             audio[key] = job._audio_output
         else:
             mic = key[0], name
-            _add(pressure[mic], pending[mic], delay, job._audio_output)
+            _add(pressure[mic], pending[mic], delay, _retarded(job))
     return {key: tuple(rows) for key, rows in pending.items()}
 
 
@@ -135,4 +157,5 @@ def _prepare(basis, span, drives, initial, receivers):
 
 def _verify(batch, basis, span, drives, initial, measurement):
     scenes = dict.fromkeys(key[0] for key in basis)
-    return readout(batch, basis, span, drives, initial, measurement, scenes)[0]
+    result = readout(batch, basis, span, drives, initial, measurement, scenes)
+    return result[0]

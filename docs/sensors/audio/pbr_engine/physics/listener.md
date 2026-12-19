@@ -66,11 +66,15 @@ flowchart LR
     A[Assembly coordinates and fixed poses] --> N[Signed surface nodes]
     N --> D[Absolute travel times and spreading]
     M[Fixed group receiver] --> D
-    D --> W[Combine modal weights by arrival sample]
+    D --> T[Retarded time within a held force interval]
+    B[Modal frequency and decay] --> T
+    T --> W[Combine velocity and acceleration weights by arrival sample]
     W --> R[Point replay]
 ```
 
-Each node retains the real Rayleigh prefactor, modal frequency, shape, area and inverse distance. Travel time replaces propagation phase. The first eligible sample is the ceiling of the travel time in samples. For a fractional delay, extrapolate linearly from the latest two eligible emissions to the retarded time. With excess delay e between zero and one sample, the two weights are 1 + e and −e. This preserves constant and linear motion without an early impulse, at the cost of possible high-frequency emphasis. Integer delays use one tap. Rest supplies zero prehistory.
+Each node retains the real Rayleigh prefactor, modal frequency, shape, area and inverse distance. Travel time replaces propagation phase. At receiver sample n and travel time d in samples, the emission occurred in interval n − ceil(d), a fraction ceil(d) − d after its opening. Rest supplies zero prehistory. An integer delay reads opening velocity directly.
+
+Under constant force the velocity obeys the homogeneous damped oscillator equation within each interval. Advance opening velocity and acceleration analytically over the fractional interval. The acceleration includes the current held force. At an integer crossing the previous interval's closing velocity equals the next opening velocity, even when acceleration jumps. This preserves the physical decay and phase of free motion without extrapolating sampled pressure.
 
 This path supports real plate, circular and sampled surfaces with fixed poses, boundary, grouped, rigid and silent coordinates. Unsupported projections and nonzero unresolved fallback sources reject the microphone trial. Ordinary native listener evaluation retains its existing phase convention.
 

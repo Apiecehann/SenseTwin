@@ -123,20 +123,24 @@ def _check_pressure(first, scene):
                        for f, t, drive in zip(bank.frequency_hz,
                                               bank.rt60_s, force)])
     for spec in scene.microphones:
-        taps = arrivals(compiled.radiation_source, spec.pose.position)
+        taps = arrivals(compiled.radiation_source, spec.pose.position,
+                        bank.rt60_s)
         actual = first.pressure[0, spec.id]
         assert not np.any(actual[:min(taps)])
-        expected = sum(g @ motion[:, -1 - d] for d, g in taps.items())
-        assert actual[-1] == pytest.approx(expected, abs=1e-14, rel=1e-12)
+        expected = sum(g.conj() @ motion[:, -1 - d] for d, g in taps.items())
+        assert actual[-1] == pytest.approx(expected.real, abs=1e-14,
+                                           rel=1e-12)
 
 
 def _velocity(frequency, decay, drive):
-    _, transition, impulse = _state_matrices((frequency, decay), SR)
+    a, transition, impulse = _state_matrices((frequency, decay), SR)
     state = np.zeros(2)
+    motion = np.zeros(len(drive), complex)
     for i, force in enumerate(drive):
+        acceleration = a[1] @ state + force
+        motion[i] = state[1] + 1j * acceleration / (2 * np.pi * frequency)
         state = transition @ state + impulse * force
-        drive[i] = state[1]
-    return drive
+    return motion
 
 
 def test_last_receiver_divergence_aborts(native_lib, scene, monkeypatch):
