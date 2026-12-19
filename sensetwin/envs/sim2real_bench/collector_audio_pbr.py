@@ -141,12 +141,12 @@ def _motion(kind, row, radius):
     return row.spin_work_j, radius * row.spin_speed_rad_s
 
 
-def _voice(meta, duration, seed, key, rows):
+def _voice(meta, duration, seed, key, rows, *, center=None):
     pair, kind = key
     # Stable independent textures even if a different pair becomes silent.
     label = f"{seed}/{kind}/{pair}".encode()
     local = int.from_bytes(blake2s(label, digest_size=4).digest(), "little")
-    point = tuple(rows[0].position_m)
+    point = tuple(rows[0].position_m) if center is None else center
     obs = _scene(meta, duration, local, pair, point)
     if kind == "impact":
         obs.events = list(map(strike, rows))

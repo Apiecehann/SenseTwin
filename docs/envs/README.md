@@ -175,6 +175,8 @@ An all-failed batch terminates at the open close without entering lift. In a mix
 
 ## Online contact audio
 
+The [Bench preview](sim2real_bench/README.md#online-preview-audio) supplies its own single-world sensor from solved contact pairs. Live microphone routing reads its current patch without draining the episode records.
+
 `sensed.py` dispatches observations. `sensed_geometry.py` owns multiview fusion and `audio_sensed.py` owns live microphone routing. The Sonic Collide observer binds a single Newton world to the [audio sensor](../sensors/audio/) before collection. Training and recording share the current causal result. A different scene needs its own observer before requesting audio.
 
 ```mermaid

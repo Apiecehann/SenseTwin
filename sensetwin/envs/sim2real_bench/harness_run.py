@@ -59,7 +59,7 @@ def execute_preview(
         controller = task.controller_factory(ctx)
         ready = bool(getattr(ctx, "tabletop_ready", False))
         env.settle(8, render=ready and not headless)
-        env.enable_contact_audio()
+        _enable_audio(env, headless)
     audit = EpisodeAudit(ctx)
     steps = total_steps(task, max_steps)
     writer = make_writer(output, layout, headless)
@@ -106,6 +106,13 @@ def execute_preview(
         "events": list(ctx.custom_events),
         "state": state,
     }
+
+
+def _enable_audio(env, headless):
+    env.enable_contact_audio()
+    if not headless and env.cfg.sensors.audio_observe:
+        from .audio_preview import PreviewAudio
+        env._preview_audio = PreviewAudio(env)
 
 
 def _open_views(state, outputs, observer, layout, output, ready, env, specs):

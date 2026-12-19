@@ -73,6 +73,9 @@ def build_env(
         dual_wrist=task.robot_mode == "aloha_bimanual",
     )
     cfg.benchmark_contact_work = bool(task.contact_pairs)
+    if not headless and cfg.sensors.audio_observe:
+        from .audio_preview import place_microphone
+        place_microphone(cfg.sensors)
     env = BenchmarkEnv(cfg)
     if headless:
         return env, None

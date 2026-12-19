@@ -12,6 +12,7 @@ class ContactAudioLifecycle:
     """Own optional contact sampling across batched episode resets."""
 
     def _reset_automatic_contacts(self) -> None:
+        self._preview_audio = None
         runtime = getattr(self, "_automatic_contact_runtime", None)
         if runtime is not None:
             runtime.reset()
@@ -51,7 +52,12 @@ class ContactAudioLifecycle:
         if observer is None or forces is None:
             return
         dt = self.cfg.sim.dt / self.cfg.sim.physics.num_substeps
+        start = len(observer.friction[0])
         append_work(observer, self._episodes, forces.arrays, dt)
+        preview = getattr(self, "_preview_audio", None)
+        if preview is not None:
+            preview.advance(self, observer.events[0],
+                            observer.friction[0][start:])
 
     def prepare_automatic_contacts(self) -> None:
         """Anchor exact substep clocks before physics advances."""

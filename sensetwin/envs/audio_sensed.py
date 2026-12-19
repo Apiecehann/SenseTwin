@@ -55,6 +55,13 @@ def _start(env, runtime):
 
 
 def online_sensor(env, source):
+    preview = getattr(env, "_preview_audio", None)
+    if preview is not None:
+        return preview.read(env, _sensor(env, source))
+    return _automatic_sensor(env, source)
+
+
+def _automatic_sensor(env, source):
     runtime = getattr(env, "_automatic_contact_runtime", None)
     if runtime is None:
         raise RuntimeError("online audio requires PBR contact evidence")

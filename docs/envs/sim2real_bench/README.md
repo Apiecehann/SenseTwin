@@ -105,3 +105,20 @@ Read [rendering.md](rendering.md) for capture order, video timing, montage layou
 ## Audio Events
 
 Read [audio_events.md](audio_events.md) for the canonical contact-pair observer, the shared causal state machine, impact and activity authority, compatibility diagnostics, optional event export, task-authored event scope and failure modes.
+
+## Online preview audio
+
+`audio_preview.py` publishes current contact-derived features for the single Bench preview microphone at the replay listener position.
+
+```mermaid
+flowchart LR
+    Reset[Settled episode] --> Initial[Empty microphone history]
+    Capture[Complete Newton substeps] --> Pair[Pair impacts and work]
+    Pair --> Driver[Episode records]
+    Pair --> PBR[Current interval Bench PBR]
+    PBR --> Mel[Causal microphone history]
+    Initial --> Mel
+    Mel --> Read[Current sensed patch]
+```
+
+After settling, only a complete solver interval can advance the microphone. Missing recorder data, unresolved pairs and stale reads fail. Each pair and mechanism keeps a render session anchored at its first contact. The two-body renderer computes a finite unforced response to each interval. The preview retains up to half a second of that response and adds it to subsequent microphone samples, even in intervals without new excitation. This preview limit and the texture phase chosen per interval can produce differences from whole-episode replay.
