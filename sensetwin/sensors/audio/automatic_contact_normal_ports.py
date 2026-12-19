@@ -26,18 +26,27 @@ def map_normals(binding, scenes, registry, policy, cursor, events=()):
     """Resolve frozen geometry before advancing a staged impact cursor."""
     data = binding.contact_points()
     eligible, refs, ports = set(), {}, {}
+    unloaded = set()
     for point in _candidates(binding, registry):
         scene = _scene(scenes, point.world)
         pair = _members(point, scene, registry)
-        if point.world not in ports:
-            ports[point.world] = _ports(scene, policy)
-        refs[point.ordinal] = _match(
-            data, point, scene.frame, ports[point.world], pair, policy)
         eligible.add(point.interaction)
-    current = normal_binding(binding, interactions=eligible)
-    capture = cursor.advance(current, events)
+        if _unloaded(data, point.ordinal):
+            unloaded.add(point.ordinal)
+            continue
+        placed = _world_ports(ports, point.world, scene, policy)
+        refs[point.ordinal] = _match(
+            data, point, scene.frame, placed, pair, policy)
+    current = normal_binding(binding, interactions=eligible, unloaded=unloaded)
+    capture = cursor.advance(current, events, unloaded=unloaded)
     return NormalPorts(current, capture, MappingProxyType(refs),
                        MappingProxyType(dict(scenes)))
+
+
+def _unloaded(data, index):
+    force = data["force_on_body0_world_n"][index]
+    couple = data["torque_on_body0_contact_nm"][index]
+    return not any(force) and not any(couple)
 
 
 def _candidates(binding, registry):
@@ -64,6 +73,12 @@ def _members(point, scene, registry):
     if None in pair or pair != bodies or pair != names:
         raise ValueError("missing or inconsistent bilateral mapping")
     return pair
+
+
+def _world_ports(cache, world, scene, policy):
+    if world not in cache:
+        cache[world] = _ports(scene, policy)
+    return cache[world]
 
 
 def _ports(scene, policy):

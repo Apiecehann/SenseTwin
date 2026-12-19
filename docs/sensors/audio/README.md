@@ -21,7 +21,7 @@ Live and replay friction use the first audio sample of the observation window as
 
 ### Point ownership adapter
 
-For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. It matches the original position and normal of each unclaimed point under the automatic contact policy. Ignored shapes and contacts within a member remain inactive. Inconsistent identities, unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
+For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. Ignored shapes and contacts within a member remain inactive. Inconsistent identities stop the trial even for unloaded points. Each unclaimed load must match the original position and normal under the automatic contact policy. Unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
 
 For a frozen member, `automatic_contact_ports.py` can prepare a copy before assembly from [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) and one validated step of solved point evidence. The caller selects the world and member shape and supplies the matching pose. Existing point and area ports participate in the usual ambiguity checks. Contact curvature must come from a separate measurement or the opposing face. Live summary mapping alone cannot establish a bearing range.
 
@@ -40,9 +40,12 @@ The automatic impact adapter accepts an explicit set of eligible physical intera
 
 ```mermaid
 flowchart LR
-    G[Shape registry and posed support ports] --> M[Match physical point geometry]
-    M --> N
-    B[Core binding] --> N[Eligible normal observations]
+    B[Core binding] -->|Unclaimed bilateral point| G[Check member identities]
+    G --> Z{Force and free couple both exactly zero?}
+    Z -->|Yes| U[Retain point and timing without a drive]
+    Z -->|No| M[Match physical point geometry to frozen ports]
+    U & M --> N[Eligible normal observations]
+    B -->|Friction owned| N
     N --> I[Completed substeps]
     I --> H[Current and previous references]
     D[Motion detector] --> R[Original shape rises and capture of confirmation]

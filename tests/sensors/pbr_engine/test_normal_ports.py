@@ -119,6 +119,49 @@ def test_missing_and_distant_ports(scene):
     assert cursor.previous is None
 
 
+def _moving():
+    data = _data()
+    data["shape1"][:] = 1
+    data["force_on_body0_world_n"][0] = 0.
+    data["point_world_m"][0, 0] = .2
+    return data
+
+
+def test_unloaded_neighbor_retains_evidence(native_lib, scene):
+    data = _moving()
+    mapped = _map(scene, data)
+    assert mapped.refs == {1: PAIR}
+    unloaded, loaded = mapped.capture.steps[0].increments
+    assert unloaded.point == mapped.binding.clock[0].points[0]
+    assert unloaded.point.status == "ignored"
+    assert unloaded.impulse_ns == 0.
+    assert loaded.impulse_ns == DT
+    assert _run(native_lib, mapped).drives
+    data["shape1"][0] = 2
+    with pytest.raises(ValueError, match="mapping"):
+        _map(replace(scene, shape_members={0: "bench", 1: "A"}), data)
+
+
+def test_unloaded_step_preserves_onset(scene):
+    data = _moving()
+    data["point_count"][:] = 1
+    first, last = _map(scene, data).capture.steps
+    assert first.increments[0].identity == (5, 0)
+    assert last.increments[0].onset_s == first.start_s
+
+
+@pytest.mark.parametrize("column", [
+    "force_on_body0_world_n", "torque_on_body0_contact_nm",
+])
+def test_nonzero_wrench_at_rest_requires_geometry(scene, column):
+    data = _moving()
+    data[column][0, 2] = -1.e-30
+    data["relative_velocity_m_s"][:] = 0.
+    data["post_relative_velocity_m_s"][:] = 0.
+    with pytest.raises(ValueError, match="0 bilateral"):
+        _map(scene, data)
+
+
 def _later(binding):
     data = binding.contact_points()
     data["sample_index"] = data["sample_index"] + 1

@@ -8,11 +8,12 @@ from .pbr_engine.core.normal_increment import (
 from .pbr_engine.physics.admissible_solve import compressive_load
 
 
-def normal_binding(binding, *, interactions):
+def normal_binding(binding, *, interactions, unloaded=()):
     """Select unowned normal channels by a priori physical eligibility."""
     eligible = frozenset(interactions)
     clock = tuple(replace(step, points=tuple(
-        _select(point, eligible) for point in step.points))
+        point if point.ordinal in unloaded else _select(point, eligible)
+        for point in step.points))
         for step in binding.clock)
     return replace(binding, clock=clock)
 
@@ -29,13 +30,13 @@ class ImpactCursor:
     def __init__(self):
         self.previous = None
 
-    def advance(self, binding, events=()):
+    def advance(self, binding, events=(), *, unloaded=()):
         """Consume automatic strikes in their detector confirmation capture."""
         if not binding.clock:
             raise ValueError("missing completed clock")
         previous = self.previous
         history = _history(previous, binding)
-        steps = tuple(_steps(binding, history))
+        steps = tuple(_steps(binding, history, unloaded))
         reserved = _reserved(previous)
         links = tuple(_link(event, history + steps, reserved)
                       for event in events)
@@ -59,14 +60,15 @@ def _reserved(previous):
             for key in link.identities}
 
 
-def _steps(binding, history):
+def _steps(binding, history, unloaded):
     data = binding.contact_points()
     carry, end = _opening(binding, history)
     count = 0
     for step in binding.clock:
         _validate(step, end, count)
         points = tuple(_measure(binding, data, step, p, carry)
-                       for p in step.points if p.participates)
+                       for p in step.points
+                       if p.participates or p.ordinal in unloaded)
         completed = CompletedStep(step.start_s, step.end_s, points)
         yield completed
         carry = _carry(completed)
