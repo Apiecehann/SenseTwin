@@ -1,0 +1,96 @@
+"""Continuous passivity of attested, compressively loaded shape pairs."""
+
+from dataclasses import replace
+from math import fsum, isfinite, nextafter
+
+
+class Prescribed:
+    """Render origin for a measured constant-wrench response."""
+
+
+def measured(trial, result, state, binding):
+    if isinstance(result, Prescribed):
+        # Any caller replacement must lose the native origin.
+        trial = replace(trial)
+        object.__setattr__(trial, "_reference", (state, binding))
+    return trial
+
+
+def _unchanged(trial, state, binding):
+    expected = (state, binding)
+    return all(a is b for a, b in zip(expected, trial._reference,
+                                      strict=True))
+
+
+def _fixed(trial, state, binding):
+    if not trial._reference:
+        return False
+    return _unchanged(trial, state, binding) and not any(
+        any(c.direct_air_j) for _, c in trial.contacts)
+
+
+def carry(opening, state, binding, trial, coupled, checks):
+    data = binding.contact_points()
+    stored = dict(state.compression)
+    stored.update((k, c.compression_j) for k, c in trial.contacts
+                  if c.compression_j)
+    fixed = _fixed(trial, state, binding)
+    remaining = []
+    for key, solve in coupled.items():
+        if key in stored or not _loaded(data, solve):
+            continue
+        amount = _charge(checks, key, opening.get(key, 0.), fixed)
+        remaining.append((key, amount))
+    return tuple(remaining)
+
+
+def _loaded(data, solve):
+    force = data.get("force_on_body0_world_n")
+    normal = data.get("normal_a_to_b")
+    if force is None or normal is None:
+        return False
+    return any(_compressed(force, normal, p.ordinal) for p in solve.points)
+
+
+def _compressed(force, normal, index):
+    rows = zip(force[index], normal[index], strict=True)
+    return fsum(float(f) * float(n) for f, n in rows) < 0.
+
+
+def _charge(checks, key, prior, fixed):
+    if not isfinite(prior) or prior < 0.:
+        raise ValueError("invalid opening pair balance")
+    joint = checks[key, "joint"]
+    if prior:
+        _current_limits(checks, key, joint, fixed)
+    terms = (*joint.signed, -prior)
+    checks[key, "joint"] = joint._replace(signed=terms)
+    return _remainder(terms)
+
+
+def _remainder(terms):
+    amount = -fsum(terms)
+    # Round the saved balance toward zero if nearest inflated it.
+    if fsum((*terms, amount)) > 0.:
+        return nextafter(amount, 0.)
+    return amount
+
+
+def _current_limits(checks, key, joint, fixed):
+    channels = ("normal", "friction")
+    if fixed:
+        # Actual prescribed work remains in the signed joint check.
+        for name in channels:
+            checks[key, name] = checks[key, name]._replace(positive=())
+        return
+    _limit_additions(checks, key, joint, channels)
+
+
+def _limit_additions(checks, key, joint, channels):
+    additions = []
+    for name in channels:
+        cap = checks[key, name]
+        additions.extend(cap.positive)
+        additions.extend(cap.signed[1:])
+    checks[key, "current joint"] = joint._replace(
+        additions=tuple(additions))

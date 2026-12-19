@@ -1,12 +1,13 @@
 """Causal CPU feasibility test for fixed, jointly measured contact drives."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import fsum, inf, isfinite
 from typing import NamedTuple
 
 from ..core.point_binding import Binding, Step
 from .geometry_tolerance import tolerances
+from .pair_prefix import carry
 
 Interaction = tuple[int, tuple[int, int]]
 Bank = tuple[int, str]  # world and physical bank identity
@@ -22,6 +23,7 @@ class State:
     time_s: float
     banks: tuple[tuple[Bank, float], ...]
     compression: tuple[tuple[Interaction, float], ...] = ()
+    unallocated: tuple[tuple[Interaction, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +48,8 @@ class Trial:
     end_s: float
     banks: tuple[tuple[Bank, Modal], ...]
     contacts: tuple[tuple[Interaction, Contact], ...]
+    _reference: tuple = field(default=(), init=False, repr=False,
+                              compare=False)
 
 
 class Infeasible(ValueError):
@@ -74,8 +78,11 @@ class Check(NamedTuple):
     positive: tuple[float, ...] = ()
     strict: bool = True
     local_j: float = 0.
+    additions: tuple[float, ...] | None = None
 
     def evaluate(self):
+        if self.additions is not None and max(self.additions) <= 0:
+            return 0., 0.
         terms = self.signed + tuple(max(0., x) for x in self.positive)
         return fsum(terms), self.local_j if self.strict else _tolerance(terms)
 
@@ -95,7 +102,9 @@ def constraints(state, binding, trial):
     _events(state, contacts, work, sources, coupled, checks, limits)
     storage = tuple((key, c.compression_j) for key, c in contacts.items()
                     if c.compression_j)
-    return State(step.end_s, banks, storage), checks
+    remaining = carry(_unique(state.unallocated), state, binding, trial,
+                      coupled, checks)
+    return State(step.end_s, banks, storage, remaining), checks
 
 
 def _current(state, binding, trial):

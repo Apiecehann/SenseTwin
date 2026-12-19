@@ -461,13 +461,30 @@ flowchart LR
     C -->|accepted| S
 ```
 
-Within an interaction, sum signed rigid work, signed modal work across both bodies and any robot or shared group, contact storage change and separate direct-air energy. Their sum must be nonpositive. The remainder dissipates immediately. A bank counts its own modal radiation once in its balance against signed source work. A negative source contribution represents work returned along that same physical port.
+Within an interaction, sum signed rigid work, signed modal work across both bodies and any robot or shared group, contact storage change and separate direct-air energy. Their sum must be nonpositive over the applicable interval. Outside the continuous case below the remainder dissipates immediately. A bank counts its own modal radiation once in its balance against signed source work. A negative source contribution represents work returned along that same physical port.
 
 For uncoupled normal and friction mechanisms, enforce the same inequality separately. Compression can enter normal storage or pay for impact once. Restitution draws on that storage or returned normal modal work. Sliding, rolling and spin share signed friction work. No additional impulse allowance enters either balance. The caller supplies physical closing normal storage for every current interaction and must release it by separation. A gap cannot pass contact storage into a recontact. Bank storage persists through gaps. Bound active and zero-power points participate alongside [eligible normal-only points](../core/README.md#incremental-normal-evidence). For a normal-only point each positive friction component remains a debit. Its unclaimed dissipation cannot fund a drive. The caller selects the current funding interval and supplies one aggregate per interaction per bank, including both ports when they share a bank.
 
+### Continuous pair passivity
+
+```mermaid
+flowchart TD
+    S[Completed physics substep] --> C{Verified compressive pair without explicit storage?}
+    C -->|No| D[Clear pair balance and apply ordinary checks]
+    C -->|Yes| B[Previous unallocated balance for this world and unordered shape pair]
+    B --> J[Subtract signed rigid work, signed modal work and direct sound]
+    J --> V{Nonnegative prefix and all bank and output checks pass?}
+    V -->|Yes| A[Commit together for the next substep]
+    V -->|No| R[Retry from unchanged opening]
+```
+
+At each loaded prefix the unallocated remainder bounds possible unloading. It includes unresolved dissipation and makes no prediction about recoverable compression. A gap, lost attestation or zero compressive force ends continuity even if the same shape pair reappears. Silent bank decay and delayed pressure continue independently. A modal return reduces the bank and offsets the pair debit exactly once. Neither bank radiation nor numerical allowances enter the remainder as credits.
+
+During continuous unloading the structural response measured by render under the unchanged constant wrench is charged in full to the prefix. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
+
 ### Verified coupled contact
 
-Only a matching [producer attestation](../core/README.md#coupled-solve-evidence) permits a rigid return in one mechanism to draw on the simultaneous net contact loss. A stale, incomplete or duplicate attestation fails the step. Without one the independent constraints remain in force. Each mechanism retains its signed rigid work, including positive returns. The joint inequality still charges every return. No unused allowance passes to another interaction or time.
+Only a matching [producer attestation](../core/README.md#coupled-solve-evidence) permits a rigid return in one mechanism to draw on the simultaneous net contact loss. A stale, incomplete or duplicate attestation fails the step. Without one the independent constraints remain in force. Each mechanism retains its signed rigid work, including positive returns. The joint inequality still charges every return. No unused allowance funds extra excitation.
 
 ```mermaid
 flowchart LR

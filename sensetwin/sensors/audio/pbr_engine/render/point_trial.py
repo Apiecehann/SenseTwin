@@ -10,6 +10,7 @@ from ..core.constants import SR
 from ..core.point_binding import absolute_sample as _sample
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
+from ..physics.pair_prefix import Prescribed, measured
 from ..physics.prefix_balance import Contact, State, Trial, advance, assess
 from .point_readout import _verify  # noqa: F401
 from .point_motion import Motion, readout
@@ -62,6 +63,10 @@ class _Candidate:
     @property
     def terminal(self):
         return self.result.terminal
+
+
+class _Fixed(_Candidate, Prescribed):
+    """Native response to the original constant loads only."""
 
 
 def _inventory(scenes):
@@ -241,7 +246,10 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
         binding, step, rows, scenes, members, normals, data)
 
     def measure(loads):
-        return _measure(batch, banks, samples, projections, loads)
+        value = _measure(batch, banks, samples, projections, loads)
+        if family is None:
+            return _Fixed(value.result, value.drives)
+        return value
 
     fraction, final, selected, claims = _check(
         state, binding, step, projections, measure, samples, family)
@@ -249,6 +257,7 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
         batch, basis, span, selected.drives, initial, selected.result,
         scenes, previous)
     trial = Trial(index, step.end_s, selected.banks, claims)
+    trial = measured(trial, selected, state, binding)
     return Verified(span, final, selected.result, selected.drives, basis,
                     audio, pressure, fraction, geometry, state, trial,
                     pending)
