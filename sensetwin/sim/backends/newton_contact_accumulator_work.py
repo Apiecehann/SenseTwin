@@ -26,7 +26,7 @@ def _tangent(vector: wp.vec3, normal: wp.vec3):
 
 
 @wp.func
-def _resistance(force: wp.vec3, torque: wp.vec3, normal: wp.vec3,
+def resistance(force: wp.vec3, torque: wp.vec3, normal: wp.vec3,
                 velocity: wp.vec3, angular: wp.vec3, dt: float):
     tangent = _tangent(force, normal)
     slip = _tangent(velocity, normal)
@@ -44,17 +44,16 @@ def _resistance(force: wp.vec3, torque: wp.vec3, normal: wp.vec3,
 
 
 @wp.func
-def point_evidence(a: int, b: int, point: wp.vec3, normal: wp.vec3,
-                   force: wp.vec3, wrench: wp.spatial_vector,
+def point_evidence(a: int, b: int, point: wp.vec3, wrench: wp.spatial_vector,
                    original_a: int, bodies: I32, poses: Xform,
-                   twists: Spatial, com: V3, dt: float):
+                   twists: Spatial, com: V3):
     velocity = _velocity(bodies[a], point, poses, twists, com)
     velocity -= _velocity(bodies[b], point, poses, twists, com)
     angular = _relative_angular_velocity(a, b, bodies, twists)
     torque = wp.spatial_bottom(wrench)
     if a != original_a:
         torque = -torque
-    return _resistance(force, torque, normal, velocity, angular, dt)
+    return torque, velocity, angular
 
 
 @wp.func

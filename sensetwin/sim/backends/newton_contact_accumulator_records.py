@@ -18,6 +18,7 @@ class PairSubstepForces:
     overflowed: bool = False
     first_sequence: int = 0
     last_sequence: int = 0
+    contact_points: dict[str, np.ndarray] | None = None
 
     def __len__(self):
         return len(self.arrays["sequence"])

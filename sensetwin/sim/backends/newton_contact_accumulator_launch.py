@@ -14,7 +14,8 @@ class CaptureLaunchMixin:
                  if substep_index is None else substep_index)
         wp.launch(
             kernels.begin_pair_capture, dim=self.pair_capacity,
-            inputs=[contacts.rigid_contact_max, dt, clock,
+            inputs=[contacts.rigid_contact_max, wp.float64(dt), clock,
+                    self._points, contacts.rigid_contact_count,
                     self.first_row, self.first_positive_row,
                     self.pair_capacity],
             outputs=[*(self._drain_arrays[name] for name in (
@@ -36,7 +37,9 @@ class CaptureLaunchMixin:
             self._substep_impulse,
             *(self._drain_arrays[name] for name in INVALID_NORMAL_FIELDS),
             self.body_com,
-            launch_evidence(evidence, self.device, contacts.rigid_contact_max),
+            launch_evidence(
+                evidence, self.device, contacts.rigid_contact_max),
+            self._points,
         ]
         outputs = [
             arrays["world"], arrays["shape0"], arrays["shape1"],

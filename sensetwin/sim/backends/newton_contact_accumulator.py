@@ -20,6 +20,7 @@ from .newton_contact_accumulator_schema import INVALID_NORMAL_FIELDS
 from .newton_contact_accumulator_substep_capture import SubstepCaptureMixin
 from . import newton_contact_accumulator_run_drain as run_drain
 from .newton_contact_accumulator_launch import CaptureLaunchMixin
+from .newton_contact_accumulator_points import PointTable
 
 
 class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
@@ -46,6 +47,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         if occupancy_substep_capacity > 256:
             raise ValueError("occupancy mask capacity cannot exceed 256")
         self.ready = False
+        self._points = PointTable()
         self._allocate()
         wp.load_module(module=kernels.__name__, device=self.device)
         wp.load_module(module=staging.__name__, device=self.device)
@@ -164,7 +166,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
             **invalid_normal(views),
         )
         drain = PairAcousticDrain(**{
-            **drain.__dict__, "substep_forces": self._drain_substeps()})
+            **drain.__dict__, "substep_forces": self._drain_substeps(count)})
         self.reset()
         return drain
 

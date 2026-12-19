@@ -11,7 +11,13 @@ flowchart LR
     M[Collider profiles] --> S[Solver mixing] --> W[Pointwise substep work]
     W --> P[Pair summaries] --> A[Audio]
     W --> E[Ordered substep evidence] --> A
+    S --> R[Canonical point wrenches and pre-step motion] --> W
+    R --> C[Point rows and substep clock] --> A
 ```
+
+With substep capture enabled, `newton_contact_accumulator_points.py` preserves solved world-frame forces and independent contact couples acting on the first canonical shape together with first-minus-second motion at the same world midpoint. It uses pre-step twists about each body’s center of mass. Rows retain solver order within each substep, including assisting loads and measured zeros. The clock records actual durations and point counts even on empty captures. Skipped indices have no measured duration and cannot serve as continuous evidence.
+
+The point table uses the configured substep row capacity independently of the pair table. Overflow invalidates the substep evidence for the entire drain. Point records transfer separately from the summary at the control boundary. [Audio](../sensors/audio/README.md) receives the point rows and relative clock for binding to the control interval.
 
 ## Simulation setup
 

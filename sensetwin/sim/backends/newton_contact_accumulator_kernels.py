@@ -13,13 +13,15 @@ from .newton_contact_accumulator_schema import (
     RUN_COLUMNS, RUN_FIELDS, RUN_SCRATCH_SPECS, RUN_SPECS, Spatial, V3, Xform,
 )
 from .newton_contact_accumulator_staging import _find_or_insert
-from .newton_contact_accumulator_work import mean_speeds, point_evidence
+from . import newton_contact_accumulator_work as work_ops
+from .newton_contact_accumulator_points import PointTable, clock, record
 from .newton_contact_inactivity import SolverEvidence, check_invalid
 
 
 @wp.kernel(enable_backward=False)
 def begin_pair_capture(
-    contact_max: int, dt: float, substep_index: int,
+    contact_max: int, dt: wp.float64, substep_index: int,
+    table: PointTable, count: I32,
     first_row: I32, first_positive_row: I32, capacity: int,
     substep_count: I32,
     capture_sequence: I32,
@@ -40,7 +42,8 @@ def begin_pair_capture(
         else:
             current_substep[0] = max(substep_index, substep_count[0])
         added = current_substep[0] + 1 - substep_count[0]
-        duration_s[0] += float(added) * dt
+        clock(table, dt, count, contact_max)
+        duration_s[0] += float(added) * wp.float32(dt)
         capture_sequence[0] += added
         substep_count[0] = current_substep[0] + 1
 
@@ -54,7 +57,7 @@ def accumulate_pair_rows(
     overflowed: I32, dropped_rows: I32, out_substep_impulse: F32,
     invalid_count: I32, invalid_row: I32, invalid_world: I32,
     invalid_shape0: I32, invalid_shape1: I32, invalid_normal: V3,
-    com: V3, evidence: SolverEvidence,
+    com: V3, evidence: SolverEvidence, table: PointTable,
     out_world: I32, out_shape0: I32, out_shape1: I32,
     tangent: V3, work: V3, weighted: V3, first_positive_row: I32,
 ):
@@ -74,9 +77,13 @@ def accumulate_pair_rows(
     if _overflow(slot, overflowed, dropped_rows):
         return
     wp.atomic_min(first_row, slot, i)
-    impulse, shear, loss, speeds = point_evidence(
-        a, b, 0.5 * (p0 + p1), normal, force, forces[i], shapes_a[i],
-        shape_body, body_q, body_qd, com, dt)
+    point = 0.5 * (p0 + p1)
+    torque, velocity, angular = work_ops.point_evidence(
+        a, b, point, forces[i], shapes_a[i], shape_body, body_q, body_qd, com)
+    record(table, i, world, a, b, shape_body, point, normal,
+           force, torque, velocity, angular)
+    impulse, shear, loss, speeds = work_ops.resistance(
+        force, torque, normal, velocity, angular, dt)
     wp.atomic_add(out_substep_impulse, slot, impulse)
     _mark_positive(first_positive_row, slot, i, impulse)
     wp.atomic_add(tangent, slot, shear)
@@ -136,7 +143,8 @@ def finish_pair_capture(
         total_tangent[i] += tangent[i]
         total_work[i] += work[i]
         total_weighted[i] += weighted[i]
-        distance[i] += dt * mean_speeds(weighted[i], substep_impulse[i])[0]
+        distance[i] += dt * work_ops.mean_speeds(
+            weighted[i], substep_impulse[i])[0]
         _finish_occupied(
             i, row, substep_index, dt, mask_words, count,
             shapes_a, shapes_b, points_a, points_b, normals, forces,
@@ -146,7 +154,8 @@ def finish_pair_capture(
             w0, w1, w2, w3, w4, w5, w6, w7,
             substep_impulse)
     else:
-        _finish_absent(i, substep_index, out_last_occupied, out_longest_absent)
+        _finish_absent(
+            i, substep_index, out_last_occupied, out_longest_absent)
     _update_run(
         i, run_capacity, first_positive_row[i], substep_index,
         occupied and substep_impulse[i] > 0.0, substep_impulse,

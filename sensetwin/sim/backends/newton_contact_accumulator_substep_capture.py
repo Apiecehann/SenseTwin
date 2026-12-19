@@ -4,6 +4,7 @@ from __future__ import annotations
 import warp as wp
 
 from . import newton_contact_accumulator_substeps as substeps
+from . import newton_contact_accumulator_points as points
 from .newton_contact_accumulator_records import PairSubstepForces
 from .newton_contact_accumulator_schema import (
     SUBSTEP_RECORD_ORDER, SUBSTEP_SPECS,
@@ -30,12 +31,15 @@ class SubstepCaptureMixin:
             1, dtype=wp.int32, device=self.device)
         self._substep_staging = SubstepForceStaging(
             self.device, self.substep_force_capacity)
+        self._points = points.allocate(self)
 
     def _seek_substeps(self, time_s, sample_index):
         self._substep_start.fill_(float(time_s))
         self._substep_sample.fill_(int(sample_index))
 
     def _reset_substeps(self):
+        self._points.size.zero_()
+        self._points.durations.zero_()
         self._substep_count.zero_()
         self._substep_overflow.zero_()
         self._substep_start.zero_()
@@ -64,28 +68,32 @@ class SubstepCaptureMixin:
             device=self.device,
         )
 
-    def _drain_substeps(self):
+    def _drain_substeps(self, steps):
         if not self.capture_substeps:
             return None
         count = int(wp.to_torch(self._substep_count).item())
         overflow = bool(int(wp.to_torch(self._substep_overflow).item()))
-        if overflow or count == 0:
-            return _empty_or_overflow(self, count, overflow)
+        if overflow:
+            return PairSubstepForces({}, True, count, count)
+        return self._records(count, points.drain(self._points, steps))
+
+    def _records(self, count, evidence):
+        if count == 0:
+            return _empty(self, evidence)
         arrays = self._substep_staging.drain(
             self._substep_arrays, count, self._substep_order,
             self._drain_arrays["capture_sequence"])
         return PairSubstepForces(
             {name: values.copy() for name, values in arrays.items()},
             False, int(arrays["sequence"].min()),
-            int(arrays["sequence"].max()))
+            int(arrays["sequence"].max()), evidence)
 
     def _close_substeps(self):
+        self._points = points.PointTable()
         self._substep_staging = None
 
 
-def _empty_or_overflow(owner, count, overflow):
-    if overflow:
-        return PairSubstepForces({}, True, count, count)
+def _empty(owner, evidence):
     return PairSubstepForces({
         name: owner._substep_staging.host_arrays[name][:0].copy()
-        for name, _dtype, _fill in SUBSTEP_SPECS})
+        for name, _dtype, _fill in SUBSTEP_SPECS}, contact_points=evidence)
