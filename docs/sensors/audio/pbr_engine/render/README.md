@@ -1,5 +1,29 @@
 # Pressure rendering
 
+## Joint CPU publication
+
+`publication.py` advances a fixed set of independent physical owners on one 48 kHz clock. `publication_sources.py` translates model results to signed receiver pressure and keeps the original per-owner energy evidence. The producer must use stable physical names across models for every emitting body and work supply, including contacts represented by different measurement systems. Receivers must describe the same poses in the declared order across all calibrations. Identity and calibration provenance cannot be inferred from waveforms.
+
+```mermaid
+flowchart LR
+    Input[Complete consecutive records] --> Copy[Private model states]
+    Copy --> Point[Measured point solve and bank readout]
+    Copy --> Bridge[String or robot exterior field]
+    Copy --> Patch[Joint soft and vent admission]
+    Copy --> Particles[Particle events at one metre]
+    Particles --> Room[Room paths including direct sound]
+    Patch --> Flight[Fixed radial flight]
+    Point & Bridge & Flight --> Delay[Match room filter latency]
+    Delay & Room --> Mix[Sum Pa and apply receiver gains]
+    Mix --> Check{Finite and exclusive ownership?}
+    Check -->|Yes| Commit[Publish evidence and pressure with next states]
+    Check -->|No| Reject[Keep previous checkpoint]
+```
+
+The caller assigns each physical supply and radiator to one solve for the entire session. Overlapping banks and shape pairs are also checked where the models expose them. A shared interaction needs a single joint solve. Separate routes cannot pool a deficit or add another direct path. Only particles use the room model here. Point, string and robot fields already include propagation. A patch uses one sample per measured interval with each signed channel treated as an isotropic energy wave. Its optional colocated opening uses mouth pressure and flight from the mouth radius. Channel interference at a microphone never changes the admitted work.
+
+Advance every owner through quiet intervals to release stored motion and pending arrivals. The common processing delay is 64 samples in addition to physical flight. Replay starts from a private checkpoint. This detached reference copies state and retains ownership history for the session. It assumes fixed geometry and independent systems with no mechanical feedback between owners.
+
 [String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field.
 
 The standalone [robot vibration solve](../physics/robot.md) supplies signed surface velocities for exterior field evaluation. The observation slot remains silent and has no automatic dispatch.
