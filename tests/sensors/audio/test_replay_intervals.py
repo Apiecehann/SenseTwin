@@ -70,10 +70,10 @@ def _control(row):
         **vars(row), contact_points=points, substep_forces=forces)
 
 
-def _archive(path, rows):
+def _archive(path, rows, observer=None):
     contacts, _ = _save_capture(path, rows)
     _write_sidecar(path / "contact_substeps.npz", rows)
-    observer = Observer()
+    observer = observer or Observer()
     objects = observer.objects()
     times = [i * DT for i in range(len(rows) + 1)]
     frames = tuple(GroupObjectFrame(t, objects) for t in times)
