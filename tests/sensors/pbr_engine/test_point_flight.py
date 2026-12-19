@@ -133,3 +133,47 @@ def test_unresolved_roots_publish_no_partial_pressure(monkeypatch):
     with pytest.raises(ValueError, match="unresolved root"):
         flight.receive(packet, 8, positions, out)
     assert not np.any(out)
+
+
+@pytest.mark.parametrize("start", [0, 8, 16, 30, 38, 60])
+@pytest.mark.parametrize("speed", [0., .05])
+def test_accelerated_arrivals_against_analytic_motion(speed, start):
+    packet = replace(_large(speed), gamma=np.zeros(1))
+    nodes, = packet.surfaces
+    receivers = np.zeros((9, 3))
+    out = np.zeros(8)
+    pending = flight.receive(packet, start, receivers, out)
+    delay = -nodes.points[:, 2, None] * SR / C_AIR
+    emitted = (start + np.arange(9) - delay) / (1 - speed / C_AIR)
+    distance = (delay * C_AIR - speed * emitted) / SR
+    wave = np.cos(packet.omega * emitted / SR) / distance
+    valid = (emitted >= 0) & (emitted < 8)
+    expected = nodes.gains @ np.where(valid, wave, 0.)
+    np.testing.assert_allclose(out, expected[0, :-1], atol=1e-11)
+    assert pending == np.any(emitted[:, -1] < 8)
+
+
+@pytest.mark.parametrize("silent", [True, False])
+def test_rotating_packet_matches_reference(monkeypatch, silent):
+    packet = _large(.03)
+    nodes, = packet.surfaces
+    angle = np.arange(9) * .0001
+    nodes.pose[:, 3] = np.sin(angle)
+    nodes.pose[:, 6] = np.cos(angle)
+    packet = replace(packet, motion=packet.motion * (not silent))
+    positions = np.zeros((9, 3))
+    positions[:, 1] = .012
+    out = np.zeros(8)
+    pending = flight.receive(packet, 8, positions, out)
+    monkeypatch.setattr(flight, "_accelerated", lambda p: False)
+    expected = np.zeros(8)
+    assert pending == flight.receive(packet, 8, positions, expected)
+    np.testing.assert_allclose(out, expected, atol=1e-12, rtol=1e-11)
+
+
+def test_silent_history_still_checks_distance():
+    packet = _large(0.)
+    packet = replace(packet, motion=np.zeros_like(packet.motion))
+    positions = np.tile(packet.surfaces[0].points[0], (9, 1))
+    with pytest.raises(ValueError, match="nonzero microphone distance"):
+        flight.receive(packet, 0, positions, np.zeros(8))

@@ -6,6 +6,7 @@ import numpy as np
 import warp as wp
 
 from ..core.constants import C_AIR, SR
+from .posed_track import constant_pose
 from .radiation_moving_geometry_warp_kernels import _pose, _rotate_inverse
 from .retarded_time import _FIXED_POINT_LIMIT, _TIME_TOLERANCE_S
 
@@ -26,8 +27,23 @@ def _snap(time: _D):
 
 
 @wp.func
+def _endpoint(track: _Track, i: int):
+    q = wp.vec4d(track[i, 3], track[i, 4], track[i, 5], track[i, 6])
+    return track[i, 0], track[i, 1], track[i, 2], q
+
+
+@wp.func
+def _clamped_pose(track: _Track, sample: _D):
+    if sample <= _D(0.0):
+        return _endpoint(track, 0)
+    if sample >= _D(track.shape[0] - 1):
+        return _endpoint(track, track.shape[0] - 1)
+    return _pose(track, sample)
+
+
+@wp.func
 def _distance(track: _Track, point: _V, receiver: _V, time: _D):
-    x, y, z, q = _pose(track, _snap(time))
+    x, y, z, q = _clamped_pose(track, _snap(time))
     local = _rotate_inverse(receiver - _V(x, y, z), q)
     return wp.length(local - point)
 
@@ -106,18 +122,16 @@ def _value(modes: _Vector, states: _States, gains: _Track,
 
 @wp.func
 def _overlap(track: _Track, point: _V, receivers: _Vector,
-             times: wp.array(dtype=_D)):
+             times: wp.array(dtype=_D), span: int):
     end = receivers.shape[0] - 1
-    close = _D(track.shape[0] - 1) / _D(SR)
+    close = _D(span) / _D(SR)
     first = _distance(track, point, receivers[end], _D(0.0))
     last = _distance(track, point, receivers[0], close)
     if not wp.isfinite(first + last):
         return int(0), _D(-1.0)
     future = first / _D(C_AIR) > times[end] + _D(1.0) / _D(SR)
-    past = last / _D(C_AIR) < times[0] - _D(track.shape[0]) / _D(SR)
-    if future or past:
-        return int(0), _D(future)
-    return receivers.shape[0], _D(0.0)
+    past = last / _D(C_AIR) < times[0] - _D(span + 1) / _D(SR)
+    return wp.where(future or past, int(0), end + 1), _D(future)
 
 
 @wp.kernel(enable_backward=False)
@@ -129,7 +143,7 @@ def _receive(track: _Track, points: _Vector, receivers: _Vector,
     point = points[node]
     last = receivers.shape[0] - 1
     # The closing slot records pending (1), done (0) or unresolved (-1).
-    count, status = _overlap(track, point, receivers, times)
+    count, status = _overlap(track, point, receivers, times, states.shape[1])
     result[index, last] = status
     for row in range(count):
         flag, value = _evaluate(track, point, receivers, times, modes,
@@ -153,13 +167,19 @@ def _array(values, dtype=_D):
 def prepare(packet, receivers, times):
     w, g = packet.omega, packet.gamma
     modes = np.column_stack((w, g, np.sqrt(w**2 - g**2)))
+    if not np.any(packet.motion):
+        modes = modes[:0]
     states = np.stack((packet.motion.real, packet.motion.imag), axis=-1)
     return (_array(receivers, _V), _array(times), _array(modes, _V),
             _array(states, wp.vec2d))
 
 
+def _track(pose):
+    return _array(pose[:1] if constant_pose(pose) else pose)
+
+
 def pressure(nodes, context, out, width):
-    inputs = [_array(nodes.pose), _array(nodes.points, _V),
+    inputs = [_track(nodes.pose), _array(nodes.points, _V),
               *context, _array(nodes.gains)]
     pending = False
     scratch = np.zeros_like(out)

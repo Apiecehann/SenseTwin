@@ -124,6 +124,7 @@ flowchart LR
     D --> G
     R[Receiver at reception] --> G
     G -->|Emission in retained interval| V[Continuous modal velocity]
+    G -->|Zero modal history| Z[Validate distance and retain pending waves]
     H[Verified held force history] --> V
     G -->|Inverse distance| P[Signed pressure sum]
     V --> P
@@ -132,5 +133,7 @@ flowchart LR
 The emission interval includes its opening and excludes its close. Endpoint clamping only brackets the solver. Roots outside the interval contribute nothing. The changing travel time supplies the frequency shift, so pressure uses neither an additional phase nor a second delay.
 
 Large underdamped surfaces use Warp on the CPU to solve candidate arrivals and sum modal velocity per node. Small surfaces and banks requiring the general damping law use the array solver. Each batch retains node order and tests the closing receiver position for pending waves before the next interval.
+
+At or beyond either end of a motion track, the CPU solver reads the endpoint pose directly. For a constant pose every sample uses that pose. An exactly zero modal history needs no oscillator evaluation. Geometry, residual and continuation checks still apply.
 
 Near sonic speed, fixed-point iteration can exhaust its budget. The dense solver then brackets distance between zero and the current distance plus the distance sound travels during the full emission interval. This bounds every validated subsonic node's displacement even when reception begins after motion has ended. An invalid bracket or unresolved residual prevents publication of that interval.
