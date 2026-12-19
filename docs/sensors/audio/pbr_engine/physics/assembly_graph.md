@@ -61,6 +61,29 @@ flowchart TD
   PREP --> ABI --> OUT
 ```
 
+## Independent cavity precomputation
+
+The physics module offers a separate interior pressure solver in `cavity_modes.py` and `cavity_fem.py`. Use it in place of the graph's lumped air volume for a given connected region. Its uniform mode already supplies the full static compliance. A neck inertance can exchange work through an aperture to produce Helmholtz resonance. Adding a second compliance or a separate Helmholtz source for that region would duplicate stored energy.
+
+```mermaid
+flowchart LR
+  Box[Rectangular dimensions and patches] --> Cos[Neumann cosine modes]
+  Mesh[Conforming tetrahedra and boundary triangles] --> FEM[Linear finite elements]
+  Cos --> Basis[Volume normalized modes and patch means]
+  FEM --> Basis
+  Basis --> State[Lossless interior pressure state]
+  Wall[Wall dynamics] -->|inward speed| State
+  State -->|mean pressure| Wall
+  Neck[Aperture dynamics] -->|inward speed| State
+  State -->|mean pressure| Neck
+  Neck -->|outward speed| Exterior[Exterior radiation]
+  Exterior -->|pressure load| Neck
+```
+
+The arrows to wall, aperture and exterior dynamics describe the caller's coupling contract. The standalone solver advances only the interior. Supply disjoint patches in a fixed order, with uniform normal speed held over each interval. Positive speed points into the cavity. The exterior receives the opposite speed at an opening. Multiply interval-mean pressure by patch area and inward displacement to obtain work delivered to the interior. The driver owns the equal and opposite reaction and must solve any simultaneous load balance. No exterior radiation or empirical damping is included.
+
+Both bases assume homogeneous stationary air and rigid boundaries away from the driven patches. The box uses [rigid-wall separation](https://jontalle.web.engr.illinois.edu/uploads/473.F18/Lectures/Chapter_9.pdf). The mesh uses the [Helmholtz weak form](https://docs.fenicsproject.org/dolfinx/v0.1.0/python/demos/helmholtz2D/demo_helmholtz_2d.py.html) with consistent mass. Supply a valid non-overlapping mesh of one connected interior. Check mesh and modal convergence over the required band before using the result. The dense mesh eigensolve is intended for small offline models.
+
 ## Elements are reduced models, not meshes
 
 An element contributes generalized coordinates with a mass matrix, a stiffness matrix, a structural loss factor and port maps. A port map is the element's normalized motion at that port, so a junction never needs a mesh node.
