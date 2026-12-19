@@ -208,3 +208,7 @@ The online preview requires valid body motion and centers of mass for the observ
 ## A03 canister sorting
 
 The A03 sorting, motion and fill sources own the [physical fills and expert](aud03.md) within the Bench scene.
+
+## A05 ukulele tuning
+
+The A05 instrument, tuning, motion and sensing sources own [the passive tuner, expert and pitch evaluation](aud05.md).
