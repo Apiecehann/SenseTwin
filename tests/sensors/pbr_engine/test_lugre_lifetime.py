@@ -7,6 +7,7 @@ import sys
 import weakref
 
 import numpy as np
+import pytest
 import warp as wp
 
 from sensetwin.sensors.audio.pbr_engine.physics import lugre_warp
@@ -18,16 +19,23 @@ from test_lugre_warp import (
 _ASYNC_CHECK = """
 import numpy as np
 import os
+import sys
 import torch
 import warp as wp
 from sensetwin.sensors.audio.pbr_engine.physics import lugre_warp
 modes = np.array([[300.0, 0.2, 1.0, 1.0]])
-modes[0, 0] = 0.0
+silent = sys.argv[1] == 'silent'
+if silent:
+    modes[0, 3] = np.nan
+else:
+    modes[0, 0] = 0.0
 arrays = [torch.as_tensor(value, dtype=torch.float64, device='cuda')
           for value in (np.full(8, 0.2), np.full(8, 2.0), modes)]
 params = dict(k_static=0.8, k_dynamic=0.4, stribeck_vel=0.1,
               break_away=0.2, bristle_stiffness=1000.0,
               bristle_dissipation=10.0, viscosity=1.0, noisiness=0.0)
+if silent:
+    params.update(k_static=0.0, k_dynamic=0.0)
 sync = torch.cuda.synchronize
 def forbidden(*args, **kwargs):
     raise AssertionError('synchronous validation or transfer')
@@ -35,9 +43,6 @@ torch.cuda.synchronize = forbidden
 wp.synchronize = forbidden
 wp.synchronize_stream = forbidden
 wp.synchronize_device = forbidden
-# Later CUDA APIs can themselves surface a sticky device assertion. Stub only
-# the launch so this probe observes the validation queue's sync-point error.
-wp.launch = lambda *args, **kwargs: None
 result = lugre_warp.lugre_voice_device(*arrays, params, 48000.0)
 assert result.audio.shape == (8,)
 print('RETURNED_BEFORE_SYNC')
@@ -86,10 +91,11 @@ def test_state_outputs_retain_launch_buffers(cuda_runtime, monkeypatch):
     assert torch.isfinite(state.scalars).all()
 
 
-def test_tensor_validation_fails_at_synchronization(cuda_runtime):
+@pytest.mark.parametrize("voice", ["active", "silent"])
+def test_tensor_validation_fails_at_synchronization(cuda_runtime, voice):
     result = subprocess.run(
-        [sys.executable, "-c", _ASYNC_CHECK], capture_output=True, text=True,
-        timeout=120, check=False)
+        [sys.executable, "-c", _ASYNC_CHECK, voice], capture_output=True,
+        text=True, timeout=120, check=False)
     assert result.returncode == 0, result.stderr
     assert "RETURNED_BEFORE_SYNC" in result.stdout
     assert "EXPECTED_ASYNC_ERROR" in result.stdout

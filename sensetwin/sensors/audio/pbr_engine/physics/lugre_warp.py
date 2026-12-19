@@ -133,18 +133,14 @@ def _configured_params(values):
             max(raw["viscosity"], 0.0)]
 
 
-def _assert_finite(torch, value, name):
-    torch._assert_async(torch.isfinite(value).all(), f"{name} must be finite")
-
-
-def _validate_values(torch, slip, normal, modes, initial):
-    for value, name in ((slip, "slip"), (normal, "normal"), (modes, "modes")):
-        _assert_finite(torch, value, name)
-    torch._assert_async((modes[:, :3] > 0.0).all(),
-                        "frequency, RT60 and modal mass must be positive")
+def _valid_values(torch, slip, normal, modes, initial):
+    valid = (modes[:, :3] > 0.0).all()
+    tensors = (slip, normal, modes)
     if initial is not None:
-        _assert_finite(torch, initial.resonators, "initial resonators")
-        _assert_finite(torch, initial.scalars, "initial scalars")
+        tensors += (initial.resonators, initial.scalars)
+    for value in tensors:
+        valid &= torch.isfinite(value).all()
+    return valid
 
 
 def _mode_count(torch, modes):
@@ -184,15 +180,23 @@ def lugre_voice_device(slip_vel_m_s, normal_force_n, modes, params,
     _require(1 <= mode_count <= 128, "mode count must be in [1, 128]")
     _validate_metadata(torch, slip_vel_m_s, normal_force_n, modes,
                        initial_state, mode_count)
-    _validate_values(torch, slip_vel_m_s, normal_force_n, modes, initial_state)
+    valid = _valid_values(torch, slip_vel_m_s, normal_force_n, modes,
+                          initial_state)
     silent = params["k_static"] == 0.0 and params["k_dynamic"] == 0.0
     if silent:
-        return _frictionless_result(torch, modes, slip_vel_m_s, initial_state)
-    return _launch(torch, wp, kernels, slip_vel_m_s, normal_force_n, modes,
-                   _configured_params(values), initial_state)
+        result = _frictionless_result(torch, modes, slip_vel_m_s,
+                                      initial_state)
+    else:
+        result = _launch(torch, wp, kernels, slip_vel_m_s, normal_force_n,
+                         modes, _configured_params(values), initial_state,
+                         valid)
+    # Any subsequent CUDA call can surface a failed device assertion.
+    torch._assert_async(valid, "LuGre tensors must be finite and frequency, "
+                        "RT60 and modal mass must be positive")
+    return result
 
 
-def _launch(torch, wp, kernels, slip, normal, modes, params, initial):
+def _launch(torch, wp, kernels, slip, normal, modes, params, initial, valid):
     device = modes.device
     values = [value.contiguous() for value in (slip, normal, modes)]
     resonators = torch.empty((modes.shape[0] + 1, 4), dtype=torch.float64,
@@ -216,13 +220,15 @@ def _launch(torch, wp, kernels, slip, normal, modes, params, initial):
                                    pin_memory=True)
     parameter_tensor = host_parameters.to(device=device, non_blocking=True)
     parameters = wp.from_torch(parameter_tensor, dtype=wp.float64)
+    guard = wp.from_torch(valid.view(1), dtype=wp.bool)
     stream = wp.stream_from_torch(torch.cuda.current_stream(device))
     with wp.ScopedStream(stream, sync_enter=False, sync_exit=False):
-        inputs = [*arrays[:3], parameters, *arrays[3:], has_initial]
+        inputs = [*arrays[:3], parameters, *arrays[3:], has_initial,
+                  guard]
         wp.launch(kernels.lugre_voice, dim=1, device=f"cuda:{device.index}",
                   inputs=inputs)
     keepalive = (host_parameters, parameter_tensor, coefficients, *values,
-                 *initial_values)
+                 *initial_values, valid)
     for output in (audio, resonators, scalars):
         output._lugre_keepalive = keepalive
     return LugreResult(audio, LugreState(resonators, scalars))

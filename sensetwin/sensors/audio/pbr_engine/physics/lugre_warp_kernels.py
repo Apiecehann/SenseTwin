@@ -250,7 +250,10 @@ def lugre_voice(
     scalars: wp.array(dtype=wp.float64, ndim=1),
     coefficients: wp.array(dtype=wp.float64, ndim=2),
     has_initial: wp.bool,
+    valid: wp.array(dtype=wp.bool, ndim=1),
 ):
+    if not valid[0]:
+        return
     initialize_coefficients(modes, coefficients, params)
     contact = _initial_contact(initial_scalars, has_initial)
     _restore_state(initial_state, state, has_initial)
