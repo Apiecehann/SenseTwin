@@ -1,14 +1,12 @@
 """Route stationary and tracked point replay by world."""
 
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-import os
 from types import SimpleNamespace
 
 import numpy as np
 
 from ..core.constants import C_AIR, SR
-from ..physics.point_flight import emission, receive, _accelerated
+from ..physics.point_flight import emission, receive
 from ..physics.posed_track import pose_at, validate_pose_track
 from .listener import _specs
 from .point_readout import (
@@ -123,38 +121,24 @@ def _moving(batch, basis, span, drives, initial, result, scenes, previous):
 
 
 def _arrivals(prior, packets, start, receivers):
-    pressure = {mic: np.zeros(len(receivers[mic[1]]) - 1) for mic in prior}
-    pending = {mic: [] for mic in prior}
-    jobs = [(mic, p, start, receivers[mic[1]])
-            for mic, history in prior.items() for p in history + packets]
-    if len(jobs) >= 8 and any(_accelerated(p) for p in packets):
-        _parallel(jobs, pressure, pending)
-    else:
-        _reduce(map(_read, jobs), pressure, pending)
-    return pressure, {mic: tuple(rows) for mic, rows in pending.items()}
+    pressure, pending = {}, {}
+    for mic, history in prior.items():
+        positions = receivers[mic[1]]
+        pressure[mic], pending[mic] = _channel(
+            history + packets, start, positions)
+    return pressure, pending
 
 
-def _parallel(jobs, pressure, pending):
-    from ..physics.point_flight_cpu import preload
-
-    preload()
-    workers = min(8, os.cpu_count() or 1)
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        _reduce(pool.map(_read, jobs), pressure, pending)
-
-
-def _read(job):
-    mic, packet, start, positions = job
-    values = np.zeros(len(positions) - 1)
-    keep = receive(packet, start, positions, values)
-    return mic, packet, keep, values
-
-
-def _reduce(results, pressure, pending):
-    for mic, packet, keep, values in results:
-        pressure[mic] += values
-        if keep:
-            pending[mic].append(packet)
+def _channel(packets, start, positions):
+    pressure = np.zeros(len(positions) - 1)
+    values = np.empty_like(pressure)
+    pending = []
+    for packet in packets:
+        values.fill(0.)
+        if receive(packet, start, positions, values):
+            pending.append(packet)
+        pressure += values
+    return pressure, tuple(pending)
 
 
 def _history(previous, world, receivers):

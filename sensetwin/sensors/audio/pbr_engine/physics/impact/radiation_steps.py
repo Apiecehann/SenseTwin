@@ -5,7 +5,6 @@ import math
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
 from .fields import _dipole_cross_integral, _volume_radiators
-from .panel_fronts import _bending_front
 
 
 def _event_radiation(state, law, m, v, dynamic, indentation, peak_force,
@@ -112,6 +111,8 @@ def _endpoints(state):
 
 def _radiate_side(state, mat, geom, other, mass, bank, law, v, indentation,
                   force, patch, radius):
+    from .panel_fronts import _bending_front
+
     state.mat, state.bank = mat, bank
     acoustic_patch = _acoustic_patch(geom, patch, indentation, radius)
     other_mat = state.mat_b if mat is state.mat_a else state.mat_a

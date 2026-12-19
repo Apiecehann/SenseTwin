@@ -1,7 +1,5 @@
 """Fused double-precision arrival and velocity evaluation on the CPU."""
 
-from functools import cache
-
 import numpy as np
 import warp as wp
 
@@ -152,11 +150,6 @@ def _receive(track: _Track, points: _Vector, receivers: _Vector,
         if flag != _D(0.0):
             result[index, last] = flag
             return
-
-
-@cache
-def preload():
-    wp.load_module(module=__name__, device="cpu")
 
 
 def _array(values, dtype=_D):

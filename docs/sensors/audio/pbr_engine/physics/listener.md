@@ -116,7 +116,7 @@ The task listener path models free-field propagation to omnidirectional micropho
 
 ```mermaid
 flowchart LR
-    S[Retained source poses] --> B[Bounded surface batches]
+    S[Retained source poses for one emission] --> B[Bounded surface batches]
     B --> F[FP64 CPU point solver]
     F -->|Converged| G[Retarded geometry]
     F -->|Unresolved| D[Bracketed dense solve]
@@ -126,7 +126,7 @@ flowchart LR
     G -->|Emission in retained interval| V[Continuous modal velocity]
     G -->|Zero modal history| Z[Validate distance and retain pending waves]
     H[Verified held force history] --> V
-    G -->|Inverse distance| P[Signed pressure sum]
+    G -->|Inverse distance| P[Signed pressure sum for this emission]
     V --> P
 ```
 

@@ -80,8 +80,8 @@ flowchart LR
 flowchart LR
     H[Retained emissions] --> Q[Current interval]
     P[New emissions] --> Q
-    Q --> W[Bounded CPU workers]
-    W --> A[Private packet pressures]
+    Q --> W[Visit each receiver and its emissions in order]
+    W --> A[One reusable packet buffer per receiver]
     A --> S[Sum in emission order per receiver]
     S --> F[Validate all channels before publication]
     W --> T[Retain packets with pending waves]
