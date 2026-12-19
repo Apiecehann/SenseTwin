@@ -61,7 +61,7 @@ def _geometry(scene, site, members):
                                 strict=True):
         if scene.shape_members.get(shape) != _member(ref):
             raise ValueError("Unmatched patch member")
-        key, port = _side(site.world, ref, members, {})
+        key, port = _side(site.world, ref, members, {}, None)
         row = sign * (point_pickup(position, *port) @ normal)
         _validate_projection(row)
         pickups[key] = row
@@ -130,19 +130,25 @@ def _balance(history, prepared, measurement):
         raise Infeasible("Unbalanced patch work")
 
 
-def evaluate(batch, prepared: Prepared, initial, gap_m, step: Measurement):
-    """Replace the complete normal drive and replay from opening motion."""
+def resolve(batch, prepared: Prepared, initial, gap_m, step: Measurement):
+    """Measure one replacement on all banks before any readout."""
     if step.dt_s != 1 / SR or initial.keys() != prepared.basis.keys():
         raise ValueError("Expected playback grid and complete opening state")
     banks = {k: _bank(c, initial[k]) for k, c in prepared.basis.items()}
     history = _replacement(prepared, banks, gap_m, step)
     event = prepared.site.event
     drives = {k: {event: _drive(row, history.force_n)}
-              for k, row in prepared.pickups.items()}
+              for k, row in prepared.pickups.items() if step.impulse_ns}
     result = measure_shared(batch, banks, drives, samples=step.samples,
                             sample_rate=SR)
     _balance(history, prepared, result)
-    opening = {k: bank.initial for k, bank in banks.items()}
+    return history, result, drives
+
+
+def evaluate(batch, prepared: Prepared, initial, gap_m, step: Measurement):
+    """Replace the complete normal drive and replay from opening motion."""
+    history, result, drives = resolve(batch, prepared, initial, gap_m, step)
+    opening = {k: np.ascontiguousarray(v, float) for k, v in initial.items()}
     audio = _verify(batch, prepared.basis, slice(0, step.samples),
                     drives, opening, result)
     return Candidate(history, result, drives, audio)

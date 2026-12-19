@@ -5,7 +5,8 @@ from dataclasses import dataclass, replace
 from .automatic_contact_impact_lineage import ImpactCursor
 from .automatic_contact_normal_ports import NormalPorts, map_normals
 from .newton_contact import GroupFrame
-from .pbr_engine.render.point_trial import Verified, fixed_step
+from .pbr_engine.render.point_patch import advance_point
+from .pbr_engine.render.point_trial import Verified
 
 
 @dataclass(frozen=True)
@@ -18,26 +19,28 @@ class PointStep:
 
 
 def render_point_interval(batch, observation, scenes, *, previous=None,
-                          confirmations=None, trajectory=None):
+                          confirmations=None, trajectory=None, patches=None):
     """Return all PointSteps or raise without consuming the opening.
 
     Supply a NativeBatch, frozen Scenes by world and the last PointStep
     returned by a successful interval (None declares rest). Confirmations
     are original detector events by absolute capture index. Legacy events
-    and resampled sources never drive this path.
+    and resampled sources never drive this path. Optional PatchSeries
+    supplies a stationary replacement for the entire interval.
     """
     bindings = observation.point_bindings
     if not bindings:
         raise ValueError("missing core point bindings")
     return _interval(batch, bindings, scenes, previous, confirmations,
-                     trajectory or _stationary)
+                     trajectory or _stationary, patches)
 
 
 def _stationary(binding):
     return ()
 
 
-def _interval(batch, bindings, scenes, previous, confirmations, trajectory):
+def _interval(batch, bindings, scenes, previous, confirmations, trajectory,
+              patches):
     cursor, opening = _resume(previous)
     pending = dict(confirmations or {})
     result = []
@@ -45,7 +48,7 @@ def _interval(batch, bindings, scenes, previous, confirmations, trajectory):
         events = pending.pop(binding.sample_index, ())
         steps = trajectory(binding)
         mapped = _map(binding, scenes, cursor, events, steps)
-        opening = _render(batch, mapped, opening, result, steps)
+        opening = _render(batch, mapped, opening, result, steps, patches)
     if pending:
         raise ValueError("confirmation outside core interval")
     return tuple(result)
@@ -93,14 +96,12 @@ def _member(scene, shape, member, names):
         raise ValueError(f"missing compiled member {member}")
 
 
-def _render(batch, mapped, opening, result, steps):
+def _render(batch, mapped, opening, result, steps, patches):
     binding = mapped.binding
     for index in range(len(binding.clock)):
         current = _current(mapped, steps, index)
         try:
-            opening = fixed_step(
-                batch, binding, index, binding.original_rows, current.scenes,
-                previous=opening, normals=current)
+            opening = advance_point(batch, current, index, opening, patches)
         except ValueError as exc:
             location = f"capture {binding.sample_index} substep {index}"
             raise type(exc)(f"{location} {exc}") from exc
