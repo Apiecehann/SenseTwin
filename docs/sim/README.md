@@ -160,3 +160,24 @@ Read [physics.md](physics.md) for preset decisions.
 Read [rendering.md](rendering.md) for the OVRTX lifecycle, scheduling and limits of rendering equivalence.
 
 Read [audio/README.md](audio/README.md) for the optional source-stage boundary.
+
+## Wipe contact diagnostics
+
+`newton_wipe.py` inspects detached CPU samples from one world at a fixed, horizontal, world-owned support. Preserve the particle positions before stepping, collision candidates from that same input and positions after the solve before the next collision refresh. Supply the rest mesh and the exact contiguous substep range, including quiet steps. This offline diagnostic does not install a live recorder.
+
+```mermaid
+flowchart LR
+    C[Collision candidates] --> V[Check clock and capacity]
+    P[Particle endpoints and rest mesh] --> V
+    V --> D[Local displacement and incident edge strain changes]
+    D --> R[Refuse strict patch input]
+    L[Clip momentum meter] --> T[Task engagement only]
+```
+
+The candidate ordinal belongs to one collision refresh. Track particles by identity across steps. The signed horizontal components measure endpoint displacement in world axes. The vertical offset measures particle clearance above the raw surface after subtracting particle radius. Neither a negative clearance nor a margin candidate witnesses a solved compressive load. A row also cannot establish a sealed air volume, leakage or pressure work. A missing row provides no motion observation.
+
+On Newton `df4760d4`, coupled VBD inherits the unimplemented contact force update. Allocating optional force storage supplies no solver witness. Proxy feedback aggregates loads and the task meter accumulates the magnitude of clip impulse. Even equal and opposite tangential forces can cancel in a resultant while dissipating energy at two oppositely moving particles. Within one control interval a forward and reverse stroke can have the same endpoints as sticking.
+
+The [soft response](../sensors/audio/pbr_engine/render/README.md#local-soft-response) needs ordered solved normal and tangential work, signed local slip along a defined mode, measured vibration work, compression storage and unloading. Edge extension alone cannot supply the patch strain projection or its work. Fracture additionally needs new area and released energy. Keep strict admission closed until those measurements share the solver clock and contact identities.
+
+For the optional air path, the same observed contact ring can surround a blind recess or a through-hole. Even for a known seal, changing the unobserved recess depth changes compliance at fixed opening area and stroke. Require independent cavity topology, reference volume, gas properties, opening pressure and volume, and closing volume at each substep. A vent also needs its geometry, resistance and flow state. Omitting this path leaves the patch work requirements intact.
