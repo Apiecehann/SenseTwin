@@ -136,7 +136,7 @@ class StreamingApplyTransformer:
         chunks = self._chunks(audible, batches, acoustics)
         self._metrics(events.records, chunks, acoustics)
         changed = self._observation(
-            observation, acoustics, merged, batches, registry, policy,
+            observed, acoustics, merged, batches, registry, policy,
             objects, ports, window, offset)
         self._write(events.records, chunks)
         return AppliedWindow(
@@ -215,11 +215,12 @@ class StreamingApplyTransformer:
         return tuple(chunk_from_window(window, rows)
                      for _, rows in sorted(groups.items()))
 
-    def _observation(self, observation, acoustics, events, batches,
+    def _observation(self, observed, acoustics, events, batches,
                      registry, policy, objects, ports, window, offset):
         from .automatic_contact_apply import (
             _authored_holds, _authored_supports, _preloads,
         )
+        observation = observed.observation
         _reject_mixed_authored_friction(observation)
         times = list(map(lambda event: event.time_s, events))
         aliases = event_time_aliases(acoustics, batches)
@@ -256,7 +257,7 @@ class StreamingApplyTransformer:
             friction_sources=observation.friction_sources
             + localize_friction_sources(
                 continuous_friction_sources(acoustics.friction_sources),
-                offset))
+                window_offset(observed)))
 
 
 def _core_rows(rows, start, stop):

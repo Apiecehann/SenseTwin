@@ -63,3 +63,65 @@ def test_grouped_reader_follows_unequal_intervals(core, bounds):
     assert [w.tail_stop_sample for w in windows] == [b for _, b in bounds]
     assert [w.pre_roll_start_sample for w in windows] == [
         a for a, _ in bounds]
+
+
+def _late_controls():
+    from dataclasses import replace
+    from tests.sensors.audio.test_replay_intervals import (
+        _captures, _control,
+    )
+
+    first, second = _captures(2)
+    first.duration_s = first.time_s = 449 / 30
+    second.duration_s = 1 / 30
+    second.time_s = 15.0
+    for row in (first, second):
+        run, = row.pair_impact_runs
+        peak = run.peak_substep_normal_impulse_ns / (row.duration_s / 6)
+        row.pair_impact_runs = (replace(run, peak_normal_force_n=peak),)
+        control = _control(row)
+        control.contact_points["duration_s"].fill(row.duration_s / 6)
+        yield control
+
+
+def _late_source(rows):
+    from tests.sensors.audio.test_online_pbr import Observer
+    from sensetwin.sensors.audio.online_pbr import (
+        ContactIntervals, IntervalCounts,
+    )
+    from types import SimpleNamespace
+
+    observer = Observer()
+    cfg = observer.contacts
+    reader = SimpleNamespace(
+        cfg=cfg, manifest={"policy": cfg.runtime_policy()})
+    sink = IntervalCounts()
+    clock = ContactIntervals(reader, sink, sink)
+
+    def scene(dt, start, stop):
+        return observer.observation(dt, 0, observer.objects(), (), ())
+
+    for row in rows:
+        window = clock.apply(row, scene)
+    source, = window.observation.friction_sources
+    return source
+
+
+def test_late_friction_uses_observation_sample_origin(tmp_path):
+    from tests.sensors.audio.test_replay_intervals import (
+        _save_capture, _write_sidecar,
+    )
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts,
+    )
+
+    rows = tuple(_late_controls())
+    live = _late_source(rows)
+    assert live.time_origin_s == 449 / 30
+    contacts, _ = _save_capture(tmp_path, rows)
+    _write_sidecar(tmp_path / "contact_substeps.npz", rows)
+    replay = _late_source(open_automatic_contacts(contacts).iter_batches())
+    assert replay.time_origin_s == live.time_origin_s
+    expected = resample_friction_source(live, 1600)
+    actual = resample_friction_source(replay, 1600)
+    np.testing.assert_array_equal(actual.power_w, expected.power_w)

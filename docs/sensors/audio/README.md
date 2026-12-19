@@ -13,7 +13,11 @@ flowchart LR
     Clock --> Audio[Observation audio samples]
     Audio --> Apply[Streaming contact application]
     Groups --> Apply
+    Audio -->|First sample time| Local[Local friction timeline]
+    Apply -->|Measured friction times| Local
 ```
+
+Live and replay friction use the first audio sample of the observation window as their common origin. Measurements keep their fractional timing relative to that sample, so a measurement between ticks can first affect the next tick.
 
 ### Shared contact evidence
 
