@@ -22,6 +22,17 @@ flowchart LR
 
 `point_readout.py` verifies [microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion. `point_motion.py` retains accepted emissions for [moving point arrivals](../physics/listener.md#moving-point-arrivals).
 
+```mermaid
+flowchart LR
+    H[Retained emissions] --> Q[Current interval]
+    P[New emissions] --> Q
+    Q --> W[Bounded CPU workers]
+    W --> A[Private packet pressures]
+    A --> S[Sum in emission order per receiver]
+    S --> F[Validate all channels before publication]
+    W --> T[Retain packets with pending waves]
+```
+
 `point_wrench.py` uses the opening component placement for a tracked trial. The force and couple share the same measured orientation and port origin throughout the solve. The closing placement contributes to propagation and continuity.
 
 The renderer keeps a bounded cache of immutable modal inertia records. A change to the element or its named boundary ports requires a matching entry. The current assembly supplies the mode shapes even on a cache hit.

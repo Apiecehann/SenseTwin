@@ -41,9 +41,21 @@ def emission(start, compiled, motion, poses):
     omega = 2 * np.pi * source.frequencies
     gamma = LOG_RT60_AMPLITUDE_RATIO / compiled.bank.rt60_s
     surfaces = tuple(nodes for i in range(len(source.apertures))
-                     for nodes in _nodes(source, i, poses))
+                     for nodes in _combined(_nodes(source, i, poses)))
     return Emission(start, _freeze(motion), _freeze(omega),
                     _freeze(gamma), surfaces)
+
+
+def _combined(leaves):
+    nodes = tuple(leaves)
+    if len(nodes) < 2:
+        yield from nodes
+        return
+    points = np.concatenate([n.points for n in nodes])
+    gains = np.concatenate([n.gains for n in nodes], axis=1)
+    points.setflags(write=False)
+    gains.setflags(write=False)
+    yield _Nodes(points, gains, nodes[0].pose)
 
 
 def _base(aperture):
@@ -172,9 +184,33 @@ def _mix(packet, gains, node, receive, samples, distance, out):
     out += np.bincount(receive, pressure / distance, minlength=len(out))
 
 
+def _accelerated(packet):
+    if sum(len(n.points) for n in packet.surfaces) < 128:
+        return False
+    squared = packet.omega**2
+    return np.all(squared - packet.gamma**2 > 64 * np.finfo(float).eps
+                  * squared)
+
+
+def _cpu(packet, times, receivers, out):
+    from . import point_flight_cpu as cpu
+
+    context = cpu.prepare(packet, receivers, times)
+    pending = False
+    width = max(1, 262144 // len(times))
+    for nodes in packet.surfaces:
+        status = cpu.pressure(nodes, context, out, width)
+        if status is None:
+            status = _pressure(packet, nodes, times, receivers, out)
+        pending |= status
+    return pending
+
+
 def receive(packet, start, receivers, out):
     """Add pressure and report whether any trailing wave remains."""
     times = (np.arange(len(receivers)) + (start - packet.start)) / SR
+    if _accelerated(packet):
+        return _cpu(packet, times, receivers, out)
     pending = False
     for nodes in packet.surfaces:
         pending |= _pressure(packet, nodes, times, receivers, out)

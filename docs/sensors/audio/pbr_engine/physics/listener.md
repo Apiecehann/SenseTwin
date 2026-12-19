@@ -116,7 +116,11 @@ The listener path models free-field propagation to omnidirectional microphones. 
 
 ```mermaid
 flowchart LR
-    S[Retained source poses] --> G[Retarded geometry]
+    S[Retained source poses] --> B[Bounded surface batches]
+    B --> F[FP64 CPU point solver]
+    F -->|Converged| G[Retarded geometry]
+    F -->|Unresolved| D[Bracketed dense solve]
+    D --> G
     R[Receiver at reception] --> G
     G -->|Emission in retained interval| V[Continuous modal velocity]
     H[Verified held force history] --> V
@@ -125,3 +129,7 @@ flowchart LR
 ```
 
 The emission interval includes its opening and excludes its close. Endpoint clamping only brackets the solver. Roots outside the interval contribute nothing. The changing travel time supplies the frequency shift, so pressure uses neither an additional phase nor a second delay.
+
+Large underdamped surfaces use Warp on the CPU to solve candidate arrivals and sum modal velocity per node. Small surfaces and banks requiring the general damping law use the array solver. Each batch retains node order and tests the closing receiver position for pending waves before the next interval.
+
+Near sonic speed, fixed-point iteration can exhaust its budget. If the receive window begins at or after the emission close, clamped current poses can hide earlier source travel from the dense solver's bracket estimate. An invalid bracket raises a retarded-time error and prevents publication of that interval.
