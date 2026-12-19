@@ -21,6 +21,32 @@ flowchart LR
 
 Circular loops with at least six corners after removing straight subdivisions are treated as rim candidates. Coarser polygons retain their individual lines so a rectangular frame remains four rails. The ring radius describes the rim, never contact curvature. Mesh chords bound its actual reach. Subdivision along a straight edge preserves the candidate. Ports carry geometry only, so force and moment stay with the original solved observations. A sparse arc never loads the rest of the circle.
 
+## Local opening trial
+
+`micro_opening.py` tests a completed substep of one isolated bearing patch before any renderer integration. Supply a measured area at a point, line segment or rim arc, a calibrated elastic foundation law and two independent normal oscillators. Equivalent area and stiffness belong to the measured patch alone. Applying the model to overlapping patches or a bank already containing that contact would count compliance twice.
+
+```mermaid
+flowchart LR
+    M[Measured gap motion and impulse] --> G[Linear gap within measurement error]
+    S[Previous port motion and gap] --> T[Sample trial]
+    G --> T
+    T --> C[Compression only foundation]
+    C -->|Opposite forces| V[Midpoint port velocities]
+    V -->|Local separation| C
+    V --> N[Next sample or terminal state]
+    N -->|Next sample| T
+    N --> I{Impulse matches}
+    I -->|Retry from previous state| G
+    I -->|No bracket| X[Reject entire trial]
+    I -->|Yes| P{Pressure within limit}
+    P -->|No| X
+    P -->|Yes| R[Replacement force history and terminal state]
+```
+
+Positive gap denotes separation. The body vibrations add to this gap. Across a crossing the interval force equals the slope between the two elastic energy values as a function of compression. The work of closing the prescribed gap equals the increase in port and contact energy plus port damping loss. A fully separated interval carries zero force and the ports decay freely. Zero measured impulse forbids even transient compression.
+
+Exact gap measurements fix the motion. Only reported endpoint measurement error permits a search for a compatible linear path. The search needs a sign bracket and can reject an unresolved nonmonotone response. It uses no later substeps. The local result replaces the measured impulse distribution and never acts back on the rigid solver. This isolated test does not certify shared bank energy, radiated pressure or runtime performance.
+
 ## Recompiled modal coordinates
 
 `modal_transfer.py` expresses retained motion in the coordinates of another compilation of the same immutable assembly. The ordered component shapes span the physical motion, including directions invisible at contact ports. Projection uses the complete mass metric including junction inertia. A rotation inside a repeated eigenspace must preserve the damping and radiation operators as well as the elastic and kinetic energies.
