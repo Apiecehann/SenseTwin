@@ -133,6 +133,9 @@ flowchart LR
     Capture --> Archive[bench_audio.zip]
     Online --> Read[Online pressure and sensed features] --> Archive
     Archive --> Restore[Check point counts, pair identities and clocks]
+    Capture --> Bind[Bind immutable points to measured task pairs]
+    Restore --> Bind
+    Bind --> Probe[Check signed work in solver order]
     Restore --> Work[Reconstruct pair work] --> Replay
     Archive --> Motion[Pre-step motion and measured contacts]
     Motion --> Detector[Fresh observer with approach history]
@@ -144,6 +147,8 @@ flowchart LR
     WAV --> Video[showcase.mp4]
     Montage[Silent montage] --> Video
 ```
+
+`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. Each diagnostic stops at the first prefix that would require additional energy under a hypothesis of no storage, radiation or modal response. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
 
 The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
 

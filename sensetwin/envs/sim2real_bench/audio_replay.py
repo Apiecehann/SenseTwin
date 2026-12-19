@@ -7,6 +7,7 @@ from zipfile import ZipFile
 import numpy as np
 
 from .audio_archive import ARCHIVE, decode
+from .audio_binding import BenchBinding
 from .audio_strike_evidence import fresh_observer, reconstruct
 from .audio_preview import BenchSession, MIC, SR
 from .audio_work import append_work
@@ -64,20 +65,26 @@ def replay(path, frames):
         meta = _manifest(archive, frames)
         session = BenchSession(*meta.mel_shape)
         observer = fresh_observer(meta)
+        cursor = BenchBinding(vars(meta))
         wave = []
         pressure_error = mel_error = 0.0
         points = 0
         for index in range(frames):
             payload = archive.read(f"{index}.npz")
             batch = decode(payload, vars(meta), index)
-            points += int(batch.contact_points["point_count"].sum())
+            batch.binding = cursor.bind(batch)
+            points += sum(len(step.points) for step in batch.binding.clock)
             audio, patch = _render(session, meta, index, batch, observer)
             error = _error("pressure", audio, batch.pressure)
             pressure_error = max(pressure_error, error)
             error = _error("Mel", patch, batch.patch)
             mel_error = max(mel_error, error)
             wave.append(audio)
+    recorded = getattr(meta, "zero_response_failure", cursor.failure)
+    if recorded != cursor.failure:
+        raise ValueError("Bench zero response diagnostic mismatch")
     details = dict(
+        zero_response_failure=cursor.failure,
         frames=frames, sample_rate=SR, points=points,
         pressure_max_abs_error=pressure_error, mel_max_abs_error=mel_error,
         rtol=1e-5, atol=1e-7,

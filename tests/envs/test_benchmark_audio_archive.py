@@ -13,6 +13,7 @@ import pytest
 from scipy.io import wavfile
 
 from sensetwin.envs.sim2real_bench.audio_archive import ARCHIVE, decode
+from sensetwin.envs.sim2real_bench.audio_binding import BenchBinding
 from sensetwin.envs.sim2real_bench.audio_preview import _PairSession
 from sensetwin.envs.sim2real_bench.audio_replay import replay
 from sensetwin.envs.sim2real_bench.harness_io import Mp4PipeWriter
@@ -56,6 +57,7 @@ def test_record_and_export(tmp_path, monkeypatch):
     archive = _record(tmp_path, monkeypatch)
     audio, info = replay(tmp_path / ARCHIVE, 3)
     assert info["points"] > 0
+    assert info["zero_response_failure"] is archive.cursor.failure is None
     assert info["pressure_max_abs_error"] == info["mel_max_abs_error"] == 0
     assert not audio[:1600].any()
     assert audio[1600:3200].any() and audio[3200] > 0
@@ -69,6 +71,52 @@ def test_record_and_export(tmp_path, monkeypatch):
     sr, pcm = wavfile.read(tmp_path / "audio.wav")
     assert sr == 48000 and pcm.size == 4800
     _verify_mux(tmp_path / "showcase.mp4", pcm)
+
+
+def _batches(tmp_path, monkeypatch):
+    header = _record(tmp_path, monkeypatch).header
+    with ZipFile(tmp_path / ARCHIVE) as archive:
+        batches = [decode(archive.read(f"{i}.npz"), header, i)
+                   for i in range(3)]
+    return BenchBinding(header), batches
+
+
+def test_signed_binding_retains_zero_and_immutable_raw(tmp_path, monkeypatch):
+    cursor, batches = _batches(tmp_path, monkeypatch)
+    quiet = cursor.bind(batches[0])
+    assert [len(s.points) for s in quiet.clock] == [0, 0, 2, 0]
+    assert quiet.clock[2].points[0].status == "zero_power"
+    active = cursor.bind(batches[1])
+    assert active.clock[0].start_s == quiet.clock[-1].end_s
+    point = active.clock[2].points[0]
+    assert point.owner.source_id == "pair"
+    assert point.signed_work_j == pytest.approx((0., -.1, 0., 0.))
+    name = "post_relative_velocity_m_s"
+    batches[1].contact_points[name].fill(0)
+    saved = active.contact_points()[name]
+    assert saved.any() and not saved.flags.writeable
+
+
+def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
+    cursor, batches = _batches(tmp_path, monkeypatch)
+    cursor.bind(batches[0])
+    data = batches[1].contact_points
+    data["post_relative_velocity_m_s"] *= -3
+    active = cursor.bind(batches[1])
+    assert active.clock[2].points[0].signed_work_j[1] == pytest.approx(.1)
+    failure = cursor.failure
+    assert failure["sample_index"] == 1
+    assert failure["substep"] == 2
+    assert failure["end_s"] == active.clock[2].end_s
+    cursor.bind(batches[2])
+    assert cursor.failure is failure
+
+
+def test_binding_rejects_ambiguous_task_pair(tmp_path, monkeypatch):
+    cursor, batches = _batches(tmp_path, monkeypatch)
+    cursor.specs["other"] = cursor.specs["pair"]
+    with pytest.raises(ValueError, match="ambiguous point ownership"):
+        cursor.bind(batches[0])
 
 
 def _verify_mux(path, pcm):

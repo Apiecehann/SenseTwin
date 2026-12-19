@@ -21,6 +21,7 @@ from sensetwin.sensors.audio.automatic_contact_substep_io import (
 from sensetwin.sensors.audio.automatic_contact_point_io import (
     check_pairs,
 )
+from .audio_binding import BenchBinding
 from .audio_strike_evidence import model_inputs, pack, snapshot, unpack
 from .audio_preview import MIC, SR
 
@@ -132,6 +133,7 @@ class AudioArchive:
 
     def __init__(self, env, output, outputs):
         self.header = _header(env)
+        self.cursor = BenchBinding(self.header)
         self.samples = []
         env._contact_audio_observer.record = self.record
         self.file = outputs.enter_context(ZipFile(output / ARCHIVE, "w"))
@@ -159,6 +161,7 @@ class AudioArchive:
             self.header["substeps"])
         batch.contact_points = bound.contact_points
         _check_pairs(batch)
+        batch.binding = self.cursor.bind(batch)
         batch.impacts = tuple(env._contact_audio_observer.events[0])
         batch.samples = pack(self.samples, self.header)
         self.samples.clear()
@@ -177,7 +180,8 @@ class AudioArchive:
     def finish(self):
         if self.pending is not None or not self.index:
             raise RuntimeError("incomplete A04 capture")
-        header = dict(self.header, frames=self.index)
+        header = dict(self.header, frames=self.index,
+                      zero_response_failure=self.cursor.failure)
         self.file.writestr("manifest.json", json.dumps(header, default=sorted))
 
 
