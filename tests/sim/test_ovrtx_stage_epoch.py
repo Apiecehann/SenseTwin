@@ -206,7 +206,9 @@ def test_reload_window_releases_when_the_rebuild_fails(
     assert renderer._hold_depth == 0
 
 
-def test_nested_reload_and_ovstage_ordinal_survive_close(monkeypatch: Any) -> None:
+def test_nested_reload_and_ovstage_ordinal_survive_close(
+    monkeypatch: Any,
+) -> None:
     from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
     from sensetwin.sim.backends import ovrtx_renderer
 
@@ -215,15 +217,23 @@ def test_nested_reload_and_ovstage_ordinal_survive_close(monkeypatch: Any) -> No
     shared_stage = object()
     renderer.backend = SimpleNamespace(stage=shared_stage)
     renderer._current_ordinal = 5
-    monkeypatch.setattr(ovrtx_renderer, "hold_device", lambda: calls.append("hold"))
-    monkeypatch.setattr(ovrtx_renderer, "release_device", lambda: calls.append("release"))
+    monkeypatch.setattr(
+        ovrtx_renderer, "hold_device", lambda: calls.append("hold")
+    )
+    monkeypatch.setattr(
+        ovrtx_renderer, "release_device", lambda: calls.append("release")
+    )
 
     def native_close(self: Any) -> None:
         self._current_ordinal = 0
         calls.append("native-close")
 
     monkeypatch.setattr(OVRTXRenderer, "close", native_close)
-    monkeypatch.setattr(OVRTXRenderer, "render_batch", lambda _self, data: calls.append("frame"))
+    monkeypatch.setattr(
+        OVRTXRenderer,
+        "render_batch",
+        lambda _self, data: calls.append("frame"),
+    )
 
     with renderer.reload_scope():
         with renderer.reload_scope():
@@ -234,3 +244,47 @@ def test_nested_reload_and_ovstage_ordinal_survive_close(monkeypatch: Any) -> No
     renderer.render_batch([object()])
     assert calls == ["hold", "native-close", "frame", "release"]
     assert renderer._hold_depth == 0
+
+
+def test_two_reloads_detach_after_cleanup(monkeypatch: Any) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+
+    calls: list[str] = []
+    renderer = _renderer()
+    native = SimpleNamespace(detach_ovstage=lambda: calls.append("detach"))
+    renderer.backend = SimpleNamespace(stage=object(), renderer=native)
+    renderer._current_ordinal = 3
+    renderer._reload_depth = 1
+    data = SimpleNamespace(render_product_path="/Product")
+    spec = SimpleNamespace(camera_prim_paths=["/Camera"])
+    monkeypatch.setattr(
+        OVRTXRenderer, "create_render_data", lambda _self, spec: data
+    )
+
+    def close(self: Any) -> None:
+        calls.append("close")
+        self._current_ordinal = 0
+
+    monkeypatch.setattr(OVRTXRenderer, "close", close)
+    for ordinal in (3, 4):
+        renderer.create_render_data(spec)
+        renderer._close_scene()
+        assert renderer._current_ordinal == ordinal
+        renderer._current_ordinal += 1
+    renderer._close_scene()
+    assert calls == ["close", "detach", "close", "detach", "close"]
+
+
+@pytest.mark.parametrize("stage", [None, object()])
+def test_partial_scene_close_skips_detach(
+    stage: Any, monkeypatch: Any
+) -> None:
+    from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
+
+    renderer = _renderer()
+    renderer.backend = SimpleNamespace(stage=stage)
+    renderer._reload_depth = 1
+    renderer._initialized_scene = True
+    renderer._current_ordinal = 1
+    monkeypatch.setattr(OVRTXRenderer, "close", lambda _self: None)
+    renderer._close_scene()

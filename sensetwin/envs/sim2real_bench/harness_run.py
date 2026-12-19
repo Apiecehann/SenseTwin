@@ -7,15 +7,11 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from PIL import Image
-
 from .benchmark_scripted import controller_step, outcome, set_context
 from .benchmark_scripted import prepare_script
 from .episode_audit import EpisodeAudit
 from .harness_io import Mp4PipeWriter
 from .harness_profile import stage
-from sensetwin.envs.sensed import read_sensed
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
     capture_visuals,
@@ -31,8 +27,10 @@ from sensetwin.envs.sim2real_bench.harness_env import (
 )
 from sensetwin.envs.sim2real_bench.harness_observer import (
     pad_names,
-    read_observer,
+    read_preview,
     read_tactile,
+    save_initial,
+    view_order,
     write_montage,
     write_views,
 )
@@ -115,7 +113,7 @@ def _open_views(state, outputs, observer, layout, output, ready, env, specs):
         return
     outputs.callback(close_writer, state.writer)
     state.view_writers = {}
-    order = _view_order(observer)
+    order = view_order(observer)
     width, height = layout.tile_width, layout.tile_height
     _open_streams(order, output, width, height, state, outputs)
     state.camera_strip = Mp4PipeWriter(
@@ -123,12 +121,10 @@ def _open_views(state, outputs, observer, layout, output, ready, env, specs):
     )
     outputs.callback(close_writer, state.camera_strip)
     if ready:
-        with stage("initial_sensed"):
-            read_sensed(env, specs)
-        with stage("initial_observer"):
-            frames = read_observer(env, observer, env.cfg.benchmark_render)
+        with stage("initial_preview_capture"):
+            _, frames = read_preview(env, observer, specs)
         with stage("initial_diagnostics"):
-            _save_initial(frames, order, output)
+            save_initial(frames, order, output)
         state.ready_frames = frames
 
 
@@ -139,22 +135,6 @@ def _open_streams(order, output, width, height, state, outputs):
         stream = Mp4PipeWriter(path, width, height)
         state.view_writers[view] = stream
         outputs.callback(close_writer, stream)
-
-
-def _view_order(observer):
-    if "wrist_left" in observer.paths:
-        return ("wrist_left", "scene", "wrist_right")
-    return ("scene", "wrist")
-
-
-def _save_initial(frames, order, output):
-    Image.fromarray(frames["scene"]).save(output / "keyframe_start.png")
-    initial = [frames[view] for view in order]
-    strip = Image.fromarray(np.concatenate(initial, axis=1))
-    strip.save(output / "keyframe_multiview_start.png")
-    if "wrist" in frames:
-        wrist = Image.fromarray(frames["wrist"])
-        wrist.save(output / "keyframe_wrist_start.png")
 
 
 def _save_automatic_contacts(env: Any, output: Path) -> None:
@@ -195,19 +175,14 @@ def run_step(
             speed=speed,
             active=active,
         )
-    sensed = None
-    if specs is not None:
-        with stage("sensed"):
-            sensed = read_sensed(env, specs)
     capture_step(
         env,
         state,
-        sensed,
+        specs,
         output,
         step,
         pair,
         pads,
-        headless=headless,
         observer=observer,
         layout=layout,
     )
@@ -217,26 +192,24 @@ def run_step(
 def capture_step(
     env: Any,
     state: PreviewState,
-    sensed: dict[str, Any] | None,
+    specs: dict[str, Any] | None,
     output: Path,
     step: int,
     pair: dict[str, float],
     pads: dict[str, float],
     *,
-    headless: bool,
     observer: Any | None,
     layout: Any,
 ) -> None:
     """Writes the observer montage and the preview's keyframe artifacts."""
-    if sensed is None:
+    if specs is None:
         return
+    with stage("preview_capture"):
+        sensed, frames = read_preview(env, observer, specs)
     force = max(pair.values(), default=0.0)
     tactile = read_tactile(env, force, pads)
-    if not headless and layout is not None and observer is not None:
-        with stage("observer"):
-            frames = read_observer(env, observer, env.cfg.benchmark_render)
-        write_montage(state, frames, tactile, layout)
-        write_views(state, frames)
+    write_montage(state, frames, tactile, layout)
+    write_views(state, frames)
     with stage("diagnostics"):
         capture_visuals(
             env,

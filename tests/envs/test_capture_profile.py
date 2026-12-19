@@ -1,5 +1,6 @@
 """Wall-time accounting for the preview capture sidecar."""
 
+from contextlib import ExitStack
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,6 +8,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from sensetwin.envs.sim2real_bench import harness_run as run
 from sensetwin.envs.sim2real_bench import harness_profile as profile
 from sensetwin.envs.sim2real_bench import harness_observer as observer
 from sensetwin.envs.sim2real_bench.harness_run import close_writer
@@ -56,6 +58,37 @@ def test_video_calls_counted_per_stream(monkeypatch, tmp_path):
             stream.close.assert_called_once()
     data = json.loads((tmp_path / "capture_profile.json").read_text())
     stages = data["stages"]
+    assert stages["camera_strip"]["count"] == 1
     assert stages["montage"]["count"] == 1
     assert stages["ffmpeg_write"]["count"] == 3
     assert stages["ffmpeg_close"]["count"] == 3
+
+
+def test_joint_read_timings(monkeypatch, tmp_path):
+    monkeypatch.setenv("SENSETWIN_CAPTURE_PROFILE", "1")
+    monkeypatch.setattr(run, "Mp4PipeWriter", Mock())
+    monkeypatch.setattr(run, "save_initial", Mock())
+    monkeypatch.setattr(run, "read_tactile", Mock())
+    monkeypatch.setattr(run, "capture_visuals", Mock())
+    monkeypatch.setattr(run, "write_montage", Mock())
+    monkeypatch.setattr(run, "write_views", Mock())
+    read = Mock(return_value=({}, {}))
+    monkeypatch.setattr(run, "read_preview", read)
+    state = SimpleNamespace(writer=Mock())
+    layout = SimpleNamespace(tile_width=2, tile_height=2)
+    views = SimpleNamespace(paths={"scene": "", "wrist": ""})
+    env = Mock()
+    with profile.capture_profile(tmp_path), ExitStack() as outputs:
+        run._open_views(
+            state, outputs, views, layout, tmp_path, True, env, {},
+        )
+        run.capture_step(
+            env, state, {}, tmp_path, 0, {}, {}, observer=views, layout=layout,
+        )
+        run.capture_step(
+            env, state, None, tmp_path, 1, {}, {}, observer=None, layout=None,
+        )
+    assert read.call_count == 2
+    data = json.loads((tmp_path / "capture_profile.json").read_text())
+    assert data["stages"]["initial_preview_capture"]["count"] == 1
+    assert data["stages"]["preview_capture"]["count"] == 1

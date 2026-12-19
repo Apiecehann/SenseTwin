@@ -44,7 +44,8 @@ class BenchmarkRenderCfg:
         spp: Observer samples per pixel.
         samples_per_iteration: Samples one observer render step may consume.
         denoise: Whether the observer product enables the denoiser.
-        reset_per_frame: Whether the observer step clears temporal history.
+        reset_per_frame: Reset history for standalone observer rendering.
+            Coordinated previews always preserve the shared renderer clock.
     """
 
     dataset_width: int = 320

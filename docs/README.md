@@ -232,12 +232,30 @@ flowchart LR
 
 The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audio-collection): it saves `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, closes the environment, applies contacts and renders the WAV/MP4. The producing scene and payload contracts belong to [envs](envs/README.md#audio-listener-boundary) and [sensors/audio](sensors/audio/README.md#audio-renderer-strategies). Collection writes no RRD and does not use the recording-dependent replay API. Both consumers use the streaming apply/render boundary while retaining their distinct recording and same-run lifecycles. PBR is a sidecar/render product, not a replacement for dataset Log-Mel.
 
+## Bench Preview Rendering
+
+```mermaid
+flowchart LR
+  B["Sim2Real Bench"] -->|Observer products and sampling request| S["Simulation · OVRTX scheduler"]
+  B -->|Sensor read| V["Vision"]
+  V -->|Native camera batch| S
+  S -->|RGB-D| V
+  V -->|Sensed views| B
+  S -->|Copied observer frames| B
+  click B "./envs/sim2real_bench/"
+  click V "./sensors/vision/"
+  click S "./sim/"
+```
+
+[Bench](envs/sim2real_bench/) chooses the presentation views and writes the videos. [Simulation](sim/) coordinates their rendering with the existing [Vision](sensors/vision/) camera batch.
+
 ## Module Documents
 
 - [Configuration](config/README.md)
 - [Simulation](sim/README.md)
 - [Content](content/README.md)
 - [Environments](envs/README.md)
+  - [Sim2Real Bench](envs/sim2real_bench/README.md)
 - Robots — profiles, USD assembly, kinematics and motion-planning adapters; registration is covered in [extending.md](extending.md).
 - [Runtime](runtime/README.md) · [Telemetry](runtime/telemetry/README.md)
 - [Recording](learning/recording/README.md)

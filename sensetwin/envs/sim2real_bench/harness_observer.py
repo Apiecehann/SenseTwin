@@ -13,8 +13,10 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+from PIL import Image
 
 from .harness_profile import stage, write_frame
+from sensetwin.envs.sensed import read_sensed
 from sensetwin.envs.sim2real_bench.harness_montage import (
     MontageLayout,
     compose_montage,
@@ -25,15 +27,16 @@ from sensetwin.envs.sim2real_bench.observer_product import (
     attach_observer_products,
 )
 from sensetwin.sensors.vision.stage_reload import stage_renderer
-from sensetwin.sim.backends.ovrtx_observer import render_observer
 
 __all__ = [
     "ALOHA_PADS",
     "FRANKA_PADS",
     "observer_layout",
     "pad_names",
-    "read_observer",
+    "read_preview",
     "read_tactile",
+    "save_initial",
+    "view_order",
     "write_montage",
     "write_views",
 ]
@@ -83,39 +86,30 @@ def pad_names(env: Any) -> tuple[str, ...]:
     return FRANKA_PADS
 
 
-def read_observer(
+def read_preview(
     env: Any,
     observer: ObserverProducts,
-    render_cfg: Any,
-) -> dict[str, Any]:
-    """Reads one observer frame per product from the shared native renderer.
-
-    The camera batch must have run for the frame, because that batch is what
-    updates the shared camera pose. The observer reference
-    is attached to the loaded native renderer on the first read.
-
-    Args:
-        env: The built Bench environment.
-        observer: The observer layer, product paths and camera paths.
-        render_cfg: The benchmark render statement.
-
-    Returns:
-        One frame per view.
-
-    Raises:
-        RuntimeError: If no camera view renders with OVRTX.
-    """
+    specs: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Read diagnostics and observer colours from the same camera batch."""
     renderer = stage_renderer(env, tuple(env.cfg.sensors.views))
     if renderer is None:
         raise RuntimeError(
             "the observer preview needs the OVRTX renderer; these camera "
             "views do not render with it"
         )
-    epoch = getattr(renderer, "_sensetwin_observer_epoch", None)
-    if epoch != renderer.export_epoch:
-        attach_observer_products(renderer, observer)
-        renderer._sensetwin_observer_epoch = renderer.export_epoch
-    return render_observer(renderer, observer.paths, render_cfg)
+
+    def attach() -> Mapping[str, str]:
+        # Camera preparation may export the stage during the sensor read.
+        epoch = renderer.export_epoch
+        if getattr(renderer, "_sensetwin_observer_epoch", None) != epoch:
+            attach_observer_products(renderer, observer)
+            renderer._sensetwin_observer_epoch = epoch
+        return observer.paths
+
+    with renderer.preview_capture(attach, env.cfg.benchmark_render) as frames:
+        sensed = read_sensed(env, specs)
+    return sensed, frames
 
 
 def read_tactile(
@@ -183,6 +177,22 @@ def _tactile_frames(
     }
 
 
+def view_order(observer):
+    if "wrist_left" in observer.paths:
+        return ("wrist_left", "scene", "wrist_right")
+    return ("scene", "wrist")
+
+
+def save_initial(frames, order, output):
+    Image.fromarray(frames["scene"]).save(output / "keyframe_start.png")
+    initial = [frames[view] for view in order]
+    strip = Image.fromarray(np.concatenate(initial, axis=1))
+    strip.save(output / "keyframe_multiview_start.png")
+    if "wrist" in frames:
+        wrist = Image.fromarray(frames["wrist"])
+        wrist.save(output / "keyframe_wrist_start.png")
+
+
 def write_views(state, frames):
     if state.writer is None:
         return
@@ -198,4 +208,6 @@ def _write_strip(state, frames):
         image = frames[view][..., :3]
         write_frame(stream, image)
         images.append(image)
-    write_frame(state.camera_strip, np.concatenate(images, axis=1))
+    with stage("camera_strip"):
+        strip = np.concatenate(images, axis=1)
+    write_frame(state.camera_strip, strip)
