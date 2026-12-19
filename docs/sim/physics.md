@@ -102,6 +102,19 @@ The fixture checks a sliding sphere against rigid-body momentum and work, with g
 
 Set `SENSETWIN_SOLVER_DIAGNOSTICS=1` for the seven-substep eager Collide probe. It also solves the frozen quadratic system independently when all active rows are quadratic. The comparison checks force balance and whether reconstructed point forces remain inside their friction cones. The reference acceleration can oppose slip while coupled accelerations still yield positive tangential midpoint work. A quadratic solver objective supplies no physical energy store or allowance for that work.
 
+The [timestep probe](../../tests/sim/test_newton_timestep.py) compares signed pair work over the same elapsed time at a fixed control rate. Run each rate in a fresh process with `SENSETWIN_TIMESTEP_HZ` set to 6000, 12000 or 24000. Compare initial state and command fingerprints before interpreting differences. A finer step changes the trajectory and can change solver regularization. The frozen double precision comparison retains the original input precision and contact geometry.
+
+```mermaid
+flowchart LR
+    Seed["Seeded eager Collide start"] --> Steps["Seven baseline intervals at the selected physics rate"]
+    Steps --> Native["Solved pair work and velocity reversals"]
+    Steps --> Frozen["Feasible quadratic reconstruction"]
+    Native --> Bins["Work summed within each baseline interval"]
+    Frozen --> Bins
+```
+
+For a separate comparison, set `SENSETWIN_FIXED_FRICTION_TIME=1` to hold the effective tangential reference time at the baseline safety floor. This fixture adjusts only the transient model's material inputs and checks the resulting contact references, including the other pair sharing the support.
+
 The [CPU probes](../../tests/sim/test_contact_observability.py) compare short trajectories with and without observation. These checks cover isolated solver fixtures. They do not establish equivalence for CUDA graphs or the coupled Wipe scene.
 
 | Path | Evidence and limits |

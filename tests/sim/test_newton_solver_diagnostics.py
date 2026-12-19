@@ -104,7 +104,7 @@ def _capture_pair(solver, contacts, dt):
     ]
 
 
-def _check_quadratic(solver, points, dt):
+def _interior_comparison(solver, dt):
     result = quadratic_comparison(solver, 0, dt)
     data = solver.mjw_data
     count = int(data.nacon.numpy()[0])
@@ -115,8 +115,15 @@ def _check_quadratic(solver, points, dt):
     np.testing.assert_array_equal(data.efc.type.numpy()[0, addresses], 7)
     force = result.force[addresses]
     mu = data.contact.friction.numpy()[:count, :2]
-    assert np.all(np.linalg.norm(force[:, 1:] / mu, axis=1) < force[:, 0])
+    if not np.all(np.linalg.norm(force[:, 1:] / mu, axis=1) < force[:, 0]):
+        return None
     np.testing.assert_allclose(result.residual, 0, atol=1e-9)
+    return result
+
+
+def _check_quadratic(solver, points, dt):
+    result = _interior_comparison(solver, dt)
+    assert result is not None
     work = np.sum([result.work[p.rows] for p in points], axis=0)
     print("Frozen quadratic normal and tangent work (J)", work)
     assert work[0] < 0
@@ -141,7 +148,7 @@ def _observe(monkeypatch, samples):
     monkeypatch.setattr(recorder, "capture", record)
 
 
-def _collide(monkeypatch, tmp_path, samples):
+def _collide(monkeypatch, tmp_path, samples, observe=_observe, factor=1):
     from scripts import collect_setup
     from scripts.collect import build_parser, run_collection
 
@@ -150,6 +157,8 @@ def _collide(monkeypatch, tmp_path, samples):
     def eager(*args, **kwargs):
         cfg = configure(*args, **kwargs)
         cfg.sim.physics.use_cuda_graph = False
+        cfg.sim.dt /= factor
+        cfg.decimation *= factor
         return cfg
 
     monkeypatch.setattr(collect_setup, "_configure_task", eager)
@@ -161,7 +170,7 @@ def _collide(monkeypatch, tmp_path, samples):
     ])
     setup = collect_setup.prepare_collection(args)
     try:
-        _observe(monkeypatch, samples)
+        observe(monkeypatch, samples)
         with pytest.raises(_Captured):
             run_collection(setup)
     finally:
