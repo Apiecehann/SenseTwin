@@ -91,17 +91,27 @@ def write_points(path, factory, header, writer, present):
     batches = factory()
     if writer is not None:
         batches = _attach_chunks(batches, writer.point_chunks())
-    _write_stream(path, batches)
+    _write_stream(path, batches, header)
     header["point_stream"] = _VERSION
     header["point_counts"] = True
 
 
-def _write_stream(path, batches):
+def _write_stream(path, batches, header):
     cursor = PointCursor()
+    modes = set()
     with ZipFile(path, "a") as archive:
         with archive.open(_MEMBER, "w", force_zip64=True) as stream:
             for batch in batches:
                 _write(stream, cursor.accept(batch).contact_points)
+                modes.add("solve_checksum" in batch.contact_points)
+    _declare_solves(modes, header)
+
+
+def _declare_solves(modes, header):
+    if len(modes) > 1:
+        raise ValueError("mixed solve evidence in archive")
+    if True in modes:
+        header["mjwarp_solves"] = 1
 
 
 def _attach_chunks(batches, chunks):
@@ -119,13 +129,25 @@ def _write(stream, data):
     stream.write(payload.getbuffer())
 
 
+def _declared(manifest):
+    return "point_stream" in manifest or "mjwarp_solves" in manifest
+
+
+def _solve_version(manifest):
+    version = manifest.get("mjwarp_solves")
+    if version not in (None, 1):
+        raise ValueError("unsupported solve provenance")
+    return version
+
+
 class PointReader(PointCursor):
     def __init__(self, archive, manifest):
         super().__init__()
         self.stream = None
+        self.solves = _solve_version(manifest)
         self.counts = manifest.get("point_counts", False)
         count = archive.namelist().count(_MEMBER)
-        if not count and "point_stream" not in manifest:
+        if not count and not _declared(manifest):
             return
         self.stream = self._open(archive, manifest, count)
 
@@ -156,6 +178,8 @@ class PointReader(PointCursor):
         return replace(batch, contact_points=data)
 
     def _checked(self, batch, data):
+        if bool(self.solves) != ("solve_checksum" in data):
+            raise ValueError("missing or undeclared solve provenance")
         if self.counts and "captured_counts" not in data:
             raise ValueError("missing captured point counts")
         return self.accept(replace(batch, contact_points=data))

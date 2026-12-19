@@ -4,12 +4,14 @@ import warp as wp
 
 from .newton_contact_accumulator_schema import I32, Spatial, V3, Xform
 from .newton_contact_accumulator_work import motion
+from .newton_contact_solve import SolverEvidence, solve_sequence
 
 
 @wp.struct
 class PointRow:
     step: wp.int32
-    row: wp.int32
+    solver_row: wp.int32
+    solve_sequence: wp.int32
     world: wp.int32
     shape0: wp.int32
     shape1: wp.int32
@@ -67,6 +69,7 @@ def record(
     table: PointTable, row: int, world: int, a: int, b: int, bodies: I32,
     point: wp.vec3, normal: wp.vec3, force: wp.vec3, torque: wp.vec3,
     velocity: wp.vec3, angular: wp.vec3, poses: Xform, post: Spatial, com: V3,
+    evidence: SolverEvidence, count: int, raw_normal: wp.vec3,
 ):
     if not table.rows:
         return
@@ -75,8 +78,9 @@ def record(
         wp.atomic_max(table.overflow, 0, 1)
         return
     after_v, after_w = motion(a, b, point, bodies, poses, post, com)
+    sequence = solve_sequence(evidence, row, count, world, raw_normal)
     table.rows[index] = PointRow(
-        table.step[0], row, world, a, b, bodies[a], bodies[b],
+        table.step[0], row, sequence, world, a, b, bodies[a], bodies[b],
         point, normal, force, torque, velocity, angular, after_v, after_w)
 
 
@@ -84,11 +88,11 @@ def drain(table, steps):
     size = int(table.size.numpy()[0])
     rows = (table.rows[:size].numpy() if size
             else np.empty(0, dtype=PointRow.numpy_dtype()))
-    order = np.lexsort((rows["row"], rows["step"]))
+    order = np.lexsort((rows["solver_row"], rows["step"]))
     counts = np.bincount(rows["step"], minlength=steps)
     return {
         "duration_s": table.durations.numpy()[:steps].copy(),
         "substep_index": np.arange(steps, dtype=np.int32),
         "point_count": counts.astype(np.int32),
-        **{name: rows[name][order] for name in rows.dtype.names[2:]},
+        **{name: rows[name][order] for name in rows.dtype.names[1:]},
     }

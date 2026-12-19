@@ -19,6 +19,20 @@ flowchart LR
 
 Live and replay friction use the first audio sample of the observation window as their common origin. Measurements keep their fractional timing relative to that sample, so a measurement between ticks can first affect the next tick.
 
+### Solve provenance
+
+The automatic adapter binds the [recorded solve](../../sim/README.md) to the capture clock and ordered point measurements. The optional archive extension preserves the original solver row order and verifies each increment containing a verified solve against its capture checksum. This detects inconsistent records in trusted captures and does not authenticate their origin. Earlier archives and unsupported solves retain independent point constraints.
+
+```mermaid
+flowchart LR
+    C[Verified export and control clock] --> I[Sealed point increment]
+    I --> A[Archive] --> V[Validate identity and coverage]
+    I --> V
+    V --> B[Bind friction or select normal channels]
+    B -->|All participants verified in one solve, world and shape pair| S[Core coupled solve]
+    B -->|Incomplete proof| P[Independent point constraints]
+```
+
 ### Point ownership adapter
 
 For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. Ignored shapes and contacts within a member remain inactive. Inconsistent identities stop the trial even for unloaded points. Each unclaimed load must match the original position and normal under the automatic contact policy. Unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.

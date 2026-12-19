@@ -276,8 +276,9 @@ def capture_solved_contacts(state_pre, dt, *, solver=None, state_post=None):
     state_pre = _capture_state(recorder, state_pre)
     solver = solver or _rigid_solver(manager)
     solver.update_contacts(recorder.solved, state_pre)
+    sequence = getattr(recorder, "capture_sequence", None)
     recorder.capture(recorder.solved, state_pre, dt, state_post=state_post,
-                     evidence=solver_evidence(solver))
+                     evidence=solver_evidence(solver, sequence))
 
 
 def _capture_state(recorder, state_pre):

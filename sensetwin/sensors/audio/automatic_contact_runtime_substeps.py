@@ -46,6 +46,7 @@ def _bind_sequence(forces, batch, previous, index, count):
     import numpy as np
     from .automatic_contact_point_io import check_pairs
     from .automatic_contact_points import validate_increment
+    from .automatic_contact_solve import seal
 
     source = forces.contact_points
     if source is None or "duration_s" not in source:
@@ -62,6 +63,7 @@ def _bind_sequence(forces, batch, previous, index, count):
         sample_index=batch.sample_index, capture_sequence=sequence,
         time_s=batch.time_s, duration_s=batch.duration_s,
         dropped_samples=batch.dropped_samples, contact_points=points)
+    seal(points)
     validate_increment(
         control, sample_index=index, start_s=start, substeps=count)
     points["captured_counts"] = points["point_count"].copy()

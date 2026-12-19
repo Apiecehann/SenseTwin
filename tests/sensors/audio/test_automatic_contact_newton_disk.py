@@ -45,6 +45,46 @@ def scene(monkeypatch, tmp_path, request):
             runtime.close()
 
 
+def _elliptic(manager):
+    manager._solver = newton.solvers.SolverMuJoCo(
+        manager.model, cone="elliptic", use_mujoco_contacts=False,
+        nconmax=16, njmax=64)
+
+
+def _normal(batch):
+    from sensetwin.sensors.audio.automatic_contact_impact_lineage import (
+        normal_binding,
+    )
+    from sensetwin.sensors.audio.automatic_contact_point_binding import (
+        bind_window,
+    )
+
+    binding, = bind_window((batch,), (), {})
+    return normal_binding(binding, interactions={(0, (0, 1))}).clock
+
+
+def test_simultaneous_export_replays_exactly(scene, tmp_path):
+    manager, runtime = scene
+    _elliptic(manager)
+    _step(manager)
+    _step(manager)
+    runtime.capture(manager, 2 * DT, 2 * DT)
+    first = runtime.live_batch()
+    path = tmp_path / "automatic_contacts.npz"
+    runtime.save(path)
+    replay, = open_automatic_contacts(path).iter_batches()
+    require_lossless(first, replay)
+    steps = _normal(first)
+    assert steps == _normal(replay)
+    a, b = steps
+    x, = a.coupled_solves
+    y, = b.coupled_solves
+    assert x.solve_id != y.solve_id
+    assert x.points == a.points
+    assert y.points == b.points
+    assert len(x.points) == 4
+
+
 def _runtime(manager, root, capacity):
     recorder = snapshot.LatestContactRecorder(
         manager, SimpleNamespace(PHYSICS_READY="ready"), 8, 8,
@@ -111,6 +151,8 @@ def test_newton_point_archive(scene, tmp_path, in_place):
     replay, quiet = open_automatic_contacts(path).iter_batches()
     require_lossless(first, replay)
     require_lossless(second, quiet)
+    assert not any(step.coupled_solves for step in _normal(first))
+    assert _normal(quiet)[0].coupled_solves == ()
     for name, values in first.substep_forces.items():
         assert values.tobytes() == replay.substep_forces[name].tobytes()
     points = replay.contact_points

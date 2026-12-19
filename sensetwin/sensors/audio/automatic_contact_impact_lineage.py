@@ -2,6 +2,7 @@
 from dataclasses import replace
 from math import fsum, isclose, isfinite
 
+from .automatic_contact_solve import with_solves
 from .pbr_engine.core.normal_increment import (
     Classification, CompletedStep, NormalCapture, NormalIncrement,
 )
@@ -15,7 +16,7 @@ def normal_binding(binding, *, interactions, unloaded=()):
         point if point.ordinal in unloaded else _select(point, eligible)
         for point in step.points))
         for step in binding.clock)
-    return replace(binding, clock=clock)
+    return with_solves(replace(binding, clock=clock))
 
 
 def _select(point, eligible):

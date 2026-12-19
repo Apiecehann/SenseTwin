@@ -8,6 +8,7 @@ import numpy as np
 
 from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
+from .automatic_contact_solve import with_solves
 from .pbr_engine.core.contact_work import impulse_work_j
 from .pbr_engine.core.point_binding import (
     Binding, BoundPoint, Column, Lifecycle, OriginalRow, PairClaim, Step,
@@ -104,8 +105,9 @@ def bind_increment(batch, rows, *, sample_index, start_s, substeps,
                    for i, key in enumerate(keys))
     clock = tuple(_clock(counts, edges, points))
     columns = tuple(_freeze(k, v) for k, v in data.items())
-    return Binding(sample_index, batch.capture_sequence, columns, clock,
-                   lifecycle, originals)
+    return with_solves(Binding(
+        sample_index, batch.capture_sequence, columns, clock,
+        lifecycle, originals))
 
 
 def _original(row):

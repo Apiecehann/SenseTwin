@@ -17,6 +17,18 @@ flowchart LR
 
 With substep capture enabled, `newton_contact_accumulator_points.py` preserves solved world-frame forces and independent contact couples acting on the first canonical shape together with first-minus-second motion at the same world midpoint. Both samples use world-frame center-of-mass twists with the same lever arms frozen from the pre-step centers to the contact midpoint. The second sample comes directly from the solver output and includes gravity, applied loads and all constraints. The change in motion cannot be attributed to this contact alone. Point capture requires the output state even for an in-place solve, whose input is preserved separately. Rows retain solver order within each substep, including assisting loads and measured zeros. The clock records actual durations and point counts even on empty captures. Skipped indices have no measured duration and cannot serve as continuous evidence.
 
+The accumulator initializes the device capture clock and resets per-step scratch in `newton_contact_accumulator_begin.py` before the row kernels run. The snapshot recorder also sends [solve provenance](../sensors/audio/README.md#solve-provenance) for contacts verified against one Newton MJWarp export. The device checks the live world, contact frame, solved elliptic constraint ownership and solver progress while the original buffers are available. A missing or unsupported witness leaves the point independently constrained.
+
+```mermaid
+flowchart LR
+    S[One MJWarp solve] --> E[Newton export]
+    S --> C[Live constraint rows]
+    E --> V[Device ownership check]
+    C --> V
+    V --> P[Ordered point table]
+    P --> A[Audio capture]
+```
+
 The point table uses the configured substep row capacity independently of the pair table. Overflow invalidates the substep evidence for the entire drain. Point records transfer separately from the summary at the control boundary. [Audio](../sensors/audio/README.md) receives the point rows and relative clock for binding to the control interval.
 
 ## Simulation setup

@@ -6,6 +6,8 @@ times in simulation seconds, including substeps with no contacts.
 """
 import numpy as np
 
+from .automatic_contact_solve import validate_solve
+
 CLOCK_IDS = ("sample_index", "sequence", "substep_index", "point_count")
 CLOCK_SECONDS = ("substep_time_s", "duration_s")
 POINT_IDS = ("world", "shape0", "shape1", "body0", "body1")
@@ -28,6 +30,7 @@ def validate_increment(batch, *, sample_index, start_s, substeps):
     _columns(data, POINT_IDS, (count,), (np.int32,))
     _columns(data, POINT_VECTORS, (count, 3), (np.float32, np.float64))
     _geometry(data)
+    validate_solve(data, count)
     return batch
 
 

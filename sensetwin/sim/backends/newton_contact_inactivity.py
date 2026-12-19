@@ -9,6 +9,9 @@ from .newton_contact_accumulator_schema import F32, I32, V3
 
 @wp.struct
 class SolverEvidence:
+    sequence: I32
+    dimensions: I32
+    iterations: I32
     nacon: I32
     world: I32
     frame: wp.array(dtype=wp.mat33)
@@ -52,13 +55,30 @@ def _bind_constraints(view, data, device):
     view.kind = _checked(data.efc.type, wp.int32, shape, device)
 
 
-def solver_evidence(solver):
+def _bind_solve(view, solver, sequence):
+    if sequence is None:
+        return
+    from newton.solvers import SolverMuJoCo
+
+    if type(solver) is not SolverMuJoCo or solver.mjw_model.opt.cone != 1:
+        return
+    data = solver.mjw_data
+    device = data.nacon.device
+    view.dimensions = _checked(
+        data.contact.dim, wp.int32, (data.naconmax,), device)
+    view.iterations = _checked(
+        data.solver_niter, wp.int32, (data.nworld,), device)
+    view.sequence = _checked(sequence, wp.int32, (1,), device)
+
+
+def solver_evidence(solver, sequence=None):
     """Borrow device buffers only for this solved export."""
     try:
         data = solver.mjw_data
         view = SolverEvidence()
         _bind_contacts(view, data, data.nacon.device)
         _bind_constraints(view, data, data.nacon.device)
+        _bind_solve(view, solver, sequence)
         return view
     except (AttributeError, IndexError, TypeError, ValueError):
         return None
