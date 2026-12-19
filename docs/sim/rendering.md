@@ -25,6 +25,37 @@ One renderer may own several cameras. Each camera has its own render product, tr
 
 SenseTwin delegates render-product creation, camera routing, and batched submission to IsaacLab. The adapter below adds only cross-process transition safety and a bounded synchronous step.
 
+## Rendering Optimization Equivalence
+
+Compare two schedules for one synchronous preview capture with the same exported scene, object poses, cameras and product settings. Hold the scene fixed through the last observer iteration. The equivalence concerns the camera model, requested work and output routing.
+
+### Camera model
+
+For view $v$, let $B_v$ be its actual parent and $T_{AB}$ map coordinates from $B$ to $A$. The camera pose is $T_{WC_v}(t)=T_{WB_v}(t)T_{B_vC_v}$. The parent transform is the identity for a world mount and follows the body for an eye-in-hand mount. Both schedules use the same published pose, including the mount offset. A world point $X$ therefore has the same camera coordinates $q=T_{WC_v}(t)^{-1}X$ in either schedule.
+
+For each product $p$ targeting that camera, the projection $\pi_p(q)$ uses its own unchanged lens and pixel grid. In forward-positive optical coordinates a pinhole gives $(f_x q_x/q_z+c_x,\ f_y q_y/q_z+c_y)$. Conversely, an unchanged pixel ray and scene give the same ideal first visible hit. Its axial depth is $q_z$ and its range is $\lVert q\rVert_2$. IsaacLab retains the requested depth convention and the sensor retains its lens conversion. The comparison is per product across schedules. A preview at another resolution need not share the sensor's pixels.
+
+### Submissions and readback
+
+Let $D$ contain all registered IsaacLab sensor product paths and $O$ the distinct observer paths, disjoint from $D$. For positive samples per pixel $s$ and samples per iteration $i$, the observer requests $K=\lceil s/\min(s,i)\rceil=\lceil s/i\rceil$ iterations.
+
+```mermaid
+flowchart LR
+    S["Separate"] --> D["D once"] --> O["O × K"]
+    J["Joint"] --> U["D ∪ O once"]
+    U --> R["O × (K − 1)"]
+    U --> C["Sensor buffers by D path"]
+    R --> P["Copy final LDR by O path and view"]
+```
+
+Ignoring publication retries, every sensor product appears once and every observer product appears $1+(K-1)=K$ times. Both schedules request $|D|+K|O|$ product iterations in total. The joint schedule takes $K$ native submissions instead of $1+K$. At $K=1$ the joint result supplies both reads. Disjoint paths preserve the association of each requested sensor with its buffers and each preview view with its observer colour regardless of result order. This counts requests, without assuming a speedup or how the renderer handles a partial last iteration.
+
+### Limits of the comparison
+
+The separate schedule advances the renderer by 1/60 s for sensors, resets the shared renderer clock to zero when requested, then advances by 1/30 s per observer iteration. The joint schedule drops that global reset and advances by 1/30 s on each of its $K$ submissions. Sensor-only operation retains its 1/60 s step. These are renderer clock increments, independent of the simulated pose held for capture.
+
+OVRTX discards history for products omitted from a step. The separate schedule omits observers on the sensor step and sensors on every observer step. The joint schedule includes both initially and only drops sensors when extra observer steps occur. Even with temporal accumulation disabled, renderer history, random samples and internal sample weights are opaque. Equal request counts establish neither identical estimators nor identical pixels. The derivation assumes the existing IsaacLab and OVRTX contracts and requires no change to either dependency.
+
 ## Observer RenderProduct
 
 An observer product is a RenderProduct on the same native renderer, not a second renderer. A preview builds a reference layer with one product per camera, targeting a camera prim the scene already built, and attaches that layer under `/SenseTwinObserver` once the renderer has loaded the scene. It writes each product's camera relationship through the renderer's public attribute API, the same binding the dataset product uses. The products therefore share the renderer's loaded stage, object poses and camera transform bindings, so a scene that changes a body or a wrist camera does not need a second transform path.
