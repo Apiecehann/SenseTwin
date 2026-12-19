@@ -9,7 +9,9 @@ _NEXT_DEVICE_SUBSTEP = -1
 
 
 class CaptureLaunchMixin:
-    def _launch_begin(self, contacts, substep_index, dt):
+    def _launch_begin(self, contacts, substep_index, dt, evidence):
+        view = launch_evidence(
+            evidence, self.device, contacts.rigid_contact_max)
         clock = (_NEXT_DEVICE_SUBSTEP
                  if substep_index is None else substep_index)
         wp.launch(
@@ -17,12 +19,14 @@ class CaptureLaunchMixin:
             inputs=[contacts.rigid_contact_max, wp.float64(dt), clock,
                     self._points, contacts.rigid_contact_count,
                     self.first_row, self.first_positive_row,
-                    self.pair_capacity],
+                    self.pair_capacity, view],
             outputs=[*(self._drain_arrays[name] for name in (
                 "substep_count", "capture_sequence", "duration_s")),
                 self.current_substep, self._substep_impulse, *self._motion],
             device=self.device,
         )
+
+        return view
 
     def _launch_rows(self, contacts, state_pre, dt, evidence, post):
         arrays = self._arrays
@@ -37,8 +41,7 @@ class CaptureLaunchMixin:
             self._substep_impulse,
             *(self._drain_arrays[name] for name in INVALID_NORMAL_FIELDS),
             self.body_com,
-            launch_evidence(
-                evidence, self.device, contacts.rigid_contact_max),
+            evidence,
             self._points, post,
         ]
         outputs = [

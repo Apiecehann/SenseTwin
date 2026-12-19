@@ -23,7 +23,10 @@ The accumulator initializes the device capture clock and resets per-step scratch
 flowchart LR
     S[One MJWarp solve] --> E[Newton export]
     S --> C[Live constraint rows]
-    E --> V[Device ownership check]
+    E --> R[Clear per-contact counts in snapshot]
+    R --> T[Count claims by contact in its world at capture start]
+    C --> T
+    T --> V[Check exact count and ordered elliptic rows during accumulation]
     C --> V
     V --> P[Ordered point table]
     P --> A[Audio capture]

@@ -13,33 +13,68 @@ def _elliptic(view: SolverEvidence, i: int, world: int, width: int):
 
 
 @wp.func
-def _matches(view: SolverEvidence, i: int, world: int, width: int, n: int):
-    # As in diagnose_point, require an exact ordered inverse mapping.
+def _claim(view: SolverEvidence, w: int, j: int):
+    i = view.constraint_id[w, j]
+    if i < 0 or i >= view.world.shape[0]:
+        return
+    if view.world[i] == w:
+        wp.atomic_add(view.claims, i, 1)
+
+
+@wp.func
+def count_claims(view: SolverEvidence, lane: int, stride: int):
+    if not view.claims:
+        return
+    worlds = view.nefc.shape[0]
+    # Split lanes evenly among worlds. With fewer lanes than worlds,
+    # each lane visits multiple worlds, processing one at a time.
+    lanes = wp.max(1, stride // worlds)
+    for w in range(lane // lanes, worlds, stride):
+        _count_world(view, w, lane % lanes, lanes)
+
+
+@wp.func
+def _count_world(view: SolverEvidence, w: int, first: int, stride: int):
+    n = wp.min(view.nefc[w], view.kind.shape[1])
+    for j in range(first, n, stride):
+        if view.kind[w, j] >= 5:
+            _claim(view, w, j)
+
+
+@wp.func
+def _claim_count(view: SolverEvidence, i: int, w: int, n: int):
+    if view.claims:
+        return view.claims[i]
+    # Standalone accumulators have no preceding snapshot to clear scratch.
     found = int(0)
     for j in range(n):
-        if _owned(view, i, world, j):
-            found = _next_axis(view, i, world, j, found, width)
-    return found == width
+        found += int(view.kind[w, j] >= 5 and view.constraint_id[w, j] == i)
+    return found
 
 
 @wp.func
-def _owned(view: SolverEvidence, i: int, w: int, j: int):
-    return view.kind[w, j] >= 5 and view.constraint_id[w, j] == i
+def _matches(view: SolverEvidence, i: int, w: int, width: int, n: int):
+    if _claim_count(view, i, w, n) != width:
+        return False
+    return _ordered(view, i, w, width, n)
 
 
 @wp.func
-def _next_axis(view: SolverEvidence, i: int, w: int, j: int, k: int, n: int):
-    # An unmatched row invalidates the entire sequence, including its tail.
-    if k >= n:
-        return n + 1
-    if _matches_axis(view, i, w, j, k):
-        return k + 1
-    return n + 1
+def _ordered(view: SolverEvidence, i: int, w: int, width: int, n: int):
+    previous = int(-1)
+    for k in range(width):
+        j = view.address[i, k]
+        if not _axis(view, i, w, previous, j, n):
+            return False
+        previous = j
+    return True
 
 
 @wp.func
-def _matches_axis(view: SolverEvidence, i: int, w: int, j: int, k: int):
-    return view.kind[w, j] == 7 and view.address[i, k] == j
+def _axis(view: SolverEvidence, i: int, w: int, prev: int, j: int, n: int):
+    if j <= prev or j >= n:
+        return False
+    return view.kind[w, j] == 7 and view.constraint_id[w, j] == i
 
 
 @wp.func

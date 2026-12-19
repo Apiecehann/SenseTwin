@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import math
 
 import warp as wp
 
@@ -95,6 +94,7 @@ class LatestContactRecorder:
         self._body_world_cpu = tuple(map(int, _cpu(self.body_world)))
 
     def _allocate(self, body_count: int):
+        self._claims = snapshot_kernels.claim_buffer(self)
         self.count = wp.zeros(1, dtype=wp.int32, device=self.device)
         self.capture_sequence = wp.zeros(1, dtype=wp.int32, device=self.device)
         self.contact_body_q = wp.zeros(
@@ -136,18 +136,18 @@ class LatestContactRecorder:
         if state_pre.body_q is not self.contact_body_q:
             wp.copy(self.contact_body_q, state_pre.body_q)
             wp.copy(self.contact_body_qd, state_pre.body_qd)
-        self._launch(contacts)
+        self._launch(contacts, capture_options.get("evidence"))
         self._acoustic_accumulator.capture(
             contacts, state_pre, None, dt, **capture_options)
 
-    def _launch(self, contacts):
+    def _launch(self, contacts, evidence):
         inputs = [
             self.capture_sequence,
             contacts.rigid_contact_count, contacts.rigid_contact_shape0,
             contacts.rigid_contact_shape1, contacts.rigid_contact_point0,
             contacts.rigid_contact_point1, contacts.rigid_contact_normal,
             contacts.force, self.shape_body, self.shape_world,
-            self.contact_body_q, self.count,
+            self.contact_body_q, self.count, getattr(evidence, "claims", None),
         ]
         outputs = [self._arrays[name] for name in _CONTACT_FIELDS]
         wp.launch(
@@ -241,7 +241,7 @@ class LatestContactRecorder:
     def close(self):
         self._release_callback()
         self.ready = False
-        self.solved = None
+        self.solved = self._claims = None
         self._close_acoustic()
         snapshot_kernels.close_staging(self._staging)
         self._staging = None
@@ -277,8 +277,10 @@ def capture_solved_contacts(state_pre, dt, *, solver=None, state_post=None):
     solver = solver or _rigid_solver(manager)
     solver.update_contacts(recorder.solved, state_pre)
     sequence = getattr(recorder, "capture_sequence", None)
+    claims = getattr(recorder, "_claims", None)
+    evidence = solver_evidence(solver, sequence, claims)
     recorder.capture(recorder.solved, state_pre, dt, state_post=state_post,
-                     evidence=solver_evidence(solver, sequence))
+                     evidence=evidence)
 
 
 def _capture_state(recorder, state_pre):

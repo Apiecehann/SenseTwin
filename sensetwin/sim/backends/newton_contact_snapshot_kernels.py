@@ -39,6 +39,19 @@ def _active_contact(i: int, count: int, a: int, b: int):
     return b >= 0
 
 
+def claim_buffer(recorder):
+    if recorder.capture_substeps:
+        return wp.empty(
+            recorder.capacity, dtype=wp.int32, device=recorder.device)
+    return None
+
+
+@wp.func
+def _clear_claims(claims: wp.array(dtype=int), i: int):
+    if claims:
+        claims[i] = 0
+
+
 @wp.kernel(enable_backward=False)
 def capture_latest_contacts(
     capture_sequence: wp.array(dtype=wp.int32),
@@ -53,6 +66,7 @@ def capture_latest_contacts(
     shape_world: wp.array(dtype=wp.int32),
     body_q: wp.array(dtype=wp.transform),
     out_count: wp.array(dtype=wp.int32),
+    claims: wp.array(dtype=wp.int32),
     out_world: wp.array(dtype=wp.int32),
     out_shape0: wp.array(dtype=wp.int32),
     out_shape1: wp.array(dtype=wp.int32),
@@ -67,6 +81,7 @@ def capture_latest_contacts(
 ):
     """Overwrite the latest view using raw local points and pre-step poses."""
     i = wp.tid()
+    _clear_claims(claims, i)
     if i == 0:
         out_count[0] = count[0]
         wp.atomic_add(capture_sequence, 0, 1)

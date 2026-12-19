@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import warp as wp
 
+from .newton_contact_solve import SolverEvidence, count_claims
 from .newton_contact_accumulator_points import PointTable, clock
 from .newton_contact_accumulator_schema import F32, I32, V3
 
@@ -12,13 +13,14 @@ def begin_pair_capture(
     contact_max: int, dt: wp.float64, substep_index: int,
     table: PointTable, count: I32,
     first_row: I32, first_positive_row: I32, capacity: int,
-    substep_count: I32,
+    evidence: SolverEvidence, substep_count: I32,
     capture_sequence: I32,
     duration_s: F32,
     current_substep: I32,
     out_substep_impulse: F32, tangent: V3, work: V3, weighted: V3,
 ):
     i = wp.tid()
+    count_claims(evidence, i, capacity)
     first_row[i] = contact_max
     first_positive_row[i] = contact_max
     out_substep_impulse[i] = 0.0

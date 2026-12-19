@@ -21,6 +21,7 @@ from .newton_contact_accumulator_substep_capture import SubstepCaptureMixin
 from . import newton_contact_accumulator_run_drain as run_drain
 from .newton_contact_accumulator_launch import CaptureLaunchMixin
 from .newton_contact_accumulator_points import PointTable
+from .newton_contact_faces import assets
 
 
 class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
@@ -59,6 +60,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         self.shape_body = model.shape_body
         self.shape_world = model.shape_world
         self.body_com = getattr(model, "body_com", None)
+        self._faces = assets(model) if self.capture_substeps else None
         self.ready = True
 
     def _allocate(self):
@@ -115,8 +117,8 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         """Capture the next device substep or an explicit sparse index."""
         self._check_capture(contacts, state_pre, substep_index, dt)
         post = self._post_twists(state_pre, state_post)
-        self._launch_begin(contacts, substep_index, dt)
-        self._launch_rows(contacts, state_pre, dt, evidence, post)
+        view = self._launch_begin(contacts, substep_index, dt, evidence)
+        self._launch_rows(contacts, state_pre, dt, view, post)
         if self.capture_substeps:
             self._record_substep_pairs(contacts, state_pre, dt)
         self._launch_finish(contacts, state_pre, dt)
