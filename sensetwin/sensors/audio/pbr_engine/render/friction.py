@@ -139,7 +139,7 @@ def friction_credit(obs) -> np.ndarray:
         sparse = _sparse_credit(source, obs.n_samples)
         if sparse is not None:
             start, power, position = sparse
-            credit += _credit_values(start, power, position, obs.n_samples)
+            _add_credit(credit, start, power, position)
     return credit
 
 
@@ -150,16 +150,15 @@ def _sparse_credit(source, n: int):
     return start, sampled.power_w, contact_position(sampled)
 
 
-def _credit_values(start, power, position, n: int):
-    credit = np.zeros(n, dtype=np.float64)
+def _add_credit(credit, start, power, position):
     stop = start + len(power)
     values = power * FULL_FIELD_POWER_SCALE
     listener = active_listener.get()
     if listener is not None:
-        distance, _ = retarded_span(position, listener, n, (start, stop))
+        distance, _ = retarded_span(
+            position, listener, len(credit), (start, stop))
         values /= np.maximum(distance, _MIN_DISTANCE_M) ** 2
-    credit[start:stop] = values
-    return credit
+    credit[start:stop] += values
 
 
 def friction_credited_work(obs) -> float:

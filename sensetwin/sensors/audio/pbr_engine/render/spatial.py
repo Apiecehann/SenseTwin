@@ -147,9 +147,12 @@ def listener_distance_scale(n: int) -> np.ndarray:
     sources = _registered_sources.get()
     if listener is None or not sources:
         return np.ones(n)
-    scales = [_source_distance_scale(source, listener, n)
-              for source, _ in sources]
-    return np.minimum.reduce(scales)
+    anchors = iter(sources)
+    scale = _source_distance_scale(next(anchors)[0], listener, n)
+    for source, _ in anchors:
+        np.minimum(scale, _source_distance_scale(source, listener, n),
+                   out=scale)
+    return scale
 
 
 def listener_event_arrival(time_s: float, source_position,
@@ -233,7 +236,12 @@ def _source_distance_scale(source, listener, n: int):
 
 
 def _source_distance(source, listener, n: int):
-    from .listener_geometry import _MIN_DISTANCE_M, source_track
+    from .listener_geometry import (
+        _MIN_DISTANCE_M, fixed_distance, source_track,
+    )
+    fixed = fixed_distance(source, listener, n)
+    if fixed is not None:
+        return np.broadcast_to(fixed, (n,))
     source_positions = source_track(source, n)
     return np.maximum(np.linalg.norm(
         listener.positions - source_positions, axis=1), _MIN_DISTANCE_M)

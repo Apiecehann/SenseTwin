@@ -52,13 +52,17 @@ def prepare_source_plan(renderer, obs) -> SourceRenderPlan | None:
     """Prepare supported mechanisms once, or select the legacy entry point."""
     if not _eligible(renderer, obs):
         return None
-    if obs.mechanism_kind not in {"assembly_impact", "group_impact"}:
-        from ..evidence.friction_validation import resolve_observation_contact
-        resolve_observation_contact(obs)
+    _resolve_contact(obs)
     prepared = _prepare_supported(renderer, obs)
     if prepared is None:
         return None
     return SourceRenderPlan(renderer, obs, prepared)
+
+
+def _resolve_contact(obs):
+    if obs.mechanism_kind not in _GROUP_MECHANISMS:
+        from ..evidence.friction_validation import resolve_observation_contact
+        resolve_observation_contact(obs)
 
 
 def _eligible(renderer, obs) -> bool:
@@ -128,12 +132,23 @@ def _require_all_measured(measured) -> None:
 
 def _prepare_non_friction(renderer, obs):
     if obs.mechanism_kind in _RIGID_MECHANISMS:
-        from .rigid.prepared import prepare_rigid_source
-        return prepare_rigid_source(renderer, obs)
+        return _prepare_rigid(renderer, obs)
     if obs.mechanism_kind in _GROUP_MECHANISMS:
         from .group_prepared import prepare_group_source
         return prepare_group_source(renderer, obs)
     return None
+
+
+def _prepare_rigid(renderer, obs):
+    from .rigid.prepared import prepare_rigid_source
+
+    # Guided contacts can redistribute measured power before eligibility
+    # is known. Other rigid contacts retain their positive meter samples.
+    if obs.mechanism_kind != "planar_guided_slide":
+        power = np.asarray(obs.power_w_48k)
+        if power.shape == (obs.n_samples,) and np.any(power > 0):
+            return None
+    return prepare_rigid_source(renderer, obs)
 
 
 def readonly(*arrays: np.ndarray) -> None:
