@@ -26,7 +26,7 @@ The canonical observer turns raw contact evidence into a stable, task-independen
 
 The shared state machine is the sole authority for contact-derived impact and activity. It consumes only current and past observations, so a later sample cannot revise an earlier decision. Collection and preview adapt and persist its outputs but do not own detection logic. The existing `force_n` and `speed_m_s` channels remain available as compatibility diagnostics and do not decide impact or activity.
 
-Task-authored events remain a separate explicit event source. The three authored emits in the mug-hanging task are removed because the generic contact path now owns those contact sounds; authored events in all other tasks remain unchanged.
+The mug-hanging, A02 pill counting, and A04 spatula scraping tasks use the shared physical contact path for contact audio. Task-authored events remain a separate explicit event source for other tasks.
 
 ## Incoming Connections
 
