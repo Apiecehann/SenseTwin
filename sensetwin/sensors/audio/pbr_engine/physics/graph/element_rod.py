@@ -10,6 +10,7 @@ from ...material.si.catalog import resolve_si_material
 from ..modal.shapes import cosine_shape
 from .inertia import mass_inertia
 from .model import ComponentModel
+from .rod_vector import build_vector_rod
 from .spec import ElementSpec
 from ..faces import cosine_rod, disk_pair
 from ..radiation import PlateAperture
@@ -44,7 +45,9 @@ def _radiation(frequencies: np.ndarray, masses: np.ndarray,
 
 
 def build_rod(spec: ElementSpec) -> ComponentModel:
-    """Compile a thin rod into four bending modes and one axial mode."""
+    """Compile a scalar thin rod or vector free cylinder."""
+    if spec.vector_traction:
+        return build_vector_rod(spec, _damping)
     mat = resolve_si_material(spec.material)
     length, diameter, _ = spec.dims_m
     mass = mat.density_kg_m3 * PI * (diameter / 2.0) ** 2 * length

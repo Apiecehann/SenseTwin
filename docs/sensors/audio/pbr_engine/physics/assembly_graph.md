@@ -115,7 +115,7 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
 | `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
-| `rod` | thin circular rod: four bending modes and one axial mode | point |
+| `rod` | scalar thin rod or vector free solid cylinder | point |
 | `beam` | rectangular one-dimensional member: bending or axial family | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
 | `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
@@ -149,6 +149,22 @@ flowchart LR
 ```
 
 A free homogeneous isotropic solid sphere can opt into vector traction at outward radial point ports. The six rigid motions use the centre of mass and the sphere's own inertia. The first-order Rayleigh–Ritz approximation retains the full symmetric strain tensor so that rotating the point cannot change the available elastic subspace. Integrating the squared linear displacement over the ball gives one fifth of its mass for each unit Frobenius strain in rim displacement coordinates. The shear quintet follows the quadrupole estimate of [Bastrukov, 1994](https://doi.org/10.1103/PhysRevE.49.3166). Volumetric stiffness follows from bulk modulus times squared dilatation integrated over the ball. These are low-order estimates. They omit higher spatial orders, local indentation and elastic torsion. Rigid spin has identically zero normal surface speed.
+
+### Free solid cylinder
+
+The vector rod uses a centred cylinder along local x with length between one and two diameters. Its elastic budget ranges from two to twelve modes and rounds down at an incomplete multiplet. It accepts surface point loads on the barrel or either end of a homogeneous isotropic solid. The scalar thin-rod approximation remains available separately. A short cylinder needs three-dimensional elasticity because transverse shear and section deformation can contribute appreciably.
+
+```mermaid
+flowchart LR
+    Geometry[Length, diameter and material] --> Ritz[Volume mass and strain energy]
+    Ritz --> Modes[Six rigid motions and elastic modes]
+    Contact[Measured local surface point] --> Work[Reciprocal force and pickup]
+    Modes --> Work
+    Modes --> Surface[Outward motion of end disks and barrel]
+    Surface --> Aperture[Surface radiation]
+```
+
+The free-boundary [Rayleigh–Ritz formulation](https://doi.org/10.1016/0020-7683(92)90112-7) uses Cartesian polynomial displacements with exact cylinder moments. Rigid rotations use arc length at the radius. The low-order elastic subspace includes torsional, flexural and longitudinal motion and preserves complete frequency multiplets. The same displacement field supplies point work and surface velocity. Pure torsion has zero normal velocity. The model excludes bevels, anisotropy and clamped ends. For the Tap striker, the nominal envelope has length to diameter ratio 1.2, but the mesh has bevels and requires separate geometry evidence before admission.
 
 ### Circular plate traction
 
