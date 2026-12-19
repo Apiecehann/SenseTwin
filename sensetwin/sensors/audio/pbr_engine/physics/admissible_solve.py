@@ -10,7 +10,7 @@ from ..core.constants import SR
 from ..core.point_binding import Binding, absolute_sample
 from .prefix_balance import (
     Bank, Contact, Infeasible, Interaction, Modal, State, Trial,
-    advance, assess,
+    advance, constraints,
 )
 
 
@@ -177,7 +177,7 @@ def _search(state, binding, evaluate):
         try:
             return Solution(x, advance(state, binding, trial), result)
         except Infeasible:
-            samples.append(assess(state, binding, trial)[1])
+            samples.append(constraints(state, binding, trial)[1])
     return _retry(state, binding, evaluate, samples)
 
 
@@ -194,20 +194,52 @@ def _retry(state, binding, evaluate, samples):
 def _candidates(samples):
     cuts = {0., .5, 1.}
     for key in samples[0]:
-        values = [s[key][0] for s in samples]
-        cuts.update(x for x in _cuts(values) if 0 < x < 1)
+        cuts.update(_boundaries([s[key] for s in samples]))
     edges = sorted(cuts)
     for low, high in zip(edges, edges[1:]):
         yield (low + high) / 2
     yield from sorted(cuts - {0., .5, 1.})
 
 
-def _cuts(values):
+def _boundaries(checks):
+    fixed = tuple(fsum(check.signed) for check in checks)
+    rows = [check.positive for check in checks]
+    terms = tuple(zip(*rows, strict=True))
+    edges = {0., 1.}
+    for values in terms:
+        edges.update(_interior(values))
+    yield from edges
+    ordered = sorted(edges)
+    for low, high in zip(ordered, ordered[1:]):
+        values = _piece(fixed, terms, (low + high) / 2)
+        yield from _interior(values)
+
+
+def _interior(values):
+    return (x for x in _cuts(values) if 0 < x < 1)
+
+
+def _piece(fixed, terms, x):
+    active = [row for row in terms if _positive(row, x)]
+    return tuple(map(fsum, zip(fixed, *active)))
+
+
+def _positive(values, x):
+    a, b, c = _coefficients(values)
+    return (a * x + b) * x + c > 0
+
+
+def _coefficients(values):
     # Reconstruct a*x*x + b*x + c on the unit interval.
     scale = max(map(abs, values)) or 1.
     c, mid, end = (v / scale for v in values)
     a = 2 * fsum((end, c, -2 * mid))
     b = fsum((end, -c, -a))
+    return a, b, c
+
+
+def _cuts(values):
+    a, b, c = _coefficients(values)
     if a:
         yield from _quadratic(a, b, c)
     elif b:

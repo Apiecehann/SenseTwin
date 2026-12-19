@@ -465,6 +465,26 @@ Within an interaction, sum signed rigid work, signed modal work across both bodi
 
 For uncoupled normal and friction mechanisms, enforce the same inequality separately. Compression can enter normal storage or pay for impact once. Restitution draws on that storage or returned normal modal work. Sliding, rolling and spin share signed friction work. No additional impulse allowance enters either balance. The caller supplies physical closing normal storage for every current interaction and must release it by separation. A gap cannot pass contact storage into a recontact. Bank storage persists through gaps. Bound active and zero-power points participate alongside [eligible normal-only points](../core/README.md#incremental-normal-evidence). For a normal-only point each positive friction component remains a debit. Its unclaimed dissipation cannot fund a drive. The caller selects the current funding interval and supplies one aggregate per interaction per bank, including both ports when they share a bank.
 
+### Verified coupled contact
+
+Only a matching [producer attestation](../core/README.md#coupled-solve-evidence) permits a rigid return in one mechanism to draw on the simultaneous net contact loss. A stale, incomplete or duplicate attestation fails the step. Without one the independent constraints remain in force. Each mechanism retains its signed rigid work, including positive returns. The joint inequality still charges every return. No unused allowance passes to another interaction or time.
+
+```mermaid
+flowchart LR
+    R[Signed rigid inputs by mechanism] --> J[Net interaction balance]
+    R --> L[Own available work including opening compression for normal]
+    L --> P[Nonnegative output cap per mechanism]
+    M[Shared structural solve] -->|Signed modal work| J
+    M -->|Positive work per bank and mechanism| P
+    A[Direct air and closing compression] --> P
+    A --> J
+    J & P --> V[Require all balances]
+```
+
+Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Positive modal contributions, direct air and closing contact storage spend that cap together. A verified modal release enters the signed joint balance and cannot enlarge an output cap. Friction has no contact storage here. A rigid friction return therefore allows zero positive friction output, even under compression. The structural solve determines vibration direction independently of input accounting.
+
+These output caps are conservative sufficient conditions. For a bank serving a coupled interaction, opposite signed contributions within each physical interaction exchange work directly. The sum of net withdrawals across interactions must fit the bank's opening energy. This additional safeguard excludes transfers that would rely on another interaction replenishing that bank within the step. The coupled joint inequality, output caps and withdrawal limit reject any positive residual after accurate summation. The existing relative cancellation allowance still applies to the measured modal identity and independent checks.
+
 ### Bounded substep solve
 
 The solver accepts capture endpoints rounded by session clock rebasing when both resolve to the declared span on the [absolute sample grid](../core/README.md#point-ownership). It checks measured substep duration independently to preserve impulse.
@@ -486,4 +506,4 @@ flowchart LR
     A -->|exhausted| X[Fail with opening state intact]
 ```
 
-The evaluator must project every trial through the same linear ports and restart every bank from the same displacement and velocity. Modal displacement is then affine in the interpolation fraction, so signed source work is quadratic. Three measurements determine each residual. Testing boundaries and interiors covers disconnected regions and isolated tangencies in exact arithmetic. Only measured candidates can pass. Ill-conditioned roots may fail closed at finite precision. This reference does not choose a family for live rendering.
+The evaluator must project every trial through the same linear ports and restart every bank from the same displacement and velocity. Modal displacement is then affine in the interpolation fraction, so signed source work is quadratic. Three measurements determine each signed contribution. For positive output caps, partition the search at each bank contribution's sign changes before reconstructing the residual on each interval. Testing boundaries and interiors covers disconnected regions and isolated tangencies in exact arithmetic. Only measured candidates can pass. Ill-conditioned roots may fail closed at finite precision. This reference does not choose a family for live rendering.

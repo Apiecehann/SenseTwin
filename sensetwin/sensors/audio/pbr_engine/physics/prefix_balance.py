@@ -63,20 +63,41 @@ def advance(state: State, binding: Binding, trial: Trial) -> State:
 
 def assess(state: State, binding: Binding, trial: Trial):
     """Return an uncommitted proposal and signed work residuals in J."""
+    result, checks = constraints(state, binding, trial)
+    return result, {key: check.evaluate() for key, check in checks.items()}
+
+
+class Check(NamedTuple):
+    signed: tuple[float, ...]
+    positive: tuple[float, ...] = ()
+    strict: bool = True
+
+    def evaluate(self):
+        terms = self.signed + tuple(max(0., x) for x in self.positive)
+        return fsum(terms), 0. if self.strict else _tolerance(terms)
+
+
+def constraints(state, binding, trial):
+    """Keep bank contributions separate for piecewise quadratic search."""
     step = _current(state, binding, trial)
+    coupled = _verified(binding, step)
     work = _rigid(step)
     contacts = _unique(trial.contacts)
     if work.keys() != contacts.keys():
         raise ValueError("expected one claim per current interaction")
-    banks = _modal(state, trial, work)
-    constraints = _events(state, contacts, work)
+    sources = {event: {} for event in work}
+    checks = {}
+    banks = _modal(state, trial, sources, coupled, checks)
+    _events(state, contacts, work, sources, coupled, checks)
     storage = tuple((key, c.compression_j) for key, c in contacts.items()
                     if c.compression_j)
-    return State(step.end_s, banks, storage), constraints
+    return State(step.end_s, banks, storage), checks
 
 
 def _current(state, binding, trial):
     step = _completed(binding, trial)
+    if step.substep_index != trial.substep_index:
+        raise ValueError("misaligned substep")
     if (state.time_s, trial.end_s) != (step.start_s, step.end_s):
         raise ValueError("discontinuous clock")
     return step
@@ -89,6 +110,54 @@ def _completed(binding, trial):
     if not -inf < step.start_s < step.end_s < inf:
         raise ValueError("invalid substep")
     return step
+
+
+def _verified(binding, step):
+    if not step.coupled_solves:
+        return {}
+    points = _participants(step)
+    claims = _unique(tuple((c.interaction, c) for c in step.coupled_solves))
+    for key, claim in claims.items():
+        _scope(binding, step, claim)
+        _coverage(points[key], claim)
+    return claims
+
+
+def _participants(step):
+    points = defaultdict(list)
+    for point in step.points:
+        if point.participates:
+            points[point.interaction].append(point)
+    return points
+
+
+def _scope(binding, step, claim):
+    clock = (step.substep_index, step.start_s, step.end_s)
+    if clock != (claim.substep_index, claim.start_s, claim.end_s):
+        raise ValueError("stale coupled solve")
+    capture = binding.sample_index, binding.capture_sequence
+    if capture != (claim.sample_index, claim.capture_sequence):
+        raise ValueError("wrong coupled capture")
+    _identity(claim.solve_id)
+
+
+def _identity(solve_id):
+    if not isinstance(solve_id, str) or not solve_id.strip():
+        raise ValueError("missing coupled solve identity")
+
+
+def _coverage(points, claim):
+    if not points or tuple(points) != claim.points:
+        raise ValueError("incomplete coupled solve")
+    _owners(points, claim.interaction[0])
+
+
+def _owners(points, world):
+    if len({p.owner for p in points}) != 1:
+        raise ValueError("ambiguous coupled owners")
+    owner = points[0].owner
+    if owner is not None and owner.world != world:
+        raise ValueError("wrong coupled owner world")
 
 
 def _unique(items):
@@ -126,7 +195,7 @@ def _point_work(point):
     return Work(normal, fsum(friction))
 
 
-def _modal(state, trial, work):
+def _modal(state, trial, work, coupled, checks):
     opening = _unique(state.banks)
     banks = _unique(trial.banks)
     if opening.keys() != banks.keys():
@@ -134,7 +203,15 @@ def _modal(state, trial, work):
     for key, modal in banks.items():
         terms = _attribute(key, modal, work)
         _balance(opening[key], modal, terms)
+        _withdrawals(key, opening[key], modal, coupled, checks)
     return tuple((key, m.stored_j) for key, m in banks.items())
+
+
+def _withdrawals(key, opening, modal, coupled, checks):
+    items = sorted(modal.sources)
+    if any(event in coupled for event, _ in items):
+        draws = tuple(-fsum(w) for _, w in items)
+        checks[key, "withdrawals"] = Check((-opening,), draws)
 
 
 def _attribute(key, modal, work):
@@ -142,7 +219,7 @@ def _attribute(key, modal, work):
     for event, source in _unique(modal.sources).items():
         if event not in work or event[0] != key[0]:
             raise ValueError("unbound modal source")
-        work[event].append(source)
+        work[event][key] = source
         terms.extend(map(_signed, source))
     return terms
 
@@ -156,32 +233,37 @@ def _balance(opening, modal, terms):
         raise ValueError("unbalanced modal bank")
 
 
-def _events(state, contacts, work):
+def _events(state, contacts, work, sources, coupled, checks):
     opening = _unique(state.compression)
     if not opening.keys() <= contacts.keys():
         raise ValueError("unreleased contact storage at separation")
-    constraints = {}
     for event, contact in contacts.items():
         previous = _energy(opening.get(event, 0.))
         stored = _energy(contact.compression_j)
         air = contact.direct_air_j
-        constraints.update(_residuals(event, work[event], previous,
-                                      stored, air))
-    return constraints
+        outputs = ((stored, _energy(air.normal_j)),
+                   (_energy(air.friction_j),))
+        modal = [w for _, w in sorted(sources[event].items())]
+        checks.update(_residuals(event, work[event], modal, previous,
+                                 outputs, event in coupled))
 
 
-def _residuals(event, work, previous, stored, air):
-    normal = [w.normal_j for w in work]
-    friction = [w.friction_j for w in work]
-    normal.extend((-previous, stored, _energy(air.normal_j)))
-    friction.append(_energy(air.friction_j))
-    yield (event, "joint"), _residual(normal + friction)
-    yield (event, "normal"), _residual(normal)
-    yield (event, "friction"), _residual(friction)
-
-
-def _residual(terms):
-    return fsum(terms), _tolerance(terms)
+def _residuals(event, rigid, modal, previous, outputs, coupled):
+    joint = []
+    channels = []
+    storage = ((-previous,), ())
+    for i, name in enumerate(("normal", "friction")):
+        inputs = tuple(w[i] for w in rigid) + storage[i]
+        sources = tuple(w[i] for w in modal)
+        terms = inputs + sources + outputs[i]
+        joint.extend(terms)
+        check = Check(terms, strict=False)
+        if coupled:
+            debit = min(0., fsum(inputs))
+            check = Check((debit,) + outputs[i], sources)
+        channels.append(((event, name), check))
+    yield (event, "joint"), Check(tuple(joint), strict=coupled)
+    yield from channels
 
 
 def _tolerance(terms):

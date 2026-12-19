@@ -76,11 +76,26 @@ class BoundPoint:
 
 
 @dataclass(frozen=True, slots=True)
+class CoupledSolve:
+    """Producer verification of simultaneous rows for one interaction."""
+
+    sample_index: int
+    capture_sequence: int
+    substep_index: int
+    start_s: float
+    end_s: float
+    interaction: tuple[int, tuple[int, int]]
+    points: tuple[BoundPoint, ...]
+    solve_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class Step:
     substep_index: int
     start_s: float
     end_s: float
     points: tuple[BoundPoint, ...]
+    coupled_solves: tuple[CoupledSolve, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

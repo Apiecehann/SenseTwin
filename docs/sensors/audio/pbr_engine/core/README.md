@@ -22,6 +22,19 @@ flowchart LR
 
 Sliding and rolling work use the tangential components of both load and midpoint motion. Direct projection preserves their sign even when normal or spin work dominates the total. Reversing motion can yield positive midpoint work, which remains a debit in the interaction balance.
 
+### Coupled solve evidence
+
+The producer may attest that one simultaneous contact solve covered the normal and friction rows of every participating point in a physical interaction. The attestation identifies the producer solve, capture, completed substep, world and unordered pair, and retains the exact ordered point evidence. Only verification against solved rows can establish this provenance. Matching clocks, ownership or work signs alone are insufficient. Core passes the optional evidence to [joint event feasibility](../physics/README.md#joint-event-feasibility).
+
+```mermaid
+flowchart LR
+    R[Verified simultaneous rows] --> A[Interaction attestation]
+    P[Bound points and capture clock] --> A
+    A --> S[Completed step]
+    P --> S
+    S --> F[Physics work constraints]
+```
+
 Absolute sample positions tolerate up to 0.1 ns of endpoint rounding from cumulative capture times and session clock rebasing. The tolerance stays fixed as the session advances.
 
 ### Incremental normal evidence
