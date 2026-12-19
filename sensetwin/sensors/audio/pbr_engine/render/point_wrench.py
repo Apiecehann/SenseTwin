@@ -110,11 +110,14 @@ class Projection:
             axial = force
         for sign, (key, (origin, linear, angular)) in zip(
                 (1., -1.), self.sides, strict=True):
-            offset = self.position - origin
-            moment = np.cross(offset, np.eye(3)).T
-            pickup = linear + angular @ moment
+            pickup = point_pickup(self.position, origin, linear, angular)
             friction = pickup @ (force - axial) + angular @ torque
             yield key, Drive(sign * (pickup @ axial), sign * friction)
+
+
+def point_pickup(position, origin, linear, angular):
+    moment = np.cross(np.asarray(position) - origin, np.eye(3)).T
+    return linear + angular @ moment
 
 
 def _side(world, ref, banks, ports):

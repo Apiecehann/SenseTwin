@@ -165,46 +165,43 @@ def _trial(patch, initial, step, terminal):
     return tuple(result)
 
 
-def _impulse(history, dt):
-    return dt * fsum(s.force_n for s in history)
+def fit_impulse(step, trial, forces):
+    """Every terminal gap trial restarts from the same opening state."""
+    def impulse(result):
+        return step.dt_s * fsum(forces(result))
 
-
-def _matches(history, step):
-    return isclose(_impulse(history, step.dt_s), step.impulse_ns,
-                   rel_tol=1e-11)
-
-
-def _fit(patch, initial, step):
-    gap = step.end_gap_m
-    nominal = _trial(patch, initial, step, gap)
-    if _matches(nominal, step):
-        return nominal
-    if step.gap_error_m == 0:
-        raise Infeasible("Measured gap conflicts with impulse")
-    return _bracket(patch, initial, step)
-
-
-def _bracket(patch, initial, step):
     def residual(terminal):
-        history = _trial(patch, initial, step, terminal)
-        return _impulse(history, step.dt_s) - step.impulse_ns
+        return impulse(trial(terminal)) - step.impulse_ns
 
     gap, error = step.end_gap_m, step.gap_error_m
+    nominal = trial(gap)
+    if isclose(impulse(nominal), step.impulse_ns, rel_tol=1e-11):
+        return nominal
+    terminal = _bracket(residual, gap, error)
+    result = trial(terminal)
+    if not isclose(impulse(result), step.impulse_ns, rel_tol=1e-11):
+        raise Infeasible("Unresolved impulse")
+    return result
+
+
+def _bracket(residual, gap, error):
+    if error == 0:
+        raise Infeasible("Measured gap conflicts with impulse")
     try:
-        terminal = brentq(residual, gap - error, gap + error,
-                          xtol=ulp(0.))
+        return brentq(residual, gap - error, gap + error, xtol=ulp(0.))
     except (ValueError, RuntimeError) as exc:
         raise Infeasible("No resolved impulse bracket") from exc
-    return _trial(patch, initial, step, terminal)
 
 
 def refine(patch: Patch, initial: State,
            step: Measurement) -> tuple[Sample, ...]:
     """Return a replacement force history only after the full trial passes."""
     _finite(*initial.a, *initial.b, initial.gap_m)
-    history = _fit(patch, initial, step)
-    if not _matches(history, step):
-        raise Infeasible("Unresolved impulse")
+
+    def trial(gap):
+        return _trial(patch, initial, step, gap)
+
+    history = fit_impulse(step, trial, lambda h: (s.force_n for s in h))
     peak = max(s.state.depth() for s in history)
     pressure = max(peak, initial.depth(), 0.) * patch.foundation_pa_m
     if pressure > patch.max_pressure_pa:

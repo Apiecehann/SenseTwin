@@ -18,6 +18,24 @@ flowchart LR
     B -->|Balanced| N[Next candidate]
 ```
 
+## Detached normal patch
+
+`modal_patch.py` checks a single stationary patch in a frozen scene at playback rate. Supply its measured position, oriented normal, two distinct member ports, area, calibrated law, initial gap and completed interval evidence. The caller owns the initial modal motion and must carry the returned motion and fitted gap together. Initial compression represents previously stored elastic energy. Other simultaneous loads, sliding, changing bases and a contact already compiled between the two members are outside this trial.
+
+```mermaid
+flowchart LR
+    A[Point geometry and compiled ports] --> B[Opposed unit normal loads]
+    B --> C[Physics modal opening trial]
+    C --> D[Project replacement forces once]
+    D --> E[Shared native work and losses]
+    D --> F[Native diagnostic playback]
+    E & F --> G[Check motion and closing work including elastic storage]
+    G -->|Consistent| H[Detached candidate]
+    G -->|Mismatch| I[Reject]
+```
+
+The prescribed closing work is a diagnostic. A compatible impulse alone cannot establish the rigid solver's work budget. The trial neither authorizes live pressure nor updates the rigid solver.
+
 ## Shared modal work
 
 The CPU adapter in `shared_work.py` evaluates a candidate interval independently of live playback. Each interaction supplies separate normal and friction forces in the bank's modal basis. Silent banks advance through the entire interval. A rejected batch or invalid balance yields no candidate, including when the loaded library lacks shared work support.

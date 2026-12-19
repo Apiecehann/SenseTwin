@@ -21,6 +21,22 @@ flowchart LR
 
 Circular loops with at least six corners after removing straight subdivisions are treated as rim candidates. Coarser polygons retain their individual lines so a rectangular frame remains four rails. The ring radius describes the rim, never contact curvature. Mesh chords bound its actual reach. Subdivision along a straight edge preserves the candidate. Ports carry geometry only, so force and moment stay with the original solved observations. A sparse arc never loads the rest of the circle.
 
+## Modal opening trial
+
+`modal_patch.py` applies the local opening law to one measured patch between two independent modal banks. Hold the trial force constant within each sample. Its projected response gives an affine change in separation, so the same scalar crossing law and impulse search work with the exact forced modal propagator. Both sides must resolve the normal load. The full basis stays intact.
+
+```mermaid
+flowchart LR
+    A[Opening bank motion] --> B[Free separation]
+    P[Signed normal projection] --> C[Compliance for held load]
+    B & C --> D[Unilateral force]
+    D --> E[Advance all coordinates]
+    E -->|Next sample| B
+    E --> F[Check impulse and pressure]
+    F -->|Within gap uncertainty retry| A
+    F -->|Accepted forces and motion| G[Render verification]
+```
+
 ## Local opening trial
 
 `micro_opening.py` tests a completed substep of one isolated bearing patch before any renderer integration. Supply a measured area at a point, line segment or rim arc, a calibrated elastic foundation law and two independent normal oscillators. Equivalent area and stiffness belong to the measured patch alone. Applying the model to overlapping patches or a bank already containing that contact would count compliance twice.
