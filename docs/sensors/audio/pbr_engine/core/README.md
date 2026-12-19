@@ -4,11 +4,12 @@ One-sentence responsibility: define the engine-wide contracts that every other m
 
 ## Point ownership
 
-The isolated binding model retains one immutable copy of the [producer evidence](../../README.md#point-ownership-adapter) per increment. A point keeps its measured orientation and signed work even when ignored. A world and unordered shape pair identify the physical interaction independently of source lifecycle and modal bank selection. The caller supplies only the current funding interval so replay context and decay cannot earn work twice.
+The observation carries ordered multi-source bindings on the session clock separately from the single-segment point event. An empty binding sequence indicates absent evidence. A measured silent increment retains its full clock even without projected sources. The model retains one immutable copy of the [producer evidence](../../README.md#point-ownership-adapter) per increment. A point keeps its measured orientation and signed work even when ignored. A world and unordered shape pair identify the physical interaction independently of source lifecycle and modal bank selection. The caller supplies only the current funding interval so replay context and decay cannot earn work twice.
 
 ```mermaid
 flowchart LR
-    I[Increment] --> C[Ordered clock including empty steps]
+    O[Automatic observation] --> I[Increment]
+    I --> C[Ordered clock including empty steps]
     C --> P[Original point ordinals and signed work]
     P --> A[Active source and segment]
     P --> Z[Zero-power source and segment]

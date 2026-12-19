@@ -27,13 +27,13 @@ class PointCursor:
         if data is None:
             raise ValueError("missing contact_points or duration_s, recapture")
         validate_increment(batch, sample_index=index, start_s=start,
-                           substeps=_steps(batch, self.previous))
+                           substeps=expected_steps(batch, self.previous))
         _check_counts(data, batch.substep_forces)
         self.previous = batch
         return batch
 
 
-def _steps(batch, previous):
+def expected_steps(batch, previous):
     counts = {row.substep_count for row in batch.pair_summaries}
     if len(counts) > 1:
         raise ValueError("inconsistent pair substep counts")

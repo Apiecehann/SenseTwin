@@ -21,7 +21,7 @@ Live and replay friction use the first audio sample of the observation window as
 
 ### Point ownership adapter
 
-The isolated adapter receives one capture and its original absolute friction rows before continuous source projection. Production playback remains unchanged. Rows may carry capture-wide shape lists. Measured pairs identify contributors at each occupied step. Without pair evidence each listed pair must have points at every occupied step. Missing contributors, inconsistent bodies, partial occupied steps and competing claims fail the join.
+Automatic application binds each point-bearing capture to its original absolute friction rows before continuous source projection. Grouped windows bind only core captures, so overlapping context cannot claim work twice. The transport leaves playback unchanged. Rows may carry capture-wide shape lists. Measured pairs identify contributors at each occupied step. Without pair evidence each listed pair must have points at every occupied step. Missing contributors, inconsistent bodies, partial occupied steps and competing claims fail the join.
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,9 @@ flowchart LR
     M[Measured pairs] --> J
     F[Original friction rows] --> J
     J --> B[Immutable point ownership]
+    B --> O[Observation]
+    J -->|After binding| S[Continuous source projection]
+    S --> O
 ```
 
 The adapter supplies [core](pbr_engine/core/README.md#point-ownership) with the clock, point references and lifecycle assignments.

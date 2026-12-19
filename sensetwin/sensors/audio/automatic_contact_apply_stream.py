@@ -22,6 +22,7 @@ from .automatic_contact_friction_sources import (
 )
 from .automatic_contact_friction_stream import chunk_from_window
 from .automatic_contact_impact_stream import MotionImpactDetector
+from .automatic_contact_point_binding import BindingCursor
 from .automatic_contact_poses import event_time_aliases
 from .automatic_contact_ports import AutomaticContactPortContext
 from .automatic_contact_stream import (
@@ -69,6 +70,7 @@ class StreamingApplyTransformer:
         self._pending_records = []
         self._activity_state = {"active": False, "release_left": 0.0}
         self._derivation_cache = DerivationCache()
+        self._points = BindingCursor()
     def iter_windows(self):
         observations = iter(self.observation_reader.iter_windows())
         pending = next(observations, None)
@@ -210,7 +212,8 @@ class StreamingApplyTransformer:
         start = batches[0].time_s - batches[0].duration_s
         stop = min(batches[-1].time_s + batches[-1].duration_s,
                    self._stop_s)
-        rows = _core_rows(acoustics.friction_sources, start, stop)
+        rows = (row for row in acoustics.friction_sources
+                if _row_overlaps(row, start, stop))
         groups = _row_groups(rows)
         return tuple(chunk_from_window(window, rows)
                      for _, rows in sorted(groups.items()))
@@ -222,6 +225,8 @@ class StreamingApplyTransformer:
         )
         observation = observed.observation
         _reject_mixed_authored_friction(observation)
+        bindings = self._points.bind(
+            batches, acoustics.friction_sources, self.contact_reader.manifest)
         times = list(map(lambda event: event.time_s, events))
         aliases = event_time_aliases(acoustics, batches)
         timeline = derive_automatic_contact_timeline(
@@ -243,7 +248,7 @@ class StreamingApplyTransformer:
                               if start <= item.window_end_s < stop)
         return replace(
             observation, events=shift_events(events, -offset),
-            group_auto_measured=True,
+            group_auto_measured=True, point_bindings=bindings,
             group_holds=local_holds(
                 holds, observation.duration_s, offset),
             group_supports=local_supports(
@@ -260,9 +265,6 @@ class StreamingApplyTransformer:
                 window_offset(observed)))
 
 
-def _core_rows(rows, start, stop):
-    return (row for row in rows if _row_overlaps(row, start, stop))
-
 def _skip_observations(pending, observations, start_s):
     while pending is not None and pending.stop_sample <= observed_tick(
             pending, start_s):
@@ -273,16 +275,12 @@ def _skip_observations(pending, observations, start_s):
 def _timeline_tracks(timeline, start, stop):
     from .automatic_contact_apply import _hold, _support
 
-    spans = _core_spans(timeline, start, stop)
+    spans = tuple(span for span in timeline.spans
+                  if start <= span.start_s < stop)
     auto = tuple(_hold(span) for span in spans if span.kind == "hold")
     supports = tuple(_support(span) for span in spans
                      if span.kind == "support")
     return auto, supports
-
-
-def _core_spans(timeline, start, stop):
-    return tuple(span for span in timeline.spans
-                 if start <= span.start_s < stop)
 
 
 def _row_groups(rows):

@@ -14,6 +14,7 @@ from .automatic_contact_apply import (
     _reject_events, _support, _without_telemetry, resolve_registry,
 )
 from .automatic_contact_mapping import participating_members
+from .automatic_contact_point_binding import bind_window
 from .automatic_contact_poses import (
     capture_time, event_frames, event_time_aliases,
 )
@@ -30,11 +31,13 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
     artifact = _substep_artifact(artifact, substep_path)
     context = _window_context(observation, artifact, world)
     if context is None:
-        return observation, _empty_diagnostics()
+        return _quiet_window(observation, artifact), _empty_diagnostics()
     objects, registry, selected, summaries, ports = context
     acoustics = _independent_acoustics(
         objects, artifact, registry, world, summaries, ports,
         substep_friction_block_size)
+    rows = () if acoustics is None else acoustics.friction_sources
+    bindings = bind_window(artifact.batches, rows, artifact.manifest)
     changes = _acoustic_changes(observation, acoustics)
     aliases = _observed_aliases(observation.events, acoustics, selected)
     event_times = _event_times(observation.events, acoustics)
@@ -54,6 +57,7 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
     _update_acoustic_diagnostics(diagnostics, acoustics)
     return replace(
         observation, group_objects=objects, group_holds=authored,
+        point_bindings=bindings,
         group_supports=kept_supports,
         group_preloads=_without_telemetry(observation.group_preloads)
         + preloads,
@@ -62,6 +66,13 @@ def apply_automatic_contact_window(observation, artifact, *, world: int = 0,
         group_object_frames=frames, group_auto_measured=True,
         acoustic_frame=AcousticFrame.from_record(
             artifact.manifest["policy"].group_frame), **changes), diagnostics
+
+
+def _quiet_window(observation, artifact):
+    bindings = bind_window(artifact.batches, (), artifact.manifest)
+    if bindings:
+        return replace(observation, point_bindings=bindings)
+    return observation
 
 
 def _substep_artifact(artifact, substep_path):

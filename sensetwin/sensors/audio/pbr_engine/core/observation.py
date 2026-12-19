@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from .acoustic_frame import AcousticFrame
 from .contact_record import ContactRecord
 from .contact_work import ContactPointEvent
+from .point_binding import Binding
 from .friction_source import (
     ContinuousFrictionSource, validate_friction_sources,
 )
@@ -248,9 +249,12 @@ class CausalSceneObservation:
     friction_sources: tuple[ContinuousFrictionSource, ...] = ()
     contact_mu_source: str = ""
     contact_points: ContactPointEvent | None = None
+    point_bindings: tuple[Binding, ...] = ()
 
     def __post_init__(self) -> None:
         validate_friction_sources(self.friction_sources)
         if self.contact_points is not None and len(self.friction_sources) != 1:
             raise ValueError("contact points require one friction segment")
+        if self.contact_points is not None and self.point_bindings:
+            raise ValueError("cannot combine automatic and isolated points")
         validate_observation_contact(self)

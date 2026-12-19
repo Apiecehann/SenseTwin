@@ -1,0 +1,110 @@
+"""Measured core increments survive automatic source projection."""
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from sensetwin.sensors.audio.automatic_contact_apply import (
+    StreamingApplyTransformer,
+)
+from sensetwin.sensors.audio.automatic_contact_point_binding import bind_window
+from sensetwin.sensors.audio.automatic_contact_points import (
+    POINT_IDS, POINT_VECTORS,
+)
+from sensetwin.sensors.audio.automatic_contact_stream import ContactWindow
+from sensetwin.sensors.audio.online_pbr import _rebase
+from tests.sensors.audio.test_automatic_contact_v5_stream_apply import (
+    ContactReader, ObservationReader, Sink,
+)
+from tests.sensors.audio.test_replay_intervals import _captures, _control
+
+
+def _captures_with_points():
+    return tuple(_rebase(_control(row), 10) for row in _captures(4))
+
+
+def _apply(batches):
+    windows = (
+        ContactWindow(0, 2, 0, 4, batches, 0),
+        ContactWindow(2, 4, 0, 4, batches, 1),
+    )
+    reader = ContactReader(windows)
+    reader.manifest["point_stream"] = 2
+    transformer = StreamingApplyTransformer(
+        ObservationReader(), reader, Sink(), Sink())
+    return tuple(w.observation for w in transformer.iter_windows())
+
+
+def test_grouped_overlap_binds_core_once_on_session_clock():
+    batches = _captures_with_points()
+    first, last = _apply(batches)
+    assert first.contact_points is last.contact_points is None
+    a, b = first.point_bindings
+    c, d = last.point_bindings
+    assert [item.sample_index for item in (a, b, c, d)] == list(range(4))
+    assert c.clock[0].start_s == pytest.approx(.02)
+    assert c.clock[-1].end_s == pytest.approx(.03)
+    assert c.clock[0].points[0].owner == c.rows[0]
+    assert c.clock[0].points[0].status == "active"
+    with pytest.raises(ValueError, match="combine"):
+        replace(first, contact_points=object(),
+                friction_sources=first.friction_sources[:1])
+
+
+def _silent(batch):
+    points = dict(batch.contact_points)
+    for name in POINT_IDS + POINT_VECTORS:
+        points[name] = points[name][:0]
+    points["point_count"] = np.zeros(6, np.int32)
+    points["captured_counts"] = points["point_count"].copy()
+    pairs = {k: a[:0] for k, a in batch.substep_forces.items()}
+    return replace(batch, pair_summaries=(), pair_impact_runs=(),
+                   contact_points=points, substep_forces=pairs)
+
+
+def test_silent_clock_and_gap_survive_without_projected_sources():
+    a, b, c, d = _captures_with_points()
+    _, last = _apply((a, b, _silent(c), _silent(d)))
+    assert not last.friction_sources
+    silent, end = last.point_bindings
+    assert len(silent.clock) == len(end.clock) == 6
+    assert all(not step.points for step in silent.clock)
+    assert silent.rows and not silent.rows[0].occupied
+
+
+def test_clock_and_body_mismatches_fail_application():
+    batches = _captures_with_points()
+    points = batches[0].contact_points
+    points["substep_time_s"][0] += .0001
+    with pytest.raises(ValueError, match="clock"):
+        _apply(batches)
+    batches = _captures_with_points()
+    batches[0].contact_points["body1"][0] += 1
+    with pytest.raises(ValueError, match="shape and body"):
+        _apply(batches)
+
+
+def test_declared_or_partial_point_stream_requires_every_increment():
+    first, second, *_ = _captures_with_points()
+    missing = replace(second, contact_points=None)
+    assert bind_window((missing,), (), {}) == ()
+    with pytest.raises(ValueError, match="recapture"):
+        bind_window((missing,), (), {"point_stream": 2})
+    with pytest.raises(ValueError, match="recapture"):
+        bind_window((first, missing), (), {})
+
+
+def test_quiet_window_uses_previous_sequence_without_count_copy():
+    a, b, c, d = _captures_with_points()
+    c, d = _silent(c), _silent(d)
+    for batch in (c, d):
+        del batch.contact_points["captured_counts"]
+    c = replace(c, capture_sequence=b.capture_sequence + 6)
+    d = replace(d, capture_sequence=c.capture_sequence + 6)
+    c.contact_points["sequence"].fill(c.capture_sequence)
+    d.contact_points["sequence"].fill(d.capture_sequence)
+    _, last = _apply((a, b, c, d))
+    assert len(last.point_bindings) == 2
+    d.contact_points["sequence"] += 1
+    with pytest.raises(ValueError, match="shape"):
+        _apply((a, b, c, replace(d, capture_sequence=d.capture_sequence + 1)))

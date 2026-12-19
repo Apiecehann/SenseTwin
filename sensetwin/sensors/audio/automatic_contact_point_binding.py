@@ -1,14 +1,83 @@
 """Bind original automatic friction rows before continuous projection."""
 
+from bisect import bisect_left, bisect_right
 import math
+from types import SimpleNamespace
 
 import numpy as np
 
+from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
 from .pbr_engine.core.contact_work import impulse_work_j
 from .pbr_engine.core.point_binding import (
     Binding, BoundPoint, Column, Lifecycle, Step,
 )
+
+
+class BindingCursor:
+    """Retain only the previous control endpoint across core windows."""
+
+    def __init__(self):
+        self.previous = None
+
+    def bind(self, batches, rows, manifest):
+        bindings = bind_window(batches, rows, manifest, self.previous)
+        if bindings:
+            last = batches[-1]
+            self.previous = SimpleNamespace(
+                sample_index=last.sample_index, time_s=last.time_s,
+                capture_sequence=last.capture_sequence)
+        return bindings
+
+
+def bind_window(batches, rows, manifest, previous=None):
+    """Bind only core captures, before projecting or localizing sources."""
+    if previous is None and _absent(batches, manifest):
+        return ()
+    groups = _partition(batches, rows)
+    result = []
+    for batch, group in zip(batches, groups, strict=True):
+        result.append(_bind(batch, group, previous))
+        previous = batch
+    return tuple(result)
+
+
+def _absent(batches, manifest):
+    return "point_stream" not in manifest and not any(
+        getattr(b, "contact_points", None) is not None for b in batches)
+
+
+def _partition(batches, rows):
+    ends = tuple(b.time_s for b in batches)
+    groups = [[] for _ in batches]
+    for row in rows:
+        index = bisect_right(ends, row.start_s + 1e-12)
+        _check_interval(batches, index, row)
+        groups[index].append(row)
+    return groups
+
+
+def _check_interval(batches, index, row):
+    if index == len(batches):
+        raise ValueError("friction starts outside capture")
+    batch = batches[index]
+    start = batch.time_s - batch.duration_s
+    if min(row.start_s - start, batch.time_s - row.end_s) < -1e-9:
+        raise ValueError("friction crosses capture boundary")
+
+
+def _bind(batch, rows, previous):
+    if getattr(batch, "contact_points", None) is None:
+        raise ValueError("missing contact_points, recapture required")
+    start = batch.time_s - batch.duration_s
+    index = batch.sample_index
+    if previous is not None:
+        index = previous.sample_index + 1
+        start = previous.time_s
+    return bind_increment(
+        batch, rows, sample_index=index, start_s=start,
+        substeps=expected_steps(batch, previous),
+        funding_interval=(start, batch.time_s))
 
 
 def bind_increment(batch, rows, *, sample_index, start_s, substeps,
@@ -52,11 +121,10 @@ def _clock(counts, edges, points):
 
 
 def _edge(edges, time):
-    matches = [i for i, value in enumerate(edges)
-               if abs(time - value) <= 1e-9]
-    if len(matches) != 1:
+    index = bisect_left(edges, time - 1e-9)
+    if bisect_right(edges, time + 1e-9) != index + 1:
         raise ValueError("missing or ambiguous substep boundary")
-    return matches[0]
+    return index
 
 
 def _span(edges, start, end):
@@ -114,7 +182,7 @@ def _pair_timeline(batch, pairs, edges):
     steps = pairs["substep_index"].ravel()
     times = pairs["substep_time_s"].ravel()
     for key, end in zip(_keys(batch, pairs, steps), times, strict=True):
-        if _edge(edges[1:], end) != key[0]:
+        if _edge(edges, end) != key[0] + 1 or key[0] < 0:
             raise ValueError("measured pair clock mismatch")
         yield key
 
