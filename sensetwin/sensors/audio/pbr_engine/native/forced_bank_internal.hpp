@@ -10,6 +10,8 @@
 namespace pbr {
 namespace forced_detail {
 
+size_t forced_slot_bytes(int n_samples);
+
 struct ForcedBank {
     const double *modes = nullptr;
     const double *quad = nullptr;
@@ -58,8 +60,8 @@ inline bool checkpoints_are_present(const ForcedBank &bank) {
 
 inline bool outputs_are_present(const ForcedBank &bank) {
     if (!bank.measure_energy) {
-        return bank.audio != nullptr && bank.final_q != nullptr
-            && bank.final_v != nullptr;
+        return all_true({bank.audio != nullptr, bank.final_q != nullptr,
+                         bank.final_v != nullptr});
     }
     if (bank.summary != nullptr) {
         return all_true({bank.allowance != nullptr,
@@ -209,10 +211,13 @@ inline bool mode_coefficients_are_valid(const ForcedBank &bank, int mode) {
                      std::isfinite(derived.nonradiative)});
 }
 
+inline bool valid_mode_and_coefficients(const ForcedBank &bank, int j) {
+    return mode_is_valid(bank, j) && mode_coefficients_are_valid(bank, j);
+}
+
 inline bool modes_are_valid(const ForcedBank &bank) {
     for (int j = 0; j < bank.n_modes; ++j) {
-        if (!mode_is_valid(bank, j)) return false;
-        if (!mode_coefficients_are_valid(bank, j)) return false;
+        if (!valid_mode_and_coefficients(bank, j)) return false;
     }
     return true;
 }

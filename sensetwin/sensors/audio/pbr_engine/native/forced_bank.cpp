@@ -44,7 +44,7 @@ ModeReadout make_readout(const ForcedBank &bank, const double *values,
     ModeReadout readout;
     readout.fallback = fallback;
     if (values != nullptr) {
-        readout.stride = bank.listener_stride == 0 ? 0 : 1;
+        readout.stride = static_cast<int>(bank.listener_stride != 0);
         readout.track = values + (bank.listener_stride == 0
             ? static_cast<size_t>(mode)
             : forced_detail::drive_index(bank, mode, 0));
@@ -67,10 +67,7 @@ bool mode_is_silent(const ForcedBank &bank, int mode) {
     }
     const double *drive = bank.forcing
         + forced_detail::drive_index(bank, mode, 0);
-    for (int sample = 0; sample < bank.n_samples; ++sample) {
-        if (!positive_zero(drive[sample])) return false;
-    }
-    return true;
+    return std::all_of(drive, drive + bank.n_samples, positive_zero);
 }
 
 int load_block(const ForcedBank &bank, int block,
@@ -97,6 +94,15 @@ int load_block(const ForcedBank &bank, int block,
     return count;
 }
 
+void save_final_state(const ForcedBank &bank, const BlockMode *modes,
+                      int count) {
+    for (int j = 0; j < count; ++j) {
+        const BlockMode &loaded = modes[j];
+        bank.final_q[static_cast<size_t>(loaded.index)] = loaded.state.q;
+        bank.final_v[static_cast<size_t>(loaded.index)] = loaded.state.v;
+    }
+}
+
 void render_block(const ForcedBank &bank, int block, ForcedSlot &slot) {
     std::array<BlockMode, kModeBlockWidth> modes;
     const int count = load_block(bank, block, modes);
@@ -117,20 +123,16 @@ void render_block(const ForcedBank &bank, int block, ForcedSlot &slot) {
         }
         partial[static_cast<size_t>(sample)] = sum;
     }
-    for (int j = 0; j < count; ++j) {
-        const BlockMode &loaded = modes[static_cast<size_t>(j)];
-        bank.final_q[static_cast<size_t>(loaded.index)] = loaded.state.q;
-        bank.final_v[static_cast<size_t>(loaded.index)] = loaded.state.v;
-    }
+    save_final_state(bank, modes.data(), count);
 }
 
-size_t forced_slot_bytes(int n_samples) {
+}  // namespace
+
+size_t forced_detail::forced_slot_bytes(int n_samples) {
     return 2 * static_cast<size_t>(n_samples) * sizeof(double)
         + sizeof(std::array<BlockMode, kModeBlockWidth>)
         + kWaveSlotOverheadBytes;
 }
-
-}  // namespace
 
 int render_principled_bank_from_forcing_impl(
     const double *modes, int n_modes, const double *quad,
@@ -150,8 +152,7 @@ int render_principled_bank_from_forcing_impl(
     const int code = forced_detail::validate(bank);
     if (code != 0) return code;
     if (n_modes == 0) return 0;
-    const size_t samples = static_cast<size_t>(n_samples);
-    const size_t slot_bytes = forced_slot_bytes(n_samples);
+    const size_t slot_bytes = forced_detail::forced_slot_bytes(n_samples);
     std::vector<ForcedSlot> slots;
     const auto render = [&](int block, ForcedSlot &slot) {
         render_block(bank, block, slot);

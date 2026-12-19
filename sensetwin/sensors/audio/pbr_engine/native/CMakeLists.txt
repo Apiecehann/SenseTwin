@@ -132,6 +132,8 @@ if(PBR_BUILD_NATIVE_TESTS)
     ../../../../../tests/sensors/pbr_engine/native_d2_test.cpp
     ${PBR_KERNEL_SOURCES})
   pbr_configure(pbr_native_d2_test)
+  target_compile_definitions(pbr_native_d2_test PRIVATE
+    PBR_PARALLEL_INSTRUMENTATION)
   pbr_stage_tbb_runtime(pbr_native_d2_test)
   add_test(NAME pbr_native_d2 COMMAND pbr_native_d2_test)
 
@@ -139,6 +141,8 @@ if(PBR_BUILD_NATIVE_TESTS)
     ../../../../../tests/sensors/pbr_engine/native_d3_test.cpp
     ${PBR_KERNEL_SOURCES})
   pbr_configure(pbr_native_d3_test)
+  target_compile_definitions(pbr_native_d3_test PRIVATE
+    PBR_PARALLEL_INSTRUMENTATION)
   pbr_stage_tbb_runtime(pbr_native_d3_test)
   add_test(NAME pbr_native_d3 COMMAND pbr_native_d3_test)
 endif()

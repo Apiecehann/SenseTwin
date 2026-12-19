@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "continuous_bank.h"
-#include "forced_bank.h"
+#include "forced_bank_internal.hpp"
 #include "pbr_parallel.h"
 
 namespace {
@@ -66,7 +66,6 @@ void test_continuous_waves() {
     auto &runtime = pbr::ParallelRuntime::instance();
     runtime.reset_stats();
     std::vector<double> parallel(kSamples, 0.25), serial(kSamples, 0.25);
-    std::vector<double> final_q(kModes), final_v(kModes);
     require(pbr::render_principled_bank_from_tracks_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, 0, forcing.data(),
         kRate, parallel.data(), kSamples, 3 * slot) == 0, "continuous TBB");
@@ -76,7 +75,11 @@ void test_continuous_waves() {
     compare(parallel, serial, "continuous TBB-vs-serial");
     const auto stats = runtime.stats();
     require(stats.waves == 2, "reduced-B wave count");
+#ifdef PBR_ENABLE_TBB
     require(stats.max_active >= 2, "wave concurrency");
+#else
+    require(stats.max_active == 1, "serial active count");
+#endif
     require(stats.max_active <= 8, "arena bound");
     std::printf("reduced-B waves=%llu blocks=%llu max_active=%llu arena=%d\n",
                 static_cast<unsigned long long>(stats.waves),
@@ -92,21 +95,28 @@ void test_continuous_waves() {
 }
 
 void test_forced_waves() {
+    std::vector<double> final_q(kModes), final_v(kModes);
     const auto rows = modes();
     const auto forcing = drive();
-    const size_t slot = audio_slot_bytes();
+    const size_t slot = pbr::forced_detail::forced_slot_bytes(kSamples);
     std::vector<double> parallel(kSamples, 0.25), serial(kSamples, 0.25);
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
         forcing.data(), kRate, parallel.data(), final_q.data(),
         final_v.data(), kSamples, 8 * slot) == 0,
         "forced TBB");
+    const auto expected_q = final_q;
+    const auto expected_v = final_v;
+    std::fill(final_q.begin(), final_q.end(), 0.0);
+    std::fill(final_v.begin(), final_v.end(), 0.0);
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
         forcing.data(), kRate, serial.data(), final_q.data(),
         final_v.data(), kSamples, slot) == 0,
         "forced serial");
     compare(parallel, serial, "forced TBB-vs-serial");
+    compare(final_q, expected_q, "forced final position");
+    compare(final_v, expected_v, "forced final velocity");
     const auto before = serial;
     require(pbr::render_principled_bank_from_forcing_impl(
         rows.data(), kModes, nullptr, nullptr, nullptr, nullptr, nullptr, 0,
