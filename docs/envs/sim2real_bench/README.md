@@ -135,6 +135,18 @@ After settling, only a complete solver interval can advance the microphone. Miss
 
 ### A04 replay
 
+The pair accumulator can restart its counter on every drain. Bench checks the incoming counter and pair rows before binding new archives to the continuous solver clock. Verified solver rows retain their original sequence throughout capture and replay.
+
+```mermaid
+flowchart LR
+    Model[Newton shapes and body ownership] --> Match[Verify authored floor and tine geometry]
+    Match --> Ports[Body-local contact ports]
+    Solver[Bound point and solver-input poses] --> Ports
+    Ports --> Evidence[One spatula owner and one plate owner per world]
+```
+
+`audio_ports.py` resolves loaded contact locations for inspection separately from playback. Both tines share the spatula body across all load channels. A force or torque requires a port even when the signed work vanishes. Unloaded proximity rows stay in the binding. A missing pose or unsupported loaded collider prevents a port assignment. The circular stoneware floor requires a supported vector traction model and physical material and support data before these ports can drive a modal trial. The blade assembly also needs its attachment and grip boundary conditions.
+
 `audio_archive.py` records the rendered A04 preview in control order. Each increment preserves the solver point table, including substeps without contact, alongside the measured pair rows, detected strikes, online pressure and the actual sensed microphone patch. The archive includes the resolved shape groups, listener, material and clock needed to interpret the recording.
 
 ```mermaid

@@ -23,6 +23,7 @@ from sensetwin.sensors.audio.automatic_contact_point_io import (
     check_pairs,
 )
 from .audio_binding import BenchBinding
+from .audio_ports import collider_inputs
 from .audio_strike_evidence import model_inputs, pack, snapshot, unpack
 from .audio_preview import MIC, SR
 
@@ -37,7 +38,7 @@ def _header(env, preview):
     runtime = getattr(env, "_automatic_contact_runtime", None)
     cfg = getattr(runtime, "cfg", None)
     return dict(
-        version=2, mic=name, listener=MIC,
+        version=2, mic=name, listener=MIC, solver_clock=True,
         cumulative=getattr(cfg, "capture_substeps", False),
         sample_rate=SR, mel_shape=preview.session.mel.patch.shape,
         mass_kg=meta.mass_kg, material=meta.material,
@@ -61,7 +62,8 @@ def _encode(batch, pressure, patch):
 
 
 def _clock(header, index, sequence):
-    intervals = index + 1 if header.get("cumulative") else 1
+    continuous = header.get("solver_clock") or header.get("cumulative")
+    intervals = index + 1 if continuous else 1
     if sequence != intervals * header["substeps"]:
         raise ValueError("invalid Bench substep capture count")
     dt = header["duration"]
@@ -169,13 +171,21 @@ class LiveEvidence:
             batch.samples = _freeze(pack(self.samples, self.header))
         self.pending = batch
 
+    def _sequence(self, summary):
+        sequence = summary.last_sequence
+        rows = summary.substep_forces.arrays
+        if np.any(rows["sequence"] != sequence):
+            raise ValueError("Bench pair capture sequence mismatch")
+        if not self.header["cumulative"]:
+            sequence += self.index * self.header["substeps"]
+        return sequence
+
     def _solver_batch(self, summary):
-        batch = _clock(self.header, self.index, summary.last_sequence)
+        batch = _clock(self.header, self.index, self._sequence(summary))
         if abs(summary.time_s - self.start_s - batch.duration_s) > 1e-10:
             raise ValueError("Bench capture clock mismatch")
         forces = deepcopy(summary.substep_forces)
         batch.arrays = forces.arrays
-        _check_sequence(batch)
         bound = _bind_sequence(
             forces, batch, None, self.index,
             self.header["substeps"])
@@ -202,6 +212,7 @@ class AudioArchive(LiveEvidence):
     def __init__(self, env, output, outputs):
         super().__init__(env, env._preview_audio)
         self.header["task"] = env.task.task_id
+        self.header["colliders"] = collider_inputs(env._contact_audio_observer)
         self.file = outputs.enter_context(ZipFile(output / ARCHIVE, "w"))
         env._contact_audio_observer.record = self.record
         self.failed = False

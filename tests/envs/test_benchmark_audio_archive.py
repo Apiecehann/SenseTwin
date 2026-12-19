@@ -102,10 +102,13 @@ def test_signed_binding_retains_zero_and_immutable_raw(tmp_path, monkeypatch):
 
 
 def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
+    from sensetwin.sensors.audio.automatic_contact_solve import seal
+
     cursor, batches = _batches(tmp_path, monkeypatch)
     cursor.bind(batches[0])
     data = batches[1].contact_points
     data["post_relative_velocity_m_s"] *= -3
+    seal(data)
     active = cursor.bind(batches[1])
     assert active.clock[2].points[0].signed_work_j[1] == pytest.approx(.1)
     failure = cursor.failure
@@ -205,7 +208,7 @@ def _frame(path):
 @pytest.mark.parametrize(("name", "match"), [
     ("sequence_id", "capture count"),
     ("point.captured_counts", "point counts"),
-    ("point.shape0", "missing point"),
+    ("point.shape0", "inconsistent solve evidence"),
     ("substep_time_s", "clock"),
     ("strike.0.time_s", "impact clock"),
     ("strike.0.rigid_contact_count", "impact count"),
