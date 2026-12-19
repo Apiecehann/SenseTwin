@@ -85,6 +85,23 @@ The collector requests Newton's extended contact-force attribute and exports act
 
 ### Contact observability on Newton df4760d4
 
+The [elliptic contact diagnostic](../../tests/sim/test_newton_solver_diagnostics.py) reads a single eager solve before the next step overwrites its buffers. It compares two representations of the same impulse. The generalized balance includes every live constraint once. Its residual measures agreement between exposed buffers and supplies no per-contact error bound.
+
+```mermaid
+flowchart LR
+    Native["MJWarp contact frame and constraint rows"] --> Point["Point impulse and velocity"]
+    Export["Newton solved wrench on the first shape"] --> Point
+    Native --> Sum["All constraint impulses in generalized coordinates"]
+    Dynamics["Mass, acceleration and smooth forces"] --> Balance["Generalized impulse balance"]
+    Sum --> Balance
+    Point --> Probe["Read-only diagnostic"]
+    Balance --> Probe
+```
+
+The fixture checks a sliding sphere against rigid-body momentum and work, with gravity accounted for separately. Constraint velocity, projected post-step velocity and the midpoint used for work have distinct meanings. Neither the iteration history nor an exact instant of friction application can be recovered from these endpoints.
+
+Set `SENSETWIN_SOLVER_DIAGNOSTICS=1` for the seven-substep eager Collide probe. It also solves the frozen quadratic system independently when all active rows are quadratic. The comparison checks force balance and whether reconstructed point forces remain inside their friction cones. The reference acceleration can oppose slip while coupled accelerations still yield positive tangential midpoint work. A quadratic solver objective supplies no physical energy store or allowance for that work.
+
 The [CPU probes](../../tests/sim/test_contact_observability.py) compare short trajectories with and without observation. These checks cover isolated solver fixtures. They do not establish equivalence for CUDA graphs or the coupled Wipe scene.
 
 | Path | Evidence and limits |
