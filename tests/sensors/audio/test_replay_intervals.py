@@ -1,4 +1,5 @@
 """Pressure and Mel parity across live capture and bounded replay."""
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,6 +14,10 @@ from sensetwin.learning.visualization.replay_observation import (
     _stream_records, save_observation_artifact,
 )
 from sensetwin.sensors.audio.automatic_contact_io import AutomaticContactBatch
+from sensetwin.sensors.audio.automatic_contact_point_io import PointCursor
+from sensetwin.sensors.audio.automatic_contact_points import (
+    CLOCK_IDS, CLOCK_SECONDS, POINT_IDS, POINT_VECTORS, require_lossless,
+)
 from sensetwin.sensors.audio.online_pbr import OnlinePBR, _rebase
 from sensetwin.sensors.audio.pbr_engine.physics.group.frames import (
     GroupObjectFrame,
@@ -56,7 +61,8 @@ def _control(row):
     points = _batch(6).contact_points
     forces, = _arrays([row])
     for name in ("sample_index", "sequence", "substep_index",
-                 "substep_time_s"):
+                 "substep_time_s", "world", "shape0", "shape1",
+                 "body0", "body1"):
         points[name] = forces[name].copy()
     points["point_count"] = np.ones(6, np.int32)
     points["duration_s"] = np.full(6, DT / 6)
@@ -148,3 +154,91 @@ def test_replay_refuses_unrelated_scene(tmp_path):
     with pytest.raises(ValueError, match="another observation"):
         next(replay_features(
             source, contacts, SHAPES, renderer=Probe(np.float32)))
+
+
+@pytest.mark.parametrize("missing", [
+    "group_object_frames", "microphone_frames"])
+def test_missing_trajectory_fails(tmp_path, missing, monkeypatch):
+    from sensetwin.learning.visualization.observation_reader import (
+        ObservationReader,
+    )
+
+    source, contacts = _archive(tmp_path, [_control(_captures(1)[0])])
+    method = ("stream_frames" if missing == "group_object_frames"
+              else "stream_microphone_frames")
+    monkeypatch.setattr(ObservationReader, method, lambda *_: ())
+    with pytest.raises(ValueError, match="control interval poses"):
+        next(replay_features(
+            source, contacts, SHAPES, renderer=Probe(np.float32)))
+
+
+def test_empty_point_columns_cannot_hide_measured_pairs():
+    batch = _control(_captures(1)[0])
+    data = batch.contact_points
+    data["point_count"].fill(0)
+    for key in POINT_IDS + POINT_VECTORS:
+        data[key] = data[key][:0]
+    with pytest.raises(ValueError, match="missing point"):
+        PointCursor().accept(batch)
+
+
+@pytest.mark.parametrize("key", POINT_IDS)
+def test_point_must_match_measured_pair(key):
+    batch = _control(_captures(1)[0])
+    batch.contact_points[key][0] += 42
+    with pytest.raises(ValueError, match="missing point"):
+        PointCursor().accept(batch)
+
+
+def test_clock_cannot_merge_scheduled_steps():
+    batch = _control(_captures(1)[0])
+    data = batch.contact_points
+    for key in CLOCK_IDS + CLOCK_SECONDS:
+        data[key] = data[key][:1]
+    data["point_count"][:] = 6
+    data["duration_s"][:] = batch.duration_s
+    data["substep_time_s"][:] = batch.time_s
+    with pytest.raises(ValueError, match="shape"):
+        PointCursor().accept(batch)
+
+
+def test_disk_counts_detect_partial_loss_with_pair_still_present(tmp_path):
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts,
+    )
+
+    batch = _control(_captures(1)[0])
+    data = batch.contact_points
+    data["point_count"][0] += 1
+    for key in POINT_IDS + POINT_VECTORS:
+        data[key] = np.concatenate((data[key][:1], data[key]))
+    data["captured_counts"] = data["point_count"].copy()
+    _, contacts = _archive(tmp_path, [batch])
+    restored, = open_automatic_contacts(contacts).iter_batches()
+    data = restored.contact_points
+    data["point_count"][0] -= 1
+    for key in POINT_IDS + POINT_VECTORS:
+        data[key] = data[key][1:]
+    with pytest.raises(ValueError, match="point counts"):
+        PointCursor().accept(restored)
+
+
+def test_filtered_points_only_allowed_without_load():
+    batch = _control(_captures(1)[0])
+    pairs = {k: v[1:] for k, v in batch.substep_forces.items()}
+    filtered = replace(batch, substep_forces=pairs)
+    PointCursor().accept(filtered)
+    filtered.contact_points["force_on_body0_world_n"][0, 1] = 1
+    with pytest.raises(ValueError, match="loaded point"):
+        PointCursor().accept(filtered)
+
+
+def test_direct_save_preserves_original_point_fields(tmp_path):
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts,
+    )
+
+    batch = _control(_captures(1)[0])
+    _, contacts = _archive(tmp_path, [batch])
+    restored, = open_automatic_contacts(contacts).iter_batches()
+    require_lossless(batch, restored)

@@ -20,15 +20,10 @@ def _scene(reader, dt, start, stop):
     final = reader.stream_frames(stop, stop + 1)
     objects = scene.group_object_frames + tuple(
         replace(row, time_s=(stop - start) / SR) for row in final)
-    microphones = scene.microphone_frames
-    initial = scene.group_objects
-    if objects:
-        objects = _endpoints(objects, dt, stop - start)
-        initial = objects[0].objects
-    if microphones:
-        microphones = _endpoints(microphones, dt, stop - start)
+    objects = _endpoints(objects, dt, stop - start)
+    microphones = _endpoints(scene.microphone_frames, dt, stop - start)
     return replace(
-        scene, group_objects=initial, group_object_frames=objects,
+        scene, group_objects=objects[0].objects, group_object_frames=objects,
         microphone_frames=microphones, duration_s=dt)
 
 

@@ -44,6 +44,7 @@ def _bind_sequence(forces, batch, previous, index, count):
     from dataclasses import replace
     from types import SimpleNamespace
     import numpy as np
+    from .automatic_contact_point_io import check_pairs
     from .automatic_contact_points import validate_increment
 
     source = forces.contact_points
@@ -63,6 +64,8 @@ def _bind_sequence(forces, batch, previous, index, count):
         dropped_samples=batch.dropped_samples, contact_points=points)
     validate_increment(
         control, sample_index=index, start_s=start, substeps=count)
+    points["captured_counts"] = points["point_count"].copy()
+    check_pairs(points, forces.arrays)
     forces.arrays["sequence"].fill(sequence)
     return replace(forces, first_sequence=sequence, last_sequence=sequence,
                    contact_points=points)

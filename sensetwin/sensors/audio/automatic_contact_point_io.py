@@ -5,7 +5,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from .automatic_contact_points import validate_increment
+from .automatic_contact_points import POINT_IDS, validate_increment
 
 _MEMBER = "contact_points.bin"
 _VERSION = 2
@@ -24,12 +24,65 @@ class PointCursor:
             index = self.previous.sample_index + 1
             start = self.previous.time_s
         data = batch.contact_points
-        if data is None or "duration_s" not in data:
+        if data is None:
             raise ValueError("missing contact_points or duration_s, recapture")
         validate_increment(batch, sample_index=index, start_s=start,
-                           substeps=np.size(data["duration_s"]))
+                           substeps=_steps(batch, self.previous))
+        _check_counts(data, batch.substep_forces)
         self.previous = batch
         return batch
+
+
+def _steps(batch, previous):
+    counts = {row.substep_count for row in batch.pair_summaries}
+    if len(counts) > 1:
+        raise ValueError("inconsistent pair substep counts")
+    if counts:
+        return counts.pop()
+    return _quiet_steps(batch, previous)
+
+
+def _quiet_steps(batch, previous):
+    if "captured_counts" in batch.contact_points:
+        return np.size(batch.contact_points["captured_counts"])
+    return batch.capture_sequence - (
+        previous.capture_sequence if previous else 0)
+
+
+def _check_counts(data, pairs):
+    counts = data.get("captured_counts", data["point_count"])
+    if not np.array_equal(counts, data["point_count"]):
+        raise ValueError("point counts disagree with capture")
+    if pairs is not None:
+        check_pairs(data, pairs)
+
+
+def _keys(rows, steps):
+    columns = (rows[name].ravel() for name in POINT_IDS)
+    return list(zip(steps, *columns, strict=True))
+
+
+def check_pairs(points, pairs):
+    """Join canonical identities while allowing several points per pair."""
+    counts = points["point_count"]
+    steps = np.repeat(np.arange(len(counts)), counts)
+    keys = _keys(points, steps)
+    indices = pairs["substep_index"].ravel()
+    measured = set(_keys(pairs, indices))
+    if not measured.issubset(keys):
+        raise ValueError("missing point for measured pair")
+    loaded = np.any(points["force_on_body0_world_n"] != 0, axis=1)
+    loaded |= np.any(points["torque_on_body0_contact_nm"] != 0, axis=1)
+    if any(keys[i] not in measured for i in np.flatnonzero(loaded)):
+        raise ValueError("loaded point without measured pair")
+    _pair_clock(points, pairs, indices)
+
+
+def _pair_clock(points, pairs, indices):
+    times = points["substep_time_s"][indices]
+    if not np.allclose(times, pairs["substep_time_s"].ravel(),
+                       atol=1e-9, rtol=0):
+        raise ValueError("point clock disagrees with measured pair")
 
 
 def write_points(path, factory, header, writer, present):
@@ -40,6 +93,7 @@ def write_points(path, factory, header, writer, present):
         batches = _attach_chunks(batches, writer.point_chunks())
     _write_stream(path, batches)
     header["point_stream"] = _VERSION
+    header["point_counts"] = True
 
 
 def _write_stream(path, batches):
@@ -57,7 +111,10 @@ def _attach_chunks(batches, chunks):
 
 def _write(stream, data):
     payload = BytesIO()
-    np.savez(payload, **data)
+    fields = dict(data)
+    if "captured_counts" not in fields:
+        fields["_archive_counts"] = data["point_count"]
+    np.savez(payload, **fields)
     stream.write(payload.tell().to_bytes(8, "little"))
     stream.write(payload.getbuffer())
 
@@ -66,6 +123,7 @@ class PointReader(PointCursor):
     def __init__(self, archive, manifest):
         super().__init__()
         self.stream = None
+        self.counts = manifest.get("point_counts", False)
         count = archive.namelist().count(_MEMBER)
         if not count and "point_stream" not in manifest:
             return
@@ -86,7 +144,21 @@ class PointReader(PointCursor):
         if not size:
             raise ValueError("missing contact point increment")
         with np.load(BytesIO(self.stream.read(size)), allow_pickle=False) as z:
-            return self.accept(replace(batch, contact_points=dict(z)))
+            data = dict(z)
+        return self._validated(batch, data)
+
+    def _validated(self, batch, data):
+        # Preserve the original field set for direct (unspooled) saves.
+        if "_archive_counts" not in data:
+            return self._checked(batch, data)
+        counts = data.pop("_archive_counts")
+        self._checked(batch, dict(data, captured_counts=counts))
+        return replace(batch, contact_points=data)
+
+    def _checked(self, batch, data):
+        if self.counts and "captured_counts" not in data:
+            raise ValueError("missing captured point counts")
+        return self.accept(replace(batch, contact_points=data))
 
     def finish(self):
         if self.stream is not None and self.stream.read(1):

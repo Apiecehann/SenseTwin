@@ -222,44 +222,26 @@ def test_run_streaming_apply_accepts_real_lazy_contact_reader(tmp_path):
     assert manifest.metrics["batch_count"] >= 600
 
 
-def test_render_driver_adapts_real_lazy_contact_reader(tmp_path, monkeypatch):
-    from contextlib import nullcontext
-    from sensetwin.learning.visualization import observation_reader, render_driver
+def test_render_driver_adapts_real_lazy_contact_reader(tmp_path):
+    from sensetwin.learning.visualization import render_driver
     from sensetwin.sensors.audio.automatic_contact_io import (
-        open_automatic_contacts, save_automatic_contacts,
+        open_automatic_contacts,
     )
-    from tests.sensors.audio.test_automatic_contact_apply import cfg
+    from tests.sensors.audio.test_replay_intervals import (
+        _archive, _captures, _control,
+    )
 
-    captures = tuple(capture(index, duration=1 / 30,
-                             member_motion=motion_record(0.0))
-                     for index in range(600))
-    for item in captures:
-        item.shape_labels = dict(enumerate(item.shape_labels))
-    path = tmp_path / "render-contacts.npz"
-    save_automatic_contacts(cfg(), captures, path)
-    observation = CausalSceneObservation(
-        "group_impact", 1.0, 48000, 0,
-        contact_mu=0.35, group_objects=(member("A"), member("B")))
-    def windows():
-        for index in range(20):
-            start = index * 48000
-            yield SimpleNamespace(
-                observation=observation, start_sample=start,
-                stop_sample=start + 48000, pre_roll_start_sample=start,
-                tail_stop_sample=start + 48000, sample_rate=48000)
-
-    opened = SimpleNamespace(iter_windows=lambda: iter(windows()))
-    monkeypatch.setattr(observation_reader, "open_observation_artifact",
-                        lambda *_args, **_kwargs: nullcontext(opened))
+    rows = [_control(row) for row in _captures(600)]
+    source, path = _archive(tmp_path, rows)
     manifest = {
         "path": "apply", "contacts_path": str(path),
-        "observation_path": "observation",
+        "observation_path": str(source),
         "window": {"core_s": 1.0, "pre_roll_s": 2.0, "tail_s": 4.0},
     }
     contacts = open_automatic_contacts(path)
-    applied = tuple(render_driver._iter_applied(
-        contacts, manifest, (Sink(), Sink())))
-    assert applied
-    assert applied[0].start_sample == 0
-    assert applied[1].start_sample == 48000
-    assert all(item.window.batches for item in applied)
+    applied = render_driver._iter_applied(contacts, manifest, (Sink(), Sink()))
+    starts = []
+    for item in applied:
+        assert len(item.window.batches) == 1
+        starts.append(item.start_sample)
+    assert starts == list(range(0, 600 * 480, 480))

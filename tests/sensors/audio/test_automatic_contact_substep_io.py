@@ -107,7 +107,7 @@ class _Batch:
     pair_impact_runs: tuple = ()
 
 
-def _measured(forces, batch, count=0):
+def _measured(forces, batch, count=2):
     from tests.sensors.audio.test_automatic_contact_points import _batch
 
     points = _batch(count).contact_points
@@ -115,6 +115,13 @@ def _measured(forces, batch, count=0):
         del points[key]
     points["duration_s"][:] = batch.duration_s / 2
     points["point_world_m"] = np.full((count, 3), -0., np.float32)
+    if len(forces.arrays["sequence"]):
+        points["point_count"][:] = 1
+        forces.arrays["shape1"][:] = 1
+        forces.arrays["body1"][:] = 1
+        offsets = np.cumsum(points["duration_s"])
+        start = batch.time_s - batch.duration_s
+        forces.arrays["substep_time_s"][:] = start + offsets
     return replace(forces, contact_points=points)
 
 
