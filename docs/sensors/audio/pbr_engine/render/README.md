@@ -22,6 +22,18 @@ flowchart LR
 
 `point_readout.py` verifies [microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion. `point_motion.py` retains accepted emissions for [moving point arrivals](../physics/listener.md#moving-point-arrivals).
 
+`point_wrench.py` uses the opening component placement for a tracked trial. The force and couple share the same measured orientation and port origin throughout the solve. The closing placement contributes to propagation and continuity.
+
+```mermaid
+flowchart LR
+    P[Opening component placement] --> G[Place port and rotate modal maps]
+    A[Local mechanical assembly] --> G
+    G --> L[Project frozen point wrench]
+    L --> V[Verify modal work]
+    V --> R[Receive accepted emissions]
+    T[Component and listener tracks] --> R
+```
+
 ## Detached normal patch
 
 `modal_patch.py` checks a single stationary patch in a frozen scene at playback rate. Supply its measured position, oriented normal, two distinct member ports, area, calibrated law, initial gap and completed interval evidence. The caller owns the initial modal motion and must carry the returned motion and fitted gap together. Initial compression represents previously stored elastic energy. Other simultaneous loads, sliding, changing bases and a contact already compiled between the two members are outside this trial.

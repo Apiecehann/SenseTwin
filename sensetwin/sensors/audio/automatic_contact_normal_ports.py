@@ -22,13 +22,15 @@ class NormalPorts:
     scenes: MappingProxyType
 
 
-def map_normals(binding, scenes, registry, policy, cursor, events=()):
+def map_normals(binding, scenes, registry, policy, cursor, events=(),
+                steps=()):
     """Resolve frozen geometry before advancing a staged impact cursor."""
     data = binding.contact_points()
     eligible, refs, ports = set(), {}, {}
     unloaded = set()
     for step, point in _candidates(binding, registry):
-        match = _located(step, point, data, scenes, registry, policy, ports)
+        match = _located(step, point, data, scenes, registry, policy,
+                         ports, steps)
         eligible.add(point.interaction)
         if match is None:
             unloaded.add(point.ordinal)
@@ -40,12 +42,21 @@ def map_normals(binding, scenes, registry, policy, cursor, events=()):
                        MappingProxyType(dict(scenes)))
 
 
-def _located(step, point, data, scenes, registry, policy, ports):
+def _located(step, point, data, scenes, registry, policy, ports, steps):
     try:
-        return _resolve(data, point, scenes, registry, policy, ports)
+        cache = _cache(ports, steps, step, point.world, policy)
+        return _resolve(data, point, scenes, registry, policy, cache)
     except ValueError as exc:
         key = point.interaction
         raise ValueError(f"substep {step} {key} {exc}") from exc
+
+
+def _cache(ports, steps, step, world, policy):
+    if not steps:
+        return ports
+    if step not in ports:
+        ports[step] = _placed(steps[step].objects, policy)
+    return {world: ports[step]}
 
 
 def _resolve(data, point, scenes, registry, policy, ports):
@@ -98,7 +109,10 @@ def _world_ports(cache, world, scene, policy):
 
 def _ports(scene, policy):
     objects = (obj for item in scene.plan.groups for obj in item.group.members)
-    # Frozen member poses already place authored ports in group coordinates.
+    return _placed(objects, policy)
+
+
+def _placed(objects, policy):
     return _index_ports(authored_ports(objects, replace(policy,
                                                        group_frame=None)))
 

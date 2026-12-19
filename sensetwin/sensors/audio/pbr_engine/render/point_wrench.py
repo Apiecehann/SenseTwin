@@ -15,6 +15,7 @@ from ..physics.graph.traction import (
     assembly_traction_frame, assembly_traction_map, channel_frame,
     rotate_traction_map,
 )
+from ..physics.posed_geometry import _rotate
 from .shared_work import Drive
 
 
@@ -67,7 +68,7 @@ def _angular_rows(compiled, element, index):
     ))
 
 
-def _port(compiled, ref):
+def _port(compiled, ref, motion=None):
     mapping = assembly_traction_map(compiled, ref)
     local = assembly_traction_frame(compiled, ref)
     name, port_id = split_port_ref(ref)
@@ -75,10 +76,22 @@ def _port(compiled, ref):
     index = next(i for i, e in enumerate(elements) if e.id == name)
     element = elements[index]
     port = next(p for p in element.ports if p.id == port_id)
-    group = channel_frame(port_group_normal(port), port_group_direction(port))
     angular = _angular_rows(compiled, element, index)
+    if motion is not None:
+        return _tracked(motion, element, port, mapping, angular, local)
+    group = channel_frame(port_group_normal(port), port_group_direction(port))
     return (port_group_position(port), rotate_traction_map(mapping, group),
             rotate_traction_map(angular, group @ local.T))
+
+
+def _tracked(motion, element, port, mapping, angular, local):
+    pose = np.asarray(motion.sources[element.id][0])
+    rotation = _rotate(np.eye(3), pose[3:]).T
+    offset = np.subtract(port.position, element.face_position)
+    origin = pose[:3] + rotation @ offset
+    axes = rotation @ channel_frame(port.normal, port.direction)
+    return (origin, rotate_traction_map(mapping, axes),
+            rotate_traction_map(angular, axes @ local.T))
 
 
 def _rotation(frame):
@@ -120,13 +133,13 @@ def point_pickup(position, origin, linear, angular):
     return linear + angular @ moment
 
 
-def _side(world, ref, banks, ports):
+def _side(world, ref, banks, ports, motion):
     identity = world, _member(ref)
     if identity not in banks:
         raise ValueError("missing member bank")
     key, compiled = banks[identity]
     if (key, ref) not in ports:
-        ports[key, ref] = _port(compiled, ref)
+        ports[key, ref] = _port(compiled, ref, motion)
     return key, ports[key, ref]
 
 
@@ -141,6 +154,6 @@ def paired_projection(point, data, refs, scene, banks, ports):
     position = scene.frame.point(data["point_world_m"][point.ordinal])
     sides = []
     for ref in refs:
-        sides.append(_side(point.world, ref, banks, ports))
+        sides.append(_side(point.world, ref, banks, ports, scene.motion))
     return Projection(point, np.asarray(position),
                       normal / np.linalg.norm(normal), rotation, tuple(sides))

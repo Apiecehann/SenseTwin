@@ -1,6 +1,6 @@
-"""Transactional stationary point rendering from automatic observations."""
+"""Transactional point rendering from automatic observations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .automatic_contact_impact_lineage import ImpactCursor
 from .automatic_contact_normal_ports import NormalPorts, map_normals
@@ -18,7 +18,7 @@ class PointStep:
 
 
 def render_point_interval(batch, observation, scenes, *, previous=None,
-                          confirmations=None):
+                          confirmations=None, trajectory=None):
     """Return all PointSteps or raise without consuming the opening.
 
     Supply a NativeBatch, frozen Scenes by world and the last PointStep
@@ -29,17 +29,23 @@ def render_point_interval(batch, observation, scenes, *, previous=None,
     bindings = observation.point_bindings
     if not bindings:
         raise ValueError("missing core point bindings")
-    return _interval(batch, bindings, scenes, previous, confirmations)
+    return _interval(batch, bindings, scenes, previous, confirmations,
+                     trajectory or _stationary)
 
 
-def _interval(batch, bindings, scenes, previous, confirmations):
+def _stationary(binding):
+    return ()
+
+
+def _interval(batch, bindings, scenes, previous, confirmations, trajectory):
     cursor, opening = _resume(previous)
     pending = dict(confirmations or {})
     result = []
     for binding in bindings:
         events = pending.pop(binding.sample_index, ())
-        mapped = _map(binding, scenes, cursor, events)
-        opening = _render(batch, mapped, opening, result)
+        steps = trajectory(binding)
+        mapped = _map(binding, scenes, cursor, events, steps)
+        opening = _render(batch, mapped, opening, result, steps)
     if pending:
         raise ValueError("confirmation outside core interval")
     return tuple(result)
@@ -53,14 +59,14 @@ def _resume(previous):
     return cursor, previous.verified
 
 
-def _map(binding, scenes, cursor, events):
+def _map(binding, scenes, cursor, events, steps=()):
     try:
         context = binding.context
         if context is None:
             raise ValueError("missing frozen point context")
         _scene(context, scenes.get(context.world))
         return map_normals(binding, scenes, context.registry, context.policy,
-                           cursor, events)
+                           cursor, events, steps)
     except ValueError as exc:
         raise ValueError(f"capture {binding.sample_index} {exc}") from exc
 
@@ -87,15 +93,22 @@ def _member(scene, shape, member, names):
         raise ValueError(f"missing compiled member {member}")
 
 
-def _render(batch, mapped, opening, result):
+def _render(batch, mapped, opening, result, steps):
     binding = mapped.binding
     for index in range(len(binding.clock)):
+        current = _current(mapped, steps, index)
         try:
             opening = fixed_step(
-                batch, binding, index, binding.original_rows, mapped.scenes,
-                previous=opening, normals=mapped)
+                batch, binding, index, binding.original_rows, current.scenes,
+                previous=opening, normals=current)
         except ValueError as exc:
             location = f"capture {binding.sample_index} substep {index}"
             raise type(exc)(f"{location} {exc}") from exc
-        result.append(PointStep(mapped, opening))
+        result.append(PointStep(current, opening))
     return opening
+
+
+def _current(mapped, steps, index):
+    if steps:
+        return replace(mapped, scenes=steps[index].scenes)
+    return mapped

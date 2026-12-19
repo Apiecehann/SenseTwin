@@ -1,8 +1,9 @@
-"""Build one complete stationary world for the detached point renderer."""
+"""Build one complete world for the detached point renderer."""
 
 from dataclasses import replace
 from types import MappingProxyType
 
+from . import automatic_contact_point_motion as measured
 from .automatic_contact_pose_track import step_poses
 from .automatic_contact_point_stream import render_point_interval
 from .automatic_contact_poses import _frame, _member_poses
@@ -11,9 +12,55 @@ from .pbr_engine.core.acoustic_frame import AcousticFrame
 from .pbr_engine.physics.graph.component_cache import ComponentBuildCache
 from .pbr_engine.physics.group.auto_statics import coherent_window
 from .pbr_engine.physics.group.external import active_supports
+from .pbr_engine.physics.group.model import ObjectPose
 from .pbr_engine.physics.group.plan import compile_group_plan
 from .pbr_engine.render.listener import _frames, _specs
 from .pbr_engine.render.point_trial import Scene
+
+
+def render_measured_interval(batch, observation, *, previous=None,
+                             confirmations=None, microphones=None,
+                             component_cache=None, observation_start_s=None):
+    """Render independent members with exact solver inputs on every step.
+
+    Supply the absolute observation origin for moving microphone frames.
+    World-fixed diagnostic microphones override the observed readout.
+    """
+    bindings = observation.point_bindings
+    if not bindings:
+        raise ValueError("missing core point bindings")
+    context = _context(bindings[0])
+    frame = context.policy.group_frame or GroupFrame()
+    _coordinates(observation, frame)
+    measured.independent_members(observation)
+    objects = tuple(replace(m, pose=ObjectPose())
+                    for m in observation.group_objects)
+    _, shapes = _inventory(context, objects)
+    specs, listen = measured.receivers(observation, microphones,
+                                       observation_start_s)
+    plan = _compile(observation, objects, component_cache)
+    scene = Scene(plan, frame, MappingProxyType(shapes), specs)
+    scenes = {context.world: scene}
+    track = measured.trajectory(
+        scene, _placements(context, scene, objects), listen)
+    if previous is not None:
+        _same_world(previous.normals.binding.context, context)
+        _continue(previous.normals.scenes, scenes)
+    return render_point_interval(batch, observation, scenes, previous=previous,
+                                 confirmations=confirmations, trajectory=track)
+
+
+def _placements(first, scene, objects):
+    def place(binding):
+        context = _context(binding)
+        _same_world(first, context)
+        registry, shapes = _inventory(context, objects)
+        if shapes != scene.shape_members:
+            raise ValueError("changed shape ownership")
+        return (_place(objects, context, registry, scene.frame, p)
+                for p in measured.poses(binding, registry))
+
+    return place
 
 
 def render_observed_interval(batch, observation, *, previous=None,
@@ -111,16 +158,20 @@ def _same_world(first, context):
 
 def _placement(objects, binding, frame):
     context = binding.context
-    registry = _local_registry(context)
-    names = {item.id for item in objects}
-    if not names or names != set(registry.body_members.values()):
-        raise ValueError("incomplete acoustic member inventory")
-    shapes = _shapes(context, registry)
+    registry, shapes = _inventory(context, objects)
     current = _opening(binding, objects, registry, frame)
     final = _place(objects, context, registry, frame, context.event_body_poses)
     if current != final:
         raise ValueError("moving members within capture")
     return current, shapes
+
+
+def _inventory(context, objects):
+    registry = _local_registry(context)
+    names = {item.id for item in objects}
+    if not names or names != set(registry.body_members.values()):
+        raise ValueError("incomplete acoustic member inventory")
+    return registry, _shapes(context, registry)
 
 
 def _opening(binding, objects, registry, frame):

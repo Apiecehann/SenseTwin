@@ -53,6 +53,20 @@ flowchart LR
 
 ### Point ownership adapter
 
+`automatic_contact_point_motion.py` prepares the measured alternative for independent members with a fixed mechanical model. It requires solver frames throughout the interval, including silence. The next solver input closes each step except the last, which closes at the recorded control endpoint. A resolved moving microphone needs measured world positions at each step boundary relative to the observation origin. A sparse control track cannot establish intervening motion. Explicit world microphones can supply a fixed diagnostic readout. The stationary adapter below handles sustained constraints.
+
+```mermaid
+flowchart LR
+    O[Complete selected world] --> A[Compile independent members once]
+    S[Measured step openings] --> P[Place authored ports]
+    S --> T[Pair adjacent poses]
+    E[Final control endpoint] --> T
+    M[World microphone evidence] --> T
+    A & P & T --> R[Stage each completed step]
+    R --> V[Verified motion and pending arrivals]
+    V --> R
+```
+
 `automatic_contact_point_scene.py` builds a detached scene for the selected world from the complete member inventory. All available step frames and both snapshots of every core capture must agree in the effective group frame. A change of member placement, partial constraint coverage or missing ownership fails before rendering. The same stationary contract applies across accepted intervals. Unloaded members keep their banks through quiet captures. Constraint timing uses the absolute observation origin. Measured loads must already be available at the opening and their constraints must span the entire interval. Stationary microphone tracks supply world poses unless the caller selects separate diagnostic receivers.
 
 ```mermaid
