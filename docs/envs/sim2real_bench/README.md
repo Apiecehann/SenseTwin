@@ -157,7 +157,17 @@ flowchart LR
     Archive --> Restore[Check point counts, pair identities and clocks]
     Capture --> Bind[Bind immutable points to measured task pairs]
     Restore --> Bind
-    Bind --> Probe[Check signed work in solver order]
+    Bind --> Proof{Verified same solve for each loaded pair?}
+    Proof -->|No| Missing[Stop prefix as unverified]
+    Proof -->|Yes| Probe[Advance rigid zero response with signed point work]
+    Probe -->|Accepted| Balance[Retain unused work for continuous loaded pairs]
+    Balance --> Probe
+    Probe -->|Infeasible| Failure[Retain first failing prefix]
+    Bind --> Totals[Whole recording signed work and proof coverage]
+    Totals --> Audit[Compare live and replay diagnostics]
+    Missing --> Audit
+    Failure --> Audit
+    Balance --> Audit
     Restore --> Work[Reconstruct pair work] --> Replay
     Archive --> Motion[Pre-step motion and measured contacts]
     Motion --> Detector[Fresh observer with approach history]
@@ -170,7 +180,7 @@ flowchart LR
     Montage[Silent montage] --> Video
 ```
 
-`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. A task claim retains its measured interval and contributing shape pairs. It supplies no acoustic port or member pose evidence. Each diagnostic stops at the first prefix that would require additional energy under a hypothesis of no storage, radiation or modal response. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
+`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. A task claim retains its measured interval and contributing shape pairs. It supplies no acoustic port or member pose evidence. The rigid diagnostic assumes zero compression storage, radiation and modal response. Only verified simultaneous points share a balance within a world and shape pair. Separation or loss of compressive load ends the carry. Unloaded proximity rows need no solve identity because they apply no wrench and retain no balance. When verified and unverified rows coexist for one pair, the binding keeps unverified zero-wrench rows as proximity evidence outside the solve. A missing proof for any applied wrench ends the verified prefix as incomplete. An energy deficit records the first failure with its opening balance and measured work. Whole-recording signed totals include subsequent points for inspection only. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
 
 The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
 

@@ -248,7 +248,8 @@ class AudioArchive(LiveEvidence):
         if self.pending is not None or not self.index:
             raise RuntimeError("incomplete A04 capture")
         header = dict(self.header, frames=self.index,
-                      zero_response_failure=self.cursor.failure)
+                      zero_response_failure=self.cursor.failure,
+                      rigid_diagnostic=self.cursor.diagnostic())
         self.file.writestr("manifest.json", json.dumps(header, default=sorted))
 
 

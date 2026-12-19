@@ -57,6 +57,13 @@ def test_record_and_export(tmp_path, monkeypatch):
     archive = _record(tmp_path, monkeypatch)
     audio, info = replay(tmp_path / ARCHIVE, 3)
     assert info["points"] > 0
+    audit = info["rigid_diagnostic"]
+    assert audit == archive.cursor.diagnostic()
+    assert not audit["modal_energy_certified"]
+    assert audit["first_unverified"]["substep"] == 2
+    assert audit["accepted_substeps"] == 6
+    assert audit["verified_points"] == 0 < audit["participating_points"]
+    assert audit["signed_work_j"]["slide"] == pytest.approx(-.1)
     assert info["zero_response_failure"] is archive.cursor.failure is None
     assert info["pressure_max_abs_error"] == info["mel_max_abs_error"] == 0
     assert not audio[:1600].any()
@@ -105,6 +112,11 @@ def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
     from sensetwin.sensors.audio.automatic_contact_solve import seal
 
     cursor, batches = _batches(tmp_path, monkeypatch)
+    # Synthetic CPU fixture has one occupied substep per control frame.
+    for batch in batches:
+        points = batch.contact_points
+        points["solve_sequence"].fill(batch.capture_sequence - 1)
+        seal(points)
     cursor.bind(batches[0])
     data = batches[1].contact_points
     data["post_relative_velocity_m_s"] *= -3
@@ -113,6 +125,9 @@ def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
     assert active.clock[2].points[0].signed_work_j[1] == pytest.approx(.1)
     failure = cursor.failure
     assert failure["sample_index"] == 1
+    assert failure["pairs"][0]["signed_j"] == pytest.approx(.1)
+    assert failure["pairs"][0]["opening_j"] == 0
+    assert cursor.accepted == 6
     assert failure["substep"] == 2
     assert failure["end_s"] == active.clock[2].end_s
     cursor.bind(batches[2])
@@ -123,7 +138,7 @@ def test_binding_rejects_ambiguous_task_pair(tmp_path, monkeypatch):
     cursor, batches = _batches(tmp_path, monkeypatch)
     cursor.specs["other"] = cursor.specs["pair"]
     with pytest.raises(ValueError, match="ambiguous point ownership"):
-        cursor.bind(batches[0])
+            cursor.bind(batches[0])
 
 
 def _verify_mux(path, pcm):
@@ -237,3 +252,44 @@ def test_impact_recomputed_from_pre_step_motion(tmp_path, monkeypatch):
     second.samples[0][1][1][0, 0] = 2.0
     with pytest.raises(ValueError, match="strike replay mismatch"):
         reconstruct(observer, second)
+
+
+@pytest.mark.parametrize("torque", [0., 1.])
+def test_proximity_with_verified_load(tmp_path, monkeypatch, torque):
+    from sensetwin.sensors.audio.automatic_contact_solve import seal
+
+    cursor, batches = _batches(tmp_path, monkeypatch)
+    cursor.bind(batches[0])
+    batch = batches[1]
+    data = batch.contact_points
+    _same_pair(batch, data)
+    data["torque_on_body0_contact_nm"][1, 0] = torque
+    data["solve_sequence"][0] = batch.capture_sequence - 1
+    seal(data)
+    step = cursor.bind(batch).clock[2]
+    assert len(step.points) == 2
+    if torque:
+        assert not step.coupled_solves
+        assert cursor.incomplete["sample_index"] == 1
+        return
+    solve, = step.coupled_solves
+    assert solve.points == step.points[:1]
+    assert not step.points[1].participates
+    assert cursor.accepted == 8
+
+
+def _same_pair(batch, data):
+    for name in ("world", "shape0", "shape1", "body0", "body1"):
+        data[name][1] = data[name][0]
+    first = batch.arrays["world"] == 0
+    for name in batch.arrays:
+        batch.arrays[name] = batch.arrays[name][first]
+
+
+def test_replay_requires_same_diagnostic(tmp_path, monkeypatch):
+    from sensetwin.envs.sim2real_bench.audio_replay import _verify_diagnostic
+
+    cursor, _ = _batches(tmp_path, monkeypatch)
+    meta = SimpleNamespace(rigid_diagnostic={})
+    with pytest.raises(ValueError, match="rigid diagnostic mismatch"):
+        _verify_diagnostic(meta, cursor)

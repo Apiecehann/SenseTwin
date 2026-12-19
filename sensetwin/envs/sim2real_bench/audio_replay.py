@@ -80,16 +80,22 @@ def replay(path, frames):
             error = _error("Mel", patch, batch.patch)
             mel_error = max(mel_error, error)
             wave.append(audio)
-    recorded = getattr(meta, "zero_response_failure", cursor.failure)
-    if recorded != cursor.failure:
-        raise ValueError("Bench zero response diagnostic mismatch")
+    _verify_diagnostic(meta, cursor)
     details = dict(
+        rigid_diagnostic=cursor.diagnostic(),
         zero_response_failure=cursor.failure,
         frames=frames, sample_rate=SR, points=points,
         pressure_max_abs_error=pressure_error, mel_max_abs_error=mel_error,
         rtol=1e-5, atol=1e-7,
     )
     return np.concatenate(wave), details
+
+
+def _verify_diagnostic(meta, cursor):
+    if getattr(meta, "rigid_diagnostic", None) != cursor.diagnostic():
+        raise ValueError("Bench rigid diagnostic mismatch, recapture")
+    if meta.zero_response_failure != cursor.failure:
+        raise ValueError("Bench zero response diagnostic mismatch")
 
 
 def export_audio(output, frames):
