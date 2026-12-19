@@ -7,12 +7,36 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sensetwin.envs.sim2real_bench.audio_contact_history import ApproachHistory
+from sensetwin.envs.sim2real_bench.audio_contact_history import (
+    ApproachHistory,
+    point_velocity,
+)
 from sensetwin.envs.sim2real_bench.audio_contact_samples import (
     ContactAudioObserver,
 )
 
 PAIR = ("pair", ("A",), ("B",))
+
+
+def test_point_velocity_matches_numpy_cross_products() -> None:
+    rng = np.random.default_rng(42)
+    poses = rng.normal(size=(64, 7))
+    twists = rng.normal(size=(64, 6))
+    com = rng.normal(size=(64, 3))
+    for body, point in enumerate(rng.normal(size=(64, 3))):
+        q = poses[body, 3:]
+        q = q / np.linalg.norm(q)
+        xyz = q[:3]
+        offset = com[body] + 2.0 * (
+            q[3] * np.cross(xyz, com[body])
+            + np.cross(xyz, np.cross(xyz, com[body]))
+        )
+        center = poses[body, :3] + offset
+        expected = twists[body, :3] + np.cross(
+            twists[body, 3:], point - center,
+        )
+        actual = point_velocity(body, point, poses, twists, com)
+        assert actual.tobytes() == expected.tobytes()
 
 
 class _Manager:

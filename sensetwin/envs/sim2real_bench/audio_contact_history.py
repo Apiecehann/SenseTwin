@@ -130,7 +130,7 @@ def point_velocity(body, point, poses, twists, com):
     if quaternion is None or not np.isfinite(poses[body, :3]).all():
         return None
     center = poses[body, :3] + rotate(quaternion, com[body])
-    return twist[:3] + np.cross(twist[3:], point - center)
+    return twist[:3] + _cross(twist[3:], point - center)
 
 
 def unit(vector: np.ndarray) -> np.ndarray | None:
@@ -143,6 +143,12 @@ def unit(vector: np.ndarray) -> np.ndarray | None:
 
 def rotate(quaternion: np.ndarray, vector: np.ndarray) -> np.ndarray:
     xyz, w = quaternion[:3], float(quaternion[3])
-    return vector + 2.0 * (
-        w * np.cross(xyz, vector) + np.cross(xyz, np.cross(xyz, vector))
-    )
+    product = _cross(xyz, vector)
+    return vector + 2.0 * (w * product + _cross(xyz, product))
+
+
+def _cross(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    """Cross two individual vectors without NumPy's axis handling."""
+    x, y, z = first
+    u, v, w = second
+    return np.array((y * w - z * v, z * u - x * w, x * v - y * u))
