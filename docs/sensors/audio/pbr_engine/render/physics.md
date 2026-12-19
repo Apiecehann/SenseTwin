@@ -1,5 +1,25 @@
 # Rendering physics
 
+## Particle sources
+
+```mermaid
+flowchart LR
+    P[PBF relative motion and impulse] --> W[Wall collision and shear]
+    P --> F[Surface splash and flow]
+    F --> B[Entrained bubbles share splash work]
+    G[Wall contacts] --> S[Representative grain statistics]
+    G --> D[Resolved bead impacts and rolling]
+    W & F & B & S & D --> C[Independent reference fit within observed ranges]
+    C --> E[Seeded events and normalized pressure tails]
+    E --> R[One metre pressure and event history]
+```
+
+For each interval use mean relative velocity during impulse transfer. Dissipative normal and tangential work come from opposing impulse projections. Rolling uses separately measured resisting angular impulse and angular velocity. A shared loss bound rejects duplicate work. Slosh follows successive wall and surface transfers as the liquid reverses direction. It has no extra energy source. Split measured surface impact loss by the fraction of crossing volume entrained as air, a modeling assumption that requires validation.
+
+Pool work at a common time before sampling. Keep physical grain radius independent of solver parcel size. For each mechanism, independent observations supply the acoustic yield, events per joule and paired distributions of ringing frequency and duration. Resolved impacts emit one pulse per collision. Other processes use Poisson counts. Each active batch divides its acoustic allowance among realized pulses and carries pressure tails forward using the engine's independent power convention. A zero count spends nothing. This bounds energy but understates mean yield in sparse intervals.
+
+The model uses empirical bubble spectra because [Langlois et al.](https://research.cs.cornell.edu/Sound/bubbles/bubbles.pdf) show geometry-dependent departures from isolated spherical resonance. [Farin et al.](https://www.ipgp.fr/~mangeney/farin-etal-jgr-2018.pdf) motivate separating normal grain motion from shear. Neither study supplies a calibration for these systems. Independent recording identifiers and observed operating ranges are necessary checks. The caller must verify recording independence and matching fluid, wall, geometry and contact regime. No real acoustic validation is implied.
+
 This file records the formulas used by `render/` when it turns compiled plans and observations into pressure. The renderer is a synthesis layer: it does not re-derive contact laws, but it does apply radiation, gating and reduced-mass transfer. Code is authoritative for every discrete filter and branch.
 
 ## Signed work on a shared modal bank
