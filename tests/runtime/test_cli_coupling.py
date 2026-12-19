@@ -15,6 +15,23 @@ from sensetwin.sensors.tactile.backends.newton_pad import (
 )
 
 
+@pytest.mark.parametrize(
+    "controller, steps, expected",
+    [
+        ("auto", None, ("audio_collide", 540)),
+        ("audio_collide", None, ("audio_collide", 540)),
+        ("auto", 300, ("audio_collide", 300)),
+        ("uniform_push", None, ("uniform_push", 300)),
+        ("uniform_push", 520, ("uniform_push", 520)),
+    ],
+)
+def test_collide_collection_horizon(controller, steps, expected):
+    from scripts.collect_args import resolve_controller_and_horizon
+
+    task = "SenseTwin-Sonic-Collide-v0"
+    assert resolve_controller_and_horizon(task, controller, steps) == expected
+
+
 def _args() -> SimpleNamespace:
     return SimpleNamespace(
         renderer="newton_warp",

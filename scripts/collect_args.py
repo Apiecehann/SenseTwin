@@ -48,7 +48,7 @@ _TASK_EXPERT_DEFAULTS: dict[str, tuple[str, int]] = {
         600,
     ),
     "SenseTwin-ClothFold-v0": ("daily_cloth", 600),
-    "SenseTwin-Sonic-Collide-v0": ("audio_collide", 300),
+    "SenseTwin-Sonic-Collide-v0": ("audio_collide", 540),
 }
 
 
@@ -76,17 +76,20 @@ def resolve_controller_and_horizon(
     from sensetwin.envs.registry import family_of, resolve_task_id
 
     canonical = resolve_task_id(task_id)
-    default_control, default_steps = _task_defaults(
+    expert, default_steps = _task_defaults(
         canonical,
         family_of(canonical),
     )
-    control = (
-        default_control
-        if requested_control == "auto"
-        else requested_control
-    )
-    steps = default_steps if requested_steps is None else requested_steps
-    return control, int(steps)
+    control = expert if requested_control == "auto" else requested_control
+    if requested_steps is not None:
+        return control, int(requested_steps)
+    return control, _horizon(canonical, control, default_steps)
+
+
+def _horizon(task: str, control: str, default: int) -> int:
+    if task == "SenseTwin-Sonic-Collide-v0" and control != "audio_collide":
+        return 300
+    return default
 
 
 def audio_renderer(args: argparse.Namespace) -> str:
