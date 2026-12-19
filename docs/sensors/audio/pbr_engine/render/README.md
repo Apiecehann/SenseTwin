@@ -25,6 +25,9 @@ flowchart LR
     A[All bank states] --> J[One job per bank]
     D[Interaction drives] --> J
     J --> N[Native batch]
+    N -->|Input rejected| C[Check a known valid silent bank in isolation]
+    C -->|Accepted| E[Keep original input error]
+    C -->|Also rejected| R[Identify loaded library and suggest rebuild]
     N -->|Energy and signed work prefixes| V[Check balance]
     N -->|Terminal motion| V
     V -->|Bank claims| P[Physics prefix check]

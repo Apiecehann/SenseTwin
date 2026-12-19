@@ -113,6 +113,31 @@ def _claim(pending):
     return Modal(*map(float, rows[[0, 2, 3], -1]), sources)
 
 
+def _check_support(batch):
+    """Distinguish a rejected request from an incompatible generic ABI."""
+    bank = BankInput(np.array([[1000., .2, 1., 1.]]),
+                     np.ones(1), np.zeros((2, 1)))
+    probe = _prepare((0, "probe"), bank, {}, 1, 48000.)
+    try:
+        batch.run([probe.job])
+    except ValueError as error:
+        path = getattr(batch.sdt_so, "_name", "native PBR library")
+        raise ValueError(
+            f"{path} rejected a valid SHARED_WORK probe ({error}). "
+            "Rebuild with python scripts/build_native.py and restart "
+            "with the rebuilt library."
+        ) from error
+
+
+def _submit(batch, pending):
+    try:
+        batch.run(p.job for p in pending.values())
+    except ValueError:
+        if isinstance(batch, NativeBatch):
+            _check_support(batch)
+        raise
+
+
 def measure_shared(
     batch: NativeBatch,
     banks: Mapping[Bank, BankInput],
@@ -128,6 +153,6 @@ def measure_shared(
         for key, bank in banks.items()
     }
     if pending:
-        batch.run(p.job for p in pending.values())
+        _submit(batch, pending)
     claims = tuple((key, _claim(p)) for key, p in pending.items())
     return Measurement(claims, {k: p.terminal for k, p in pending.items()})

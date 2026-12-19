@@ -1,5 +1,6 @@
 """CPU shared work through the public transactional native dispatch."""
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -114,6 +115,22 @@ def test_residual_rejected(native_lib):
     with pytest.raises(ValueError, match="unbalanced"):
         measure_shared(Corrupt(native_lib), {LEFT: BANK}, {},
                        samples=N, sample_rate=SR)
+
+
+def test_stale_library():
+    def reject(*args):
+        return -1
+
+    lib = SimpleNamespace(_name="old.dll", sdt_pbr_run_jobs=reject)
+    message = r"old\.dll.*SHARED_WORK.*build_native"
+    with pytest.raises(ValueError, match=message):
+        run(lib, {LEFT: BANK}, {})
+
+
+def test_invalid_request_keeps_native_error(native_lib):
+    with pytest.raises(ValueError, match="^Native PBR .*rejected input"):
+        measure_shared(NativeBatch(native_lib), {LEFT: BANK}, {},
+                       samples=N, sample_rate=0.)
 
 
 def test_no_fallback():
