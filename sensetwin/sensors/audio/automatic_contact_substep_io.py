@@ -38,10 +38,18 @@ class ContactSubstepWriter:
         self._validate(arrays, count)
         index = len(self.chunks)
         path = self.root / f"chunk-{index:08d}.npz"
-        np.savez(path, **arrays)
+        points = forces.contact_points or {}
+        np.savez(path, **arrays, **{
+            "point." + name: data for name, data in points.items()})
         self.chunks.append(path)
         for name in FIELD_ORDER:
             self.counts[name] += count
+
+    def point_chunks(self):
+        for chunk in self.chunks:
+            with np.load(chunk, allow_pickle=False) as arrays:
+                yield {key[6:]: arrays[key] for key in arrays.files
+                       if key.startswith("point.")}
 
     def _validate(self, arrays, count):
         if set(arrays) != set(FIELD_ORDER):

@@ -75,7 +75,9 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         batch = batch_from_dict(record_batch_payload(self._last_batch))
         if self.live_forces is None:
             return batch
-        return replace(batch, substep_forces=self.live_forces.arrays)
+        return replace(
+            batch, substep_forces=self.live_forces.arrays,
+            contact_points=self.live_forces.contact_points)
 
     def _append(self, batch) -> None:
         if self._spool_factory is None:
@@ -162,8 +164,7 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
             return batch
         raw = drain(time_s)
         summary = summary_batch(batch, raw, self.cfg)
-        self._append_substeps(raw, getattr(batch, "capture_sequence", 0))
-        self.live_forces = getattr(raw, "substep_forces", None)
+        self.live_forces = self._append_substeps(raw, batch)
         return summary
 
     def _resolve(self, batch) -> None:
@@ -212,7 +213,10 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
                 return
             from .automatic_contact_io import save_automatic_contacts
 
-            save_automatic_contacts(self.cfg, self.batches, path)
+            batches = self.batches
+            if self._substep_writer is not None:
+                batches = (self.live_batch(),)
+            save_automatic_contacts(self.cfg, batches, path)
             self._save_substeps(path)
         finally:
             self._snapshot = None
@@ -229,12 +233,14 @@ class AutomaticContactRuntime(SubstepSidecarMixin):
         source = self._source_observation_path
         digest = file_sha256(source) if source is not None else None
         save_v6(self.cfg, lambda: spool_batches(
-            root, self._record_reader), path, source_observation_hash=digest)
+            root, self._record_reader), path, source_observation_hash=digest,
+            point_writer=self._substep_writer)
 
     def close(self) -> None:
         """Release retained history, artifact and recorder resources."""
         self._snapshot = None
         self._last_batch = None
+        self.live_forces = None
         self._pose_history = []
         try:
             self._close_spool()

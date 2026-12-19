@@ -21,6 +21,8 @@ flowchart LR
 
 The strict path requires coverage of every scheduled substep, including measured empty intervals. Capture preserves the full point measurements needed for the highest supported precision regardless of online settings. Replay checks the same evidence requirements independently of file version. Missing measurements require recapture. Pair summaries alone cannot recover signed work. The session supplies its next expected interval and advances only once per accepted increment. A quiet input can still have a ringing output.
 
+The runtime binds measured substep durations to the control clock before exposing the live batch. The main archive declares a separate, ordered point stream for the whole capture. Each increment retains its native array precision, including empty point sets. Replay validates continuity and coverage before returning each batch. A summary archive without this declaration remains identifiable as summary-only even when a solved pair sidecar is present. Reset discards unpublished point measurements and restarts the session cursor.
+
 ### Existing summary transport
 
 Simulation supplies solved work and motion to the automatic-contact producer. [Bench](../../envs/sim2real_bench/audio_events.md) binds its own detected impacts and measured work directly to PBR voices. The automatic-contact adapters join evidence by world, pair and time, preserving each impact once at its recorded time, position and energy even during friction. Split intervals partition work. When detailed substeps are available the summary checks their work without contributing additional energy. Summary-only captures use measured totals and occupancy.

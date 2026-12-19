@@ -77,7 +77,7 @@ def batch_capacity(cfg, batch):
 
 
 def save_v6(cfg, batches_factory, path, *,
-            source_observation_hash=None) -> None:
+            source_observation_hash=None, point_writer=None) -> None:
     """Write v6 in three sequential passes with O(batch) peak memory."""
     from .automatic_contact_io_manifest_stream import ManifestAccumulator
 
@@ -85,11 +85,17 @@ def save_v6(cfg, batches_factory, path, *,
         sequence = batches_factory
         batches_factory = lambda: iter(sequence)
     counts = ManifestAccumulator(cfg, source_observation_hash)
+    from .automatic_contact_point_io import write_points
+
+    present = False
     for batch in batches_factory():
+        present |= getattr(batch, "contact_points", None) is not None
         counts.accept(batch)
         batch_capacity(cfg, batch)
     _write_arrays(cfg, batches_factory, Path(path), counts.header())
-    _write_v6_manifest(batches_factory, Path(path), counts.header())
+    header = counts.header()
+    write_points(path, batches_factory, header, point_writer, present)
+    _write_v6_manifest(batches_factory, Path(path), header)
 
 
 def _write_arrays(cfg, batches_factory, path, header):

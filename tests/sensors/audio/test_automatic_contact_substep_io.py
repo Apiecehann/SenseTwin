@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import json
-import sys
-from dataclasses import dataclass
-from types import ModuleType, SimpleNamespace
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import numpy as np
@@ -95,8 +94,28 @@ class _Batch:
     shape_labels: tuple = ("a", "b")
     body_labels: tuple = ("body_a", "body_b")
     time_s: float = 0.02
+    duration_s: float = .02
+    dropped_samples: int = 0
+    contacts: tuple = ()
+    contact_body_poses: tuple = ()
+    event_body_poses: tuple = ()
+    member_motion: object = None
+    shape_body: tuple = (0, 1)
+    shape_world: tuple = (0, 0)
+    body_world: tuple = (0, 0)
     pair_summaries: tuple = ()
     pair_impact_runs: tuple = ()
+
+
+def _measured(forces, batch, count=0):
+    from tests.sensors.audio.test_automatic_contact_points import _batch
+
+    points = _batch(count).contact_points
+    for key in ("sequence", "substep_time_s", "sample_index"):
+        del points[key]
+    points["duration_s"][:] = batch.duration_s / 2
+    points["point_world_m"] = np.full((count, 3), -0., np.float32)
+    return replace(forces, contact_points=points)
 
 
 class _Recorder:
@@ -104,13 +123,15 @@ class _Recorder:
         self.batch = _Batch()
 
     def read(self, _manager, time_s, duration_s):
+        self.batch = replace(
+            self.batch, time_s=time_s, duration_s=duration_s)
         return self.batch
 
     def read_acoustic_summary(self, _time_s):
         return SimpleNamespace(
             summaries=(), impact_runs=(), overflowed=False,
             dropped_impact_runs=0, dropped_contact_rows=0,
-            substep_forces=_forces())
+            substep_forces=_measured(_forces(), self.batch), substep_count=2)
 
     def reset(self):
         pass
@@ -129,6 +150,8 @@ class _SequenceRecorder(_Recorder):
             capture_sequence=(self.index + 1) * 200,
             time_s=time_s)
         self.index += 1
+        self.batch = replace(
+            self.batch, time_s=time_s, duration_s=duration_s)
         return self.batch
 
     def read_acoustic_summary(self, _time_s):
@@ -137,7 +160,7 @@ class _SequenceRecorder(_Recorder):
         return SimpleNamespace(
             summaries=(), impact_runs=(), overflowed=False,
             dropped_impact_runs=0, dropped_contact_rows=0,
-            substep_forces=forces)
+            substep_forces=_measured(forces, self.batch), substep_count=2)
 
 
 def _runtime_cfg():
@@ -155,11 +178,11 @@ def test_runtime_streams_sidecar_and_reset_cleans_unpublished_spool(
         AutomaticContactRuntime,
     )
 
-    module = ModuleType("sensetwin.sensors.audio.automatic_contact_io")
-    module.save_automatic_contacts = lambda *_args: None
-    monkeypatch.setitem(sys.modules, module.__name__, module)
+    from sensetwin.sensors.audio import automatic_contact_io as module
+    monkeypatch.setattr(module, "save_automatic_contacts", lambda *args: None)
     runtime = AutomaticContactRuntime(
         _runtime_cfg(), _Recorder(), substep_root=tmp_path)
+    runtime._with_motion = lambda manager, batch, time: batch
     runtime.capture(None, 0.02, 0.02)
     assert runtime.sample_index == 1
     runtime.save(tmp_path / "automatic_contacts.npz")
@@ -168,6 +191,7 @@ def test_runtime_streams_sidecar_and_reset_cleans_unpublished_spool(
     with open_contact_substeps(path) as reader:
         sequence = next(reader.iter_batches())["sequence"]
         assert sequence.tolist() == [[200], [200]]
+    runtime.recorder.batch = _Batch(sample_index=1)
     runtime.capture(None, 0.04, 0.02)
     spool = runtime._substep_writer.root
     runtime.reset()
@@ -182,11 +206,11 @@ def test_runtime_binds_many_control_batches_to_global_capture_sequence(
         AutomaticContactRuntime,
     )
 
-    module = ModuleType("sensetwin.sensors.audio.automatic_contact_io")
-    module.save_automatic_contacts = lambda *_args: None
-    monkeypatch.setitem(sys.modules, module.__name__, module)
+    from sensetwin.sensors.audio import automatic_contact_io as module
+    monkeypatch.setattr(module, "save_automatic_contacts", lambda *args: None)
     runtime = AutomaticContactRuntime(
         _runtime_cfg(), _SequenceRecorder(), substep_root=tmp_path)
+    runtime._with_motion = lambda manager, batch, time: batch
     for sample in range(1, 4):
         runtime.capture(None, sample / 30.0, 1.0 / 30.0)
     runtime.save(tmp_path / "automatic_contacts.npz")
@@ -196,3 +220,79 @@ def test_runtime_binds_many_control_batches_to_global_capture_sequence(
     assert arrays["sequence"].reshape(-1).tolist() == [200, 200, 400, 400,
                                                       600, 600]
     runtime.close()
+
+
+class _PointRecorder(_SequenceRecorder):
+    def read_acoustic_summary(self, time):
+        summary = super().read_acoustic_summary(time)
+        summary.substep_forces = _measured(
+            _forces(0), self.batch, 2 if self.index == 1 else 0)
+        return summary
+
+
+def test_disk_stream_matches_live_including_empty_intervals(tmp_path):
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts,
+    )
+    from sensetwin.sensors.audio.automatic_contact_points import (
+        require_lossless,
+    )
+    from sensetwin.sensors.audio.automatic_contact_runtime import (
+        AutomaticContactRuntime,
+    )
+
+    records = []
+    spool = SimpleNamespace(
+        root=tmp_path, close=lambda: None, append=records.append)
+    runtime = AutomaticContactRuntime(
+        AutomaticContactCfg(capture_substeps=True), _PointRecorder(),
+        substep_root=tmp_path, spool_factory=lambda: spool,
+        record_reader=lambda root: records,
+        record_factory=lambda name, fields, seq: SimpleNamespace(
+            name=name, fields=fields))
+    runtime._with_motion = lambda manager, batch, time: batch
+    live = []
+    for time in (.02, .04):
+        runtime.capture(None, time, .02)
+        runtime.capture(None, time, .02)
+        live.append(runtime.live_batch())
+    path = tmp_path / "contacts.npz"
+    runtime.save(path)
+    runtime.reset()
+    assert runtime.live_batch() is None
+    replay = list(open_automatic_contacts(path).iter_batches())
+    assert replay[1].contact_points["point_count"].tolist() == [0, 0]
+    for original, restored in zip(live, replay, strict=True):
+        require_lossless(original, restored)
+
+
+def test_missing_points_rejected_before_append(tmp_path):
+    from sensetwin.sensors.audio.automatic_contact_runtime import (
+        AutomaticContactRuntime,
+    )
+
+    recorder = _Recorder()
+    raw = recorder.read_acoustic_summary(0.02)
+    raw.substep_forces = _forces()
+    recorder.read_acoustic_summary = lambda time: raw
+    runtime = AutomaticContactRuntime(
+        _runtime_cfg(), recorder, substep_root=tmp_path)
+    with pytest.raises(ValueError, match="recapture"):
+        runtime.capture(None, .02, .02)
+    assert runtime.sample_index == 0
+    assert runtime.live_batch() is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_summary_archive_cannot_supply_points(tmp_path):
+    from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
+    from sensetwin.sensors.audio.automatic_contact_io import (
+        open_automatic_contacts, save_automatic_contacts,
+    )
+    from tests.sensors.audio.automatic_contact_fixtures import batch
+
+    path = tmp_path / "summary.npz"
+    save_automatic_contacts(AutomaticContactCfg(), (batch(0),), path)
+    restored, = open_automatic_contacts(path).iter_batches()
+    assert restored.contact_points is None

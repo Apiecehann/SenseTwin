@@ -5,16 +5,18 @@ from __future__ import annotations
 class SubstepSidecarMixin:
     """Keep one bounded device-drain spool, never episode history in RAM."""
 
-    def _append_substeps(self, summary, capture_sequence):
+    def _append_substeps(self, summary, batch):
         if not getattr(self.cfg, "capture_substeps", False):
-            return
+            return getattr(summary, "substep_forces", None)
         from .automatic_contact_substep_io import ContactSubstepWriter
 
         forces = _required_forces(summary)
-        forces = _bind_sequence(forces, capture_sequence)
+        forces = _bind_sequence(forces, batch, self._last_batch,
+                                self.sample_index, summary.substep_count)
         if self._substep_writer is None:
             self._substep_writer = ContactSubstepWriter(self._substep_root)
         self._substep_writer.append(forces)
+        return forces
 
     def _save_substeps(self, path):
         if self._substep_writer is None:
@@ -38,12 +40,29 @@ def _required_forces(summary):
     return forces
 
 
-def _bind_sequence(forces, capture_sequence):
-    from sensetwin.sim.backends.newton_contact_accumulator_records import (
-        PairSubstepForces,
-    )
+def _bind_sequence(forces, batch, previous, index, count):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    import numpy as np
+    from .automatic_contact_points import validate_increment
 
-    arrays = forces.arrays
-    arrays["sequence"].fill(int(capture_sequence))
-    return PairSubstepForces(
-        arrays, forces.overflowed, int(capture_sequence), int(capture_sequence))
+    source = forces.contact_points
+    if source is None or "duration_s" not in source:
+        raise ValueError("missing contact_points or duration_s, recapture")
+    start = batch.time_s - batch.duration_s
+    if previous is not None:
+        start = previous.time_s
+    sequence = int(batch.capture_sequence)
+    points = dict(
+        source, sequence=np.full(count, sequence, np.int32),
+        sample_index=np.full(count, index, np.int32),
+        substep_time_s=start + np.cumsum(source["duration_s"]))
+    control = SimpleNamespace(
+        sample_index=batch.sample_index, capture_sequence=sequence,
+        time_s=batch.time_s, duration_s=batch.duration_s,
+        dropped_samples=batch.dropped_samples, contact_points=points)
+    validate_increment(
+        control, sample_index=index, start_s=start, substeps=count)
+    forces.arrays["sequence"].fill(sequence)
+    return replace(forces, first_sequence=sequence, last_sequence=sequence,
+                   contact_points=points)

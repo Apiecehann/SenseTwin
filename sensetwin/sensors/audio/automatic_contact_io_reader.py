@@ -15,6 +15,7 @@ from .automatic_contact_io_schema import (
 )
 from .automatic_contact_io_zip import NestedNpyReader
 from .automatic_contact_io_manifest_reader import read_manifest, read_batches
+from .automatic_contact_point_io import PointReader
 
 
 class AutomaticContactReader:
@@ -56,6 +57,7 @@ class AutomaticContactReader:
         sidecar = _sidecar_cursor(self.substep_path)
         try:
             with ZipFile(self.path) as archive:
+                points = PointReader(archive, self.manifest)
                 batches = read_batches(archive, self._batch_location)
                 nested = NestedNpyReader(archive)
                 cursors = {name: nested.rows(name, width=width)
@@ -71,7 +73,8 @@ class AutomaticContactReader:
                     batch = _attach_sidecar(batch, sidecar)
                     _account_batch(batch, first, last, totals)
                     previous = item
-                    yield batch
+                    yield points.attach(batch)
+                points.finish()
                 self._finish(lookahead, totals, first, last)
             if sidecar is not None:
                 sidecar.finish()
