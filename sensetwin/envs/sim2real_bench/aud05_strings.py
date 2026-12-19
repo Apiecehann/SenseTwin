@@ -1,0 +1,156 @@
+"""A05 substep boundaries for the coupled string and body recorder."""
+
+import math
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from sensetwin.sensors.audio.pbr_engine.core.constants import SR
+from sensetwin.sensors.audio.pbr_engine.physics.exterior import Exterior
+from sensetwin.sensors.audio.pbr_engine.physics.exterior_fit import (
+    LossSource,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.string_bridge import Load
+from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import (
+    Body,
+    String,
+    require,
+)
+from sensetwin.sensors.audio.pbr_engine.physics.string_pick import Pick
+from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+    StringRecorder,
+)
+
+from .aud05_sensing import endpoint, node_frame
+
+MISSING = (
+    "Supply A05 Instrument measurements for the settled string bank, "
+    "tension per shaft radian, blade, dry body, cavity, separate losses "
+    "and exterior response at the installed receiver."
+)
+
+
+@dataclass(frozen=True)
+class Instrument:
+    """Settled preload includes the opening shaft position."""
+
+    reference: str
+    tension_n_rad: float
+    body: Body
+    strings: tuple[String, ...]
+    pick: Pick
+    cavities: tuple[Load, ...]
+    exterior: Exterior
+    sources: tuple[LossSource, ...]
+    outward_trace: np.ndarray
+    distances_m: np.ndarray
+
+    def driven(self):
+        require(all(v is not None for v in vars(self).values()), MISSING)
+        require(self.reference.strip(), MISSING)
+        require(0 < self.tension_n_rad < math.inf, MISSING)
+        require(0 <= self.pick.string < len(self.strings), MISSING)
+        require(self.sources and self.cavities, MISSING)
+        wire = self.strings[self.pick.string]
+        wire.check(np.size(self.body.omega))
+        return wire
+
+    def recorder(self, tip):
+        return StringRecorder(
+            self.body,
+            self.strings,
+            self.pick,
+            tip,
+            exterior=self.exterior,
+            sources=self.sources,
+            outward_trace=self.outward_trace,
+            distances_m=self.distances_m,
+            cavities=self.cavities,
+        )
+
+
+def sample(time_s):
+    x = time_s * SR
+    require(abs(round(x) - x) < 1e-6, "unaligned A05 sample boundary")
+    return round(x)
+
+
+class Drive:
+    """Only the selected shaft winds. All strings load the bridge."""
+
+    def __init__(self, ctx, data):
+        require(isinstance(data, Instrument), MISSING)
+        wire = data.driven()
+        self.calibration = data
+        self.frame = node_frame(data.pick.node / wire.spans)
+        self.tip, self.zero = endpoint(ctx, self.frame)
+        self.recorder = data.recorder(self.tip)
+        self.nut = np.zeros(len(data.strings))
+        self.rate = np.zeros_like(self.nut)
+        compliance = wire.length_m / wire.axial_rigidity_n
+        self.rate[data.pick.string] = compliance * data.tension_n_rad
+        self.stride = None
+
+    def advance(self, ctx, time_s):
+        start = self.recorder.position
+        count = sample(time_s) - start
+        require(count > 0, "nonconsecutive A05 boundary")
+        require(self.stride in (None, count), "missing A05 physics step")
+        tip, angle = endpoint(ctx, self.frame)
+        nut = (angle - self.zero) * self.rate
+        block = self.recorder.render(
+            start,
+            np.linspace(self.nut, nut, count + 1)[1:],
+            np.linspace(self.tip, tip, count + 1)[1:],
+        )
+        self.stride = count
+        self.nut, self.tip = nut, tip
+        return block
+
+    def finish(self, expected_samples):
+        return self.recorder.finish(expected_samples)
+
+
+def bind_strings(ctx, calibration, publish):
+    """Bind once to the settled A05 context before the first command."""
+    require(ctx.time_s == 0, "bind A05 before stepping")
+    require("string_audio" not in vars(ctx), "duplicate A05 binding")
+    require(callable(publish), "supply an A05 block consumer")
+    brake = ctx.on_contact_substep
+    drive = Drive(ctx, calibration)
+    require(callable(brake), "set up the A05 expert before binding")
+
+    def capture(c, end_s):
+        brake(c, end_s)
+        publish(drive.advance(c, end_s))
+
+    ctx.on_contact_substep = capture
+    ctx.string_audio = drive
+    return drive
+
+
+def configure_strings(task, calibration, publish, archive):
+    """Return an A05 collector task with per-attempt calibration."""
+    require(
+        task.task_id == "aud_05_bimanual_ukulele_tuning", "expected A05"
+    )
+    require(callable(calibration), MISSING)
+    require(callable(archive), "supply an A05 evidence consumer")
+
+    def start(ctx):
+        bind_strings(ctx, calibration(ctx), publish)
+
+    def factory(ctx):
+        controller = task.controller_factory(ctx)
+        first = controller.wps[0]
+        require(first.on_enter is None, "A05 setup already configured")
+        first.on_enter = start
+        return controller
+
+    def assess(ctx):
+        count = sample(ctx.time_s + ctx.dt)
+        payload, digest = ctx.string_audio.finish(count)
+        archive(ctx, payload, digest, count)
+        return task.check_success(ctx)
+
+    return replace(task, controller_factory=factory, check_success=assess)
