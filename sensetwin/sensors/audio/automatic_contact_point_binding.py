@@ -1,0 +1,205 @@
+"""Bind original automatic friction rows before continuous projection."""
+
+import math
+
+import numpy as np
+
+from .automatic_contact_points import POINT_IDS, validate_increment
+from .pbr_engine.core.contact_work import impulse_work_j
+from .pbr_engine.core.point_binding import (
+    Binding, BoundPoint, Column, Lifecycle, Step,
+)
+
+
+def bind_increment(batch, rows, *, sample_index, start_s, substeps,
+                   funding_interval):
+    """Join one capture's absolute rows to whole measured substeps."""
+    validate_increment(batch, sample_index=sample_index, start_s=start_s,
+                       substeps=substeps)
+    data = batch.contact_points
+    counts = data["point_count"]
+    if not np.array_equal(data.get("captured_counts", counts), counts):
+        raise ValueError("point count disagrees with capture")
+    edges = (start_s, *map(float, data["substep_time_s"]))
+    funding = _span(edges, *funding_interval)
+    keys = _point_keys(batch, counts)
+    measured = _measured(batch, edges, keys)
+    owners = {}
+    lifecycle = tuple(_claim(row, edges, owners, measured) for row in rows)
+    if owners.keys() - set(keys):
+        raise ValueError("missing point for occupied shape pair")
+    work = impulse_work_j(data)
+    points = tuple(_point(data, i, key, work, owners, funding)
+                   for i, key in enumerate(keys))
+    clock = tuple(_clock(counts, edges, points))
+    columns = tuple(_freeze(k, v) for k, v in data.items())
+    return Binding(sample_index, batch.capture_sequence, columns, clock,
+                   lifecycle)
+
+
+def _freeze(name, array):
+    if array.dtype.hasobject:
+        raise ValueError("expected numeric contact column")
+    return Column(name, array.dtype.str, array.shape, array.tobytes())
+
+
+def _clock(counts, edges, points):
+    first = 0
+    for index, count in enumerate(counts):
+        stop = first + int(count)
+        yield Step(index, edges[index], edges[index + 1], points[first:stop])
+        first = stop
+
+
+def _edge(edges, time):
+    matches = [i for i, value in enumerate(edges)
+               if abs(time - value) <= 1e-9]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous substep boundary")
+    return matches[0]
+
+
+def _span(edges, start, end):
+    first, stop = _edge(edges, start), _edge(edges, end)
+    if first > stop:
+        raise ValueError("reversed interval")
+    return range(first, stop)
+
+
+def _point_keys(batch, counts):
+    steps = np.repeat(np.arange(len(counts)), counts)
+    return tuple(_keys(batch, batch.contact_points, steps))
+
+
+def _keys(batch, data, steps):
+    columns = (data[name].ravel() for name in POINT_IDS)
+    for step, *values in zip(steps, *columns, strict=True):
+        world, a, b, first, second = map(int, values)
+        _endpoint(batch, world, a, first)
+        _endpoint(batch, world, b, second)
+        yield int(step), world, _pair(a, b)
+
+
+def _endpoint(batch, world, shape, body):
+    if batch.shape_body.get(shape) != body:
+        raise ValueError("inconsistent shape and body")
+    _world(batch, world, shape, body)
+
+
+def _world(batch, world, shape, body):
+    if batch.shape_world.get(shape) not in (-1, world):
+        raise ValueError("inconsistent shape world")
+    if body != -1 and batch.body_world.get(body) != world:
+        raise ValueError("inconsistent body world")
+
+
+def _pair(a, b):
+    if a == b:
+        raise ValueError("identical shapes")
+    return min(a, b), max(a, b)
+
+
+def _measured(batch, edges, keys):
+    pairs = batch.substep_forces
+    if pairs is None:
+        return None
+    measured = set(_pair_timeline(batch, pairs, edges))
+    if len(measured) != pairs["substep_index"].size:
+        raise ValueError("duplicate measured pair")
+    _coverage(batch.contact_points, keys, measured)
+    return measured
+
+
+def _pair_timeline(batch, pairs, edges):
+    steps = pairs["substep_index"].ravel()
+    times = pairs["substep_time_s"].ravel()
+    for key, end in zip(_keys(batch, pairs, steps), times, strict=True):
+        if _edge(edges[1:], end) != key[0]:
+            raise ValueError("measured pair clock mismatch")
+        yield key
+
+
+def _coverage(data, keys, measured):
+    if measured.difference(keys):
+        raise ValueError("missing point for measured pair")
+    _loaded(data, keys, measured)
+
+
+def _loaded(data, keys, measured):
+    loaded = np.any(data["force_on_body0_world_n"] != 0, axis=1)
+    loaded |= np.any(data["torque_on_body0_contact_nm"] != 0, axis=1)
+    if any(keys[i] not in measured for i in np.flatnonzero(loaded)):
+        raise ValueError("loaded point without measured pair")
+
+
+def _claim(row, edges, owners, measured):
+    life = Lifecycle(row.world, row.source_id, row.segment_id,
+                     row.start_s, row.end_s, row.occupied, row.power_w)
+    _validate_row(life)
+    if not row.occupied:
+        return life
+    pairs = _pairs(row)
+    for step in _occupied_span(row, edges):
+        _assign(step, life, pairs, owners, measured)
+    return life
+
+
+def _occupied_span(row, edges):
+    span = _span(edges, row.start_s, row.end_s)
+    if not span:
+        raise ValueError("empty occupied interval")
+    return span
+
+
+def _validate_row(row):
+    if not row.source_id or not row.segment_id:
+        raise ValueError("missing lifecycle identity")
+    if not row.start_s < row.end_s:
+        raise ValueError("invalid friction interval")
+    _power(row)
+
+
+def _power(row):
+    if not 0 <= row.power_w < math.inf:
+        raise ValueError("invalid power")
+    if not row.occupied and row.power_w:
+        raise ValueError("powered lifecycle gap")
+
+
+def _pairs(row):
+    raw = row.shape_pairs or ((row.shape0, row.shape1),)
+    pairs = {_pair(*pair) for pair in raw}
+    if len(pairs) != len(raw):
+        raise ValueError("duplicate shape claim")
+    return pairs
+
+
+def _assign(step, life, pairs, owners, measured):
+    keys = {(step, life.world, pair) for pair in pairs}
+    if measured is not None:
+        keys.intersection_update(measured)
+    _reserve(keys, life, owners)
+
+
+def _reserve(keys, life, owners):
+    if not keys:
+        raise ValueError("missing occupied pair evidence")
+    if not keys.isdisjoint(owners):
+        raise ValueError("ambiguous point ownership")
+    owners.update(dict.fromkeys(keys, life))
+
+
+def _point(data, i, key, work, owners, funding):
+    step, world, _ = key
+    shapes = int(data["shape0"][i]), int(data["shape1"][i])
+    bodies = int(data["body0"][i]), int(data["body1"][i])
+    owner = owners.get(key)
+    status = _status(owner, step in funding) if owner else "ignored"
+    return BoundPoint(i, world, shapes, bodies, tuple(map(float, work[i])),
+                      owner, status)
+
+
+def _status(owner, current):
+    if not current:
+        return "context"
+    return "active" if owner.power_w else "zero_power"

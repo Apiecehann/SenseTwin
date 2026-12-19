@@ -19,6 +19,20 @@ flowchart LR
 
 Live and replay friction use the first audio sample of the observation window as their common origin. Measurements keep their fractional timing relative to that sample, so a measurement between ticks can first affect the next tick.
 
+### Point ownership adapter
+
+The isolated adapter receives one capture and its original absolute friction rows before continuous source projection. Production playback remains unchanged. Rows may carry capture-wide shape lists. Measured pairs identify contributors at each occupied step. Without pair evidence each listed pair must have points at every occupied step. Missing contributors, inconsistent bodies, partial occupied steps and competing claims fail the join.
+
+```mermaid
+flowchart LR
+    C[Capture clock and points] --> J[Join by world, unordered shapes and whole substep]
+    M[Measured pairs] --> J
+    F[Original friction rows] --> J
+    J --> B[Immutable point ownership]
+```
+
+The adapter supplies [core](pbr_engine/core/README.md#point-ownership) with the clock, point references and lifecycle assignments.
+
 ### Shared contact evidence
 
 Each live or replay session can receive its own renderer from `online_pbr.contact_renderer`. An explicit [modal resolution](pbr_engine/render/README.md#contact-resolution) affects that solve alone. Both sessions default to the full authored basis. A replay can therefore use full resolution after a reduced live solve without recapture.
