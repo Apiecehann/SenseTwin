@@ -1,4 +1,4 @@
-# Acoustic coverage at e55d0c21
+# Acoustic coverage
 
 ## Task inventory
 
@@ -29,6 +29,41 @@ Each row names the first physical evidence to inspect, inferred from task intent
 | Legacy | Lookup | `omni_01_scarlett_xlr`, `omni_02_bimanual_clear_pour`, `omni_03_elevated_console_dock`, `omni_04_bimanual_air_shake_sort`, `omni_05_power_drill_screw`, `omni_06_fragile_chip` |
 
 The [inventory test](../../../../tests/sensors/audio/test_acoustic_inventory.py) checks each suite against the live registry, including duplicates and historical overlap. The [regression layers](regression.md#verification-layers) track narrower tests. In particular, Collide render checks and A04 offline contact or encoding checks leave current-step online observation, same-precision replay and signed substep energy balance to verify separately.
+
+## Generic collection startup
+
+At `5012ab8c`, the [startup test](../../../../tests/sensors/audio/test_generic_pbr_startup.py) exercises the collector with one world, seed 42, one requested episode, the Panda hand and explicit PBR. Run `python -m pytest -q -s tests/sensors/audio/test_generic_pbr_startup.py` to see the collector diagnostic for each registered ID. The test stops before simulation.
+
+```mermaid
+flowchart LR
+    A[44 generic task IDs] --> B[Collector configuration]
+    B --> C[43 rejected before simulation]
+    B --> D[Collide ready for construction]
+    D --> E[Separate live trial]
+    E --> F[Rejected at substep 66]
+```
+
+All 43 rejected configurations lack observed PBR microphones with poses. The additional requirements below come from the rigid collector. Passing these checks alone would leave task-specific physical evidence unverified. Names omit the common `SenseTwin-` prefix and `-v0` suffix.
+
+| Additional missing input | General tasks | Sonic tasks after `Sonic-` |
+|---|---|---|
+| Rigid specimen and support USD bindings | All except HangMug | Bounce, Place, Roll, RollRamp, Scrape, Slide, Spin |
+| Rigid specimen USD binding | — | Stir |
+| Local traction and slip history | — | Latch, Peel, SheetCrumple, SheetDrag, SheetFold, SheetRub, SoftCompress, SoftStretch, SoftTwist, Tear, Wipe |
+| Striker and fixture rail models | — | Tap |
+| No further declaration gap reported | HangMug | Fill, GranularPour, Pour, Shake, Slosh |
+
+For the six tasks in the last row, the test separately checks both USD assets against the Collide geometry contract. HangMug uses a mug and hook. The other five use cup and basin wrappers. Both assets in each pair lack the collision surface expected by that contract. Adding microphones alone would therefore admit no additional task.
+
+With the native release build on the library search path, reproduce the live trial using a fresh output directory.
+
+```bash
+python -u -m scripts.collect --task SenseTwin-Sonic-Collide-v0 \
+  --episodes 1 --seed 42 --no-tactile --robot franka_panda \
+  --audio-renderer pbr --out "$TRIAL_DIR/pbr"
+```
+
+The Panda hand requires disabling the preset tactile pads. The live run reached wave 0 and exited with code 2 before completing an episode. The strict diagnostic was `capture 0 substep 66 (0, (72, 73)) normal exceeds work by 3.18419816036224e-08 J (tolerance 0.0 J)`. None of the 44 tasks completed an explicit PBR episode in this trial.
 
 ## Calibration evidence and open limits
 
