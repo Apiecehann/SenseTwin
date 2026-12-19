@@ -22,6 +22,7 @@ from . import newton_contact_accumulator_run_drain as run_drain
 from .newton_contact_accumulator_launch import CaptureLaunchMixin
 from .newton_contact_accumulator_points import PointTable
 from .newton_contact_faces import assets
+from .newton_contact_pose_track import allocate
 
 
 class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
@@ -61,6 +62,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         self.shape_world = model.shape_world
         self.body_com = getattr(model, "body_com", None)
         self._faces = assets(model) if self.capture_substeps else None
+        self._frames = allocate(self, getattr(model, "body_count", 0))
         self.ready = True
 
     def _allocate(self):
