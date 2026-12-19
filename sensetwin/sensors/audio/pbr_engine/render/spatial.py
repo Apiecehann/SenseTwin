@@ -19,10 +19,13 @@ _registered_sources: ContextVar[tuple] = ContextVar(
 
 def render_spatial_48k(renderer, obs):
     """Render one independently budgeted channel per declared microphone."""
+    from .slide.reuse import slide_scope
+
     token = _active_listener.set(None)
     sources_token = _registered_sources.set(())
     try:
-        return _render_spatial_48k(renderer, obs)
+        with slide_scope():
+            return _render_spatial_48k(renderer, obs)
     finally:
         _registered_sources.reset(sources_token)
         _active_listener.reset(token)
@@ -42,7 +45,9 @@ def _render_spatial_48k(renderer, obs):
     source_plan = _prepare_source_plan(renderer, obs)
     try:
         reference_meta = _reference_metadata(renderer, obs, source_plan)
-        parallel = _parallel_automatic(renderer, obs, track, source_plan)
+        parallel = parallel_automatic(
+            renderer, obs, track, source_plan, _automatic_object_energy,
+            _cuda_available)
         return render_channels(
             renderer, obs, track, reference_meta, source_plan, parallel,
             _active_listener, _registered_sources)
@@ -74,12 +79,6 @@ def _automatic_object_energy(obs, source_plan):
     return (bool(getattr(obs, "friction_sources", ()))
             and bool(getattr(obs, "group_auto_measured", False))
             and source_plan is not None and source_plan.object_energy)
-
-
-def _parallel_automatic(renderer, obs, track, source_plan):
-    return parallel_automatic(
-        renderer, obs, track, source_plan, _automatic_object_energy,
-        _cuda_available)
 
 
 def _group_observation(obs, frame):

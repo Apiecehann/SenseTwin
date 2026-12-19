@@ -7,6 +7,7 @@ from ...physics.bodies import BodyGeometrySpec
 from ...core.constants import SR
 from ..listener import active_listener
 from .slide import surface_pressure, surface_work
+from ..slide.reuse import primary_plan
 from ..pressure_budget import pcm_samples
 from ...physics.slide import compile_two_body_slide_plan
 from ...physics.impact import compile_two_body_impact_plan
@@ -44,7 +45,8 @@ def _recover_speed_from_power(state):
 
 def _compile_slide(state):
     """Compile the primary slide plan."""
-    return compile_two_body_slide_plan(
+    return primary_plan(
+        compile_two_body_slide_plan,
         state.mov_mat, state.surf_mat,
         state.moving, state.surface, state.slide_mu, support_table=state.table,
         rolling=state.rolling, guided=state.guided,

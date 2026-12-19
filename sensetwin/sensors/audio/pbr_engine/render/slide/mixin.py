@@ -16,6 +16,7 @@ from ...material.si.catalog import resolve_si_material
 
 from .captive import SlideCaptiveMixin
 from .spatial import spatial_slide
+from .reuse import modal_response
 
 
 def _travel(speed, signed_speed, n):
@@ -160,6 +161,7 @@ class SlideMixin(SlideCaptiveMixin):
             return self._spatial_slide(obs, plan, speed, power, travel, seed)
         grain = self.lib.eval_scrape_grain_envelope(
             plan.strip, travel, seed, plan.grain_depth)
+        del travel
         noise = _noise(obs, plan, speed, seed, n)
         lp = _texture_filter(plan)
         length = math.ceil(10 * SR / max(plan.cutoff_hz, 1.0))
@@ -167,8 +169,10 @@ class SlideMixin(SlideCaptiveMixin):
         impulse[0] = 1
         tex = _texture(lp, impulse, noise)
         drive = np.sqrt(power * np.maximum(grain, 0.))
-        body = sosfilt(lp, _body(plan, noise * drive))
+        del grain
+        body = sosfilt(lp, modal_response(_body, plan, noise * drive))
         slide = _mix_slide(obs, plan, tex, drive, body)
+        del tex, body
         if normal_share is None:
             return slide
         normal = _normal_pressure(obs, plan, lp, impulse, noise, drive)

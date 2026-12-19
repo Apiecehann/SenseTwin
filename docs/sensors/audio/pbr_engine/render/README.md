@@ -36,7 +36,10 @@ flowchart TD
     PREP -->|"prepared friction"| CACHE["component radiation cache<br/>fixed projections · moving retarget"]
     PREP -->|"other prepared sources"| CHAN["fresh listener gain + audio"]
     CACHE --> CHAN
+    OLD --> REF
     OLD --> CHAN
+    REF -->|primary slide plan and modal response| REUSE["Observation-local slide reuse"]
+    REUSE -->|matching inputs only| CHAN
     PREP --> REF["one independent no-listener<br/>1m reference render"]
     REF --> BUDGET["legacy source-domain pressure budget"]
     CHAN --> OLD_MIC["legacy listener pressure"]
@@ -48,6 +51,8 @@ flowchart TD
     click CACHE href="../physics/README.md#component-radiation-caching"
     click PLAN href="#continuous-friction-rendering"
 ```
+
+For powered rigid slides, `slide/reuse.py` retains at most one primary slide plan and one unprojected modal response during a spatial render. Each pass gets a private plan for matching material, geometry and contact inputs. Each pass still runs the slide and grain hooks and generates its own excitation. Only identical excitation and modal filter inputs can reuse the response. Projection, mixing and pressure accounting remain independent for the reference and each listener. Returning or raising ends the reuse scope.
 
 ## Native execution boundary
 

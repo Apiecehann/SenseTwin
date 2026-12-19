@@ -47,6 +47,18 @@ def _stage_slide_fields(self, state):
     )
 
 
+def _slider_stock(obs, smooth_patch, moving_material):
+    """Keep the lazy material lookup free of a cycle through contact state."""
+    def resolve():
+        if smooth_patch and obs.source_body_material:
+            stock = material_name(obs.source_body_material)
+            if stock:
+                return resolve_si_material(stock)
+        return moving_material
+
+    return resolve
+
+
 def _stage_slide_render(self, state):
     """Render the slide and rail work share."""
     state.slide_kd = (
@@ -64,10 +76,8 @@ def _stage_slide_render(self, state):
     state.mov_mat = state.moving.material_prior if (state.moving.material_prior is not None and state.moving.material_prior.name == state.moving.material) else resolve_si_material(state.moving.material)
     state.surf_mat = state.surface.material_prior if (state.surface.material_prior is not None and state.surface.material_prior.name == state.surface.material) else resolve_si_material(state.surface.material)
     state.fixture_mass = math.inf if state.obs.scene_bodies.get("support", {}).get("kinematic") else 0.
-    def slider_stock():
-        stock = material_name(state.obs.source_body_material) if state.smooth_patch and state.obs.source_body_material else None
-        return resolve_si_material(stock) if stock else state.mov_mat
-    state.slider_stock = slider_stock
+    state.slider_stock = _slider_stock(
+        state.obs, state.smooth_patch, state.mov_mat)
     if state.is_seam_cross:
         if len(state.obs.seam_fraction_48k) == state.n:
             state.seam_before = 1.-state.obs.seam_fraction_48k
