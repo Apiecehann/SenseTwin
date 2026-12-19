@@ -1,11 +1,38 @@
 """Work on body zero relative to body one at a shared contact point."""
 
+from dataclasses import dataclass
+
 import numpy as np
+
+
+@dataclass(frozen=True)
+class ContactPointEvent:
+    """Producer binding for one validated clock increment."""
+
+    source_id: str
+    segment_id: str
+    world: int
+    shapes: tuple[int, int]
+    start_s: float
+    points: dict[str, np.ndarray]
+
+
+def impulse_work_j(points):
+    """Partition discrete work using common frozen contact arms."""
+    midpoint = dict(points)
+    for name in ("relative_velocity_m_s", "relative_angular_velocity_rad_s"):
+        before = points[name].astype(np.float64)
+        after = points.get("post_" + name)
+        if after is None or after.shape != before.shape:
+            raise ValueError(f"missing or misaligned post_{name}")
+        midpoint[name] = (before + after) * 0.5
+    return signed_work_j(midpoint)
 
 
 def signed_work_j(points):
     """Return normal, sliding, rolling and spin work per validated point.
 
+    Pre-step motion alone gives only a first-order estimate.
     Both relative velocities are body zero minus body one. Torque is a
     free couple at point_world_m. All vectors use the world frame.
     """

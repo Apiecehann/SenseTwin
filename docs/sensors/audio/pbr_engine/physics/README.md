@@ -348,3 +348,18 @@ Incoming: render compiles plans from an observation, including measured preload 
 - [Contact groups](contact_groups.md)
 - [Scene definitions](scene_definitions.md)
 - [Render](../render/README.md)
+
+## Discrete friction work
+
+Under frozen mass, geometry and contact Jacobians, pairing every impulse with the same endpoint mean velocity partitions the kinetic energy change among simultaneous loads. External loads also receive a share. The contact share alone need not equal the full change. With changing frames or unobserved intermediate trajectories this formula gives no exact kinetic energy guarantee.
+
+```mermaid
+flowchart LR
+    P[Core signed point work] --> S[Sum simultaneous friction channels]
+    P --> N[Net normal return]
+    N --> C[Debit returns without spending compression]
+    S --> C
+    C --> R[Render prefix constraint]
+```
+
+The isolated friction event has no initial stored energy or external funding. Returned work reduces its remaining allowance. An unexplained deficit fails the event.

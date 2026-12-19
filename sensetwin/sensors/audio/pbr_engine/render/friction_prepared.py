@@ -166,6 +166,9 @@ def _require_structural(enabled: bool) -> None:
 
 
 def _prepare_energy(renderer, obs, prepared):
+    if getattr(obs, "contact_points", None) is not None:
+        from .point_energy import prepare_point_energy
+        return prepare_point_energy(renderer, obs, prepared)
     from .friction_impacts import prepare_friction_impacts
     from .modal_energy import (
         energy_contribution_totals, merge_energy_metadata, modal_energy_totals,

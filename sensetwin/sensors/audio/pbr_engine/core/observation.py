@@ -1,4 +1,4 @@
-"""Causal observation payload produced by extraction and consumed by physics."""
+"""Causal observations from extraction for physics."""
 from __future__ import annotations
 
 import math
@@ -8,7 +8,10 @@ from dataclasses import dataclass, field
 
 from .acoustic_frame import AcousticFrame
 from .contact_record import ContactRecord
-from .friction_source import ContinuousFrictionSource, validate_friction_sources
+from .contact_work import ContactPointEvent
+from .friction_source import (
+    ContinuousFrictionSource, validate_friction_sources,
+)
 from .observation_validation import (
     validate_observation_contact,
 )
@@ -244,7 +247,10 @@ class CausalSceneObservation:
     # Independent pair sources; absence preserves all legacy scalar channels.
     friction_sources: tuple[ContinuousFrictionSource, ...] = ()
     contact_mu_source: str = ""
+    contact_points: ContactPointEvent | None = None
 
     def __post_init__(self) -> None:
         validate_friction_sources(self.friction_sources)
+        if self.contact_points is not None and len(self.friction_sources) != 1:
+            raise ValueError("contact points require one friction segment")
         validate_observation_contact(self)

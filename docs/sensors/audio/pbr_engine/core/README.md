@@ -121,3 +121,15 @@ Incoming: every engine module and the audio automatic-contact producer. Outgoing
 - [Measured contact preload](contact_force.md)
 - [Contact and modal formulas](physics.md)
 - [Extraction](../extraction/README.md) · [Physics](../physics/README.md) · [Render](../render/README.md)
+
+## Discrete point evidence
+
+The pre-step velocity paired with solved impulse measures first-order work only. An isolated unit mass brought from unit speed to rest illustrates the distinction. The pre-step product is −1 J while kinetic energy changes by −0.5 J. For the [physics constraint](../physics/README.md#discrete-friction-work), the producer binds a validated clock increment to one source segment and one world and shape pair. It must additionally supply both end velocities at the same frozen contact arms in the same world frame.
+
+```mermaid
+flowchart LR
+    P[Pre and post relative motions] --> M[Endpoint mean]
+    M --> W[Signed impulse work per channel]
+    I[Solved wrench and step duration] --> W
+    W --> F[Physics]
+```

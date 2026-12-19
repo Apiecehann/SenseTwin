@@ -551,3 +551,19 @@ Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts
 - [Rendering physics](physics.md)
 - [Contact groups](../physics/contact_groups.md)
 - [Regression baseline](../regression.md)
+
+## Point-constrained bilateral friction
+
+A point-bound observation admits one isolated friction segment from rest, with sample-aligned physics steps and no separate impact or texture output. The producer owns the binding of the physical shape pair to that segment. Each completed, unpublished physics step receives its [physics allowance](../physics/README.md#discrete-friction-work) atomically. Every audio prefix within that step must fit the current cumulative allowance across both bodies. The timing of work within a physics step remains unknown.
+
+```mermaid
+flowchart LR
+    F[Unmodified bilateral drive] --> A[Native work checkpoints]
+    A --> S[Sum both banks at each boundary]
+    P[Point work prefixes] --> C{All prefixes feasible?}
+    S --> C
+    C -->|Yes| R[Freeze drive for shared readout]
+    C -->|No| X[Reject unpublished candidate]
+```
+
+The full fixed drive is the sole candidate. Failure leaves the prior state untouched. Missing endpoint motion, ambiguous ownership and carried vibration are unsupported. Existing observations without a point binding retain their legacy allowance path.
