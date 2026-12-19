@@ -55,9 +55,11 @@ flowchart LR
     W --> T[Retain packets with pending waves]
 ```
 
-`point_wrench.py` uses the opening component placement for a tracked trial. The force and couple share the same measured orientation and port origin throughout the solve. The closing placement contributes to propagation and continuity.
+`point_wrench.py` uses the opening component placement for a tracked trial. The closing placement contributes to propagation and continuity.
 
-The renderer keeps a bounded cache of immutable modal inertia records. A change to the element or its named boundary ports requires a matching entry. The current assembly supplies the mode shapes even on a cache hit.
+`plate_pickup.py` evaluates [automatic point loads](../physics/contact_groups.md#coordinate-frames) in the plate frame. Only the physical rectangular point map’s bending contribution changes. The force retains its measured lever arm and a free couple acts on rigid rotations. The same projection maps force into the bank and motion back to the point for work. Authored patch trials and calibrated flat or weighted pickups keep their declared maps.
+
+The renderer keeps a bounded cache of immutable modal inertia records and plate mode orders. A change to the element or its named boundary ports requires a matching entry. The current assembly supplies the mode shapes even on a cache hit.
 
 ```mermaid
 flowchart LR
@@ -67,7 +69,9 @@ flowchart LR
     A[Local mechanical assembly] --> C
     C --> G
     A --> G
-    G --> L[Project frozen point wrench]
+    G --> B[Evaluate bending at each measured position]
+    B --> L[Project frozen point wrench]
+    G --> L
     L --> V[Verify modal work]
     V --> R[Receive accepted emissions]
     T[Component and listener tracks] --> R

@@ -18,6 +18,7 @@ from ..physics.graph.traction import (
     rotate_traction_map,
 )
 from ..physics.posed_geometry import _rotate
+from .plate_pickup import bending_basis, sampler
 from .shared_work import Drive
 
 
@@ -57,13 +58,18 @@ def _ports(point, row, registry):
 @lru_cache(maxsize=64)
 def _inertia(element, named):
     """Keep only the immutable records from the component build."""
-    return build_component(element, named).modal_inertia
+    component = build_component(element, named)
+    return component.modal_inertia, bending_basis(element, component)
 
 
-def _angular_rows(compiled, element, index):
-    """Rigid rotations dual to the tilt and twist in rigid_traction_columns."""
+def _metadata(compiled, element):
     named = boundary_names(compiled.spec)
-    inertia = _inertia(element, named.get(element.id, frozenset()))
+    return _inertia(element, named.get(element.id, frozenset()))
+
+
+def _angular_rows(compiled, element, index, metadata=None):
+    """Rigid rotations dual to the tilt and twist in rigid_traction_columns."""
+    inertia, _ = metadata or _metadata(compiled, element)
     rows = compiled.radiation_source.blocks[index]
     if not element.vector_traction or len(rows) != len(inertia):
         raise ValueError("missing rigid vector coordinates")
@@ -76,6 +82,10 @@ def _angular_rows(compiled, element, index):
 
 
 def _port(compiled, ref, motion=None):
+    return _resolve(compiled, ref, motion)[0]
+
+
+def _resolve(compiled, ref, motion):
     mapping = assembly_traction_map(compiled, ref)
     local = assembly_traction_frame(compiled, ref)
     name, port_id = split_port_ref(ref)
@@ -83,22 +93,28 @@ def _port(compiled, ref, motion=None):
     index = next(i for i, e in enumerate(elements) if e.id == name)
     element = elements[index]
     port = next(p for p in element.ports if p.id == port_id)
-    angular = _angular_rows(compiled, element, index)
-    if motion is not None:
-        return _tracked(motion, element, port, mapping, angular, local)
-    group = channel_frame(port_group_normal(port), port_group_direction(port))
-    return (port_group_position(port), rotate_traction_map(mapping, group),
-            rotate_traction_map(angular, group @ local.T))
+    metadata = _metadata(compiled, element)
+    angular = _angular_rows(compiled, element, index, metadata)
+    origin, axes = _placement(motion, element, port)
+    rotation = axes @ local.T
+    base = (origin, rotate_traction_map(mapping, axes),
+            rotate_traction_map(angular, rotation))
+    rows = compiled.radiation_source.blocks[index]
+    sample = sampler(element, port, rows, metadata, axes, rotation)
+    return base, sample
 
 
-def _tracked(motion, element, port, mapping, angular, local):
+def _placement(motion, element, port):
+    if motion is None:
+        axes = channel_frame(port_group_normal(port),
+                             port_group_direction(port))
+        return port_group_position(port), axes
     pose = np.asarray(motion.sources[element.id][0])
     rotation = _rotate(np.eye(3), pose[3:]).T
     offset = np.subtract(port.position, element.face_position)
     origin = pose[:3] + rotation @ offset
     axes = rotation @ channel_frame(port.normal, port.direction)
-    return (origin, rotate_traction_map(mapping, axes),
-            rotate_traction_map(angular, axes @ local.T))
+    return origin, axes
 
 
 def _rotation(frame):
@@ -164,14 +180,22 @@ def _shift(projection, wrench, axis, initial, terminal):
         yield from -b.friction[:, 0] * dq
 
 
-def _side(world, ref, banks, ports, motion):
+def _side(world, ref, banks, ports, motion, position=None):
     identity = world, _member(ref)
     if identity not in banks:
         raise ValueError("missing member bank")
     key, compiled = banks[identity]
     if (key, ref) not in ports:
-        ports[key, ref] = _port(compiled, ref, motion)
-    return key, ports[key, ref]
+        ports[key, ref] = _resolve(compiled, ref, motion)
+    base, sample = ports[key, ref]
+    return key, _located(base, sample, position)
+
+
+def _located(base, sample, position):
+    if sample is None or position is None:
+        return base
+    origin, linear, angular = base
+    return origin, linear + sample(np.subtract(position, origin)), angular
 
 
 def projection(point, data, row, scene, banks, ports):
@@ -185,6 +209,7 @@ def paired_projection(point, data, refs, scene, banks, ports):
     position = scene.frame.point(data["point_world_m"][point.ordinal])
     sides = []
     for ref in refs:
-        sides.append(_side(point.world, ref, banks, ports, scene.motion))
+        sides.append(_side(point.world, ref, banks, ports, scene.motion,
+                           position))
     return Projection(point, np.asarray(position),
                       normal / np.linalg.norm(normal), rotation, tuple(sides))

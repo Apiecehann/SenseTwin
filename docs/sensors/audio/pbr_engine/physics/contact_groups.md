@@ -138,6 +138,17 @@ Manual declarations are reserved for hardcoded glue, weld and bolt joints. They 
 
 ### Coordinate frames
 
+For detached automatic point trials, a named port identifies the member and the traction frame. On a rectangular plate with physical point coupling, the measured force location determines bending participation. Several simultaneous points can share a port and excite different modes. Each contributes its own force and moment without implying a contact area or a persistent support.
+
+```mermaid
+flowchart LR
+    A[Measured force location] --> B[Opening plate frame]
+    B --> C[Analytic bending shapes]
+    A --> D[Rigid lever arm from port]
+    C & D --> E[Reciprocal point projection]
+    E --> F[Shared modal work]
+```
+
 The observation carries one optional rigid `AcousticFrame` from the capture policy. Its origin is a world-space point and its orthonormal rotation maps world vectors into group coordinates; there is no scale or shear. An absent frame means identity. Automatic application round-trips this frame through the versioned artifact manifest and attaches it to the observation without changing its origin or rotation.
 
 ```mermaid
