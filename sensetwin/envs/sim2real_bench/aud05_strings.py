@@ -18,7 +18,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.string_pick import Pick
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+    Shaft,
     StringRecorder,
+    shaft_rate,
 )
 
 from .aud05_sensing import endpoint, node_frame
@@ -86,9 +88,8 @@ class Drive:
         self.tip, self.zero = endpoint(ctx, self.frame)
         self.recorder = data.recorder(self.tip)
         self.nut = np.zeros(len(data.strings))
-        self.rate = np.zeros_like(self.nut)
-        compliance = wire.length_m / wire.axial_rigidity_n
-        self.rate[data.pick.string] = compliance * data.tension_n_rad
+        self.rate = shaft_rate(data.strings, data.pick, data.tension_n_rad)
+        self.angles = [self.zero]
         self.stride = None
 
     def advance(self, ctx, time_s):
@@ -104,11 +105,15 @@ class Drive:
             np.linspace(self.tip, tip, count + 1)[1:],
         )
         self.stride = count
+        self.angles.append(angle)
         self.nut, self.tip = nut, tip
         return block
 
     def finish(self, expected_samples):
-        return self.recorder.finish(expected_samples)
+        model = self.calibration
+        shaft = Shaft(model.reference, model.tension_n_rad,
+                      np.asarray(self.angles, dtype=float), self.stride)
+        return self.recorder.finish(expected_samples, shaft=shaft)
 
 
 def bind_strings(ctx, calibration, publish):

@@ -32,6 +32,18 @@ Each pressure column is one receiver in pascals. The field is a readout of energ
 
 ## Episode evidence
 
+```mermaid
+flowchart LR
+    Shaft[Optional shaft calibration and angle history] --> Wind[Wind the picked string]
+    Model[Settled string properties] --> Wind
+    Wind --> Interpolate[Interpolate between shaft observations]
+    Interpolate --> Compare[Require identical take-up]
+    Archive[Recorded nut endpoints] --> Compare
+    Compare --> Replay[Replay at any block size]
+```
+
+For a shaft-driven session the archive includes the calibration reference, tension sensitivity, settled angle and each subsequent angle at the fixed drive cadence. Restore uses the picked string's axial compliance to reproduce every nut endpoint, including zero motion of passive strings. Generic sessions can still supply endpoint trajectories directly. A caller requiring shaft provenance must supply the expected calibration on restore.
+
 `string_archive.py` wraps the session to capture raw endpoints and the initial model. Sample zero means mechanical rest at the supplied preload, the initial unloaded tip, supplied cavity coordinates and an empty exterior field. Evidence retains the string properties, pick, dry body, signed coupling, cavity modes, exterior calibration, loss references and path lengths in their original order. Replaying a prefix reconstructs pending arrivals and stored energy at a later boundary.
 
 Keep the digest and expected interval count with the enclosing episode. Restore checks both before replay and rejects incomplete, unsupported or ambiguous records. The digest detects changes only when the caller retains a trusted copy. The archive stores inputs at solver precision and does not depend on saved output pressure or the original block boundaries.

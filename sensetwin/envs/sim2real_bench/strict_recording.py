@@ -42,8 +42,13 @@ class Recording:
         return self.strings(samples)
 
     def strings(self, samples):
-        require(0 < self.tension_n_rad < np.inf, "invalid shaft gain")
-        session, nuts, tips = restore(self.payload, self.digest, samples)
+        gain = self.tension_n_rad
+        require(np.asarray(gain).dtype.kind in "iuf", "invalid shaft gain")
+        require(np.ndim(gain) == 0, "invalid shaft gain")
+        session, nuts, tips = restore(
+            self.payload, self.digest, samples,
+            calibration=(self.reference, gain),
+        )
         for start in range(0, samples, WIDTH):
             segment = slice(start, start + WIDTH)
             trial = session.render(start, nuts[segment], tips[segment])

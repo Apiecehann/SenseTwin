@@ -1,6 +1,8 @@
 """Scripted capture, publication and replay on a CPU instrument."""
 
 from dataclasses import replace
+from hashlib import sha256
+from io import BytesIO
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -104,8 +106,56 @@ def test_round_trip(recording, tmp_path):
     strict_audio.save(recording, path)
     restored = replay(path)
     assert restored.payload == recording.payload
+    assert restored.reference == recording.reference
+    assert restored.tension_n_rad == recording.tension_n_rad
     np.testing.assert_array_equal(restored.pressure, recording.pressure)
     np.testing.assert_array_equal(restored.patches, recording.patches)
+
+
+@pytest.mark.parametrize("change", [
+    dict(reference="another instrument"),
+    dict(tension_n_rad=2.01),
+])
+def test_changed_calibration(recording, change, tmp_path):
+    path = tmp_path / "mismatch.npz"
+    with pytest.raises(ValueError, match="shaft calibration mismatch"):
+        replace(recording, **change).save(path)
+    assert not path.exists()
+
+
+@pytest.fixture
+def model_data(recording):
+    with np.load(BytesIO(recording.payload), allow_pickle=False) as model:
+        return dict(model)
+
+
+def repack(recording, data):
+    stream = BytesIO()
+    np.savez(stream, **data)
+    payload = stream.getvalue()
+    digest = sha256(payload).hexdigest()
+    return replace(recording, payload=payload, digest=digest)
+
+
+def test_changed_shaft(recording, model_data):
+    angles = model_data["shaft.angles_rad"]
+    np.testing.assert_array_equal(angles, [.02, *(.02 * np.arange(1, 9))])
+    angles[0] += .001
+    with pytest.raises(ValueError, match="shaft drive mismatch"):
+        repack(recording, model_data).verify()
+
+
+def test_changed_gain(recording, model_data):
+    model_data["shaft.tension_n_rad"] = 3.
+    recording = replace(recording, tension_n_rad=3.)
+    with pytest.raises(ValueError, match="shaft drive mismatch"):
+        repack(recording, model_data).verify()
+
+
+def test_missing_shaft(recording, model_data):
+    del model_data["shaft.angles_rad"]
+    with pytest.raises(ValueError, match="invalid string evidence"):
+        repack(recording, model_data).verify()
 
 
 def test_reject_disagreement(recording, tmp_path):
