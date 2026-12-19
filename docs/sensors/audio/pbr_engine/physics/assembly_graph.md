@@ -86,7 +86,7 @@ Both bases assume homogeneous stationary air and rigid boundaries away from the 
 
 ## Time-domain string and bridge model
 
-The [physics module](README.md) also provides a small offline nonlinear solver. `string_mesh.py` constructs the mechanical system, `string_pick.py` evaluates compliant contact and `string_bridge.py` advances the coupled state. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.
+The [physics module](README.md) provides a nonlinear solver for individual steps and [causal rendering](../render/strings.md). `string_mesh.py` constructs the mechanical system, `string_pick.py` evaluates compliant contact and `string_bridge.py` advances the coupled state, reporting mean structural velocity and interval work. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.
 
 ```mermaid
 flowchart LR
