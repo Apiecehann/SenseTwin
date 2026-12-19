@@ -84,6 +84,27 @@ The arrows to wall, aperture and exterior dynamics describe the caller's couplin
 
 Both bases assume homogeneous stationary air and rigid boundaries away from the driven patches. The box uses [rigid-wall separation](https://jontalle.web.engr.illinois.edu/uploads/473.F18/Lectures/Chapter_9.pdf). The mesh uses the [Helmholtz weak form](https://docs.fenicsproject.org/dolfinx/v0.1.0/python/demos/helmholtz2D/demo_helmholtz_2d.py.html) with consistent mass. Supply a valid non-overlapping mesh of one connected interior. Check mesh and modal convergence over the required band before using the result. The dense mesh eigensolve is intended for small offline models.
 
+## Time-domain string and bridge model
+
+The [physics module](README.md) also provides a small offline nonlinear solver. `string_mesh.py` constructs the mechanical system, `string_pick.py` evaluates compliant contact and `string_bridge.py` advances the coupled state. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.
+
+```mermaid
+flowchart LR
+  Handle[Prescribed pick trajectory] -->|work| Tip[Compliant rounded tip]
+  Tip <-->|force and motion| Node[Interior material node]
+  Peg[Prescribed axial take-up] -->|work| Strings[Prestressed stiff strings]
+  Node <--> Strings
+  Strings <-->|bridge displacement and reaction| Body[Shared structural modes]
+  Body <-->|inward speed and force| Inside[Interior pressure]
+  Body <-->|outward speed and force| Outside[Exterior radiation]
+```
+
+Use a common local frame per string with axial motion first. The nut moves away from the bridge for positive take-up. Both end nodes are massless and freely rotating. Interior lumped masses support axial motion and two transverse polarizations. Each span adds half the squared transverse slope to the axial strain. The static bridge preload is balanced by the support. Tuning work includes that preload. This small-strain approximation couples axial and transverse motion through stretching, alongside linear bending and viscous losses. See [Bilbao et al. on coupled string motion](https://www.pure.ed.ac.uk/ws/portalfiles/portal/296060635/Bilbao2022ENOC2022PianoString.pdf). Torsion is outside this model without rotational inertia and torque coupling evidence.
+
+Prescribe the unloaded tip centre relative to one undeformed interior node. Use the combined contact radius and effective normal stiffness from pick compliance. The one-sided spring represents flexure, with regularized sliding friction along the contact tangent. This reduces [plectrum bending and sliding](https://dafx10.iem.at/papers/PerngSmithRossing_DAFx10_P93.pdf) to one localized contact. Resolve the pass around the node with small steps. Long sweeps along the string and sharp edge snagging require a distributed model. Separation removes the force without adding a release impulse. Start separated and supply continuous positions at every step.
+
+An implicit midpoint solve uses discrete potential differences for stretching and contact. Apply the same port map to mean velocity and its transpose to reaction force. Opposite traces represent the two sides of an opening. Interval boundary work balances changes in mechanical storage including pick flexure, mechanical and sliding loss, and signed work delivered to each acoustic state. Check mesh and time convergence in the intended band. Reject slack strings and unresolved steps. Refine the timestep when the nonlinear iteration fails.
+
 ## Elements are reduced models, not meshes
 
 An element contributes generalized coordinates with a mass matrix, a stiffness matrix, a structural loss factor and port maps. A port map is the element's normalized motion at that port, so a junction never needs a mesh node.
