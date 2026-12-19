@@ -98,13 +98,16 @@ class StreamingApplyTransformer:
             return next(observations, None)
         return pending
 
-    def _apply(self, window, observed):
+    def _apply(self, window, observed, audible=None):
         from .automatic_contact_apply import _objects
-        self._stop = window.stop_sample
         observation = observed.observation
         objects = _objects(observation)
         batches = self._core_batches(window)
-        self._stop_s = window.stop_sample * batches[0].duration_s
+        offset, self._stop_s = sample_times(batches)
+        if audible is None:
+            offset = window_offset(observed)
+            self._stop_s = window.stop_sample * batches[0].duration_s
+            audible = self._audible(window, batches, observed)
         registry = resolve_registry(self.contact_reader.cfg, batches)
         policy = self.contact_reader.manifest["policy"]
         ports = AutomaticContactPortContext(objects, policy)
@@ -125,14 +128,8 @@ class StreamingApplyTransformer:
                           for record in events.records
                           if record.payload["kind"] == "impact")
         acoustics = replace(acoustics, strikes=generated)
-        offset = window_offset(observed)
         authored = shift_events(observation.events, offset)
         merged = _merge_events(authored, generated)
-        if self._audio_origin is None:
-            self._audio_origin = audio_origin(window, batches, observed)
-        audible = audio_window(
-            window, batches, observed, self._audio_origin)
-        audible = self._clip_audible(audible, observed)
         chunks = self._chunks(audible, batches, acoustics)
         self._metrics(events.records, chunks, acoustics)
         changed = self._observation(
@@ -144,7 +141,10 @@ class StreamingApplyTransformer:
             audible.pre_roll_start_sample, audible.tail_stop_sample,
             changed, merged, chunks, window, window.batches,
             acoustics.diagnostics, dict(self.metrics))
-    def _clip_audible(self, window, observed):
+    def _audible(self, window, batches, observed):
+        if self._audio_origin is None:
+            self._audio_origin = audio_origin(window, batches, observed)
+        window = audio_window(window, batches, observed, self._audio_origin)
         stop = min(window.stop_sample, observed.stop_sample)
         tail = min(window.tail_stop_sample, observed.stop_sample)
         return replace(window, stop_sample=stop, tail_stop_sample=tail)
@@ -290,6 +290,6 @@ def _row_groups(rows):
 def _partition_record(record, start, stop, current, pending):
     time_s = record.time_s
     if time_s < start - 1.e-12:
-        return
+        raise ValueError("contact confirmation predates unpublished audio")
     target = pending if time_s >= stop - 1.e-12 else current
     target.append(record)

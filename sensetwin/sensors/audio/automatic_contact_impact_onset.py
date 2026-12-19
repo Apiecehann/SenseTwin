@@ -77,17 +77,28 @@ def _missing_macro_evidence(candidate, policy):
             < policy.impact_closing_speed_m_s)
 
 
-def pending_macro_candidate(row, candidates, policy):
+def pending_macro_candidate(row, current, policy):
     """Complete one retained onset from a later same-macro shape-pair run."""
     first = next((item for item in row.impact_candidates
                   if awaiting_macro_evidence(item, policy)), None)
     if first is None or first.macro_release_s is None:
         return None
-    later = next((item for item in candidates
+    later = next((item for item in current.impact_candidates
                   if item.shape_pair == first.shape_pair
                   and item.first_contact_s <= first.macro_release_s + 1e-12),
                  None)
-    return None if later is None else _merge_macro_evidence(first, later)
+    if later is None:
+        return None
+    confirmed = _confirmation_time(first, later, current, policy)
+    return replace(_merge_macro_evidence(first, later), confirmed_s=confirmed)
+
+
+def _confirmation_time(first, later, current, policy):
+    dt = current.occupancy.substep_dt
+    available = qualification_impulse_ns(first) + later.rise_impulse_ns
+    if available < policy.impact_normal_impulse_ns:
+        return current.start_s + current.last_offset * dt
+    return later.first_contact_s + max(0.0, later.rise_duration_s - dt)
 
 
 def _merge_macro_evidence(first, later):
@@ -157,3 +168,10 @@ def flush_pending(detector):
             batch = SimpleNamespace(sample_index=pending.sample_index)
             detector._push(state, pending.row, batch)
             state.pending = None
+
+
+def push_confirmation(row, batch):
+    """A final flush has no later capture clock."""
+    if not hasattr(batch, "duration_s"):
+        return row.first_contact_s
+    return max(row.first_contact_s, batch.time_s - batch.duration_s)

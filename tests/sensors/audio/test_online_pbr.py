@@ -102,3 +102,30 @@ def test_episode_origin_does_not_mutate_saved_substeps():
     np.testing.assert_allclose(local.substep_forces["substep_time_s"],
                                [0.004, 0.005])
     np.testing.assert_allclose(times, [10.004, 10.005])
+
+
+def _unequal_intervals(delay):
+    import time
+
+    patches = []
+    sensor = SimpleNamespace(
+        cfg=SimpleNamespace(n_mels=64, n_frames=16),
+        publish_pressure_features=patches.append)
+    client = OnlinePBR(Observer(), (sensor, sensor), 0, Renderer())
+    elapsed = 0.0
+    widths = []
+    for i, samples in enumerate((480.3, 240.3, 720.3)):
+        dt = samples / 48000
+        elapsed += dt
+        row = batch(i, time_s=elapsed, duration=dt)
+        row.shape_labels = dict(enumerate(row.shape_labels))
+        time.sleep(delay)
+        widths.append(client.advance(row).shape[-1])
+    assert widths == [480, 241, 720]
+    assert client.session.position == 1441
+    return patches
+
+
+def test_unequal_intervals_ignore_wall_clock_delay():
+    np.testing.assert_array_equal(
+        _unequal_intervals(0.0), _unequal_intervals(0.01))

@@ -10,7 +10,8 @@ from .automatic_contact_impact_diagnostics import (
 from .automatic_contact_impact_evidence import qualifies, strike_event
 from .automatic_contact_impact_onset import (
     ImpactPairState, ImpactPending, awaiting_capture_candidate, flush_pending,
-    pending_macro_candidate, pending_motion, retained_row, row_release)
+    pending_macro_candidate, pending_motion, push_confirmation, retained_row,
+    row_release)
 from .automatic_contact_impact_motion import (
     MotionView, batch_motion, has_contact, known_motion, member_roles,
     momentum_matches, pair_motion, pair_roles, telemetry,
@@ -34,7 +35,6 @@ class MotionImpactDetector:
         self.port_context = port_context
         self.states = {}
         self._world = None
-        self.previous_poses = None
         self.motion_initialized = motion_initialized
         self.diagnostics = ImpactStreamDiagnostics()
         self._recent = deque(maxlen=DIAGNOSTIC_CAPACITY)
@@ -57,7 +57,10 @@ class MotionImpactDetector:
         self._expire(batch.time_s, present)
         for row in mapping.rows + witnesses:
             self._observe(row, motion, batch)
-        for source_id in set(self.states) - present:
+        self._observe_absences(present, batch)
+
+    def _observe_absences(self, present, batch):
+        for source_id in self.states.keys() - present:
             self._absent(source_id, batch)
 
     def finalize(self):
@@ -125,16 +128,16 @@ class MotionImpactDetector:
 
     def _scan_candidates(self, state, row, candidates, motion, batch):
         if state.onset_row is not None:
-            self._pending_impact(state, candidates, motion, batch)
+            self._pending_impact(state, row, motion, batch)
         for candidate in candidates:
             self._candidate(state, row, candidate, motion, batch)
             self._macro_release(state, candidate, batch)
 
-    def _pending_impact(self, state, candidates, motion, batch):
+    def _pending_impact(self, state, row, motion, batch):
         if not getattr(state.onset_row, "impact_candidates", ()):
             return
         candidate = pending_macro_candidate(
-            state.onset_row, candidates, self.policy)
+            state.onset_row, row, self.policy)
         if candidate is None:
             self._push(state, state.onset_row, batch)
             return
@@ -168,19 +171,15 @@ class MotionImpactDetector:
             self._push(state, row, batch)
 
     def _gated_candidate(self, state, row, candidate, motion, batch):
-        moving = pair_motion(row, motion)
-        if motion is None or not moving:
-            if state.onset_row is None:
-                self._defer(state, row, motion, self._sample(batch), candidate)
+        if not pair_motion(row, motion):
             self._reject("motion", row.source_id)
             self._push(state, row, batch)
-            return False
+            return
         if not momentum_matches(candidate, row, motion, batch.duration_s):
             self._reject("momentum_residual", row.source_id)
             self._push(state, row, batch)
-            return False
+            return
         self._emit_impact(state, row, candidate, motion, batch)
-        return True
 
     def _emit_impact(self, state, row, candidate, motion, batch):
         state.latch = "impact"
@@ -189,11 +188,13 @@ class MotionImpactDetector:
         payload = {"kind": "impact", "source_id": row.source_id,
                    "event": strike_event(candidate, row),
                    "telemetry": telemetry(row, motion)}
+        if candidate.confirmed_s is not None:
+            payload["confirmed_s"] = candidate.confirmed_s
         self._write(batch, candidate.first_contact_s, payload)
         self._note("impact", row.source_id)
 
     def _defer(self, state, row, motion, sample_index, candidate=None):
-        if motion is None or not pair_motion(row, motion):
+        if not pair_motion(row, motion):
             return
         if known_motion(motion.motion):
             row = retained_row(row, candidate)
@@ -209,6 +210,7 @@ class MotionImpactDetector:
         self._bump("push_onsets")
         payload = {"kind": "push_onset", "source_id": row.source_id,
                    "port_a": row.port_a, "port_b": row.port_b}
+        payload["confirmed_s"] = push_confirmation(row, batch)
         self._write(batch, row.first_contact_s, payload)
         self._note("push_onset", row.source_id)
 
@@ -216,21 +218,20 @@ class MotionImpactDetector:
         if state.onset_row is not None and has_contact(state.onset_row):
             self._push(state, row, batch)
             return
-        if pair_motion(row, motion):
-            if state.latch != "impact":
-                self._defer(state, row, motion, self._sample(batch))
+        self._motion_only(state, row, motion, batch)
+
+    def _motion_only(self, state, row, motion, batch):
+        if not pair_motion(row, motion):
+            self._push(state, row, batch)
             return
-        self._push(state, row, batch)
+        if state.latch != "impact":
+            self._defer(state, row, motion, self._sample(batch))
 
     def _macro_release(self, state, candidate, batch):
         release = candidate.macro_release_s
         if release is None or release > batch.time_s:
             return
-        state.latch = None
-        state.release_s = None
-        state.last_release_s = release
-        state.pending = None
-        state.onset_row = None
+        state.reset(release)
 
     def _release(self, state, row, batch):
         if row.last_offset + 1 >= row.substep_count:
@@ -248,10 +249,7 @@ class MotionImpactDetector:
     def _expire_state(self, state, time_s):
         if state.release_s is None or time_s < state.release_s:
             return
-        state.last_release_s = state.release_s
-        state.latch = None
-        state.release_s = None
-        state.pending = None
+        state.reset(state.release_s)
 
     def _absent(self, source_id, batch):
         state = self.states[source_id]
@@ -259,8 +257,10 @@ class MotionImpactDetector:
             self._push(state, state.pending.row, batch)
             state.pending = None
             return
-        if state.latch is None:
-            return
+        if state.latch is not None:
+            self._mark_absent(state, batch)
+
+    def _mark_absent(self, state, batch):
         start = batch.time_s - batch.duration_s
         if state.absent_since is None:
             state.absent_since = start

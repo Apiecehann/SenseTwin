@@ -120,10 +120,24 @@ def _event_pair(event):
     return tuple(sorted((contact.port_a, contact.port_b)))
 
 
+def _commit_record(record):
+    from dataclasses import replace
+    from .automatic_contact_window_clock import shift_event
+
+    confirmed = record.payload.get("confirmed_s")
+    if confirmed is None:
+        return record
+    payload = dict(record.payload, onset_s=record.time_s)
+    if "event" in payload:
+        delta = confirmed - record.time_s
+        payload["event"] = shift_event(payload["event"], delta)
+    return replace(record, time_s=confirmed, payload=payload)
+
+
 class WindowEvents:
     def __init__(self):
         self.records = []
 
     def append(self, record):
         if record.payload["kind"] in ("impact", "push_onset"):
-            self.records.append(record)
+            self.records.append(_commit_record(record))

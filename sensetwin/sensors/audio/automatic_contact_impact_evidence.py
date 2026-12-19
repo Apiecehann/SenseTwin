@@ -63,6 +63,7 @@ class ImpactCandidate:
     qualification_impulse_ns: float | None = None
     qualification_peak_force_n: float | None = None
     closing_speed_source: str = ""
+    confirmed_s: float | None = None
 
     @property
     def impulse_ns(self):

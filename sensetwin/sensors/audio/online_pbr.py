@@ -149,6 +149,7 @@ class ContactIntervals:
         self.index = 0
         self.origin = None
         self.start = 0
+        self.elapsed = 0.0
 
     def apply(self, batch, scene):
         i = self.index
@@ -156,7 +157,8 @@ class ContactIntervals:
             raise ValueError("nonconsecutive online contact evidence")
         batch = self._local_batch(batch)
         dt = batch.duration_s
-        stop = round((i + 1) * dt * SR)
+        elapsed = self.elapsed + dt
+        stop = round(elapsed * SR)
         if abs(batch.time_s * SR - stop) > 0.5:
             raise ValueError("contact clock disagrees with online audio")
         observation = scene(dt, self.start, stop)
@@ -167,7 +169,11 @@ class ContactIntervals:
         window = ContactWindow(i, i + 1, i, i + 1, (batch,), i)
         # A single increment never includes the preceding carry batch.
         self.transformer.first = True
-        applied = self.transformer._apply(window, observed)
+        audible = replace(
+            window, start_sample=self.start, stop_sample=stop,
+            pre_roll_start_sample=self.start, tail_stop_sample=stop)
+        applied = self.transformer._apply(window, observed, audible)
+        self.elapsed = elapsed
         self.index += 1
         self.start = stop
         return applied

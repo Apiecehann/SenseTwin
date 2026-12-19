@@ -157,3 +157,63 @@ def _audit_record(record):
     return {"kind": "event", "time_s": record.time_s,
             "payload": {**record.payload,
                         "event": asdict(record.payload["event"])}}
+
+
+def _confirmed_captures(first_step, rise):
+    from tests.sensors.audio.automatic_contact_v4_fixtures import capture
+    from tests.sensors.audio.test_automatic_contact_macro_strength import (
+        _strength_pair,
+    )
+    from tests.sensors.audio.test_automatic_contact_v5_motion_impacts import (
+        motion_record,
+    )
+    first = capture(0, member_motion=motion_record(0.0))
+    rows = (first, *_strength_pair(later_first=first_step))
+    rows[-1].pair_impact_runs[0].rise_normal_impulse_ns = rise
+    rows[-1].pair_impact_runs[0].first_positive_normal_impulse_ns = rise
+    for row in rows:
+        row.shape_labels = dict(enumerate(row.shape_labels))
+    return rows
+
+
+@pytest.mark.parametrize("step,rise,expected", [
+    (0, 0.006, 0.0200),
+    (1, 0.006, 0.0225),
+    (1, 0.002, 0.0275),
+])
+def test_cross_capture_impact_commits_once_at_confirming_substep(
+        step, rise, expected):
+    from sensetwin.sensors.audio.online_pbr import ContactIntervals
+    from tests.sensors.audio.test_automatic_contact_v5_stream_apply import (
+        ContactReader, ObservationReader, StreamingApplyTransformer,
+        ContactWindow,
+    )
+
+    rows = _confirmed_captures(step, rise)
+    reader = ContactReader((ContactWindow(0, 3, 0, 3, rows, 0),))
+    sink = Sink()
+    intervals = ContactIntervals(reader, sink, Sink())
+    windows = tuple(intervals.apply(row, _scene) for row in rows)
+    assert not windows[0].events and not windows[1].events
+    record, = sink.events
+    assert record.payload["onset_s"] == pytest.approx(0.01)
+    event, = windows[2].events
+    assert event.time_s == pytest.approx(expected)
+    assert event.contact.time_s == event.time_s
+    assert event.contact.impulse_ns == pytest.approx(0.006)
+    assert event.energy_j == pytest.approx(0.006 ** 2 / 0.2)
+    local, = windows[2].observation.events
+    assert local.time_s == pytest.approx(expected - 0.02)
+    whole = StreamingApplyTransformer(
+        ObservationReader(), reader, Sink(), Sink())
+    grouped, = whole.iter_windows()
+    assert grouped.events == (event,)
+
+
+def _scene(dt, start, stop):
+    from tests.sensors.audio.test_automatic_contact_v5_stream_apply import (
+        CausalSceneObservation, ObservationReader,
+    )
+    return CausalSceneObservation(
+        "group_impact", dt, stop - start, 0, contact_mu=0.35,
+        group_objects=ObservationReader().scene)
