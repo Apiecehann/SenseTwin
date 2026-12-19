@@ -102,6 +102,18 @@ The fixture checks a sliding sphere against rigid-body momentum and work, with g
 
 Set `SENSETWIN_SOLVER_DIAGNOSTICS=1` for the seven-substep eager Collide probe. It also solves the frozen quadratic system independently when all active rows are quadratic. The comparison checks force balance and whether reconstructed point forces remain inside their friction cones. The reference acceleration can oppose slip while coupled accelerations still yield positive tangential midpoint work. A quadratic solver objective supplies no physical energy store or allowance for that work.
 
+Set `SENSETWIN_FP_ORIGIN=1` for the [origin probe](../../tests/sim/test_newton_fp_origin.py). It integrates the initially stationary block in double precision with a fixed support, the recorded inertia and smooth loads, and the fixture's quadratic contact law. It checks cone feasibility and retains the safety floor on the friction reference time. Replaying measured contact arms and gaps while changing only the frame isolates sensitivity to the reported normal. Rebuilding the manifold from the loaded mesh and horizontal plane can also change the first loaded step.
+
+The probe separately bounds the change in signed tangential work from projecting the same impulses and velocities onto the horizontal plane. This conditional bound excludes changes in motion, contact timing and solver output. Neither comparison identifies which collision algorithm operation produced the tilt or supplies a general rounding tolerance.
+
+```mermaid
+flowchart LR
+    Start["Common initial motion and material"] --> Replay["Double precision block integration"]
+    Geometry["Native or ideal support points"] --> Replay
+    Replay --> Compare["Slip, impulse and midpoint work by substep"]
+    Native["Eager solver trajectory"] --> Compare
+```
+
 The [timestep probe](../../tests/sim/test_newton_timestep.py) compares signed pair work over the same elapsed time at a fixed control rate. Run each rate in a fresh process with `SENSETWIN_TIMESTEP_HZ` set to 6000, 12000 or 24000. Compare initial state and command fingerprints before interpreting differences. A finer step changes the trajectory and can change solver regularization. The frozen double precision comparison retains the original input precision and contact geometry.
 
 ```mermaid
