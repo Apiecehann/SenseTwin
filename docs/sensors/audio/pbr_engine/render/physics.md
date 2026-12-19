@@ -657,7 +657,7 @@ flowchart LR
     Match -->|No| Reject[Discard trial]
 ```
 
-Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. Replay applies [stationary point arrivals](../physics/listener.md#stationary-point-arrivals) to the accepted trajectory. Each accepted step retains future pressure independently of terminal motion. Continue through quiet steps to receive both in-flight pressure and ongoing decay. A rejected step consumes neither history. Parent-relative microphones and moving geometry require a resolved motion model. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
+Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. Replay applies [stationary point arrivals](../physics/listener.md#stationary-point-arrivals) to the accepted trajectory. Each accepted step retains future pressure independently of terminal motion. Continue through quiet steps to receive both in-flight pressure and ongoing decay. A rejected step consumes neither history. Moving trials require resolved microphone positions, including any parent motion. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
 
 Stationary point pressure uses the listener clock starting at zero. Native replay returns each interval's closing state, one sample after its opening. To read the opening, use the preceding closing state with acceleration corrected for the change in held force. At a span boundary use the transferred mechanical state directly. A force starting from rest at an exact integer travel distance therefore produces zero velocity at arrival and its first full interval response one sample later.
 
@@ -666,3 +666,21 @@ Each measured point acts on both members with opposite signs. The authored vecto
 An unclaimed bilateral point uses only its measured compressive normal force and the corresponding moment arm. Its frozen assembly, point identity and current substep must agree with the port mapping. Classification may arrive later and has no path into the drive. Friction-owned points already include the normal component once. The trial requires vector traction on both members and cannot project a one-sided external support.
 
 Every physical assembly advances once per interval, including undriven decay. A trial retains one frozen modal basis per world and member set. Missing or ambiguous ownership and changes of basis require a new physical mapping before the trial can continue.
+
+### Moving point histories
+
+Opt in from the first interval with measured source and microphone tracks in the same fixed group frame. Supply every component placement and every receiver position through the closing boundary of each completed substep. Adjacent intervals must agree at their shared boundary. Missing tracks and discontinuities reject the trial. The mechanical assembly remains fixed.
+
+```mermaid
+flowchart LR
+    A[Accepted modal replay] --> E[New emissions]
+    S[Component tracks] --> E
+    E --> F[In-flight intervals]
+    H[Prior verified intervals] --> F
+    F --> G[Moving point arrivals]
+    R[Current microphone tracks] --> G
+    G --> P[Pressure]
+    G -->|Trailing wave still pending| N[Next verified intervals]
+```
+
+Retain an interval only until its trailing wave has reached each receiver from every surface node. Continuous subsonic receivers cannot cross back through that wave. Rejection leaves the previous intervals available for retry. This readout changes neither force selection nor mechanical energy.

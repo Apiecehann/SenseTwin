@@ -4,7 +4,7 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
-For a [continuous point interval](../../README.md#point-ownership-adapter), the renderer advances every bank in the supplied full scene even through quiet substeps. The fixed history holds measured loads constant and claims zero compression and direct air energy. Each verified result links the opening energy and accepted work to the bound evidence for residual inspection. Stationary microphone pressure carries [delayed surface arrivals](../physics/listener.md#stationary-point-arrivals) across accepted substeps. This path remains separate from default playback.
+For a [continuous point interval](../../README.md#point-ownership-adapter), the renderer advances every bank in the supplied full scene even through quiet substeps. The fixed history holds measured loads constant and claims zero compression and direct air energy. Each verified result links the opening energy and accepted work to the bound evidence for residual inspection. Microphone pressure carries [delayed surface arrivals](../physics/listener.md#stationary-point-arrivals) across accepted substeps. This path remains separate from default playback.
 
 The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
 
@@ -20,7 +20,7 @@ flowchart LR
     B -->|Balanced| N[Next candidate]
 ```
 
-`point_readout.py` verifies [stationary microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion.
+`point_readout.py` verifies [microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion. `point_motion.py` retains accepted emissions for [moving point arrivals](../physics/listener.md#moving-point-arrivals).
 
 ## Detached normal patch
 

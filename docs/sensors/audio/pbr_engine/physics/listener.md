@@ -109,3 +109,19 @@ Phase-free statistical sources retain the existing power-versus-coherence schedu
 ## Scope
 
 The listener path models free-field propagation to omnidirectional microphones. It adds no room reverb, occlusion or absorption. It does not alter the online Log-Mel algorithm or give `RobotSourceSlot` a sounding path. The real desktop 562 Hz load-removal measurement remains pending by user decision. Listener behavior uses the generic native ABI and oneTBB dispatch. The [regression baseline](../regression.md#verification-layers) owns current verification; ordinary canaries use the **current pinned golden** selected by [tests/sensors/pbr_engine/golden.py](../../../../../tests/sensors/pbr_engine/golden.py).
+
+## Moving point arrivals
+
+`point_flight.py` evaluates the same signed surface weights and held-force velocity as stationary replay. Each completed emission interval supplies its own aperture geometry and motion. A rigid track replaces the outer compiled placement once. Translation interpolates linearly and orientation follows the shortest quaternion arc. The path rejects motion whose node speed bound reaches sound speed.
+
+```mermaid
+flowchart LR
+    S[Retained source poses] --> G[Retarded geometry]
+    R[Receiver at reception] --> G
+    G -->|Emission in retained interval| V[Continuous modal velocity]
+    H[Verified held force history] --> V
+    G -->|Inverse distance| P[Signed pressure sum]
+    V --> P
+```
+
+The emission interval includes its opening and excludes its close. Endpoint clamping only brackets the solver. Roots outside the interval contribute nothing. The changing travel time supplies the frequency shift, so pressure uses neither an additional phase nor a second delay.

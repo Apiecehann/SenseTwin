@@ -55,13 +55,17 @@ def _validated(bank, gain):
 
 
 def _jobs(compiled, key, span, sources, initial, receivers):
-    bank = compiled.bank
+    gains = _gains(compiled, receivers)
+    return playback(compiled.bank, key, span, sources, initial, gains)
+
+
+def playback(bank, key, span, sources, initial, channels):
     if not len(bank.mass_kg):
         return {}
     drive = _drive(bank, span, sources)
     opening = _Playback({key: initial})
     jobs = {}
-    for name, delay, gain in _gains(compiled, receivers):
+    for name, delay, gain in channels:
         gains = _validated(bank, gain)
         window = _ForcedWindow(bank, drive, span.start, span.start, span.stop,
                                gains, key)

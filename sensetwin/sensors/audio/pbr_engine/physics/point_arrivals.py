@@ -16,8 +16,14 @@ def _leaves(aperture, position, values, rows):
     if isinstance(aperture, _SilentAperture):
         return
     if isinstance(aperture, PosedAperture):
-        position = aperture.local_receiver(position)
+        position = _local(aperture, position)
     yield from _parts(aperture, position, values, rows)
+
+
+def _local(aperture, position):
+    if position is None:
+        raise ValueError("unsupported nested point pose")
+    return aperture.local_receiver(position)
 
 
 def _parts(aperture, position, values, rows):

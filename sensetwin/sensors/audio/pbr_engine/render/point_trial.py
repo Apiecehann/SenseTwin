@@ -11,7 +11,8 @@ from ..core.point_binding import absolute_sample as _sample
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
 from ..physics.prefix_balance import Contact, State, Trial, advance, assess
-from .point_readout import readout, _verify  # noqa: F401
+from .point_readout import _verify  # noqa: F401
+from .point_motion import Motion, readout
 from .modal_energy_native import _resistance
 from .point_wrench import original_rows, paired_projection, projection
 from .rigid.pulse import _native_modes
@@ -26,6 +27,7 @@ class Scene:
     frame: object
     shape_members: dict
     microphones: tuple = ()
+    motion: Motion | None = None
 
 
 @dataclass(frozen=True)
@@ -217,14 +219,6 @@ def _check(state, binding, step, projections, measure, samples, family):
     return 0., advance(state, binding, trial), result, ()
 
 
-def _stationary(scenes, previous):
-    geometry = {w: (s.frame, tuple(s.microphones))
-                for w, s in scenes.items()}
-    if previous is not None and previous.geometry != geometry:
-        raise ValueError("expected stationary scenes and microphones")
-    return geometry
-
-
 def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
                family=None):
     """Chain verified steps from declared rest on the absolute sample grid.
@@ -239,7 +233,6 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     data = _points(binding, step)
     span = _span(data, step)
     samples = span.stop - span.start
-    geometry = _stationary(scenes, previous)
     basis, members = _inventory(scenes)
     state, initial = _opening(step, basis, previous)
     banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
@@ -252,7 +245,7 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
 
     fraction, final, selected, claims = _check(
         state, binding, step, projections, measure, samples, family)
-    audio, pressure, pending = readout(
+    audio, pressure, pending, geometry = readout(
         batch, basis, span, selected.drives, initial, selected.result,
         scenes, previous)
     trial = Trial(index, step.end_s, selected.banks, claims)
