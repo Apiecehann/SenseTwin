@@ -43,7 +43,7 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 ## Audio renderer selection
 
-Sonic Collide online audio requires one Newton world. Collection uses the declared microphones and automatic contacts by default. The general collection CLI omits audio on other tasks. Bench uses its [own capture entry point](../envs/sim2real_bench/README.md#contact-materials). Requesting PBR explicitly requires a supported scene.
+Online rigid audio requires one Newton world. Automatic selection uses declared microphones and measured contacts for compatible scenes and omits audio when declarations are missing. Bench uses its [own capture entry point](../envs/sim2real_bench/README.md#contact-materials). Requesting PBR explicitly requires a supported scene.
 
 | Selection | Behavior |
 |---|---|
@@ -52,12 +52,12 @@ Sonic Collide online audio requires one Newton world. Collection uses the declar
 | `--no-audio` | Omit microphones and audio products. |
 | `--substep-forces` | Explicitly request PBR. All PBR runs already save measured pair and point evidence for every solver step. |
 
-PBR collection is currently supported only for `SenseTwin-Sonic-Collide-v0`. Another task fails clearly instead of producing a partial sidecar set. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon. Success is recorded while reset is deferred and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation with its original success label.
+Explicit PBR checks [rigid scene evidence](../envs/README.md#rigid-contact-audio) before collection. Sonic Collide supplies the matching block assets. Tap lacks observed microphones and a fixture acoustic model. Wipe requires deformation and local traction evidence. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon. Success is recorded while reset is deferred and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation with its original success label.
 
 ```mermaid
 sequenceDiagram
     participant CLI as collect CLI
-    participant ENV as Sonic Collide environment
+    participant ENV as Eligible environment
     participant CAP as same-run audio capture
     participant PBR as PBR finalization
     CLI->>ENV: preserve task audio entries + enable automatic contacts

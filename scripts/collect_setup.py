@@ -133,8 +133,6 @@ def _configure_task(
         PAD_COUPLING_PROXY,
     )
 
-    validate_audio_renderer(args, canonical)
-    pbr = audio_renderer(args) == "pbr"
     cfg = _load_task_cfg(canonical)
     cfg.scene.num_envs = num_envs
     cfg.sim.render_interval = cfg.decimation
@@ -144,6 +142,8 @@ def _configure_task(
     )
     cfg.scenery = "" if use_default_scenery else str(args.scenery)
     cfg.robot = str(args.robot)
+    validate_audio_renderer(args, cfg)
+    pbr = audio_renderer(args) == "pbr"
     cfg.sensors.renderer = str(args.renderer)
     cfg.sensors.modalities = ("rgb",)
     cfg.sensors.record_samples = True
@@ -176,9 +176,11 @@ def _configure_sensors(args: argparse.Namespace, cfg: Any, factory: Any,
         *_sensor_entries(args, factory, include_audio=False),
         *task_audio,
     )
-    if pbr:
-        _ensure_pbr_contacts(args, cfg)
-        _configure_pbr_horizon(args, cfg)
+    if not pbr:
+        cfg.sensors.automatic_contacts = None
+        return
+    _ensure_pbr_contacts(args, cfg)
+    _configure_pbr_horizon(args, cfg)
 
 
 def _sensor_entries(

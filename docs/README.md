@@ -221,7 +221,7 @@ Contact audio uses [physical synthesis](sensors/audio/README.md#contact-audio). 
 
 ```mermaid
 flowchart LR
-    ENVS["envs<br/>Sonic Collide audio entries + automatic-contact scene wiring"] -->|"ordered entries + resolved poses"| AUDIO["sensors.audio<br/>entry resolution + acoustic observation"]
+    ENVS["envs<br/>verified rigid scene + ordered audio entries"] -->|"ordered entries + resolved poses"| AUDIO["sensors.audio<br/>entry resolution + acoustic observation"]
     CLI["runtime collect<br/>--audio-renderer pbr"] -->|"preserve entries + enable capture"| ENVS
     CLI -->|"episode-0 lifecycle · save before reset · close"| CAP["same-run capture<br/>audio observation + automatic contacts"]
     AUDIO --> CAP

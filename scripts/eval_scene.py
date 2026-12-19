@@ -77,7 +77,8 @@ def _configure_regular_task(
 def _evaluation_audio(cfg, args):
     if getattr(args, "no_audio", False):
         return ()
-    if type(cfg).__module__ != "sensetwin.envs.audio_motion.collide":
+    from sensetwin.envs.rigid_audio import eligible
+    if not eligible(cfg):
         return ()
     return _task_microphones(cfg)
 
@@ -86,6 +87,7 @@ def _task_microphones(cfg):
     from sensetwin.envs.automatic_contact_cfg import AutomaticContactCfg
     if cfg.sensors.automatic_contacts is None:
         cfg.sensors.automatic_contacts = AutomaticContactCfg()
+    cfg.sensors.automatic_contacts.capture_substeps = True
     return cfg.sensors.audio_entries()
 
 

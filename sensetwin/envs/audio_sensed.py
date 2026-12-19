@@ -14,15 +14,6 @@ def _sensor(env, name):
     return sensor
 
 
-def _observer(env):
-    if type(env.cfg).__module__ != "sensetwin.envs.audio_motion.collide":
-        raise ValueError("online PBR requires a scene acoustic observer")
-    if env.num_envs != 1:
-        raise ValueError("Sonic Collide PBR requires one world")
-    from .audio_motion.acceptance_audio import AcceptanceAudioObserver
-    return AcceptanceAudioObserver(env)
-
-
 def prepare_online_audio(env):
     """Bind scene geometry before the first solved contact interval."""
     runtime = getattr(env, "_automatic_contact_runtime", None)
@@ -48,7 +39,8 @@ def _catch_up(env, runtime):
 
 def _start(env, runtime):
     from sensetwin.sensors.audio.online_pbr import OnlinePBR
-    observer = _observer(env)
+    from .rigid_audio import rigid_observer
+    observer = rigid_observer(env)
     sensors = tuple(_sensor(env, mic.id) for mic in observer.mics)
     seed = getattr(env.cfg, "seed", None) or 0
     runtime.live_audio = OnlinePBR(observer, sensors, seed)

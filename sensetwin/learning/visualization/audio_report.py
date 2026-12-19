@@ -111,19 +111,27 @@ def _balance_tolerance(rows, totals):
 def _utilization_reason(friction, allowance):
     if friction is None:
         return "friction_work_unavailable"
+    return _allowance_reason(allowance)
+
+
+def _allowance_reason(allowance):
+    if allowance is None:
+        return "friction_allowance_unavailable"
     return "zero_friction_allowance" if allowance <= 0.0 else None
 
 
 def _utilization(friction, allowance, rows):
-    ratio = (None if friction is None or allowance <= 0.0
-             else friction / allowance)
+    reason = _utilization_reason(friction, allowance)
+    ratio = None if reason else friction / allowance
     return {"available": ratio is not None, "ratio": ratio,
-            "reason": _utilization_reason(friction, allowance),
+            "reason": reason,
             "renderer_max_work_ratio": max(
                 (row.get("max_work_ratio", 1.0) for row in rows), default=1.0)}
 
 
 def energy_audit(observation, metadata):
+    if metadata.get("measured_points"):
+        return _point_audit(metadata)
     rows = tuple(metadata.get("modal_energy", {}).values())
     totals = _totals(rows)
     allowance = _applied_or_fallback(
@@ -148,6 +156,27 @@ def energy_audit(observation, metadata):
         "balance_residual_j": float(residual),
         "balance_tolerance_j": float(_balance_tolerance(rows, totals)),
         "allowance_utilization": _utilization(friction, allowance, rows),
+    }
+
+
+def _point_audit(metrics):
+    friction = metrics.get("friction_input_work_j")
+    allowance = metrics.get("allowance_work_j")
+    utilization = _utilization(friction, allowance, ())
+    utilization["renderer_max_work_ratio"] = None
+    return {
+        "captured_friction_work_j": metrics.get("captured_work_j"),
+        "friction_work_allowance_j": allowance,
+        "modal_input_work_j": metrics.get("input_work_j"),
+        "normal_input_work_j": metrics.get("normal_input_work_j"),
+        "friction_input_work_j": friction,
+        "impact_input_work_j": None,
+        "radiated_energy_j": metrics.get("radiated_energy_j"),
+        "nonradiative_loss_j": metrics.get("loss_energy_j"),
+        "vibration_energy_j": metrics.get("unradiated_energy_j"),
+        "balance_residual_j": metrics.get("energy_balance_residual_j"),
+        "balance_tolerance_j": metrics.get("balance_tolerance_j"),
+        "allowance_utilization": utilization,
     }
 
 

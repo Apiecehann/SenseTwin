@@ -20,7 +20,8 @@ HOP = 200
 
 
 def _renderer():
-    return contact_renderer()
+    from .strict_session import StrictRenderer
+    return StrictRenderer(contact_renderer().native_batch)
 
 
 def contact_renderer(*, mode_limit=None):
@@ -133,7 +134,8 @@ class OnlinePBR(FeatureIntervals):
         reader = SimpleNamespace(
             cfg=cfg, manifest={"policy": cfg.runtime_policy()})
         shapes = ((s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
-        super().__init__(reader, shapes, renderer or _renderer())
+        selected = _renderer() if renderer is None else renderer
+        super().__init__(reader, shapes, selected)
 
     def publish_initial(self):
         """Publish empty history at reset before any interval exists."""
@@ -232,6 +234,7 @@ def _shift(rows, origin):
 
 def render_interval(session, window):
     if isinstance(session.renderer, PointHistory):
+        session.window_count += 1
         return session.renderer.render(
             window, session.position, session.channels)
     _require_bilateral_evidence(session, window)

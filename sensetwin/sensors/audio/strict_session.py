@@ -1,6 +1,7 @@
 """Render one complete control interval using only measured point drives."""
 
 from dataclasses import dataclass
+from math import fsum
 
 import numpy as np
 
@@ -17,15 +18,20 @@ class StrictRenderer:
 
 
 def feature_session(renderer, channels):
+    return RenderSession(session_renderer(renderer), ".", channels=channels)
+
+
+def session_renderer(renderer):
     if isinstance(renderer, StrictRenderer):
-        renderer = PointHistory(renderer.batch)
-    return RenderSession(renderer, ".", channels=channels)
+        return PointHistory(renderer.batch)
+    return renderer
 
 
 class PointHistory:
     """A shallow trial copy keeps the immutable opening until acceptance."""
 
     previous = None
+    energy = None
 
     def __init__(self, batch):
         self.batch = batch
@@ -42,6 +48,7 @@ class PointHistory:
         world = obs.point_bindings[0].context.world
         keys = tuple((world, mic.id) for mic in obs.microphones)
         pressure = _pressure(steps, keys, position, window.stop_sample)
+        self.energy = _energy(self.energy, steps, position)
         self.previous = steps[-1]
         return pressure
 
@@ -72,3 +79,59 @@ def _write(block, keys, pressure):
     if values.shape != block.shape:
         raise ValueError("incomplete point channels")
     block[:] = values
+
+
+@dataclass(frozen=True)
+class PointEnergy:
+    normal: float = 0.
+    friction: float = 0.
+    radiation: float = 0.
+    loss: float = 0.
+    stored: float = 0.
+    tolerance: float = 0.
+
+    def advance(self, step):
+        banks = step.measurement.banks
+        opening = dict(step.opening.banks)
+        values = tuple(m for _, m in banks)
+        work = tuple(w for m in values for _, w in m.sources)
+        return PointEnergy(
+            self.normal + fsum(w.normal_j for w in work),
+            self.friction + fsum(w.friction_j for w in work),
+            self.radiation + fsum(m.radiated_j for m in values),
+            self.loss + fsum(m.loss_j for m in values),
+            fsum(m.stored_j for m in values),
+            self.tolerance + fsum(_bound(opening[k], m) for k, m in banks))
+
+    def metrics(self):
+        total = self.normal + self.friction
+        residual = fsum((total, -self.radiation, -self.loss, -self.stored))
+        return dict(
+            input_work_j=total, normal_input_work_j=self.normal,
+            friction_input_work_j=self.friction,
+            radiated_energy_j=self.radiation, loss_energy_j=self.loss,
+            unradiated_energy_j=self.stored,
+            energy_balance_residual_j=residual,
+            balance_tolerance_j=self.tolerance)
+
+
+def _bound(opening, modal):
+    from .pbr_engine.physics.prefix_balance import _tolerance
+
+    terms = [opening, modal.stored_j, modal.radiated_j, modal.loss_j]
+    for _, work in modal.sources:
+        terms.extend(work)
+    return _tolerance(terms)
+
+
+def _energy(previous, steps, position):
+    current = PointEnergy() if position == 0 else previous
+    for item in steps:
+        current = _advance(current, item.verified)
+    return current
+
+
+def _advance(current, verified):
+    if current is None or not hasattr(verified, "measurement"):
+        return None
+    return current.advance(verified)

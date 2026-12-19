@@ -222,9 +222,9 @@ flowchart LR
     RESOLVE --> OBSDATA
     WS["WorldSonus<br/>explicit --dub-audio opt-in"] --> DUB["neural Foley product"]
     PHYS["physical reference audio<br/>physical.wav + peak controls"] --> WS
-    SAME["same-run Sonic Collide sidecars<br/>observation + automatic contacts"] --> APPLY["apply automatic contacts"]
+    SAME["same-run measured sidecars<br/>observation + automatic contacts"] --> APPLY["apply automatic contacts"]
     OBSDATA --> APPLY
-    APPLY --> PBR["PBRPhysicalRenderer"]
+    APPLY --> PBR["Measured point solver"]
     PBR --> WAV["audio/rendered.wav"]
     PBR --> MP4["video_pbr.mp4"]
     PBR --> DATA["causal Log-Mel observations"]
@@ -235,7 +235,7 @@ flowchart LR
     click PBR href="pbr_engine/render/README.md"
 ```
 
-For collection, runtime owns capture, validation and finalization order; the receiving lifecycle is documented in [runtime](../../runtime/README.md#same-run-pbr-audio-collection), and the public flags are in the [CLI](../../runtime/cli.md#audio-renderer-selection). PBR consumes the same-run acoustic observation and automatic-contact evidence without WorldSonus or manual event/PCM edits. The Sonic Collide CLI sidecar workflow targets `SenseTwin-Sonic-Collide-v0`. The dataset stores causal PBR Log-Mel patches and exports the reference waveform separately.
+For collection, runtime owns capture, validation and finalization order; the receiving lifecycle is documented in [runtime](../../runtime/README.md#same-run-pbr-audio-collection), and the public flags are in the [CLI](../../runtime/cli.md#audio-renderer-selection). PBR consumes the same-run acoustic observation and automatic-contact evidence without WorldSonus or manual event/PCM edits. Live features, replay features and automatic WAV export use the same measured point solver with independent session history. Each session retains a bounded ledger of verified modal work, loss, radiation and terminal storage for [replay reporting](../../learning/visualization/README.md). The dataset stores causal PBR Log-Mel patches and exports the reference waveform separately.
 
 WorldSonus computes peak controls from the stereo PBR reference in `audio/rendered.wav` and writes `audio/worldsonus.wav` separately.
 
@@ -320,7 +320,7 @@ flowchart LR
 
 **Logged features.** Each microphone publishes a float32 Log-Mel history with environment, frequency, time and channel axes. Only complete analysis windows contribute. Reset starts with silence.
 
-**World selection.** Offline application selects a world from the archive. Live Sonic Collide requires a single world, the scene observer and uninterrupted solved evidence.
+**World selection.** Offline application selects a world from the archive. Live rigid audio requires a single world, the scene observer and uninterrupted solved evidence.
 
 **Online pressure.** `online_pbr.py` applies consecutive measured batches and microphone poses through the streaming contact transformer. Each control interval advances one shared PBR session. Repeated reads reuse the latest microphone patches. Reset discards contact history and spectral overlap.
 
@@ -358,7 +358,7 @@ flowchart LR
 
 ## Connections
 
-**Incoming.** `envs` states the audio entries, placements, renderer strategies and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling. For same-run Sonic Collide collection, runtime supplies the saved acoustic observation and automatic-contact evidence to the offline PBR finalization boundary after environment close; the [runtime collection contract](../../runtime/README.md#same-run-pbr-audio-collection) owns that lifecycle. Runtime may inject a duck-typed diagnostic telemetry collaborator and strict per-environment artifact-spool collaborators; sensors never import runtime implementations. Diagnostic failures are isolated from control, while incomplete scientific artifacts fail finalization. The receiving behavior is owned here and the producer boundary is linked from [runtime telemetry](../../runtime/telemetry/README.md).
+**Incoming.** `envs` states the audio entries, placements, renderer strategies and update period; the tactile tier's Newton coupling publishes the contact state the audio tier reads, so the two tiers hear and feel the same contact rather than each computing one. Simulation publishes raw solver-substep contact snapshots for the legacy Newton adapter, control-step solved-contact snapshots plus separately sampled control-step end poses for the automatic runtime, the bound frames' true world poses for microphone evaluation, and an optional on-demand acoustic source frame. `AudioSensor.ingest` remains the legacy force/speed sampling boundary; `AudioSensor.ingest_device` accepts the source frame for device-resident ring/Log-Mel sampling. For same-run rigid collection, runtime supplies the saved acoustic observation and automatic-contact evidence to the offline PBR finalization boundary after environment close; the [runtime collection contract](../../runtime/README.md#same-run-pbr-audio-collection) owns that lifecycle. Runtime may inject a duck-typed diagnostic telemetry collaborator and strict per-environment artifact-spool collaborators; sensors never import runtime implementations. Diagnostic failures are isolated from control, while incomplete scientific artifacts fail finalization. The receiving behavior is owned here and the producer boundary is linked from [runtime telemetry](../../runtime/telemetry/README.md).
 
 **Outgoing.** The tier publishes the spectrogram to `envs` for observation and recording, exposes the device sampler's current Log-Mel view to device consumers, and writes the driver and microphone telemetry as run artefacts. Streaming automatic application publishes a scalar apply manifest and ordered event/friction/motion records to the injected telemetry collaborator; the render session returns ordered PCM16 plus fixed metrics and a state checksum bound to that manifest. For same-run PBR collection it also supplies listener pressure for the final WAV and presentation video; [runtime](../../runtime/README.md#same-run-pbr-audio-collection) owns saving and finalizing those sidecar products. The [source coordinator](../../sim/audio/README.md#bounded-step-coordinator) exposes device diagnostics separately. Offline spatial rendering returns `(n_mics, n_samples)` listener pressure. The acoustic engine's own contracts are documented at [pbr_engine](pbr_engine/README.md) and are not restated here.
 

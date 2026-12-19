@@ -177,7 +177,21 @@ An all-failed batch terminates at the open close without entering lift. In a mix
 
 The [Bench preview](sim2real_bench/README.md#online-preview-audio) supplies its own single-world sensor from solved contact pairs. Live microphone routing reads its current patch without draining the episode records.
 
-`sensed.py` dispatches observations. `sensed_geometry.py` owns multiview fusion and `audio_sensed.py` owns live microphone routing. The Sonic Collide observer binds a single Newton world to the [audio sensor](../sensors/audio/) before collection. Training and recording share the current causal result. A different scene needs its own observer before requesting audio.
+`sensed.py` dispatches observations. `sensed_geometry.py` owns multiview fusion and `audio_sensed.py` owns live microphone routing. Training and recording share the current causal result.
+
+### Rigid contact audio
+
+`rigid_audio.py` owns the shared capability check for collection, evaluation, online sensing and recorded observations. The current observer models the table, two authored blocks and the Panda hand and fingers. Its acoustic materials are scene presets. A matched asset establishes model applicability, not independent physical calibration.
+
+```mermaid
+flowchart LR
+    CFG[Observed PBR microphones and scene declarations] --> ASSET[Check rigid meshes and mass]
+    ASSET --> LIVE[Probe recorder labels and robot colliders in one world]
+    LIVE --> OBS[Bind member and microphone poses]
+    OBS --> AUDIO[Measured contact audio]
+```
+
+A scene needs a matching acoustic model for every participating member. The Tap fixture and cylindrical striker lack this binding. A deformable wipe also needs local traction, slip and deformation history. Neither a visual texture nor scalar forces establish this evidence.
 
 ```mermaid
 flowchart LR

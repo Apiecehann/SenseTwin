@@ -24,7 +24,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group.frames import (
 )
 from tests.sensors.audio.test_automatic_contact_points import _batch
 from tests.sensors.audio.test_automatic_contact_substep_friction import (
-    _arrays, _captures, _save_capture, _write_sidecar,
+    _arrays, _captures, _write_sidecar,
 )
 from tests.sensors.audio.test_online_pbr import DT, Observer
 
@@ -71,7 +71,16 @@ def _control(row):
 
 
 def _archive(path, rows, observer=None):
-    contacts, _ = _save_capture(path, rows)
+    from sensetwin.sensors.audio.automatic_contact_io import save_v6
+    from sensetwin.sensors.audio.automatic_contact_provenance import (
+        file_sha256,
+    )
+    from tests.sensors.audio.test_automatic_contact_apply import cfg
+
+    path.mkdir(parents=True, exist_ok=True)
+    contacts = path / "automatic_contacts.npz"
+    settings = cfg()
+    settings.capture_substeps = True
     _write_sidecar(path / "contact_substeps.npz", rows)
     observer = observer or Observer()
     objects = observer.objects()
@@ -83,6 +92,8 @@ def _archive(path, rows, observer=None):
     save_observation_artifact(
         scene, source, stream_records=_stream_records(scene),
         audio_blocks=iter(()))
+    save_v6(settings, rows, contacts,
+            source_observation_hash=file_sha256(source))
     return source, contacts
 
 

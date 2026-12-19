@@ -10,6 +10,7 @@ import pytest
 from scripts.collect_setup import _configure_task as configure_collection
 from scripts.eval_setup import _configure_regular_task
 from sensetwin.envs.cube_plate.cfg import CubePlateCfg
+from sensetwin.envs.audio_motion.collide import CollideCfg
 from sensetwin.sensors.tactile.backends.newton_pad import (
     PAD_COUPLING_PROXY,
 )
@@ -111,7 +112,7 @@ def test_pbr_rejects_unsupported_task() -> None:
     args = _args()
     args.audio_renderer = "pbr"
 
-    with pytest.raises(ValueError, match="requires task.*Sonic-Collide"):
+    with pytest.raises(ValueError, match="observed PBR microphones"):
         configure_collection(args, "SenseTwin-CubePlate-v0", 1)
 
 
@@ -125,7 +126,7 @@ def test_pbr_rejects_disabled_audio_and_accepts_postprocessing() -> None:
     args.no_audio = False
     args.dub_audio = True
     from scripts.collect_args import validate_audio_renderer
-    validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")
+    validate_audio_renderer(args, CollideCfg())
     assert args.audio_renderer == "pbr"
 
 
@@ -134,12 +135,8 @@ def test_pbr_preserves_task_audio_and_enables_contacts(monkeypatch) -> None:
     from sensetwin.sensors import presets
     from sensetwin.sensors.kinds import SensorCfg
 
-    left = SensorCfg(name="left", kind="audio", role="observe",
-                     renderer="pbr")
-    right = SensorCfg(name="right", kind="audio", role="observe",
-                      renderer="pbr")
-    cfg = CubePlateCfg()
-    cfg.sensors.entries = (left, right)
+    cfg = CollideCfg()
+    left, right = cfg.sensors.audio_entries()
     calls = []
 
     def preset(**kwargs):
@@ -193,9 +190,8 @@ def test_pbr_always_captures_substeps_with_configurable_capacity(
         monkeypatch, renderer) -> None:
     from sensetwin.envs import registry
     from sensetwin.sensors import presets
-    from sensetwin.sensors.kinds import SensorCfg
 
-    cfg = CubePlateCfg()
+    cfg = CollideCfg()
     calls = []
     monkeypatch.setattr(registry, "load_cfg", lambda _task: lambda: cfg)
     monkeypatch.setattr(presets, "lab_real2sim_entries",
@@ -219,7 +215,7 @@ def test_substep_forces_cli_requires_pbr() -> None:
     args.audio_renderer = "worldsonus"
     args.substep_forces = True
     with pytest.raises(ValueError, match="requires PBR"):
-        validate_audio_renderer(args, "SenseTwin-Sonic-Collide-v0")
+        validate_audio_renderer(args, CollideCfg())
 
 
 def test_uniform_push_collection_uses_original_controller() -> None:

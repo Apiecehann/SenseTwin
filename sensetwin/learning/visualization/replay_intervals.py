@@ -38,7 +38,9 @@ def _check_scene(reader, observation):
     )
 
     digest = reader.manifest.get("source_observation_hash")
-    if digest is not None and file_sha256(observation.path) != digest:
+    if not digest:
+        raise ValueError("missing source observation hash")
+    if file_sha256(observation.path) != digest:
         raise ValueError("automatic contacts belong to another observation")
 
 

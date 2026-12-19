@@ -97,35 +97,26 @@ def audio_renderer(args: argparse.Namespace) -> str:
     return getattr(args, "audio_renderer", None) or "auto"
 
 
-def validate_audio_renderer(args, canonical):
+def validate_audio_renderer(args, cfg):
     renderer = audio_renderer(args)
     if renderer not in ("pbr", "auto"):
         raise ValueError("contact audio requires PBR")
     explicit = renderer == "pbr" or getattr(args, "dub_audio", False)
-    _select_audio(args, canonical, explicit)
-
-
-def _select_audio(args, canonical, explicit):
     requested = explicit or getattr(args, "substep_forces", False)
-    if requested:
-        _validate_pbr_collection(args, canonical)
-    supported = canonical == "SenseTwin-Sonic-Collide-v0"
-    args.no_audio = getattr(args, "no_audio", False) or not supported
+    args.no_audio = not _select_audio(args, cfg, requested)
     args.audio_renderer = "off" if args.no_audio else "pbr"
 
 
-def _validate_pbr_collection(
-    args: argparse.Namespace,
-    canonical: str,
-) -> None:
-    if canonical != "SenseTwin-Sonic-Collide-v0":
-        raise ValueError(
-            "--audio-renderer pbr requires task SenseTwin-Sonic-Collide-v0"
-        )
-    if getattr(args, "no_audio", False):
+def _select_audio(args, cfg, requested):
+    from sensetwin.envs.rigid_audio import eligible
+
+    if not getattr(args, "no_audio", False):
+        return eligible(cfg, required=requested)
+    if requested:
         raise ValueError(
             "--audio-renderer pbr cannot be combined with --no-audio"
         )
+    return False
 
 
 def _task_defaults(

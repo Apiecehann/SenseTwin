@@ -149,7 +149,8 @@ def open_run_task_audio(env, output_dir):
     sensors = getattr(env.cfg, "sensors", None)
     if getattr(sensors, "automatic_contacts", None) is None:
         return None
-    observer = _acceptance_observer(env)
+    from sensetwin.envs.rigid_audio import rigid_observer
+    observer = rigid_observer(env)
     _write_label_record(Path(output_dir), observer.contacts)
     runtime = getattr(env, "_automatic_contact_runtime", None)
     if runtime is not None:
@@ -158,19 +159,6 @@ def open_run_task_audio(env, output_dir):
                                      record_reader=iter_spool_records,
                                      record_factory=_record)
     return RunTaskAudioCapture(env, output_dir, observer)
-
-
-def _acceptance_observer(env):
-    module = type(env.cfg).__module__
-    if module != "sensetwin.envs.audio_motion.collide":
-        raise ValueError(
-            "automatic run_task audio capture has no acoustic observer for "
-            f"config module {module!r}")
-    from sensetwin.envs.audio_motion.acceptance_audio import (
-        AcceptanceAudioObserver,
-    )
-
-    return AcceptanceAudioObserver(env)
 
 
 def _write_label_record(output_dir, contacts):

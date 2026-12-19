@@ -56,6 +56,16 @@ def _renderer(path):
         pbr_engine.PBRAcousticLibrary(), Path(path))
 
 
+def _select_renderer(automatic, library):
+    from sensetwin.sensors.audio.strict_session import StrictRenderer
+
+    if automatic is None:
+        return _renderer(_native_path(library))
+    if library is None:
+        return None
+    return StrictRenderer(_renderer(library).native_batch)
+
+
 def _native_path(explicit):
     if explicit or os.environ.get("SENSETWIN_PBR_SDT_LIBRARY"):
         return explicit or os.environ["SENSETWIN_PBR_SDT_LIBRARY"]
@@ -130,7 +140,8 @@ def render_observation_file(observation_path, out, *, automatic_path=None,
     with open_observation_artifact(artifact) as reader:
         selected_world = reader.world if world is None else world
         metadata = _render_observation(
-            reader, out, renderer=_renderer(_native_path(sdt_library)),
+            reader, out,
+            renderer=_select_renderer(automatic_path, sdt_library),
             automatic=automatic_path, world=selected_world,
             duration=reader.scene.duration_s)
     metadata.update({
@@ -182,8 +193,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         automatic_path = _automatic_path(args, run_dir)
         with open_observation_artifact(artifact) as reader:
             metadata = render_replay_audio(
-                recording, reader, args.out, renderer=_renderer(
-                    _native_path(args.sdt_library)),
+                recording, reader, args.out,
+                renderer=_select_renderer(automatic_path, args.sdt_library),
                 automatic=automatic_path, world=args.world)
     except (OSError, ValueError, RecordingError) as exc:
         print(f"[replay-audio] {exc}", file=sys.stderr)

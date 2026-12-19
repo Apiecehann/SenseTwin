@@ -31,13 +31,22 @@ def _render_factory(renderer=None):
     return _renderer()
 
 
+def _session_renderer(renderer, reader):
+    from sensetwin.sensors.audio.strict_session import session_renderer
+    from sensetwin.sensors.audio.online_pbr import contact_renderer
+
+    if reader is None and renderer is None:
+        return contact_renderer()
+    return session_renderer(_render_factory(renderer))
+
+
 def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
                          ) -> RenderManifest:
     """Consume bounded applied windows and atomically publish ordered PCM."""
     manifest = apply_manifest
     input_hash, apply_hash, reader = _open_render(manifest)
     session = RenderSession(
-        _render_factory(renderer), pcm_path,
+        _session_renderer(renderer, reader), pcm_path,
         sample_rate=_value(manifest, "sample_rate"),
         channels=_value(manifest, "channel_count"))
     session.statistical_friction = False
@@ -55,9 +64,26 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
         session, input_hash, apply_hash, str(_value(manifest, "policy_hash")),
         str(_value(manifest, "code_hash")), session.event_count,
         session.friction_chunk_count)
+    _measured_metrics(session.renderer, result)
     return add_applied_metrics(
         result, _metrics(manifest), getattr(last, "metrics", {}),
         session.contact_event_count, session.push_onset_count)
+
+
+def _measured_metrics(renderer, result):
+    from sensetwin.sensors.audio.strict_session import PointHistory
+
+    if isinstance(renderer, PointHistory):
+        _point_metrics(renderer.energy, result)
+
+
+def _point_metrics(energy, result):
+    metrics = result.metrics
+    unknown = (key for key in metrics if key.endswith("_j"))
+    metrics.update(dict.fromkeys(unknown))
+    result["measured_points"] = True
+    if energy is not None:
+        metrics.update(energy.metrics())
 
 
 def finalize_observation_render(observation, pcm_path, *, renderer=None,
