@@ -1,20 +1,10 @@
 """Granular contact solver."""
 from __future__ import annotations
 
-import math
-import re
-import numpy as np
-from ...evidence.vessels import funnel_head
-from ...evidence.materials import material_name
-from ...core.contact_law import hertz_duration, reduced_modulus
-from ...material.si.catalog import resolve_si_material
-
-from .surface import G, _discharge, _surface_materials
-from ...core.flow import StageFinished
 from dataclasses import dataclass
 from typing import Any
 
-from .solver_setup import _stage_scene_fields, _stage_contact_setup
+from ...core.flow import StageFinished
 from .pose_track import _stage_pose_track
 from .solver_tail import (
     _stage_pouring,
@@ -38,12 +28,30 @@ class SolverState:
     arrivals: Any
 
 
-def solver_contacts(obs, scene, samples, row, metadata, channels, times, watts, joules, arrivals):
-    """Resolve contact partners, deposit delivered work and schedule ballistic landings."""
+def solver_contacts(
+    obs, scene, samples, row, metadata,
+    channels, times, watts, joules, arrivals,
+):
+    """Resolve contacts, deposit work and schedule ballistic landings."""
     from ...evidence.friction_validation import resolve_observation_contact
 
     resolve_observation_contact(obs)
-    state = SolverState(obs=obs, scene=scene, samples=samples, row=row, metadata=metadata, channels=channels, times=times, watts=watts, joules=joules, arrivals=arrivals)
+
+    # Load strike event dependencies only for validated observations.
+    from .solver_setup import _stage_scene_fields, _stage_contact_setup
+
+    state = SolverState(
+        obs=obs,
+        scene=scene,
+        samples=samples,
+        row=row,
+        metadata=metadata,
+        channels=channels,
+        times=times,
+        watts=watts,
+        joules=joules,
+        arrivals=arrivals,
+    )
     try:
         _stage_scene_fields(state)
         _stage_contact_setup(state)
