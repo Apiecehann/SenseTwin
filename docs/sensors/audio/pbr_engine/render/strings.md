@@ -5,6 +5,11 @@
 ```mermaid
 flowchart LR
   Live[Live positions] --> Trial[Private block trial]
+  Initial[Initial physical inputs] --> Capture[Episode recorder]
+  Trial -->|Accepted endpoints only| Capture
+  Capture -->|Complete episode| Archive[Numeric NPZ and detached SHA-256]
+  Archive --> Verify[Verify integrity and interval coverage]
+  Verify -->|Rebuild from sample zero| Record
   Record[Recorded positions] --> Trial
   Checkpoint[Detached checkpoint] --> Trial
   Trial --> Bridge[Bridge and pick]
@@ -24,3 +29,9 @@ Supply absolute nut and unloaded pick positions at the end of each consecutive 4
 Use a dry body and traceable separated losses. Match outward velocity rows, impedance and pressure columns in physical port order. Supply the shortest air path for each receiver and port in the same fixed geometry. The transfer already includes propagation phase. A real finite impulse response with zero static gain starts at the first whole sample on or after flight. Fit the remaining phase and amplitude against the supplied samples. Reject excessive complex residual at any calibration frequency. Accuracy is assessed only on that grid. Validate the bandwidth and sampling against the intended motion and geometry. Broadband transients outside the fit band remain uncalibrated.
 
 Each pressure column is one receiver in pascals. The field is a readout of energy already debited at the load. Applying another direct flight path or charging a second radiation loss would double count the exterior. The session operates on supplied SI trajectories independently of task extraction and archive persistence.
+
+## Episode evidence
+
+`string_archive.py` wraps the session to capture raw endpoints and the initial model. Sample zero means mechanical rest at the supplied preload, the initial unloaded tip, supplied cavity coordinates and an empty exterior field. Evidence retains the string properties, pick, dry body, signed coupling, cavity modes, exterior calibration, loss references and path lengths in their original order. Replaying a prefix reconstructs pending arrivals and stored energy at a later boundary.
+
+Keep the digest and expected interval count with the enclosing episode. Restore checks both before replay and rejects incomplete, unsupported or ambiguous records. The digest detects changes only when the caller retains a trusted copy. The archive stores inputs at solver precision and does not depend on saved output pressure or the original block boundaries.
