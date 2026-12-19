@@ -2,6 +2,25 @@
 
 This file records the formulas used by `render/` when it turns compiled plans and observations into pressure. The renderer is a synthesis layer: it does not re-derive contact laws, but it does apply radiation, gating and reduced-mass transfer. Code is authoritative for every discrete filter and branch.
 
+## Signed work on a shared modal bank
+
+The isolated CPU reference measures work for sources acting on one physical bank. It runs outside live rendering. A source contributes signed work \(\sum_m F_{s,m}\Delta q_m\) during each held interval. Opposing forces can exchange work through an already moving bank even when their sum vanishes.
+
+```mermaid
+flowchart LR
+  F[Generalized forces by source] --> S[Sum by mode and divide by modal mass]
+  S --> A[Advance common state once per interval]
+  Q[Prior displacement and velocity] --> A
+  A -->|Common displacement increments| W[Accumulate work by source]
+  F --> W
+  A --> E[Bank storage, radiation and internal loss]
+  A -->|Carry state through every interval including silence| Q
+  E --> B[Check balance at every prefix]
+  W --> B
+```
+
+Each window starts its cumulative ledgers at zero. Relative to opening storage, the storage change plus modal radiation and internal loss equals the sum of source work within numerical error. Radiation belongs to the bank and enters this balance once. A silent span applies zero force for its full duration, allowing storage to decay before the next drive.
+
 ## Direct listener pressure
 
 For microphone \(k\), resolved modal pressure is calculated at that microphone's true world pose:
