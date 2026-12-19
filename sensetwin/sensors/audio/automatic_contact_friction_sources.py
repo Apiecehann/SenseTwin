@@ -18,16 +18,17 @@ def continuous_friction_sources(rows):
                     if any(row.power_w > 1.0e-12 for row in group))
 def localize_continuous_friction_sources(sources, offset):
     """Translate absolute episode times into one local observation window."""
-    localized = []
-    for source in sources:
-        local = copy(source)
-        object.__setattr__(local, "start_s", source.start_s - offset)
-        object.__setattr__(local, "end_s", source.end_s - offset)
+    if not math.isfinite(offset):
+        raise ValueError("Friction window offset must be finite")
+    localized = tuple(copy(s) for s in sources if s.end_s > offset)
+    for local in localized:
+        start = max(offset, local.start_s) - offset
+        object.__setattr__(local, "start_s", start)
+        object.__setattr__(local, "end_s", local.end_s - offset)
         object.__setattr__(local, "sample_times_s",
-                           tuple(t - offset for t in source.sample_times_s))
+                           tuple(t - offset for t in local.sample_times_s))
         object.__setattr__(local, "time_origin_s", offset)
-        localized.append(local)
-    return tuple(localized)
+    return localized
 def _continuous_source(group):
     from .pbr_engine.core.friction_source import ContinuousFrictionSource
     group = sorted(group, key=lambda row: row.sample_time_s)

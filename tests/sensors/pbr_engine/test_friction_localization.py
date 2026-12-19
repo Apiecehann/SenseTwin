@@ -6,6 +6,9 @@ from dataclasses import replace
 from sensetwin.sensors.audio.automatic_contact_friction_sources import (
     localize_continuous_friction_sources,
 )
+from sensetwin.sensors.audio.pbr_engine.core.friction_tracks import (
+    ContinuousFrictionSourceError, resample_friction_source_active,
+)
 from test_friction_render import (
     _observation, _prepare, _renderer, _source, native_lib,
 )
@@ -33,6 +36,36 @@ def test_zero_offset_preserves_local_source_times():
     actual = localize_continuous_friction_sources((source,), 0.0)[0]
     assert actual.start_s == .5 and actual.end_s == .75
     assert actual.sample_times_s == pytest.approx((.5, .75))
+
+
+@pytest.mark.parametrize("start", [np.nextafter(447 / 30, 0), 14.89])
+def test_crossing_source_holds_measurement_at_first_sample(start):
+    offset = 447 / 30
+    absolute = replace(_source(), start_s=start, end_s=448 / 30,
+                       sample_times_s=(start, offset + .02))
+    local, = localize_continuous_friction_sources((absolute,), offset)
+    assert local.start_s == 0
+    assert local.end_s == absolute.end_s - offset
+    assert local.sample_times_s[0] == start - offset
+    sampled, first = resample_friction_source_active(local, 1600)
+    assert first == 0
+    assert sampled.power_w[0] == absolute.power_w[0]
+
+
+@pytest.mark.parametrize("offset", [.04, .05])
+def test_already_ended_source_has_no_local_interval(offset):
+    assert localize_continuous_friction_sources((_source(),), offset) == ()
+
+
+@pytest.mark.parametrize("start", [-.01, .04, .05])
+def test_invalid_absolute_span_is_rejected(start):
+    with pytest.raises(ContinuousFrictionSourceError, match="Friction span"):
+        replace(_source(), start_s=start, end_s=.04)
+
+
+def test_invalid_window_is_rejected():
+    with pytest.raises(ValueError, match="offset"):
+        localize_continuous_friction_sources((_source(),), np.inf)
 
 
 def test_localized_source_dispatches_native_bilateral_jobs(native_lib):
