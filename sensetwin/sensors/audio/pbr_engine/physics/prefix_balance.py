@@ -53,14 +53,26 @@ class Infeasible(ValueError):
 
 def advance(state: State, binding: Binding, trial: Trial) -> State:
     """Consume exactly one completed step, publishing only a joint success."""
+    result, constraints = assess(state, binding, trial)
+    for (event, mechanism), (excess, tolerance) in constraints.items():
+        if excess > tolerance:
+            raise Infeasible(
+                f"{event} {mechanism} exceeds work by {excess} J")
+    return result
+
+
+def assess(state: State, binding: Binding, trial: Trial):
+    """Return an uncommitted proposal and signed work residuals in J."""
     step = _current(state, binding, trial)
     work = _rigid(step)
     contacts = _unique(trial.contacts)
     if work.keys() != contacts.keys():
         raise ValueError("expected one claim per current interaction")
     banks = _modal(state, trial, work)
-    compression = _events(state, contacts, work)
-    return State(step.end_s, banks, compression)
+    constraints = _events(state, contacts, work)
+    storage = tuple((key, c.compression_j) for key, c in contacts.items()
+                    if c.compression_j)
+    return State(step.end_s, banks, storage), constraints
 
 
 def _current(state, binding, trial):
@@ -135,7 +147,7 @@ def _balance(opening, modal, terms):
     terms.append(_energy(opening))
     terms.extend(-_energy(e) for e in (
         modal.stored_j, modal.radiated_j, modal.loss_j))
-    if abs(fsum(terms)) > 2e-11 * max(map(abs, terms)):
+    if abs(fsum(terms)) > _tolerance(terms):
         raise ValueError("unbalanced modal bank")
 
 
@@ -143,25 +155,29 @@ def _events(state, contacts, work):
     opening = _unique(state.compression)
     if not opening.keys() <= contacts.keys():
         raise ValueError("unreleased contact storage at separation")
+    constraints = {}
     for event, contact in contacts.items():
         previous = _energy(opening.get(event, 0.))
         stored = _energy(contact.compression_j)
-        _check(event, work[event], previous, stored, contact.direct_air_j)
-    return tuple((key, c.compression_j) for key, c in contacts.items()
-                 if c.compression_j)
+        air = contact.direct_air_j
+        constraints.update(_residuals(event, work[event], previous,
+                                      stored, air))
+    return constraints
 
 
-def _check(event, work, previous, stored, air):
+def _residuals(event, work, previous, stored, air):
     normal = [w.normal_j for w in work]
     friction = [w.friction_j for w in work]
     normal.extend((-previous, stored, _energy(air.normal_j)))
     friction.append(_energy(air.friction_j))
-    _passive(event, "joint", normal + friction)
-    _passive(event, "normal", normal)
-    _passive(event, "friction", friction)
+    yield (event, "joint"), _residual(normal + friction)
+    yield (event, "normal"), _residual(normal)
+    yield (event, "friction"), _residual(friction)
 
 
-def _passive(event, mechanism, terms):
-    excess = fsum(terms)
-    if excess > 0:
-        raise Infeasible(f"{event} {mechanism} exceeds work by {excess} J")
+def _residual(terms):
+    return fsum(terms), _tolerance(terms)
+
+
+def _tolerance(terms):
+    return 2e-11 * max(map(abs, terms))

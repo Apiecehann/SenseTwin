@@ -366,7 +366,7 @@ The isolated friction event has no initial stored energy or external funding. Re
 
 ## Joint event feasibility
 
-The independent CPU reference in `prefix_balance.py` tests a fixed drive at each completed physical substep. The caller supplies bound evidence and the corresponding interval differences from a shared modal trajectory, including silent decay for every bank. The caller keeps the last accepted state for retry. This reference neither solves for replacement forces nor changes live rendering.
+The independent CPU reference in `prefix_balance.py` tests a fixed drive at each completed physical substep. The caller supplies bound evidence and the corresponding interval differences from a shared modal trajectory, including silent decay for every bank. The caller keeps the last accepted state for retry. Work comparisons allow FP64 cancellation error relative to the largest contributing term in each individual balance. An isolated positive debit always fails without funding.
 
 ```mermaid
 flowchart LR
@@ -386,3 +386,22 @@ flowchart LR
 Within an interaction, sum signed rigid work, signed modal work across both bodies and any robot or shared group, contact storage change and separate direct-air energy. Their sum must be nonpositive. The remainder dissipates immediately. A bank counts its own modal radiation once in its balance against signed source work. A negative source contribution represents work returned along that same physical port.
 
 For uncoupled normal and friction mechanisms, enforce the same inequality separately. Compression can enter normal storage or pay for impact once. Restitution draws on that storage or returned normal modal work. Sliding, rolling and spin share signed friction work. No additional impulse allowance enters either balance. The caller supplies physical closing normal storage for every current interaction and must release it by separation. A gap cannot pass contact storage into a recontact. Bank storage persists through gaps. Only bound active and zero-power points participate. The caller selects the current funding interval and supplies one aggregate per interaction per bank, including both ports when they share a bank.
+
+### Bounded substep solve
+
+The optional CPU reference in `admissible_solve.py` searches a caller-declared convex family of force histories for one completed substep. The contact model must permit redistribution within the step under frozen geometry and fixed contact storage and direct-air claims. Two nonnegative unit-mean piecewise constant envelopes share the same time support and boundary loads. Interpolating them and applying the common envelope to each measured mean point wrench preserves force and torque impulse, direction and load ratios. A mean load alone cannot establish this model.
+
+```mermaid
+flowchart LR
+    P[Measured point wrenches and admissible family] --> F[Trial histories]
+    F --> M[Pure shared modal measurement]
+    Q[Fixed opening state and linear operator] --> M
+    M --> C[Joint and mechanism work residuals]
+    C --> R[Quadratic roots and interval interiors]
+    R --> F
+    M --> A[Verify joint advance]
+    A -->|pass| S[Accepted state and terminal motion]
+    A -->|exhausted| X[Fail with opening state intact]
+```
+
+The evaluator must project every trial through the same linear ports and restart every bank from the same displacement and velocity. Modal displacement is then affine in the interpolation fraction, so signed source work is quadratic. Three measurements determine each residual. Testing boundaries and interiors covers disconnected regions and isolated tangencies in exact arithmetic. Only measured candidates can pass. Ill-conditioned roots may fail closed at finite precision. This reference does not choose a family for live rendering.
