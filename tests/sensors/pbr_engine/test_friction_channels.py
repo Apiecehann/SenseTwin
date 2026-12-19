@@ -11,7 +11,9 @@ from test_friction_gains_batch import _listener, _posed_bank
 from test_friction_parallel import _fake_prepared
 from test_friction_render import _renderer, native_lib
 from sensetwin.sensors.audio.pbr_engine.physics import radiation_batch
-from sensetwin.sensors.audio.pbr_engine.render import channel_dispatch
+from sensetwin.sensors.audio.pbr_engine.render import (
+    channel_dispatch, friction_batch,
+)
 from sensetwin.sensors.audio.pbr_engine.render.friction_channels import (
     render_prepared_channels,
 )
@@ -57,25 +59,28 @@ def test_two_microphones_share_one_gain_batch_and_match_serial(
     renderer.modal_state = {}
     actual = render_prepared_channels(renderer, prepared, contexts)
     assert len(calls) == 1
-    assert len(calls[0]) == 8
+    # Two components per microphone, one shared bank.
+    assert len(calls[0]) == 4
     for index, context in enumerate(contexts):
         reference = _renderer(native_lib)
         reference.modal_state = {}
         token = active_listener.set(context)
         try:
             expected = np.zeros(count)
-            from sensetwin.sensors.audio.pbr_engine.render import friction_batch
             friction_batch.render_prepared(
                 reference, _prepared(count), expected)
         finally:
             active_listener.reset(token)
         np.testing.assert_allclose(
             actual[index], expected, rtol=3.0e-13, atol=3.0e-14)
-        assert renderer.modal_state.keys() == reference.modal_state.keys()
-        for key in renderer.modal_state:
-            for left, right in zip(
-                    renderer.modal_state[key], reference.modal_state[key]):
-                np.testing.assert_array_equal(left, right)
+        _same_motion(renderer, reference)
+
+
+def _same_motion(renderer, reference):
+    assert renderer.modal_state.keys() == reference.modal_state.keys()
+    for key in renderer.modal_state:
+        np.testing.assert_array_equal(
+            renderer.modal_state[key], reference.modal_state[key])
 
 
 def test_packed_gain_auto_failure_is_not_silent(

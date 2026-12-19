@@ -18,8 +18,7 @@ def render_prepared_channels(renderer, prepared, contexts):
         (len(contexts), prepared.n_samples), dtype=np.float64)
     if not contexts:
         return channels
-    plans = ((bank.bank, bank.drive, bank.start, batch._bank_key(bank))
-             for source in prepared.sources for bank in source.banks)
+    plans = batch.bank_plans(prepared)
     staged = batch._stage_state(renderer)
     remaining = iter(plans)
     while chunk := tuple(islice(remaining, batch._NATIVE_BANKS_PER_BATCH)):
@@ -29,7 +28,7 @@ def render_prepared_channels(renderer, prepared, contexts):
 
 
 def _render_chunk(renderer, chunk, contexts, channels, n_samples):
-    windows, requests = _channel_windows(chunk, contexts, n_samples)
+    windows, requests = _channel_windows(renderer, chunk, contexts, n_samples)
     execute_gain_requests(requests)
     gains = materialize_window_requests(requests)
     cursor = 0
@@ -43,12 +42,12 @@ def _render_chunk(renderer, chunk, contexts, channels, n_samples):
     _accumulate(renderer, descriptors, windows, channels)
 
 
-def _channel_windows(chunk, contexts, n_samples):
+def _channel_windows(renderer, chunk, contexts, n_samples):
     windows, requests = [], []
     for context in contexts:
         token = active_listener.set(context)
         try:
-            local = batch._windows(chunk, n_samples)
+            local = batch._windows(chunk, n_samples, renderer)
         finally:
             active_listener.reset(token)
         windows.append(local)
@@ -79,6 +78,8 @@ def _dispatch(renderer, descriptors):
 
 
 def _accumulate(renderer, descriptors, windows, channels):
+    first = windows[0]
+    _store_terminal(renderer, first, descriptors[:len(first)])
     cursor = 0
     for index, channel_windows in enumerate(windows):
         count = len(channel_windows)
@@ -87,8 +88,6 @@ def _accumulate(renderer, descriptors, windows, channels):
             size = window.stop - window.start
             target = channels[index, window.start:window.stop]
             target += job._audio_output[:size]
-        if index == 0:
-            _store_terminal(renderer, channel_windows, local)
         cursor += count
 
 

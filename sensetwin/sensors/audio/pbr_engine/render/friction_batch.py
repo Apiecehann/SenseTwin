@@ -1,10 +1,9 @@
-"""Native friction jobs in compiled source/bank order on the caller thread."""
+"""Native friction jobs in bank order on the caller thread."""
 from __future__ import annotations
 
 from copy import copy, deepcopy
 from dataclasses import dataclass, replace
 from contextvars import ContextVar
-import hashlib
 from itertools import islice
 
 import numpy as np
@@ -14,6 +13,7 @@ from .friction_gains import (
     local_gains, materialize_window_gains, prepare_window_gains,
 )
 from .friction_prepared import FrictionRenderError
+from .friction_owners import _bank_key, bank_plans
 from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
 from .rigid.pulse import _native_modes, _native_quad
@@ -35,10 +35,8 @@ class _ForcedWindow:
 
 
 def render_prepared(renderer, prepared, audio, *, device=False) -> None:
-    """Render bounded native chunks, then commit in source/bank order."""
-    plans = ((bank.bank, bank.drive, bank.start,
-              _bank_key(bank))
-              for source in prepared.sources for bank in source.banks)
+    """Resolve shared motion before splitting native batches."""
+    plans = bank_plans(prepared)
     render_banks(renderer, plans, audio, prepared.n_samples, device=device)
 
 
@@ -78,12 +76,12 @@ def _device_fallback(renderer):
 
 
 def _render_native(renderer, plans, audio, n_samples):
-    """Render bounded native chunks and commit once in source/bank order."""
+    """Render bounded native chunks and commit once in bank order."""
     staged = _stage_state(renderer)
     staging = audio.copy()
     remaining = iter(plans)
     while chunk := tuple(islice(remaining, _NATIVE_BANKS_PER_BATCH)):
-        windows = _windows(chunk, n_samples)
+        windows = _windows(chunk, n_samples, staged)
         windows = replace_gains(windows, materialize_window_gains(
             tuple(window.gains for window in windows)))
         _accumulate(staged, windows, staging)
@@ -113,24 +111,40 @@ def _accumulate(renderer, windows, staging):
         staging[item.start:item.stop] += job._audio_output[:count]
 
 
-def _windows(plans, n_samples):
+def _windows(plans, n_samples, renderer=None):
+    windows = (_window(plan, n_samples, renderer) for plan in plans
+               if len(plan[0].frequency_hz))
+    return [item for item in windows if item is not None]
+
+
+def _window(plan, n_samples, renderer):
     from .friction import _bank_window
 
-    windows = []
-    for plan in plans:
-        bank, drive, offset, key = _plan_parts(plan)
-        if not len(bank.frequency_hz):
-            continue
-        window = _bank_window(bank, drive, offset, n_samples)
-        span = render_span.get()
-        bounds = _window_bounds(window, span, n_samples)
-        if bounds is None:
-            continue
-        start, stop, margin = bounds
-        gains = _window_gains(bank, start, stop, offset, margin)
-        windows.append(_ForcedWindow(
-            bank, drive, offset, start, stop, gains, key))
-    return windows
+    bank, drive, offset, key = _plan_parts(plan)
+    window = _bank_window(bank, drive, offset, n_samples)
+    span = render_span.get()
+    if _full_interval(renderer, key, span):
+        window = _interval(bank, window, n_samples)
+    bounds = _window_bounds(window, span, n_samples)
+    if bounds is None:
+        return None
+    start, stop, margin = bounds
+    gains = _window_gains(bank, start, stop, offset, margin)
+    return _ForcedWindow(bank, drive, offset, start, stop, gains, key)
+
+
+def _full_interval(renderer, key, span):
+    if not _friction_key(key):
+        return False
+    return span is not None or key in getattr(renderer, "modal_state", {})
+
+
+def _interval(bank, window, count):
+    from .friction_windows import _propagation_margin
+
+    if window is not None:
+        return 0, count, window[2]
+    return 0, count, _propagation_margin(bank, active_listener.get(), count)
 
 
 def replace_gains(windows, gains):
@@ -156,21 +170,6 @@ def _window_bounds(window, span, n_samples):
     start, stop, margin = window
     start, stop = clip_window_span(start, stop, span, n_samples)
     return (start, stop, margin) if stop > start else None
-
-
-def _bank_key(bank):
-    group = getattr(bank, "group", None)
-    return None if group is None else (
-        group, bank.members, _mechanical_signature(bank.bank))
-
-
-def _mechanical_signature(bank):
-    digest = hashlib.sha256()
-    for name in ("frequency_hz", "rt60_s", "mass_kg"):
-        values = np.ascontiguousarray(getattr(bank, name), "<f8")
-        digest.update(np.asarray(values.shape, dtype="<u8").tobytes())
-        digest.update(values.tobytes())
-    return digest.hexdigest()
 
 
 def _fallback_window(window, span):
@@ -232,14 +231,17 @@ def _run(renderer, descriptors):
 
 def _store_terminal(state, key, job):
     for previous in tuple(state):
-        if _superseded_key(previous, key[0]):
+        if _superseded_key(previous, key):
             del state[previous]
     state[key] = (job._final_q.copy(), job._final_v.copy())
 
 
-def _superseded_key(previous, group):
-    return (isinstance(previous, tuple) and len(previous) == 3
-            and previous[0] == group)
+def _superseded_key(previous, key):
+    return _friction_key(previous) and previous[:-1] == key[:-1]
+
+
+def _friction_key(key):
+    return isinstance(key, tuple) and len(key) == 4
 
 
 def _dispatch(renderer, descriptors):

@@ -44,7 +44,7 @@ class FrictionMixin:
 def render_prepared_raw(renderer, prepared: PreparedFrictionRender,
                         direct: bool, *, workers: int = 2
                         ) -> tuple[np.ndarray, dict]:
-    """Render source/bank-ordered local windows in one native batch.
+    """Render distinct bank windows in bounded native batches.
 
     ``workers`` remains accepted for API compatibility; gains are serial
     within each channel, while native dispatch owns in-channel parallelism.

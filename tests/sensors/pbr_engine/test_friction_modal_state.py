@@ -155,6 +155,7 @@ def test_native_chunk_failure_keeps_audio_and_terminal_state_atomic(
     monkeypatch.setattr(friction_batch, "_NATIVE_BANKS_PER_BATCH", 1)
     first = _prepared_bank(_bank()).sources[0].banks[0]
     second = copy(first)
+    second.members = ("other",)
     second.bank = replace(first.bank, frequency_hz=np.array([1100.0]))
     prepared = _prepared_bank(first.bank)
     prepared.sources = (SimpleNamespace(banks=(first, second)),)

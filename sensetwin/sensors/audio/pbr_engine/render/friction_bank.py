@@ -16,6 +16,7 @@ from .friction_geometry import (
     component_pose_tracks, contact_position, frozen_traction_force,
 )
 from .friction_motion import modal_source
+from .friction_owners import source_world
 from .friction_source_plan import FrictionRenderError, source_plan
 from .friction_windows import prepare_bank_window
 
@@ -29,6 +30,7 @@ class FrictionBankPlan:
     start: int = 0
     members: tuple[str, ...] = ()
     identity: object = None
+    world: int = 0
 
 
 @dataclass(frozen=True)
@@ -49,8 +51,10 @@ def prepare_bank_source(obs, source, plans, component_cache, build_cache,
     plan = source_plan(obs, source, plans, component_cache=build_cache)
     source = modal_source(plan, source)
     routes = _routes(plan, source)
+    world = source_world(obs, source)
     banks = tuple(
-        _bank_plan(plan, source, route, members, component_cache, start)
+        replace(_bank_plan(plan, source, route, members, component_cache,
+                           start), world=world)
         for route, members in routes)
     return FrictionSourcePlan(
         source, banks, contact_position(source),

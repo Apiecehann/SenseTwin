@@ -195,7 +195,20 @@ Automatic pairwise friction rendering uses the channel dispatcher when more than
 
 Each worker receives a copied `ContextVar` environment, sets its own listener context and an empty registered-source set, and restores both in `finally`. The prepared plan and its mutable caches are channel-local. Every worker starts from a deep copy of the parent's modal displacement/velocity state and returns its terminal state with the ordered channel result. Listener readout cannot change mechanical state: all successful channel states must have identical keys and values before one parent-state commit. Results are placed by microphone index rather than completion order, so stable channel order and per-channel metadata do not depend on scheduling. Any preparation, rendering or validation failure cancels pending work, drains submitted work, closes channel clones and publishes no partial audio, metadata or modal state; the outer boundary then closes the shared plan. Native batch transactions retain their own whole-batch failure atomicity.
 
-Streaming sessions retain the committed terminal state across consecutive windows and checksum that real state. Friction bank identity combines stable group/member identity with a deterministic signature of modal frequency, decay time and mass, so recompiling an equivalent bank continues its oscillator while a changed mechanical bank starts from zero. The CUDA forced-audio accelerator does not expose terminal oscillator state; when a renderer owns modal state, the friction dispatcher selects the transactional native path instead of silently dropping continuity. The default forced-audio dynamics path remains native CPU execution; this is not a CUDA numerical fallback.
+Streaming sessions checksum committed terminal motion. `friction_owners.py` resolves the world from point evidence where supplied. Unbound single-world scenes use world zero. Each group and member set carries motion only while its modal operators and component basis remain identical. A replacement basis starts at rest. Different simultaneous bases for the same owner or conflicting shared pose samples make playback ambiguous and reject the candidate.
+
+```mermaid
+flowchart LR
+    F[Prepared signed drives] --> G[Group by world and physical bank]
+    G --> M[Align drives and component poses on the sample clock]
+    M --> C[Chunk distinct banks]
+    S[Opening motion] --> P[Native playback per microphone]
+    C --> P
+    P --> A[One pressure contribution per bank and microphone]
+    P --> T[Commit one terminal motion per bank on success]
+```
+
+The stream core advances each supplied bank through silent samples as well as active forcing. Independent legacy pair assemblies with overlapping membership remain separate approximations. They cannot establish a joint energy balance. The detached joint trial requires a unique bank for each member. Stateful playback uses native CPU jobs because forced-device playback lacks terminal motion.
 
 ## Source ownership
 
@@ -447,14 +460,14 @@ Offline automatic-contact application accepts one bounded window and caches auth
 
 ### Bounded native friction submission
 
-Native friction materializes source/bank-ordered local windows in bounded chunks. The internal bank-count budget limits each chunk's host windows, listener gains, local drive and private native output buffers; chunk size is test configuration, not a public renderer or device option. Every chunk keeps the original bank order and uses the same synchronous native ABI, so native scheduling and numerical behavior are unchanged. Empty windows consume no native descriptor and a source with no active window can yield an empty chunk.
+Native friction groups prepared drives before materializing local windows in stable bank order. The internal bank budget bounds the number of windows, listener gains, combined drives and private native outputs held together. Empty windows consume no native descriptor.
 
 ```mermaid
 flowchart LR
-    PLANS["ordered source/bank plans"] --> CHUNK["bounded bank chunks<br/>internal budget"]
+    PLANS["distinct physical banks"] --> CHUNK["bounded bank chunks<br/>internal budget"]
     CHUNK --> PREP["local window<br/>listener gains · drive"]
     PREP --> RUN["synchronous native run<br/>private chunk outputs"]
-    RUN --> ADD["source/bank-order addition<br/>private full-audio staging"]
+    RUN --> ADD["bank-order addition<br/>private full-audio staging"]
     ADD --> NEXT{"more banks?"}
     NEXT -->|"yes"| CHUNK
     NEXT -->|"no"| COMMIT["one caller-audio commit"]
