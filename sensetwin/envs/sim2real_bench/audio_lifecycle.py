@@ -45,6 +45,10 @@ class ContactAudioLifecycle:
         count = self.cfg.sim.physics.num_substeps
         if summary.substep_count != count * self.cfg.decimation:
             raise RuntimeError("Bench solver substep capture incomplete")
+        preview = getattr(self, "_preview_audio", None)
+        archive = getattr(preview, "archive", None)
+        if archive is not None:
+            archive.capture(self, summary)
         self._append_work(summary.substep_forces)
 
     def _append_work(self, forces):
@@ -68,8 +72,11 @@ class ContactAudioLifecycle:
         if not getattr(recorder, "capture_substeps", False):
             return
         steps = int(self.sim.get_physics_step_count())
+        preview = getattr(self, "_preview_audio", None)
+        archive = getattr(preview, "archive", None)
+        index = getattr(runtime, "sample_index", 0)
         recorder.seek_acoustic_clock(
-            steps * self.cfg.sim.dt, getattr(runtime, "sample_index", 0),
+            steps * self.cfg.sim.dt, getattr(archive, "index", index),
         )
 
     def save_automatic_contacts(self, path) -> None:

@@ -69,33 +69,21 @@ class _PairSession(RenderSession):
         return signal
 
 
-class PreviewAudio:
-    """Keep one feature history and enforce the preview physics clock."""
+class BenchSession:
+    """Run the identical causal synthesis and features on both paths."""
 
-    def __init__(self, env):
-        _check_capture(env)
-        name, = env.cfg.sensors.audio_observe
-        self.sensor = env.scene[audio_entity_name(name)]
-        cfg = self.sensor.cfg
-        self.mel = CausalMel(cfg.n_mels, cfg.n_frames)
+    def __init__(self, bins, frames):
+        self.mel = CausalMel(bins, frames)
         self.sessions = {}
         self.position = 0
-        self.step = env.sim.get_physics_step_count()
-        self.sensor.publish_pressure_features(self.mel.patch)
 
-    def advance(self, env, impacts, work):
-        step = env.sim.get_physics_step_count()
-        if step != self.step + env.cfg.decimation:
-            raise RuntimeError("Bench audio requires consecutive intervals")
-        start = env._episodes[0].context.time_s
-        duration = env.cfg.sim.dt * env.cfg.decimation
+    def render(self, meta, start, duration, impacts, work):
         voices = _voices(
             list(_local(impacts, start, duration)),
             list(_local(work, start, duration)),
         )
-        pressure = self._mix(env.task.audio_meta, voices, round(duration * SR))
-        self.sensor.publish_pressure_features(self.mel.push(pressure))
-        self.step = step
+        pressure = self._mix(meta, voices, round(duration * SR))
+        return pressure, self.mel.push(pressure)
 
     def _mix(self, meta, voices, count):
         for key in voices.keys() - self.sessions.keys():
@@ -107,6 +95,31 @@ class PreviewAudio:
             pressure += session.advance(meta, key, voices.get(key), count)
         self.position += count
         return pressure
+
+
+class PreviewAudio:
+    """Keep one feature history and enforce the preview physics clock."""
+
+    def __init__(self, env):
+        _check_capture(env)
+        name, = env.cfg.sensors.audio_observe
+        self.sensor = env.scene[audio_entity_name(name)]
+        cfg = self.sensor.cfg
+        self.session = BenchSession(cfg.n_mels, cfg.n_frames)
+        self.archive = None
+        self.step = env.sim.get_physics_step_count()
+        self.sensor.publish_pressure_features(self.session.mel.patch)
+
+    def advance(self, env, impacts, work):
+        step = env.sim.get_physics_step_count()
+        if step != self.step + env.cfg.decimation:
+            raise RuntimeError("Bench audio requires consecutive intervals")
+        start = env._episodes[0].context.time_s
+        duration = env.cfg.sim.dt * env.cfg.decimation
+        self.pressure, patch = self.session.render(
+            env.task.audio_meta, start, duration, impacts, work)
+        self.sensor.publish_pressure_features(patch)
+        self.step = step
 
     def read(self, env, sensor):
         if sensor is not self.sensor:

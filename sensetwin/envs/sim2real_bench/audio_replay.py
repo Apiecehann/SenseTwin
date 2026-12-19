@@ -1,0 +1,90 @@
+"""Verify a fresh A04 replay against each real online read before export."""
+
+import json
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import numpy as np
+
+from .audio_archive import ARCHIVE, decode
+from .audio_impact import ContactImpact
+from .audio_preview import BenchSession, MIC, SR
+from .audio_work import append_work
+from .run_hang_mug import _gain, _write
+
+
+def _manifest(archive, frames):
+    if frames <= 0:
+        raise ValueError("empty A04 preview")
+    if "manifest.json" not in archive.namelist():
+        raise ValueError("missing A04 manifest, recapture required")
+    header = json.loads(archive.read("manifest.json"))
+    _coverage(archive, frames, header)
+    _check_settings(header)
+    return SimpleNamespace(**header)
+
+
+def _coverage(archive, frames, header):
+    expected = ["manifest.json"] + [f"{i}.npz" for i in range(frames)]
+    if frames != header["frames"]:
+        raise ValueError("A04 video and audio frame count mismatch")
+    if sorted(archive.namelist()) != sorted(expected):
+        raise ValueError("incomplete A04 evidence, recapture required")
+
+
+def _check_settings(header):
+    if header["version"] != 1 or header["sample_rate"] != SR:
+        raise ValueError("unsupported A04 archive, recapture required")
+    if tuple(header["listener"]) != MIC or header["duration"] != 1 / 30:
+        raise ValueError("incompatible A04 listener or clock")
+
+
+def _error(name, value, reference):
+    if value.shape != reference.shape or value.dtype != reference.dtype:
+        raise ValueError(f"A04 {name} layout mismatch")
+    if not np.allclose(value, reference, rtol=1e-5, atol=1e-7):
+        raise ValueError(f"A04 {name} replay mismatch")
+    return float(np.max(np.abs(value - reference)))
+
+
+def _render(session, meta, index, batch):
+    start = index / 30
+    dt = meta.duration / meta.substeps
+    observer = SimpleNamespace(specs=meta.specs, friction=[[]])
+    episode = SimpleNamespace(context=SimpleNamespace(time_s=start))
+    append_work(observer, [episode], batch.arrays, dt)
+    impacts = [ContactImpact(**row) for row in batch.impacts]
+    return session.render(
+        meta, start, meta.duration, impacts, observer.friction[0])
+
+
+def replay(path, frames):
+    """Rebuild pressure without using recorded output as a render input."""
+    with ZipFile(path) as archive:
+        meta = _manifest(archive, frames)
+        session = BenchSession(*meta.mel_shape)
+        wave = []
+        pressure_error = mel_error = 0.0
+        points = 0
+        for index in range(frames):
+            payload = archive.read(f"{index}.npz")
+            batch = decode(payload, vars(meta), index)
+            points += int(batch.contact_points["point_count"].sum())
+            audio, patch = _render(session, meta, index, batch)
+            error = _error("pressure", audio, batch.pressure)
+            pressure_error = max(pressure_error, error)
+            error = _error("Mel", patch, batch.patch)
+            mel_error = max(mel_error, error)
+            wave.append(audio)
+    details = dict(
+        frames=frames, sample_rate=SR, points=points,
+        pressure_max_abs_error=pressure_error, mel_max_abs_error=mel_error,
+        rtol=1e-5, atol=1e-7,
+    )
+    return np.concatenate(wave), details
+
+
+def export_audio(output, frames):
+    audio, details = replay(output / ARCHIVE, frames)
+    tracks = dict(audio=audio)
+    _write(output, tracks, details, _gain([(tracks, details)]), False)

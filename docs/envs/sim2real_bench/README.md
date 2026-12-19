@@ -122,3 +122,23 @@ flowchart LR
 ```
 
 After settling, only a complete solver interval can advance the microphone. Missing recorder data, unresolved pairs and stale reads fail. Each pair and mechanism keeps a render session anchored at its first contact. The two-body renderer computes a finite unforced response to each interval. The preview retains up to half a second of that response and adds it to subsequent microphone samples, even in intervals without new excitation. This preview limit and the texture phase chosen per interval can produce differences from whole-episode replay.
+
+### A04 replay
+
+`audio_archive.py` records the rendered A04 preview in control order. Each increment preserves the solver point table, including substeps without contact, alongside the measured pair rows, detected strikes, online pressure and the actual sensed microphone patch. The archive includes the resolved shape groups, listener, material and clock needed to interpret the recording.
+
+```mermaid
+flowchart LR
+    Capture[Validated solver interval] --> Online[Incremental pair renderer]
+    Capture --> Archive[bench_audio.zip]
+    Online --> Read[Online pressure and sensed features] --> Archive
+    Archive --> Restore[Validate and reconstruct pair work]
+    Restore --> Replay[Fresh incremental pair renderer]
+    Read --> Compare[Compare each interval]
+    Replay --> Compare
+    Compare --> WAV[audio.wav]
+    WAV --> Video[showcase.mp4]
+    Montage[Silent montage] --> Video
+```
+
+`audio_replay.py` repeats the same interval boundaries, texture seeds, tail handling and causal feature history. Missing evidence, a frame count mismatch or a numerical disagreement fails export. A legacy contact driver alone requires recapture. The solver point table remains available for physical audits. The renderer consumes the solver's pair reductions and the observer's strikes. The comparison precedes playback gain, PCM conversion and AAC encoding.

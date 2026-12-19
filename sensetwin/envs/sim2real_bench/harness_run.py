@@ -53,6 +53,7 @@ def execute_preview(
     max_steps: int | None,
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and returns its outcome buffers."""
+    from . import audio_archive
     with stage("reset"):
         env.reset(seed=int(seed or 0), env_ids=[0])
         ctx = prepare_script(env, headless)
@@ -75,6 +76,7 @@ def execute_preview(
         _open_views(
             state, outputs, observer, layout, output, ready, env, specs,
         )
+        audio_archive.start(env, output, outputs, headless)
         for step in range(steps):
             set_context(ctx, step)
             diverged = run_step(
@@ -93,6 +95,7 @@ def execute_preview(
             audit.motion.sample(ctx.phase)
             if diverged or step >= getattr(ctx, "episode_end_step", steps):
                 break
+        archive = audio_archive.finish(env)
     success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
     state.total_steps = len(state.times)
@@ -100,6 +103,7 @@ def execute_preview(
     with stage("driver_save"):
         state.finish(output, task, ctx.custom_events)
     _save_automatic_contacts(env, output)
+    audio_archive.export(archive, output, state)
     return {
         "success": bool(success),
         "metrics": metrics,
@@ -213,6 +217,9 @@ def capture_step(
         return
     with stage("preview_capture"):
         sensed, frames = read_preview(env, observer, specs)
+    preview = getattr(env, "_preview_audio", None)
+    if getattr(preview, "archive", None):
+        preview.archive.write(preview.pressure, sensed)
     force = max(pair.values(), default=0.0)
     tactile = read_tactile(env, force, pads)
     write_montage(state, frames, tactile, layout)
@@ -249,7 +256,7 @@ def write_presentation(
     """Writes the montage's dimensions, layout, views and render statement."""
     payload = {
         "task": task.task_id,
-        "video": VIDEO_FILE,
+        "video": getattr(state, "video", VIDEO_FILE),
         "width": layout.width,
         "height": layout.height,
         "layout": layout.describe(),

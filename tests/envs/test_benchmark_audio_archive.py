@@ -1,0 +1,110 @@
+"""Exercise A04 recording, deterministic CPU replay and actual media mux."""
+
+from contextlib import ExitStack
+from io import BytesIO
+import json
+import shutil
+import subprocess
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import numpy as np
+import pytest
+from scipy.io import wavfile
+
+from sensetwin.envs.sim2real_bench.audio_archive import ARCHIVE, decode
+from sensetwin.envs.sim2real_bench.audio_preview import _PairSession
+from sensetwin.envs.sim2real_bench.audio_replay import replay
+from sensetwin.envs.sim2real_bench.harness_io import Mp4PipeWriter
+from sensetwin.envs.sim2real_bench import audio_archive
+from tests.envs.test_benchmark_audio_preview import _preview, _read
+from tests.envs.test_benchmark_audio_work import _capture
+
+
+def _cpu_drive(session, obs, start, *, core_count):
+    audio = obs.power_w_48k[:core_count].astype(np.float32)
+    session.tail[0] = audio.max()
+    return audio[None]
+
+
+def _record(folder, monkeypatch):
+    monkeypatch.setattr(_PairSession, "render_core", _cpu_drive)
+    env, state, contacts = _preview()
+    env.task.task_id = "aud_04_spatula_scrape"
+    env.cfg.sim.physics.num_substeps = 4
+    preview = env._preview_audio
+    with ExitStack() as stack:
+        audio_archive.start(env, folder, stack, False)
+        for i in range(3):
+            env._episodes[0].context.time_s = i / 30
+            env.sim.step += 1
+            state.body_qd[0, 1] = 2 * (i == 1)
+            contacts.force[0] = (-5, -6, 0, 0, 0, 0)
+            _capture(env, state, contacts)
+            env.drain_contact_audio()
+            patch = _read(env)
+            preview.archive.write(preview.pressure, {"audio:mic": {
+                "values": patch}})
+        return audio_archive.finish(env)
+
+
+def test_record_and_export(tmp_path, monkeypatch):
+    archive = _record(tmp_path, monkeypatch)
+    audio, info = replay(tmp_path / ARCHIVE, 3)
+    assert info["points"] > 0
+    assert info["pressure_max_abs_error"] == info["mel_max_abs_error"] == 0
+    assert not audio[:1600].any()
+    assert audio[1600:3200].any() and audio[3200] > 0
+    writer = Mp4PipeWriter(tmp_path / "video_silent.mp4", 16, 16)
+    for _ in range(3):
+        writer.write(np.zeros((16, 16, 3), dtype=np.uint8))
+    writer.close()
+    state = SimpleNamespace(writer=writer)
+    audio_archive.export(archive, tmp_path, state)
+    assert state.video == "showcase.mp4"
+    sr, pcm = wavfile.read(tmp_path / "audio.wav")
+    assert sr == 48000 and pcm.size == 4800
+    _verify_mux(tmp_path / "showcase.mp4", pcm)
+
+
+def _verify_mux(path, pcm):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        from imageio_ffmpeg import get_ffmpeg_exe
+        ffmpeg = get_ffmpeg_exe()
+    data = subprocess.check_output([
+        ffmpeg, "-v", "error", "-i", str(path), "-map", "0:a:0",
+        "-f", "f32le", "-",
+    ])
+    samples = np.frombuffer(data, dtype="<f4")
+    assert np.corrcoef(samples[:pcm.size], pcm)[0, 1] > 0.9
+
+
+def test_reject_legacy_and_missing_points(tmp_path, monkeypatch):
+    path = tmp_path / ARCHIVE
+    np.savez(tmp_path / "legacy.npz", friction_json="[]")
+    with pytest.raises(ValueError, match="recapture"):
+        replay(tmp_path / "legacy.npz", 3)
+    _record(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="frame count"):
+        replay(path, 2)
+    with ZipFile(path) as archive:
+        header = json.loads(archive.read("manifest.json"))
+        with np.load(BytesIO(archive.read("1.npz"))) as data:
+            fields = dict(data)
+    del fields["point.post_relative_velocity_m_s"]
+    payload = BytesIO()
+    np.savez(payload, **fields)
+    with pytest.raises(ValueError, match="recapture"):
+        decode(payload.getvalue(), header, 1)
+
+
+def test_reject_different_replay_pressure(tmp_path, monkeypatch):
+    _record(tmp_path, monkeypatch)
+
+    def different_drive(session, obs, start, *, core_count):
+        return np.zeros((1, core_count), dtype=np.float32)
+
+    monkeypatch.setattr(_PairSession, "render_core", different_drive)
+    with pytest.raises(ValueError, match="pressure replay mismatch"):
+        replay(tmp_path / ARCHIVE, 3)
