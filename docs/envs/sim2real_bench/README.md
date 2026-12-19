@@ -201,3 +201,7 @@ flowchart LR
 The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
 
 `audio_replay.py` repeats the same interval boundaries, texture seeds, tail handling and causal feature history. `audio_strike_evidence.py` restores the observer inputs and reconstructs strikes across interval boundaries. Missing evidence, a frame count mismatch or a numerical disagreement fails export. Earlier archives without observer inputs require recapture. The comparison precedes playback gain, PCM conversion and AAC encoding. The shared preview exporter selects the fast AAC coder to keep sparse microphone tracks from stalling export.
+
+## A03 canister sorting
+
+The A03 sorting, motion and fill sources own the [physical fills and expert](aud03.md) within the Bench scene.
