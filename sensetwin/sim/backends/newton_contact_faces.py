@@ -3,10 +3,12 @@ from collections import defaultdict
 
 import numpy as np
 
+from . import newton_contact_portal as portal
+
 _EPS = float(np.finfo(np.float32).eps)
 
 
-def assets(model):
+def assets(model, manager=None):
     """Copy immutable collision geometry at bind, outside graph capture."""
     if getattr(model, "shape_source", None) is None:
         return None
@@ -19,7 +21,8 @@ def assets(model):
     boxes = np.flatnonzero(aligned & (kind == GeoType.BOX))
     hulls = np.flatnonzero(aligned & (kind == GeoType.CONVEX_MESH))
     return ({i: scale[i] for i in boxes},
-            {i: _hull(model.shape_source[i], scale[i]) for i in hulls})
+            {i: _hull(model.shape_source[i], scale[i]) for i in hulls},
+            portal.dispatch(model, manager))
 
 
 def _hull(source, scale):
@@ -37,17 +40,22 @@ def _rectangle(vertices, bottom):
     for axis in bottom[:, :2].T:
         if len(np.unique(axis)) != 2:
             return None
-    return bottom, np.linalg.norm(vertices, axis=1).max()
+    return bottom, np.linalg.norm(vertices, axis=1).max(), vertices
 
 
 def certify(geometry, rows, order):
     if geometry is None:
         return {}
-    boxes, hulls = geometry
+    boxes, hulls, settings = geometry
+    witness = np.zeros(len(rows))
     chord = np.zeros(len(rows))
     for (_, _, a, b), ids in _groups(rows).items():
-        chord[ids] = _limit(boxes.get(a), hulls.get(b), rows[ids])
-    return {"horizontal_face_chord": chord[order]}
+        box, hull, points = boxes.get(a), hulls.get(b), rows[ids]
+        chord[ids] = limit = _limit(box, hull, points)
+        witness[ids] = portal.limit(settings, (a, b), box, hull, points,
+                                    limit)
+    return {"horizontal_face_chord": chord[order],
+            "mpr_face_chord": witness[order]}
 
 
 def _groups(rows):
@@ -64,7 +72,7 @@ def _limit(box, hull, rows):
         return 0.
     if not _level(rows):
         return 0.
-    bottom, radius = hull
+    bottom, radius, _ = hull
     resolution = _EPS * (np.linalg.norm(box) + radius)
     return _footprint(box, bottom, rows, resolution)
 

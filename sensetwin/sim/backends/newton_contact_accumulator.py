@@ -54,14 +54,14 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         wp.load_module(module=kernels.__name__, device=self.device)
         wp.load_module(module=staging.__name__, device=self.device)
 
-    def bind(self, model):
+    def bind(self, model, manager=None):
         """Bind shape-to-body and shape-to-world identity maps once."""
         if model.shape_body is None or model.shape_world is None:
             raise RuntimeError("acoustic pair accumulator needs shape maps")
         self.shape_body = model.shape_body
         self.shape_world = model.shape_world
         self.body_com = getattr(model, "body_com", None)
-        self._faces = assets(model) if self.capture_substeps else None
+        self._faces = assets(model, manager) if self.capture_substeps else None
         self._frames = allocate(self, getattr(model, "body_count", 0))
         self.ready = True
 

@@ -37,22 +37,22 @@ def _observe(monkeypatch, samples):
     def record(contacts, before, dt, **kwargs):
         capture(contacts, before, dt, **kwargs)
         samples.append(dt)
-        if len(samples) == 7:
+        if len(samples) == 11:
             owner = recorder._acoustic_accumulator
-            samples.append(drain(owner._points, 7, owner._faces))
+            samples.append(drain(owner._points, 11, owner._faces))
             raise _Captured
 
     monkeypatch.setattr(recorder, "capture", record)
 
 
 def _archive(data):
-    data["sequence"] = np.full(7, 7, np.int32)
-    data["sample_index"] = np.zeros(7, np.int32)
+    data["sequence"] = np.full(11, 11, np.int32)
+    data["sample_index"] = np.zeros(11, np.int32)
     data["substep_time_s"] = data["duration_s"].cumsum()
     seal(data)
     end = data["substep_time_s"][-1]
     batch = AutomaticContactBatch(
-        0, 7, end, end, (), (), (), {}, {}, {}, {}, {}, contact_points=data)
+        0, 11, end, end, (), (), (), {}, {}, {}, {}, {}, contact_points=data)
     path, header = BytesIO(), {}
     write_points(path, lambda: (batch,), header, None, True)
     with ZipFile(path) as archive:
@@ -63,21 +63,22 @@ def _archive(data):
     return replay.contact_points
 
 
-def _binding(data):
+def _binding(data, index=6, shape=75):
     validate_solve(data, len(data["shape1"]))
-    steps = np.repeat(np.arange(7), data["point_count"])
-    ids = np.flatnonzero((steps == 6) & (data["shape1"] == 75))
+    steps = np.repeat(np.arange(11), data["point_count"])
+    ids = np.flatnonzero((steps == index) & (data["shape1"] == shape))
     work = impulse_work_j(data)
     assert len(ids) == 4
-    assert work[ids, 1].sum() > 0
-    pts = tuple(BoundPoint(i, 0, (72, 75), (11, 13), tuple(work[i]),
-                           None, "active") for i in ids)
+    if index == 6:
+        assert work[ids, 1].sum() > 0
+    pts = tuple(BoundPoint(i, 0, (72, shape), (11, data["body1"][i]),
+                           tuple(work[i]), None, "active") for i in ids)
     columns = tuple(Column(k, v.dtype.str, v.shape, v.tobytes())
                     for k, v in data.items())
     ends = np.r_[0., np.cumsum(data["duration_s"])]
-    clock = tuple(Step(i, ends[i], ends[i+1], pts if i == 6 else ())
-                  for i in range(7))
-    return with_solves(Binding(0, 7, columns, clock, ()))
+    clock = tuple(Step(i, ends[i], ends[i+1], pts if i == index else ())
+                  for i in range(11))
+    return with_solves(Binding(0, 11, columns, clock, ()))
 
 
 @pytest.mark.skipif(os.environ.get("SENSETWIN_FP_ORIGIN") != "1",
@@ -90,6 +91,7 @@ def test_rebound(monkeypatch, tmp_path):
     binding = _binding(data)
     assert _binding(replay) == binding
     _assess(binding)
+    _specimen(data, replay)
 
 
 def _trial(step, bank, key, joules):
@@ -99,7 +101,7 @@ def _trial(step, bank, key, joules):
 
 
 def _assess(binding):
-    step = binding.clock[-1]
+    step = binding.clock[6]
     face, = step.faces
     key = face.solve.interaction
     bank = (0, "probe")
@@ -143,3 +145,61 @@ def test_missing_or_rotated_pose(footprint):
     assert geometry._limit(box, hull, rows) == 0
     rows["pose1"] = 0
     assert geometry._limit(box, hull, rows) == 0
+
+
+def _specimen(data, replay):
+    from sensetwin.sensors.audio.pbr_engine.physics import geometry_tolerance
+
+    binding = _binding(replay, 10, 73)
+    assert binding == _binding(data, 10, 73)
+    face, = binding.clock[10].faces
+    solve = face.solve
+    key = solve.interaction
+    checks = geometry_tolerance.tolerances(binding, {key: solve}, (face,))
+    print("Specimen chord and sliding difference (J)", face.max_chord, checks)
+    assert checks[key] > 0
+    original = dict(data)
+    del original["mpr_face_chord"]
+    seal(original)
+    assert not _binding(original, 10, 73).clock[10].faces
+
+
+@pytest.fixture
+def specimen():
+    from sensetwin.content.audio_geometry.collide import block_geometry
+
+    (vertices, _), _ = block_geometry("specimen")
+    box = np.array([.6, .4, .025])
+    hull = geometry._hull(SimpleNamespace(vertices=vertices), np.ones(3))
+    rows = np.zeros(4, dtype=PointRow.numpy_dtype())
+    rows["shape1"] = rows["solve_sequence"] = 1
+    rows["pose0"] = [.5, 0, -.025, 0, 0, 0, 1]
+    rows["pose1"] = [.50112963, -.14489941, .019992055, 0, 0, 0, 1]
+    rows["point_world_m"] = hull[0] + rows["pose1"][0, :3]
+    rows["point_world_m"][:, 2] /= 2
+    rows["normal_a_to_b"] = [-2.0136588e-7, 6.304123e-6, 1.]
+    return {0: box}, {1: hull}, rows
+
+
+def _certificate(specimen, settings):
+    boxes, hulls, rows = specimen
+    evidence = geometry.certify((boxes, hulls, settings), rows, np.arange(4))
+    return evidence["mpr_face_chord"]
+
+
+def test_portal_requires_dispatch_and_convergence(specimen):
+    enabled = np.ones(2, bool)
+    assert np.all(_certificate(specimen, (enabled, 1.e-5)) > 0)
+    assert not _certificate(specimen, None).any()
+    assert not _certificate(specimen, (enabled, 1.e-6)).any()
+    assert not _certificate(specimen, (~enabled, 1.e-5)).any()
+
+
+def test_portal_rejects_other_plane_and_real_rotation(specimen):
+    settings = np.ones(2, bool), 1.e-5
+    rows = specimen[2]
+    rows["normal_a_to_b"][:, 1] *= -1
+    assert not _certificate(specimen, settings).any()
+    rows["normal_a_to_b"][:, 1] *= -1
+    rows["pose1"][:, 3] = -3.e-6
+    assert not _certificate(specimen, settings).any()

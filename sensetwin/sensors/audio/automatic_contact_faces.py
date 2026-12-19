@@ -4,12 +4,18 @@ import numpy as np
 from .pbr_engine.core.point_binding import Face
 
 _FIELD = "horizontal_face_chord"
+_PORTAL = "mpr_face_chord"
 
 
 def validate(data, count):
-    if _FIELD not in data:
-        return
-    values = data[_FIELD]
+    if _PORTAL in data and _FIELD not in data:
+        raise ValueError("missing footprint evidence")
+    for field in {_FIELD, _PORTAL}.intersection(data):
+        _validate(data, count, field)
+
+
+def _validate(data, count, field):
+    values = data[field]
     if "solve_sequence" not in data or not isinstance(values, np.ndarray):
         raise ValueError("invalid support certificate")
     _check(values, count)
@@ -42,7 +48,16 @@ def _measured(data, indices, solve, limits):
     chord = float(limits[0])
     if not chord or not np.all(limits == chord):
         return None
-    return _compatible(data, indices, solve, chord)
+    return _compatible(data, indices, solve, _bound(data, indices, chord))
+
+
+def _bound(data, indices, chord):
+    if _PORTAL not in data:
+        return chord
+    extra = data[_PORTAL][indices]
+    if not np.all(extra == extra[0]):
+        return chord
+    return max(chord, float(extra[0]))
 
 
 def _compatible(data, indices, solve, chord):

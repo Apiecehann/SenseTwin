@@ -71,7 +71,7 @@ class LatestContactRecorder:
             impact_run_capacity=self.impact_run_capacity,
             capture_substeps=self.capture_substeps,
             substep_force_capacity=self.substep_force_capacity)
-        self._acoustic_accumulator.bind(model)
+        self._acoustic_accumulator.bind(model, self._manager)
         from newton import Contacts
         self.solved = Contacts(
             rigid_contact_max=self.capacity, soft_contact_max=0,

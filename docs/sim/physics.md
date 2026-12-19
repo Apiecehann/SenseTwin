@@ -120,6 +120,18 @@ flowchart LR
 
 The eligibility policy uses a spatial resolution of one binary32 relative spacing times the sum of the two local bounding radii. The sum bounds the length of a difference between shape offsets, independent of the world origin. Each end of a footprint edge can move one resolution along a candidate normal. For orthogonal spans \(a,b\) and resolution \(r\), the allowed sine is therefore \(2r\sqrt{a^{-2}+b^{-2}}\). Convert to a unit-vector chord on the acute branch. Require its squared sine to fit within one relative spacing so an ill-conditioned footprint cannot admit a large tilt. This is a geometric comparison scale for the [audio adapter](../sensors/audio/README.md#solve-provenance). It makes no assertion about the source or maximum size of errors inside Newton.
 
+A separate certificate handles collision convergence for the standard Newton convex path with zero shape margins. For an otherwise eligible footprint outside the binary32 chord, reconstruct a supporting triangle of the inflated Minkowski difference from the bound shapes in the level frame. Require a positive portal enclosing the center ray, a support shortfall within the active refinement resolution along its unit normal, and agreement of that normal with every measured direction within binary32 directional resolution. Unsupported paths or missing convergence evidence leave the first test unchanged.
+
+```mermaid
+flowchart LR
+    A[Bound Newton convex dispatch] --> P[Independent portal witness]
+    F[Matched level footprint] --> P
+    P --> D[Compare support depths]
+    D --> E[Seal separate convergence evidence]
+```
+
+For unit directions \(n,m\), each difference of shape points has length at most \(L\), the sum of local bounding radii and center separation. Its projection changes by at most \(L\|n-m\|\). Taking the maximum over point pairs preserves that bound. Spherical inflation adds the same constant to both support depths. Thus a chord no greater than the refinement resolution divided by \(L\) suffices to keep the change within that spatial resolution. This tests compatibility of the two directions. It does not bound all possible collision errors.
+
 ```mermaid
 flowchart LR
     Start["Common initial motion and material"] --> Replay["Double precision block integration"]
