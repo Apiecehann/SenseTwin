@@ -300,3 +300,4 @@ The [full-render benchmark contract](render/README.md#sonic-collide-setup-and-fu
 - [Core](core/README.md) · [Material](material/README.md) · [Evidence](evidence/README.md)
 - [Physics](physics/README.md) · [Extraction](extraction/README.md) · [Render](render/README.md)
 - [Regression baseline](regression.md)
+- [Task coverage and calibration gaps](coverage.md)
