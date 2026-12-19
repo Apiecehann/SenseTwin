@@ -1,18 +1,25 @@
 """Observer products, capture and presentation in Bench previews."""
 
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from sensetwin.envs.sim2real_bench import all_tasks
-from sensetwin.envs.sim2real_bench.benchmark_config import benchmark_cfg
+from sensetwin.envs.sim2real_bench.harness_observer import (
+    read_preview,
+    save_initial,
+    view_order,
+    write_views,
+)
+from sensetwin.sensors.vision.camera import camera_entity_name
 from sensetwin.envs.sim2real_bench.benchmark_render import BenchmarkRenderCfg
 from sensetwin.envs.sim2real_bench.harness_montage import (
     compose_montage,
     montage_layout,
 )
 from sensetwin.envs.sim2real_bench.observer_product import (
+    ObserverProducts,
     _build_layer,
     observer_product_paths,
 )
@@ -24,7 +31,10 @@ def test_montage_layout_for_franka_and_aloha() -> None:
     assert (franka.columns, franka.rows) == (2, 2)
     aloha = montage_layout(
         ("scene", "wrist_left", "wrist_right"),
-        ("screen_left_l", "screen_left_r", "screen_right_l", "screen_right_r"),
+        (
+            "screen_left_l", "screen_left_r",
+            "screen_right_l", "screen_right_r",
+        ),
         640,
         480,
     )
@@ -85,38 +95,100 @@ def test_observer_product_paths_and_layer() -> None:
     assert 'defaultPrim = "SenseTwinObserver"' in usd
 
 
-def test_observer_reader_refuses_a_non_ovrtx_env(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from sensetwin.envs.sim2real_bench import harness_observer
+class Scene(dict):
+    def __init__(self, renderer, backend):
+        cfg = SimpleNamespace(renderer_type=backend)
+        camera = SimpleNamespace(cfg=SimpleNamespace(renderer_cfg=cfg))
+        super().__init__({camera_entity_name("scene"): camera})
+        context = SimpleNamespace(get_renderer=lambda _: renderer)
+        self.sim = SimpleNamespace(render_context=context)
 
-    task = all_tasks()["tac_06_credit_card_pos"]
-    cfg = benchmark_cfg(task)
-    env = SimpleNamespace(cfg=cfg, scene={}, visual_tactile=None)
-    monkeypatch.setattr(
-        harness_observer,
-        "stage_renderer",
-        lambda *_args, **_kwargs: None,
+
+class Renderer:
+    def __init__(self):
+        self.export_epoch = 0
+        self.native = self
+        self.attachments = []
+        self.targets = []
+
+    def add_usd_reference_from_string(self, usd, scope):
+        self.attachments.append(self.export_epoch)
+        return len(self.attachments)
+
+    def write_array_attribute(self, *, prim_paths, attribute_name, tensors):
+        self.targets.append((prim_paths[0], attribute_name, tensors[0][0]))
+
+    @contextmanager
+    def preview_capture(self, attach, render_cfg):
+        frames = {}
+        yield frames
+        frames.update(dict.fromkeys(attach(), render_cfg.steps_per_frame()))
+
+
+def _environment(renderer, backend="ovrtx"):
+    cfg = SimpleNamespace(
+        sensors=SimpleNamespace(views=("scene",)),
+        benchmark_render=BenchmarkRenderCfg(spp=8),
     )
+    return SimpleNamespace(cfg=cfg, scene=Scene(renderer, backend))
+
+
+def test_observer_reader_refuses_a_non_ovrtx_env():
+    env = _environment(None, "newton_warp")
     with pytest.raises(RuntimeError, match="OVRTX"):
-        harness_observer.read_observer(
-            env,
-            SimpleNamespace(paths={}, cameras={}),
-            cfg.benchmark_render,
-        )
+        read_preview(env, ObserverProducts("", {}, {}), {})
 
 
-def test_observer_reattaches_once_per_export(monkeypatch):
-    from sensetwin.envs.sim2real_bench import harness_observer as observer
-
-    renderer = SimpleNamespace(export_epoch=1)
-    env = SimpleNamespace(cfg=SimpleNamespace(sensors=SimpleNamespace(views=["scene"])))
-    products = SimpleNamespace(paths={"scene": "/product"})
-    calls = []
-    monkeypatch.setattr(observer, "stage_renderer", lambda *_: renderer)
-    monkeypatch.setattr(observer, "attach_observer_products", lambda r, p: calls.append(r.export_epoch))
-    monkeypatch.setattr(observer, "render_observer", lambda *_: {})
+def test_observer_reattaches_once_per_export():
+    renderer = Renderer()
+    env = _environment(renderer)
+    products = ObserverProducts("", {"scene": "/product"}, {"scene": "/cam"})
     for epoch in (1, 1, 2, 2):
         renderer.export_epoch = epoch
-        observer.read_observer(env, products, None)
-    assert calls == [1, 2]
+        sensed, frames = read_preview(env, products, {})
+        assert sensed == {}
+        assert frames == {"scene": 2}
+    assert renderer.attachments == [1, 2]
+    assert renderer.targets == [("/product", "camera", "/cam")] * 2
+
+
+class Stream(list):
+    def write(self, image):
+        self.append(image)
+
+
+@pytest.mark.parametrize("ready", [True, False])
+@pytest.mark.parametrize(
+    "order",
+    [("scene", "wrist"), ("wrist_left", "scene", "wrist_right")],
+)
+def test_one_camera_sample_per_control_step(tmp_path, order, ready):
+    products = SimpleNamespace(paths=observer_product_paths(order))
+    assert view_order(products) == order
+    state = SimpleNamespace(
+        writer=Stream(),
+        view_writers={view: Stream() for view in order},
+        camera_strip=Stream(),
+        ready_frames=None,
+    )
+
+    def frames(step):
+        return {
+            view: np.full((2, 2, 3), step * 10 + i, dtype=np.uint8)
+            for i, view in enumerate(order)
+        }
+
+    if ready:
+        state.ready_frames = frames(0)
+        save_initial(state.ready_frames, order, tmp_path)
+    write_views(state, frames(1))
+    write_views(state, frames(2))
+    first = 0 if ready else 10
+    assert len(state.camera_strip) == 2
+    assert state.camera_strip[0][0, ::2, 0].tolist() == list(
+        range(first, first + len(order))
+    )
+    scene = state.view_writers["scene"]
+    offset = order.index("scene")
+    values = [img[0, 0, 0] for img in scene]
+    assert values == [first + offset, first + 10 + offset]
