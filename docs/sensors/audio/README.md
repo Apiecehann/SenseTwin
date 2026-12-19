@@ -99,14 +99,14 @@ flowchart LR
 
 For detached trials, `automatic_contact_normal_ports.py` identifies bilateral interactions from the capture registry and the frozen group's authored support ports. Ignored shapes and contacts within a member remain inactive. Inconsistent identities stop the trial even for unloaded points. Each unclaimed load must match the original position and normal under the automatic contact policy. Unavailable bilateral ports and ambiguous geometry stop the trial. The [renderer](pbr_engine/render/physics.md#fixed-point-histories) receives oriented port references and the corresponding bound increments.
 
-The stationary point adapter accepts indexed triangle meshes by capture shape, aligned with the selected element in member coordinates. The asset supplies the local vertical side and may restrict the eligible edges. The adapter discovers [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) once per shape and prepares a member copy over the complete interval. Each compressed, unclaimed bilateral measurement on a supplied shape must match one candidate. Missing or ambiguous matches stop preparation. Existing point and area ports participate in the usual ambiguity checks. Each generated point belongs only to its originating shape.
+The stationary and measured point adapters accept indexed triangle meshes by capture shape, aligned with the selected element in member coordinates. The asset supplies the local vertical side and may restrict the eligible edges. The adapter discovers [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) once per shape and prepares a member copy over the complete interval. Each compressed, unclaimed bilateral measurement on a supplied shape must match one candidate. Missing or ambiguous matches stop preparation. Existing point and area ports participate in the usual ambiguity checks. Each generated port is eligible only for measurements that established it on that shape.
 
 Coincident observations may share a geometric port. Each retains its own measured force, arm and work evidence through the same fixed step and prefix checks. Friction-owned points retain their original port references. Neither detached points nor unloaded portions of a rim contribute pressure. Summary mapping alone cannot establish a bearing range.
 
 ```mermaid
 flowchart LR
     Step[Solved interval] --> Select[Select unclaimed compressed points by shape]
-    Pose[Frozen member pose and capture frame] --> Local[Transform into member coordinates]
+    Pose[Stationary pose or measured substep opening and capture frame] --> Local[Transform into member coordinates]
     Select --> Local
     Mesh[Aligned shape mesh] --> Fit[Match mesh candidates]
     Local --> Fit

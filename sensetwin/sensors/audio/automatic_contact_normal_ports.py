@@ -30,7 +30,7 @@ def map_normals(binding, scenes, registry, policy, cursor, events=(),
     unloaded = set()
     for step, point in _candidates(binding, registry):
         match = _located(step, point, data, scenes, registry, policy,
-                         ports, steps)
+                         ports, steps, binding.sample_index)
         eligible.add(point.interaction)
         if match is None:
             unloaded.add(point.ordinal)
@@ -42,10 +42,11 @@ def map_normals(binding, scenes, registry, policy, cursor, events=(),
                        MappingProxyType(dict(scenes)))
 
 
-def _located(step, point, data, scenes, registry, policy, ports, steps):
+def _located(step, point, data, scenes, registry, policy, ports, steps,
+             sample):
     try:
         cache = _cache(ports, steps, step, point.world, policy)
-        return _resolve(data, point, scenes, registry, policy, cache)
+        return _resolve(data, point, scenes, registry, policy, cache, sample)
     except ValueError as exc:
         key = point.interaction
         raise ValueError(f"substep {step} {key} {exc}") from exc
@@ -59,13 +60,13 @@ def _cache(ports, steps, step, world, policy):
     return {world: ports[step]}
 
 
-def _resolve(data, point, scenes, registry, policy, ports):
+def _resolve(data, point, scenes, registry, policy, ports, sample):
     scene = _scene(scenes, point.world)
     pair = _members(point, scene, registry)
     if _unloaded(data, point.ordinal):
         return None
     placed = _world_ports(ports, point.world, scene, policy)
-    return _match(data, point, scene, placed, pair, policy)
+    return _match(data, point, scene, placed, pair, policy, sample)
 
 
 def _unloaded(data, index):
@@ -117,17 +118,19 @@ def _placed(objects, policy):
                                                        group_frame=None)))
 
 
-def _available(scene, ports, name, shape):
+def _available(scene, ports, name, key):
     owners = getattr(scene, "bearing_owners", None)
     options = ports.get(name, ())
     if not owners:
         return options
-    return tuple(p for p in options if owners.get(p.name, shape) == shape)
+    return tuple(p for p in options if p.name not in owners
+                 or key in owners[p.name])
 
 
-def _match(data, point, scene, ports, pair, policy):
+def _match(data, point, scene, ports, pair, policy, sample):
     frame = scene.frame
-    first, second = (_available(scene, ports, name, shape)
+    first, second = (_available(scene, ports, name,
+                                (sample, point.ordinal, shape))
                      for name, shape in zip(pair, point.shapes, strict=True))
     if not first or not second:
         raise ValueError("missing bilateral support ports")

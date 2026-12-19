@@ -1,10 +1,9 @@
 """Build one complete world for the detached point renderer."""
 
 from dataclasses import replace
-from types import MappingProxyType
 
 from . import automatic_contact_point_motion as measured
-from .automatic_contact_bearings import prepare, stationary_scene
+from .automatic_contact_bearings import prepare, bearing_scene
 from .automatic_contact_pose_track import step_poses
 from .automatic_contact_point_stream import render_point_interval
 from .automatic_contact_poses import _frame, _member_poses
@@ -16,14 +15,15 @@ from .pbr_engine.physics.group.external import active_supports
 from .pbr_engine.physics.group.model import ObjectPose
 from .pbr_engine.physics.group.plan import compile_group_plan
 from .pbr_engine.render.listener import _frames, _specs
-from .pbr_engine.render.point_trial import Scene
 
 
 def render_measured_interval(batch, observation, *, previous=None,
                              confirmations=None, microphones=None,
-                             component_cache=None, observation_start_s=None):
+                             component_cache=None, observation_start_s=None,
+                             bearing_meshes=None):
     """Render independent members with exact solver inputs on every step.
 
+    Optional bearing meshes follow each member's measured opening pose.
     Supply the absolute observation origin for moving microphone frames.
     World-fixed diagnostic microphones override the observed readout.
     """
@@ -39,11 +39,14 @@ def render_measured_interval(batch, observation, *, previous=None,
     _, shapes = _inventory(context, objects)
     specs, listen = measured.receivers(observation, microphones,
                                        observation_start_s)
+    place = _placements(context, frame, shapes, objects)
+    objects, owners = prepare(objects, shapes, bindings, frame,
+                              bearing_meshes, place)
     plan = _compile(observation, objects, component_cache)
-    scene = Scene(plan, frame, MappingProxyType(shapes), specs)
+    scene = bearing_scene(plan, frame, shapes, specs, owners)
     scenes = {context.world: scene}
     track = measured.trajectory(
-        scene, _placements(context, scene, objects), listen)
+        scene, _placements(context, frame, shapes, objects), listen)
     if previous is not None:
         _same_world(previous.normals.binding.context, context)
         _continue(previous.normals.scenes, scenes)
@@ -51,14 +54,14 @@ def render_measured_interval(batch, observation, *, previous=None,
                                  confirmations=confirmations, trajectory=track)
 
 
-def _placements(first, scene, objects):
+def _placements(first, frame, expected, objects):
     def place(binding):
         context = _context(binding)
         _same_world(first, context)
         registry, shapes = _inventory(context, objects)
-        if shapes != scene.shape_members:
+        if shapes != expected:
             raise ValueError("changed shape ownership")
-        return (_place(objects, context, registry, scene.frame, p)
+        return (_place(objects, context, registry, frame, p)
                 for p in measured.poses(binding, registry))
 
     return place
@@ -100,7 +103,7 @@ def observed_scenes(observation, *, microphones=None, component_cache=None,
     _constraints(observation, observation_start_s)
     objects, owners = prepare(objects, shapes, bindings, frame, bearing_meshes)
     plan = _compile(observation, objects, component_cache)
-    scene = stationary_scene(plan, frame, shapes, microphones, owners)
+    scene = bearing_scene(plan, frame, shapes, microphones, owners)
     return {context.world: scene}
 
 

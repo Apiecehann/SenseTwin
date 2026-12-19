@@ -44,6 +44,17 @@ flowchart TD
 
 ### Evidence clock and identity
 
+For independent moving members, the [audio adapter](../../README.md#contact-audio) resolves optional bearing geometry before group compilation. The compiled group can retain locations visited at other times. Only the current solved measurements drive those locations.
+
+```mermaid
+flowchart LR
+    M[Opening member transform] --> P[Local bearing points]
+    P --> G[Independent member plan]
+    G --> W[Project measured wrench]
+    S[Current point and shape] --> W
+    M --> W
+```
+
 Production acquisition uses immutable Newton solved-contact snapshots drained once at completed control steps. A device-resident latest-snapshot recorder refreshes at solved-substep boundaries with the pre-step body poses that own the solved force and contact geometry; the drain occurs outside CUDA Graph. This is not the solver-substep ring. Contact points are raw body-local points without friction-anchor offsets, and torque is about the contact midpoint. Forces are instantaneous solved wrenches, not impulses over the control duration. The [audio producer](../../README.md#contact-audio) validates exact occupancy, impact runs and member motion together with measured substep work.
 
 `AutomaticContactRuntime` resolves configured scene labels to the batch's shape/body indices, rebinds when label order changes, ignores repeated reads at the same control time, and retains bounded CPU batches until reset or close. The environment captures once after each completed control interval and saves the episode's raw batches as a versioned artifact. The artifact is a ZIP-format `.npz` sidecar containing `manifest.json` and `arrays.npz`. It records configuration, policy, units, control-end time semantics, world/static-id semantics, batch clocks and identity maps, pair-summary and impact-run counts and units, endpoint sample/sequence indices, missing-capture diagnostics, exact substep occupancy and representative impact evidence. Loading is pickle-free and rejects unsupported schemas, malformed widths, non-finite values, invalid quaternions, inconsistent identity/world maps and disordered samples. Captures with pair evidence require complete version-matched summaries and runs; captures without pair evidence use the raw-contact hold/preload path rather than a compatibility conversion.
