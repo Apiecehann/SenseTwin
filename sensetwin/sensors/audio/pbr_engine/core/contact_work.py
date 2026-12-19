@@ -37,7 +37,6 @@ def signed_work_j(points):
     free couple at point_world_m. All vectors use the world frame.
     """
     normal = points["normal_a_to_b"].astype(np.float64)
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
     axial, slide = _power(
         normal, points["force_on_body0_world_n"],
         points["relative_velocity_m_s"])
@@ -54,8 +53,12 @@ def signed_work_j(points):
 def _power(normal, load, motion):
     load = load.astype(np.float64)
     motion = motion.astype(np.float64)
-    axial = _dot(load, normal) * _dot(motion, normal)
-    return axial, _dot(load, motion) - axial
+    norm_sq = _dot(normal, normal)
+    axial = _dot(load, normal) * _dot(motion, normal) / norm_sq
+    # Cross both operands to rotate their tangents by the same quarter
+    # turn. Subtracting axial power from total can erase small work.
+    tangent = _dot(np.cross(load, normal), np.cross(motion, normal))
+    return axial, tangent / norm_sq
 
 
 def _dot(left, right):

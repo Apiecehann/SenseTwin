@@ -52,6 +52,19 @@ def test_stopping_unit_mass_requires_endpoint_motion():
         impulse_work_j(points)
 
 
+def test_small_sliding_and_rolling_survive_reversal():
+    p = _event((-1.,), (1,)).points
+    p["duration_s"][:] = 1.
+    small = 2. ** -32
+    p["force_on_body0_world_n"][:] = [small, 0., -1.]
+    p["torque_on_body0_contact_nm"][:] = [-small, 0., 1.]
+    for key in ("relative_velocity_m_s", "relative_angular_velocity_rad_s"):
+        p[key][:] = [3 * small, 0., 1.]
+        p["post_" + key][:] = [-small, 0., 1.]
+    expected = [-1., small ** 2, -small ** 2, 1.]
+    np.testing.assert_array_equal(impulse_work_j(p)[0], expected)
+
+
 def test_signed_simultaneous_work_and_normal_return():
     event = _event()
     assert friction_prefixes(event, _source(), 4800)[1][0] == 1.

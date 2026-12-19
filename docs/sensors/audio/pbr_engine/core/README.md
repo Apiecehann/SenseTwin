@@ -17,6 +17,8 @@ flowchart LR
     I --> G[Unoccupied lifecycle intervals without points]
 ```
 
+Sliding and rolling work use the tangential components of both load and midpoint motion. Direct projection preserves their sign even when normal or spin work dominates the total. Reversing motion can yield positive midpoint work, which remains a debit in the interaction balance.
+
 ### Incremental normal evidence
 
 A completed substep owns the measured normal impulse of each participating point once. The point retains signed work through compression and restitution. An eligible point without a friction lifecycle contributes only its normal channel. An ignored interaction or replay context contributes nothing. The point identity combines the capture, absolute substep interval and original ordinal. Contact continuity follows consecutive occupied steps of the same physical interaction.
