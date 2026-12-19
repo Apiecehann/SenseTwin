@@ -8,9 +8,10 @@ from .modal.shapes import disk_shape
 from .radiation import SurfaceAperture, _quadrature_order
 
 
-def _grid(radius, rows):
+def _grid(radius, rows, minimum=0):
     order = _quadrature_order(2.0 * radius, max(
         (frequency for _, frequency, _ in rows), default=1.0))
+    order = max(order, minimum)
     nodes, weights = np.polynomial.legendre.leggauss(order)
     ratio = (nodes + 1.0) / 2.0
     radial = ratio * radius
@@ -40,6 +41,23 @@ def radial_disk(face, rows):
         return np.array([disk_shape(order, r, face.boundary) for r in ratios])
 
     return _surface(face, rows, shape)
+
+
+def free_disk(radius, modes, rows, receiver):
+    """Resolve both angular bending lobes and acoustic phase."""
+    minimum = int(np.ceil(modes[-1].k)) + 8
+    xx, yy, cell = _grid(radius, rows, minimum)
+    points = np.column_stack((xx.ravel(), yy.ravel(), np.zeros(xx.size)))
+    table = [(frequency, mass) for _, frequency, mass in rows]
+    values = tuple(mode.value(points[:, :2] / radius) for mode in modes)
+
+    def shape(index, samples):
+        if samples is points:
+            return values[index]
+        return modes[index].value(samples[:, :2] / radius)
+
+    return SurfaceAperture(points, cell.ravel(), table, shape,
+                           receiver=receiver)
 
 
 def rigid_disk(face, rows):

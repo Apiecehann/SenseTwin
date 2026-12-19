@@ -681,7 +681,17 @@ Each stationary microphone receives the coherent sum of its world's banks at its
 
 Stationary point pressure uses the listener clock starting at zero. Native replay returns each interval's closing state, one sample after its opening. To read the opening, use the preceding closing state with acceleration corrected for the change in held force. At a span boundary use the transferred mechanical state directly. A force starting from rest at an exact integer travel distance therefore produces zero velocity at arrival and its first full interval response one sample later.
 
-Each measured point acts on both members with opposite signs. The authored vector port supplies the elastic force pickup. Its rigid coordinates also receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
+Each measured point acts on both members with opposite signs. The authored vector port supplies the reference elastic pickup. For physical rectangular plates and free-edge disks with point ports, evaluate bending at the measured position in the opening local frame. A disk uses the in-plane projection and rejects points beyond its rim. Its tilt and yaw coordinates measure rim travel, so angular pickup divides by the radius. Rigid coordinates receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
+
+```mermaid
+flowchart LR
+    Point[Measured point] --> Local[Local face projection]
+    Local --> Shape[Change in bending from reference port]
+    Point --> Arm[Moment about port]
+    Shape --> Pickup[Assembled pickup]
+    Arm --> Pickup
+    Port[Reference pickup] --> Pickup
+```
 
 An unclaimed bilateral point uses only its measured compressive normal force and the corresponding moment arm. Its frozen assembly, point identity and current substep must agree with the port mapping. Classification may arrive later and has no path into the drive. Friction-owned points already include the normal component once. The trial requires vector traction on both members and cannot project a one-sided external support.
 

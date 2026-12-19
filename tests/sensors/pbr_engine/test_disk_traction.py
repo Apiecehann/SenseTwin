@@ -130,7 +130,10 @@ def test_junction_retains_tilt_and_reciprocal_pickup():
 
 
 @pytest.mark.parametrize("changes", [
-    dict(boundary="free"), dict(boundary="rigid"),
+    dict(boundary="free", max_modes=1), dict(boundary="rigid"),
+    dict(boundary="free", vector_traction=False),
+    dict(boundary="free", max_modes=2.5),
+    dict(boundary="free", max_modes=257),
     dict(dims_m=(R, 2 * R, H)), dict(thickness_m=H / 2),
     dict(ports=(_point("p", R, R),)), dict(rim_orders=(2,)),
     dict(ports=(PortSpec("p", "point"),)),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from ..modal.free_disk import valid_budget
 from ..modal.shapes import DISK_ROOTS
 from .spec import AssemblySpecError, ElementSpec
 
@@ -17,6 +18,8 @@ def validate_vector_traction(element: ElementSpec) -> None:
     _require(isinstance(element.vector_traction, bool),
              element, "vector_traction must be boolean")
     if not element.vector_traction:
+        _require((element.planform, element.boundary) != ("circular", "free"),
+                 element, "free disk requires vector traction")
         return
     rigid = element.kind in {"plate", "solid"} and element.rigid_body
     _require(rigid, element, "vector traction needs a rigid plate or block")
@@ -32,8 +35,7 @@ def _disk(element):
     radius, second, thickness = element.dims_m
     _require(second == radius and thickness == element.thickness_m,
              element, "disk needs equal radii and matching thickness")
-    _require(element.boundary in DISK_ROOTS, element,
-             "disk needs clamped or simply supported bending")
+    _disk_boundary(element)
     overrides = (element.profile, element.modal_mass_kg,
                  element.rigid_mass_kg)
     _require(all(item is None for item in overrides), element,
@@ -41,6 +43,15 @@ def _disk(element):
     _disk_frame(element)
     for port in element.ports:
         _disk_port(element, port, radius, thickness)
+
+
+def _disk_boundary(element):
+    if element.boundary == "free":
+        _require(valid_budget(element.max_modes), element,
+                 "free disk requires a mode budget of 2 through 256")
+        return
+    _require(element.boundary in DISK_ROOTS, element,
+             "disk needs free, clamped or simply supported bending")
 
 
 def _disk_frame(element):

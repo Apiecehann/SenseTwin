@@ -224,7 +224,7 @@ The mount's level is now the bench or base bank's own aperture efficiency, and i
 | Radiator | Compiler | Aperture |
 |---|---|---|
 | `plate` (rectangular) | graph | `PlateAperture` |
-| `plate` (circular) | graph | `CircularPlateAperture` for scalar radial bending, redirectable polar `SurfaceAperture` for vector-traction bending, heave and tilts. In-plane motion has zero normal velocity on the disk. |
+| `plate` (circular) | graph | `CircularPlateAperture` for scalar radial bending, redirectable polar `SurfaceAperture` for vector-traction bending including free-edge harmonics, heave and tilts. In-plane motion has zero normal velocity on the disk. |
 | `frame3d` (rigid or elastic cage) | graph | `SurfaceAperture` over the twelve rails' lateral faces |
 | `wall` | graph | shared Ritz-wall aperture with the same free-field scale |
 | `beam` | graph | `PlateAperture` |

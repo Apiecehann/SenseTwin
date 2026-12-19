@@ -1,4 +1,4 @@
-"""Circular plate planform: axisymmetric floor modes."""
+"""Circular plate planform with supported or free-edge bending."""
 from __future__ import annotations
 
 import math
@@ -8,9 +8,10 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
-from ..disk_aperture import radial_disk
+from ..disk_aperture import free_disk, radial_disk
 from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import disk
+from ..modal.free_disk import free_modes, pickup
 from ..modal.plate import _plate_scale
 from ..modal.shapes import DISK_ROOTS, disk_mean_square, disk_shape
 from .circular_boundary import (
@@ -149,11 +150,60 @@ def _radiators(spec, radius, count):
     return faces, builder
 
 
+def _free_port(port, modes, radius, mass):
+    if port.kind == "area":
+        return np.zeros((len(modes), 1))
+    values = pickup(modes, port.position, radius)
+    return values[:, None] / math.sqrt(mass)
+
+
+def _free_plate(spec):
+    from .plate_rigid import with_rigid_body
+
+    mat = resolve_si_material(spec.material)
+    radius, _, thickness = spec.dims_m
+    modes = free_modes(mat.poisson, spec.max_modes)
+    count = len(modes)
+    mass = mat.density_kg_m3 * PI * radius ** 2 * thickness
+    masses = np.full(count, mass)
+    factor = _plate_scale(mat, thickness) / radius ** 2
+    omega = factor * np.array([mode.k ** 2 for mode in modes])
+    frequencies = omega / (2 * PI)
+    rows = [((), hz, mass) for hz in frequencies]
+    receiver = spec.face_receiver or ON_AXIS
+    component = ComponentModel(
+        element_id=spec.id,
+        kind="plate",
+        M=np.eye(count),
+        K=np.diag(omega ** 2),
+        damping_eta=with_parallel_damping(
+            spec, _damping(mat, frequencies), frequencies, masses),
+        port_maps={p.id: _free_port(p, modes, radius, mass)
+                   for p in spec.ports},
+        radiation_resistance=_radiation(radius, frequencies),
+        labels=tuple(f"free_disk_{i}" for i in range(count)),
+        material=mat,
+        total_mass_kg=mass,
+        aperture=free_disk(radius, modes, rows, receiver),
+        faces=(None,) * count,
+        modal_inertia=(mass_inertia(mass),) * count,
+    )
+    dims = (2 * radius, 2 * radius, thickness)
+    return with_rigid_body(spec, component, dims, mass, receiver, None,
+                           vector_traction=True)
+
+
 def build_circular_plate(spec: ElementSpec,
                          named: frozenset[str] = frozenset()
                          ) -> ComponentModel:
     """Compile the circular planform of a plate element."""
     validate_vector_traction(spec)
+    if spec.boundary == "free":
+        return _free_plate(spec)
+    return _supported_plate(spec, named)
+
+
+def _supported_plate(spec, named):
     roots = DISK_ROOTS.get(spec.boundary)
     if roots is None:
         raise ValueError(

@@ -142,7 +142,9 @@ flowchart LR
     Load[Face point or uniform disk load] --> Frame[Local normal and two tangents]
     Frame --> Wrench[Force and moment about disk centre]
     Wrench --> Rigid[Six rigid motions]
-    Frame -->|Normal| Flex[Radial bending modes]
+    Frame -->|Normal| Flex[Elastic disk modes]
+    Rim[Free moment and effective shear] --> Roots[Positive Bessel roots]
+    Roots --> Flex
     Rigid --> Projection[Assembly eigenvectors]
     Flex --> Projection
     Projection --> Ports[Reciprocal drive and pickup]
@@ -151,7 +153,11 @@ flowchart LR
 
 A rigid circular plate can opt into vector traction on its two planar faces. The circular dimensions are two equal radii and the thickness. The material density sets the homogeneous cylinder mass and moments of inertia. Tilt and yaw amplitudes measure displacement at the rim. A uniform whole-face force acts at the face centre. A point force retains its actual lever arm, including its height above the midplane.
 
-Simply supported or clamped bending is relative to the moving rigid frame. The scene supplies the actual supports through junctions. The two available radial shapes resolve only the axisymmetric part of normal loading. Tangential loads drive rigid motion only. Side walls, ring harmonics, independent mass overrides and free-edge bending are outside this reduction.
+Simply supported and clamped disks retain their two axisymmetric shapes relative to the moving rigid frame. Tangential loads drive rigid motion only. Side walls, prescribed rim lifts and independent mass overrides are outside the vector reduction.
+
+For a homogeneous thin disk with vector traction and a free edge, the regular Kirchhoff solution combines ordinary and modified Bessel functions. Both radial moment and effective transverse shear vanish at the rim. Only positive elastic roots enter the bending bank. Heave and both tilts are already present in the six rigid coordinates, so uniform pressure excites heave alone. Unit area-mean square makes each elastic inertia equal to the disk mass. The same shapes supply point traction and polar radiation.
+
+The numerical search covers nonnegative Poisson ratios through 0.5 and budgets from 2 through 256 elastic modes. Truncation preserves complete sine and cosine pairs. The upper bound keeps the oscillations within the fixed radial quadrature. Compare [Leissa, NASA SP-160, Table 2.5](https://ntrs.nasa.gov/api/citations/19700009156/downloads/19700009156.pdf#page=19) and the thin limit in [Senjanović et al., Table 3](https://am.ippt.pan.pl/index.php/am/article/download/v66p389/pdf/4009#page=13).
 
 ### Rigid solids can carry vector traction
 

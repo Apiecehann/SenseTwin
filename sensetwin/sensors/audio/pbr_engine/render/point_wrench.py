@@ -73,12 +73,19 @@ def _angular_rows(compiled, element, index, metadata=None):
     rows = compiled.radiation_source.blocks[index]
     if not element.vector_traction or len(rows) != len(inertia):
         raise ValueError("missing rigid vector coordinates")
-    x, y = element.dims_m[:2]
+    x, y, yaw = _rotation_lengths(element)
     return np.column_stack((
         -2 * rows[2] / (y * np.sqrt(inertia[2].value)),
         2 * rows[1] / (x * np.sqrt(inertia[1].value)),
-        rows[5] / np.sqrt(inertia[5].value),
+        rows[5] / (yaw * np.sqrt(inertia[5].value)),
     ))
+
+
+def _rotation_lengths(element):
+    x, y = element.dims_m[:2]
+    if element.planform == "circular":
+        return 2 * x, 2 * y, x
+    return x, y, 1.
 
 
 def _port(compiled, ref, motion=None):
