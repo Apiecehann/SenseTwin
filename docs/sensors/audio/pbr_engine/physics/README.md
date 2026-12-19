@@ -2,6 +2,23 @@
 
 One-sentence responsibility: compile body geometry, material pairs, scene definitions and authored assemblies into modal banks, contact laws, per-event impact and slide plans, contact groups, the held-receiver response and directly retargetable listener gains.
 
+## Recompiled modal coordinates
+
+`modal_transfer.py` expresses retained motion in the coordinates of another compilation of the same immutable assembly. The ordered component shapes span the physical motion, including directions invisible at contact ports. Projection uses the complete mass metric including junction inertia. A rotation inside a repeated eigenspace must preserve the damping and radiation operators as well as the elastic and kinetic energies.
+
+```mermaid
+flowchart LR
+    A[Previous and current assembly] --> B{Same specification and rank}
+    B -->|Yes| C[Compare component shapes]
+    C -->|Identical| D[Identity map]
+    C -->|Changed| E[Mass projection]
+    D --> F[Verify operators and ports]
+    E --> F
+    F -->|Equivalent| G[Transfer displacement and velocity]
+    B -->|No| X[Reject]
+    F -->|Mismatch| X
+```
+
 ## Radiation batch concurrency
 
 Each window submits geometry, accumulation and reduction to its calling Torch stream. Concurrent channels share immutable cache entries and keep window inputs private. The Warp device's current stream remains unchanged so other consumers can still capture graphs after parallel rendering.

@@ -2,6 +2,20 @@
 
 One-sentence responsibility: render `48 kHz` listener pressure directly at true microphone poses, accumulate the approved automatic pairwise object-level modal energy ledger, and keep legacy/statistical pressure-budget accounting independent.
 
+## Detached trial continuity
+
+`point_trial.py` owns trial motion by world, group and member set. The [physics transfer](../physics/README.md#recompiled-modal-coordinates) must account for every bank, including undriven banks. A failed transfer leaves the last verified interval available for retry. An assembly change requiring a physical transition model remains unsupported.
+
+```mermaid
+flowchart LR
+    P[Verified motion] --> M[Match physical owners]
+    S[Current scene] --> M
+    M --> T[Transfer every bank]
+    T -->|Verified| J[Shared modal work]
+    J --> B[Check against previous stored energy]
+    B -->|Balanced| N[Next candidate]
+```
+
 ## Shared modal work
 
 The CPU adapter in `shared_work.py` evaluates a candidate interval independently of live playback. Each interaction supplies separate normal and friction forces in the bank's modal basis. Silent banks advance through the entire interval. A rejected batch or invalid balance yields no candidate, including when the loaded library lacks shared work support.
