@@ -140,6 +140,18 @@ flowchart LR
 
 ### Shared contact evidence
 
+`strict_session.py` offers an opt-in measured point renderer for independent moving members. Each live or [replay](../../learning/visualization/README.md#contact-replay) episode starts with a fresh session. A complete control interval must cover every pressure sample for every observed microphone. Missing poses, unsupported constraints and failed work checks abort the trial. Pair summaries and projected sounds never add a second drive.
+
+```mermaid
+flowchart LR
+    A[Accepted state] --> T[Trial interval and scene]
+    T --> P[Measured point solver]
+    P --> M[Ordered pressure and causal Mel]
+    M --> S[Publish whole interval]
+    S -->|Success| A
+    S -->|Failure| D[Discard trial]
+```
+
 Each live or replay session can receive its own renderer from `online_pbr.contact_renderer`. An explicit [modal resolution](pbr_engine/render/README.md#contact-resolution) affects that solve alone. Both sessions default to the full authored basis. A replay can therefore use full resolution after a reduced live solve without recapture.
 
 Online sensing and automatic replay share the interval clock and application state in `online_pbr.py`. They translate the capture clock into episode time without modifying the evidence, use the two observed boundary poses and advance one control interval per render. Sample boundaries round the sum of accepted simulation durations at 48 kHz, including unequal intervals. Wall time and processing delays have no role in that clock. A repeated live read returns the last pressure block without advancing either the renderer or the causal Log-Mel overlap. A new episode requires a fresh session.

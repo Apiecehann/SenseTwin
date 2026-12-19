@@ -12,7 +12,7 @@ from .automatic_contact_apply import StreamingApplyTransformer
 from .automatic_contact_stream import ContactWindow
 from .online_stage import accept_step, publish_patches, trial_step
 from .pbr_engine.physics.group.frames import GroupObjectFrame
-from .pbr_engine.render.session import RenderSession
+from .strict_session import PointHistory, feature_session
 
 SR = 48000
 FFT = 1024
@@ -92,7 +92,35 @@ class IntervalCounts:
         self.chunks += 1
 
 
-class OnlinePBR(IntervalCounts):
+class FeatureIntervals(IntervalCounts):
+    """Stage a control interval until all pressure features are ready."""
+
+    def __init__(self, reader, shapes, renderer):
+        self.index = -1
+        self._pressure = None
+        self.features = tuple(CausalMel(*shape) for shape in shapes)
+        self.session = feature_session(renderer, len(self.features))
+        self.intervals = ContactIntervals(reader, self, self)
+
+    def process(self, batch, scene=None, validate=None):
+        counts = IntervalCounts()
+        trial = trial_step(self, counts)
+        applied = trial.intervals.apply(batch, scene or trial._scene)
+        if validate is not None:
+            validate(applied.observation)
+        pressure = render_interval(trial.session, applied)
+        patches = feature_patches(trial.features, pressure)
+        trial.session.position = applied.stop_sample
+        trial.index = batch.sample_index
+        trial._pressure = pressure.copy()
+        result = pressure.copy()
+        if scene is None:
+            publish_patches(self.sensors, patches)
+        accept_step(self, trial, counts)
+        return result, patches
+
+
+class OnlinePBR(FeatureIntervals):
     """Apply and render the current interval once across all microphones."""
 
     def __init__(self, observer, sensors, seed, renderer=None):
@@ -101,16 +129,11 @@ class OnlinePBR(IntervalCounts):
         self.seed = seed
         self.previous = observer.objects()
         self.mic = observer.microphone_frame(0.0)
-        self.index = -1
-        self._pressure = None
-        self.features = tuple(
-            CausalMel(s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
-        self.session = RenderSession(
-            renderer or _renderer(), ".", channels=len(sensors))
         cfg = observer.contacts
         reader = SimpleNamespace(
             cfg=cfg, manifest={"policy": cfg.runtime_policy()})
-        self.intervals = ContactIntervals(reader, self, self)
+        shapes = ((s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
+        super().__init__(reader, shapes, renderer or _renderer())
 
     def publish_initial(self):
         """Publish empty history at reset before any interval exists."""
@@ -124,18 +147,7 @@ class OnlinePBR(IntervalCounts):
             raise RuntimeError("PBR features require solved contacts")
         if batch.sample_index == self.index:
             return self._pressure.copy()
-        counts = IntervalCounts()
-        trial = trial_step(self, counts)
-        applied = trial.intervals.apply(batch, trial._scene)
-        pressure = render_interval(trial.session, applied)
-        patches = feature_patches(trial.features, pressure)
-        trial.session.position = applied.stop_sample
-        trial.index = batch.sample_index
-        trial._pressure = pressure.copy()
-        result = pressure.copy()
-        publish_patches(self.sensors, patches)
-        accept_step(self, trial, counts)
-        return result
+        return self.process(batch)[0]
 
     def _scene(self, dt, start, stop):
         objects = self.observer.objects()
@@ -219,6 +231,9 @@ def _shift(rows, origin):
 
 
 def render_interval(session, window):
+    if isinstance(session.renderer, PointHistory):
+        return session.renderer.render(
+            window, session.position, session.channels)
     _require_bilateral_evidence(session, window)
     return session.render_core(
         window.observation, window.start_sample,

@@ -1,12 +1,11 @@
 """Replay archived control intervals without borrowing future samples."""
 
 from dataclasses import replace
+from functools import partial
 
 from sensetwin.sensors.audio.online_pbr import (
-    CausalMel, ContactIntervals, IntervalCounts, SR,
-    feature_patches, render_interval,
+    ContactIntervals, FeatureIntervals, SR,
 )
-from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
 
 from .observation_reader import _window_observation, open_observation_artifact
 from .render_validation import (
@@ -45,13 +44,15 @@ def _check_scene(reader, observation):
 
 def applied_intervals(reader, observation, sinks):
     """Apply each measured control interval once, in archive order."""
-    from functools import partial
-
     _check_scene(reader, observation)
     clock = ContactIntervals(reader, *sinks)
     scene = partial(_scene, observation)
     for batch in reader.iter_batches():
         yield clock.apply(batch, scene)
+    _require_complete(clock, observation)
+
+
+def _require_complete(clock, observation):
     if clock.start != observation.n_samples:
         raise ValueError("incomplete replay interval coverage")
 
@@ -67,12 +68,11 @@ def replay_features(observation, contacts, shapes, *, renderer=None):
     with open_observation_artifact(observation) as opened:
         validate_observation_structure(opened.scene)
         reader.validate_for_replay(opened.n_samples, SR)
-        session = RenderSession(
-            _render_factory(renderer), ".", channels=opened.channel_count)
-        features = tuple(CausalMel(*shape) for shape in shapes)
-        sink = IntervalCounts()
-        for window in applied_intervals(reader, opened, (sink, sink)):
-            validate_window_excitation(window.observation)
-            pressure = render_interval(session, window)
-            session.position = window.stop_sample
-            yield pressure.copy(), feature_patches(features, pressure)
+        _check_scene(reader, opened)
+        clock = FeatureIntervals(reader, shapes, _render_factory(renderer))
+        if len(clock.features) != opened.channel_count:
+            raise ValueError("inconsistent replay feature count")
+        scene = partial(_scene, opened)
+        for batch in reader.iter_batches():
+            yield clock.process(batch, scene, validate_window_excitation)
+        _require_complete(clock.intervals, opened)
