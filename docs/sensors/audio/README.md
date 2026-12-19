@@ -213,7 +213,7 @@ Collection and replay use bounded windows or a stateful render session. Authored
 
 Each named audio entry registers a microphone. Physical contact synthesis and separately requested neural postprocessing have distinct products.
 
-Sonic Collide declares two ordered world-frame microphone entries, `left` and `right`, with `renderer: pbr`. The scene's acoustic observer derives `MicrophoneSpec` and `MicrophoneFrame` from those entries and their resolved runtime poses. It does not own a parallel microphone registry.
+The kit stereo rig uses two ordered world-frame microphone entries, `left` and `right`, with `renderer: pbr`. The scene's acoustic observer derives `MicrophoneSpec` and `MicrophoneFrame` from those entries and their resolved runtime poses. It does not own a parallel microphone registry.
 
 ```mermaid
 flowchart LR

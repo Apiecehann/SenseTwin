@@ -52,7 +52,7 @@ Online rigid audio requires one Newton world. Automatic selection uses declared 
 | `--no-audio` | Omit microphones and audio products. |
 | `--substep-forces` | Explicitly request PBR. All PBR runs already save measured pair and point evidence for every solver step. |
 
-Explicit PBR checks [rigid scene evidence](../envs/README.md#rigid-contact-audio) before collection. Sonic Collide supplies the matching block assets. Tap lacks observed microphones and a fixture acoustic model. Wipe requires deformation and local traction evidence. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon. Success is recorded while reset is deferred and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation with its original success label.
+Explicit PBR checks [rigid scene evidence](../envs/README.md#rigid-contact-audio) before collection. Sonic Collide supplies the matching diagnostic block assets. Procedural cuboids require explicit acoustic material bindings and compatible simulated densities. Tap lacks observed microphones and a fixture acoustic model. Wipe requires deformation and local traction evidence. Combining `--no-audio` with `--audio-renderer pbr` is also invalid. These checks apply before collection starts. PBR collection uses a fixed horizon. Success is recorded while reset is deferred and the episode timeout is extended beyond `--max-steps`, so the final acoustic state is saved before any automatic reset and the episode is recorded as a max-steps truncation with its original success label.
 
 ```mermaid
 sequenceDiagram

@@ -44,6 +44,7 @@ class AutomaticContactCfg:
     graph_normal_drift_deg: float = 10.0
     graph_position_drift_m: float | None = None
     derive_geometry_limits: bool = True
+    rigid_cuboids: tuple[tuple[str, str], ...] = ()
 
     def runtime_policy(self):
         """Build the validated runtime policy only when capture is enabled."""
@@ -85,6 +86,9 @@ class AutomaticContactCfg:
         _summary_capacity(self.summary_capacity)
         _summary_capacity(self.impact_run_capacity)
         _summary_capacity(self.substep_force_capacity)
+        self._validate_capture()
+
+    def _validate_capture(self):
         if not isinstance(self.capture_substeps, bool):
             raise ValueError("capture_substeps must be a bool")
         if set(self.body_to_member) != set(self.body_members.values()):
@@ -94,7 +98,7 @@ class AutomaticContactCfg:
 
 
 def _summary_capacity(value: int) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+    if type(value) is not int or value <= 0:
         raise ValueError("contact capacity must be a finite positive integer")
 
 

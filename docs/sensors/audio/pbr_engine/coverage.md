@@ -32,7 +32,7 @@ The [inventory test](../../../../tests/sensors/audio/test_acoustic_inventory.py)
 
 ## Generic collection startup
 
-At `5012ab8c`, the [startup test](../../../../tests/sensors/audio/test_generic_pbr_startup.py) exercises the collector with one world, seed 42, one requested episode, the Panda hand and explicit PBR. Run `python -m pytest -q -s tests/sensors/audio/test_generic_pbr_startup.py` to see the collector diagnostic for each registered ID. The test stops before simulation.
+The [startup test](../../../../tests/sensors/audio/test_generic_pbr_startup.py) exercises the collector with one world, seed 42, one requested episode, the Panda hand and explicit PBR. Run `python -m pytest -q -s tests/sensors/audio/test_generic_pbr_startup.py` to see the collector diagnostic for each registered ID. The test stops before simulation.
 
 ```mermaid
 flowchart LR
@@ -47,13 +47,23 @@ All 43 rejected configurations lack observed PBR microphones with poses. The add
 
 | Additional missing input | General tasks | Sonic tasks after `Sonic-` |
 |---|---|---|
-| Rigid specimen and support USD bindings | All except HangMug | Bounce, Place, Roll, RollRamp, Scrape, Slide, Spin |
+| Rigid member bindings | All except HangMug | - |
+| Declared materials for both procedural cuboids | - | Slide, Spin |
+| Cuboid materials and acoustic bindings for static ridges | - | Scrape |
+| Sphere traction and material models | - | Bounce, Roll, RollRamp |
+| Free-edge disc bending and traction | - | Place |
 | Rigid specimen USD binding | — | Stir |
 | Local traction and slip history | — | Latch, Peel, SheetCrumple, SheetDrag, SheetFold, SheetRub, SoftCompress, SoftStretch, SoftTwist, Tear, Wipe |
 | Striker and fixture rail models | — | Tap |
 | No further declaration gap reported | HangMug | Fill, GranularPour, Pour, Shake, Slosh |
 
 For the six tasks in the last row, the test separately checks both USD assets against the Collide geometry contract. HangMug uses a mug and hook. The other five use cup and basin wrappers. Both assets in each pair lack the collision surface expected by that contract. Adding microphones alone would therefore admit no additional task.
+
+The [cuboid tests](../../../../tests/sensors/audio/test_rigid_cuboids.py) use Slide geometry with synthetic hardwood and aluminum stocks, compatible masses and a kinematic support. The collector resolves the stereo rig. Synthetic recorder labels and robot geometry exercise the observer and all six independent groups compile on the CPU. This leaves the unmodified Slide task unqualified. Mass and friction alone cannot establish an elastic response or damping.
+
+The [vector traction validator](../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/validate_vector.py) excludes spheres and cylindrical rods. RollRamp also needs the kinematic ramp binding. The glazed Place disc is free while circular plate traction requires a clamped or simply supported edge.
+
+Collide retains its diagnostic [steel and hardwood presets](../../../../sensetwin/envs/audio_motion/rigid_graphs.py) at [7800 and 720 kg/m³](../../../../sensetwin/sensors/audio/pbr_engine/material/si/catalog.py). The [authored metal and wood](../../../../sensetwin/content/audio_geometry/collide.py) are 2700 and 650 kg/m³. Reproducing the run does not validate these presets.
 
 With the native release build on the library search path, reproduce the live trial using a fresh output directory.
 

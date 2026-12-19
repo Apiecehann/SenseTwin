@@ -5,6 +5,10 @@ from pathlib import Path
 
 def capability_gaps(cfg):
     """Report missing inputs without constructing a simulation."""
+    from .audio_motion.rigid_cuboids import declarations
+
+    if declarations(cfg) and not cfg.sensors.audio_entries():
+        return tuple(_members(cfg))
     return tuple(_receivers(cfg.sensors)) + tuple(_members(cfg))
 
 
@@ -36,7 +40,30 @@ def _rigid_inputs(cfg):
     table = getattr(cfg.scene, "table", None)
     if not getattr(getattr(table, "spawn", None), "size", None):
         yield "supply table collider dimensions"
-    yield from _missing_blocks(cfg.scene)
+    yield from _geometry(cfg)
+
+
+def _geometry(cfg):
+    from .audio_motion.rigid_cuboids import declarations
+
+    if declarations(cfg):
+        return
+    scene = cfg.scene
+    if hasattr(scene, "plate") and hasattr(scene, "cube"):
+        yield "supply matching cube and plate models with edge conditions"
+        return
+    yield from _shapes(scene)
+
+
+def _shapes(scene):
+    spawn = getattr(getattr(scene, "specimen", None), "spawn", None)
+    if getattr(spawn, "radius", None):
+        yield "need curved traction model and acoustic materials"
+        return
+    if getattr(spawn, "size", None):
+        yield "declare cuboid acoustic materials and bind all colliders"
+        return
+    yield from _missing_blocks(scene)
 
 
 def _missing_blocks(scene):
@@ -66,8 +93,18 @@ def eligible(cfg, *, required=False):
 def _check_scene(cfg):
     from sensetwin.content.audio_geometry.collide import BLOCKS
 
+    from .audio_motion.rigid_cuboids import blocks, install_rig
+
     _require_bindings(cfg)
-    for member in BLOCKS:
+    if blocks(cfg):
+        if not cfg.sensors.audio_entries():
+            install_rig(cfg)
+        return
+    _verify_pair(cfg, BLOCKS)
+
+
+def _verify_pair(cfg, pair):
+    for member in pair:
         _verify_block(Path(_asset(cfg.scene, member)), member)
 
 

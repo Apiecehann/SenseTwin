@@ -181,11 +181,14 @@ The [Bench preview](sim2real_bench/README.md#online-preview-audio) supplies its 
 
 ### Rigid contact audio
 
-`rigid_audio.py` owns the shared capability check for collection, evaluation, online sensing and recorded observations. The current observer models the table, two authored blocks and the Panda hand and fingers. Its acoustic materials are scene presets. A matched asset establishes model applicability, not independent physical calibration.
+`rigid_audio.py` owns the shared capability check for collection, evaluation, online sensing and recorded observations. The observer models a fixed table, a specimen and support, and the Panda hand and fingers. The automatic contact configuration can bind two scene cuboids in specimen and support order to named SI materials. The scene supplies dimensions, mass, mobility, prim labels and contact friction. The observer checks density consistency and rejects extra colliders. The legacy matched USD pair retains its original diagnostic presets. A matched asset establishes model applicability, not independent physical calibration.
 
 ```mermaid
 flowchart LR
-    CFG[Observed PBR microphones and scene declarations] --> ASSET[Check rigid meshes and mass]
+    CFG[Scene declarations] --> ASSET[Check matched USD meshes and mass]
+    CFG --> BOX[Check cuboid geometry, mass and SI material]
+    BOX --> RIG[Use declared receivers or install kit stereo rig]
+    RIG --> LIVE
     ASSET --> LIVE[Probe recorder labels and robot colliders in one world]
     LIVE --> OBS[Bind member and microphone poses]
     OBS --> AUDIO[Measured contact audio]

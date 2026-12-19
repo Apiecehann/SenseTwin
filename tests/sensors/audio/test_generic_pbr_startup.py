@@ -40,6 +40,10 @@ def test_generic_startup(task, tmp_path, monkeypatch):
     print(task, reason)
     missing = "declare observed PBR microphones with poses"
     assert missing in reason
+    _check_reason(task, reason, missing)
+
+
+def _check_reason(task, reason, missing):
     if reason == f"measured PBR requires: {missing}":
         _check_assets(task)
 
@@ -52,3 +56,19 @@ def _check_assets(task):
         with pytest.raises(ValueError, match=message):
             rigid_audio._verify_block(path, member)
         print(task, path.name, message)
+
+
+@pytest.mark.parametrize("scene, gap", [
+    ("Slide", "cuboid acoustic materials"),
+    ("Spin", "cuboid acoustic materials"),
+    ("Scrape", "bind all colliders"),
+    ("Roll", "curved traction"),
+    ("Bounce", "curved traction"),
+    ("RollRamp", "curved traction"),
+    ("Place", "edge conditions"),
+    ("Tap", "striker and fixture rails"),
+    ("Wipe", "traction and slip"),
+])
+def test_unmodified_scene_gap(scene, gap):
+    cfg = registry.load_cfg(f"SenseTwin-Sonic-{scene}-v0")()
+    assert gap in " ".join(rigid_audio.capability_gaps(cfg))
