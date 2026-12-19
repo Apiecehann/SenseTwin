@@ -8,9 +8,10 @@ leg then couples the frame to the bending modes; without one the coordinates
 keep zero stiffness and the assembler drops them as zero-frequency modes.
 
 Each coordinate is peak-normalized like a bending mode, so its generalized
-mass is the plate's own mass for the heave and a third of it for a tilt. Its
+mass is the plate's own mass for the heave and a geometry-dependent share for
+each tilt. Its
 port map is the shape sampled at the port, and its face is the surface that
-motion moves: a piston or a tilt, each with the plate's second side.
+motion moves: a piston or a tilt, with a back when specified.
 """
 from __future__ import annotations
 
@@ -92,28 +93,24 @@ class _SilentAperture:
         return self
 
 
-def _extended_map(port, base, dims, mass, extra):
+def _extended_map(port, base, dims, mass):
     head = _port_head(port, dims, mass)
-    return np.vstack((head, np.zeros((extra, head.shape[1])),
-                      base.port_maps[port.id]))
+    return np.vstack((head, base.port_maps[port.id]))
 
 
-def _vector_maps(spec, maps, base, dims, mass):
+def _vector_maps(spec, base, dims, mass, masses):
     """Six-DOF physical vector maps and their oriented scalar normals."""
-    tilt_mass = mass / TILT_MASS_SHARE
-    twist_mass = mass * float(np.dot(dims[:2], dims[:2])) / 12.0
+    tilt_mass, twist_mass = masses[1], masses[5]
     out, normals = {}, {}
     for port in spec.ports:
-        columns = np.zeros((next(iter(maps.values())).shape[0], 3))
+        columns = np.zeros((6 + len(base.M), 3))
         columns[:6] = rigid_traction_columns(
             port, dims, mass, (tilt_mass, tilt_mass), twist_mass)
         columns[6:, 0] = oriented_normal_column(
             port, base.port_maps[port.id][:, 0])
         out[port.id] = VectorPortMap(
             columns, channel_frame(port.normal, port.direction))
-        normal = maps[port.id].copy()
-        normal[:, 0] = columns[:, 0]
-        normals[port.id] = normal
+        normals[port.id] = columns[:, :1].copy()
     return normals, out
 
 
@@ -122,18 +119,25 @@ def _rigid_labels(extra: int) -> tuple[str, ...]:
                            if extra else ())
 
 
-def _rigid_inertia(dims, mass: float, extra: int) -> tuple:
-    tilts = (mass_inertia(mass / TILT_MASS_SHARE),) * 2
-    twist = mass * float(np.dot(dims[:2], dims[:2])) / 12.0
-    return ((mass_inertia(mass),) + tilts
-            + (mass_inertia(mass), mass_inertia(mass), mass_inertia(twist))
-            if extra else (mass_inertia(mass),) + tilts)
+def _rigid_masses(dims, mass, extra, circular):
+    if circular:
+        radius = dims[0] / 2
+        # Cylinder diametral inertia divided by squared rim amplitude.
+        tilt_mass = mass * (0.25 + (dims[2] / radius) ** 2 / 12)
+        twist = mass * radius ** 2 / 2
+    else:
+        tilt_mass = mass / TILT_MASS_SHARE
+        twist = mass * float(np.dot(dims[:2], dims[:2])) / 12.0
+    return (mass, tilt_mass, tilt_mass, mass, mass, twist)[:3 + extra]
 
 
-def _opt_in_maps(spec, maps, base, dims, mass, enabled: bool):
-    if not enabled:
-        return maps, {}
-    return _vector_maps(spec, maps, base, dims, mass)
+def _maps(spec, base, dims, mass, masses, extra):
+    if extra:
+        return _vector_maps(spec, base, dims, mass, masses)
+    return {
+        port.id: _extended_map(port, base, dims, mass)
+        for port in spec.ports
+    }, {}
 
 
 def _rigid_faces(dims, receiver, back, position,
@@ -148,18 +152,16 @@ def _rigid_faces(dims, receiver, back, position,
                  for face in faces)
 
 
-def _rigid_apertures(dims, receiver, back, mass, hint_hz, position, normal):
-    """One aperture per rigid coordinate, sampled on the plate's band."""
-    masses = (mass, mass / TILT_MASS_SHARE, mass / TILT_MASS_SHARE)
-    faces = _rigid_faces(dims, receiver, back, position, normal)
-    return [
-        face_aperture(face, [((), hint_hz, own_mass)])
-        for face, own_mass in zip(faces, masses)
-    ]
+def _faces(spec, dims, receiver, back, circular):
+    if circular:
+        return tuple(Face("rigid_disk", (dims[0] / 2,), receiver, axis=i)
+                     for i in (2, 0, 1))
+    return _rigid_faces(dims, receiver, back, spec.face_position,
+                        spec.face_normal)
 
 
 class _Coordinates:
-    """One plate's coordinates: three rigid motions, then its bending modes."""
+    """Rigid motions followed by bending modes."""
 
     def __init__(self, rigid, modal):
         self.rigid = tuple(rigid)
@@ -192,7 +194,7 @@ def _band_hint(component: ComponentModel) -> float:
 
 
 def _rigid_wavenumbers(base: ComponentModel, extra: int):
-    """Bending wavenumbers for normal rigidity and none for in-plane motion."""
+    """Normal rigidity uses zero wavenumbers."""
     if not base.wavenumbers:
         return ()
     return ((0.0, 0.0),) * 3 + (None,) * extra + tuple(base.wavenumbers)
@@ -205,23 +207,24 @@ def with_rigid_body(spec, base: ComponentModel, dims, mass: float,
     count = base.M.shape[0]
     extra = 3 if vector_traction else 0
     rigid_count = 3 + extra
-    maps = {
-        port.id: _extended_map(port, base, dims, mass, extra)
-        for port in spec.ports
-    }
     stiffness = np.zeros((count + rigid_count, count + rigid_count))
-    stiffness[3 + extra:, 3 + extra:] = base.K
-    position = spec.face_position
-    normal = spec.face_normal
-    rigid_faces = _rigid_faces(
-        dims, receiver or ON_AXIS, back, position, normal)
-    rigid_apertures = _rigid_apertures(
-        dims, receiver or ON_AXIS, back, mass, _band_hint(base),
-        position, normal)
+    stiffness[rigid_count:, rigid_count:] = base.K
+    circular = spec.planform == "circular"
+    masses = _rigid_masses(dims, mass, extra, circular)
+    rigid_faces = _faces(spec, dims, receiver or ON_AXIS, back, circular)
+    hint = _band_hint(base)
+    rigid_apertures = [
+        face_aperture(face, [((), hint, own_mass)])
+        for face, own_mass in zip(rigid_faces, masses)
+    ]
     labels = _rigid_labels(extra)
-    inertia = _rigid_inertia(dims, mass, extra)
-    maps, vector_maps = _opt_in_maps(
-        spec, maps, base, dims, mass, vector_traction)
+    # Traction uses angular yaw inertia, metadata uses rim travel in m.
+    if circular:
+        masses_si = masses[:-1] + (mass / 2,)
+    else:
+        masses_si = masses
+    inertia = tuple(map(mass_inertia, masses_si))
+    maps, vector_maps = _maps(spec, base, dims, mass, masses, extra)
     return ComponentModel(
         element_id=base.element_id,
         kind=base.kind,

@@ -10,14 +10,13 @@ import math
 
 import numpy as np
 
-from ..core.constants import PI
+from .disk_aperture import disk_pair, rigid_disk
 from .modal.shapes import beam_shape, cosine_shape, disk_shape, plate_shape
 from .modal.shell import cap_lobe, shell_lobe
 from .radiation import (
     CircularPlateAperture,
     PlateAperture,
     SurfaceAperture,
-    _quadrature_order,
     cylinder_surface,
     sphere_surface,
     spherical_cap_surface,
@@ -181,36 +180,6 @@ def _piston_pair(face, rows):
                            receiver=face.receiver)
 
 
-def _disk_pair(face, rows):
-    """Two circular ends of a rod's stretch mode, both moving outward."""
-    radius, separation = face.dims
-    order = _quadrature_order(2.0 * radius, max(
-        (frequency for _, frequency, _ in rows), default=1.0))
-    nodes, weights = np.polynomial.legendre.leggauss(order)
-    ratio = (nodes + 1.0) / 2.0
-    radial = ratio * radius
-    radial_weight = weights / 2.0 * radius
-    count = max(16, 2 * order)
-    angle = 2.0 * PI * (np.arange(count) + 0.5) / count
-    angular = 2.0 * PI / count
-    xx = np.outer(radial, np.cos(angle))
-    yy = np.outer(radial, np.sin(angle))
-    cell = np.outer(radial * radial_weight, np.full(count, angular))
-    halves, cells = [], []
-    for offset in (-separation / 2.0, separation / 2.0):
-        halves.append(np.column_stack((
-            xx.ravel(), yy.ravel(), np.full(xx.size, offset),
-        )))
-        cells.append(cell.ravel())
-    table = [(frequency, mass) for _, frequency, mass in rows]
-
-    def shape(index, values):
-        return np.ones(len(values))
-
-    return SurfaceAperture(np.vstack(halves), np.concatenate(cells), table,
-                           shape, receiver=face.receiver)
-
-
 def _torsion(face, rows):
     """A torsional warp: the bilinear normal velocity on one side face."""
     axis = face.axis
@@ -260,7 +229,8 @@ _BUILDERS = {
     "cap": _cap,
     "disk": _disk,
     "disk_piston": _disk_piston,
-    "disk_pair": _disk_pair,
+    "disk_pair": disk_pair,
+    "rigid_disk": rigid_disk,
     "torsion": _torsion,
     "beam": _beam,
     "cosine_rod": _cosine_rod,

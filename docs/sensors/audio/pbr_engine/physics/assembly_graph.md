@@ -91,6 +91,24 @@ A spec states a second port set beside its contact ports: the support ports, the
 
 A solid's bulk basis follows its geometry: a rectangular block and a sphere have different eigenfamilies, so `solid_basis` chooses `block` or `sphere` and is not a new element kind. A solid port is a lumped drive: every bulk mode is excited equally because the legacy model resolves no mode shape. A cylinder would add a basis only if its own eigenfamily enters; the legacy `solid_cylinder` is a rod model and stays outside this element.
 
+### Circular plate traction
+
+```mermaid
+flowchart LR
+    Load[Face point or uniform disk load] --> Frame[Local normal and two tangents]
+    Frame --> Wrench[Force and moment about disk centre]
+    Wrench --> Rigid[Six rigid motions]
+    Frame -->|Normal| Flex[Radial bending modes]
+    Rigid --> Projection[Assembly eigenvectors]
+    Flex --> Projection
+    Projection --> Ports[Reciprocal drive and pickup]
+    Projection --> Radiation[Polar disk radiation]
+```
+
+A rigid circular plate can opt into vector traction on its two planar faces. The circular dimensions are two equal radii and the thickness. The material density sets the homogeneous cylinder mass and moments of inertia. Tilt and yaw amplitudes measure displacement at the rim. A uniform whole-face force acts at the face centre. A point force retains its actual lever arm, including its height above the midplane.
+
+Simply supported or clamped bending is relative to the moving rigid frame. The scene supplies the actual supports through junctions. The two available radial shapes resolve only the axisymmetric part of normal loading. Tangential loads drive rigid motion only. Side walls, ring harmonics, independent mass overrides and free-edge bending are outside this reduction.
+
 ### Rigid solids can carry vector traction
 
 The default rigid block keeps its three normal-contact coordinates: heave and two tilts. A block that opts into vector traction adds two in-plane translations and yaw, so side contacts and tangential contact motion have physical rigid coordinates rather than zero rows. The extra coordinates are opt-in; a scene that does not request vector traction keeps its existing bank.

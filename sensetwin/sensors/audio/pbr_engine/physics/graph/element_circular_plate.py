@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
+from ..disk_aperture import radial_disk
 from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import disk
 from ..modal.plate import _plate_scale
@@ -21,6 +23,7 @@ from .inertia import mass_inertia
 from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
+from .validate_vector import validate_vector_traction
 
 _AREA_MEANS = {
     "simply_supported": (0.5, -1.0 / 6.0),
@@ -137,10 +140,20 @@ def _with_rim(spec, mat, component, rows, named):
     )
 
 
+def _radiators(spec, radius, count):
+    faces = tuple(disk(radius, i, spec.boundary) for i in range(count))
+    if spec.vector_traction:
+        receiver = spec.face_receiver or ON_AXIS
+        faces = tuple(replace(face, receiver=receiver) for face in faces)
+    builder = radial_disk if spec.vector_traction else face_aperture
+    return faces, builder
+
+
 def build_circular_plate(spec: ElementSpec,
                          named: frozenset[str] = frozenset()
                          ) -> ComponentModel:
     """Compile the circular planform of a plate element."""
+    validate_vector_traction(spec)
     roots = DISK_ROOTS.get(spec.boundary)
     if roots is None:
         raise ValueError(
@@ -165,7 +178,7 @@ def build_circular_plate(spec: ElementSpec,
     }
     rows = [((index,), float(frequency), float(masses[index]))
             for index, frequency in enumerate(frequencies)]
-    aperture = face_aperture(disk(radius, 0, spec.boundary), rows)
+    faces, builder = _radiators(spec, radius, count)
     component = ComponentModel(
         element_id=spec.id,
         kind="plate",
@@ -180,10 +193,15 @@ def build_circular_plate(spec: ElementSpec,
         ),
         material=mat,
         total_mass_kg=mat.density_kg_m3 * PI * radius * radius * thickness,
-        aperture=aperture,
-        faces=tuple(
-            disk(radius, index, spec.boundary) for index in range(count)
-        ),
+        aperture=builder(faces[0], rows),
+        faces=faces,
         modal_inertia=tuple(mass_inertia(value) for value in masses),
     )
+    if spec.vector_traction:
+        from .plate_rigid import with_rigid_body
+
+        dims = (2 * radius, 2 * radius, thickness)
+        return with_rigid_body(
+            spec, component, dims, component.total_mass_kg,
+            spec.face_receiver, None, vector_traction=True)
     return _with_rim(spec, mat, component, rows, named)
