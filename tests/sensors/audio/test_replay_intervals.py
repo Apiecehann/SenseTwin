@@ -144,6 +144,42 @@ def test_causal_replay(tmp_path):
     np.testing.assert_array_equal(actual, np.rint(wave * 32767))
 
 
+def test_archived_acquisition_matches_live(tmp_path):
+    from sensetwin.envs.audio_motion.acceptance_microphones import (
+        microphone_specs,
+    )
+    from sensetwin.learning.visualization.observation_reader import (
+        open_observation_artifact,
+    )
+
+    class Capture(Observer):
+        def observation(self, *args):
+            return replace(
+                super().observation(*args), seed=13, microphone_seed=37)
+
+    rows = [_control(row) for row in _captures(3)]
+    observer = Capture()
+    patches = []
+    entries = tuple(SimpleNamespace(
+        name=name, bind="world", pos=None, rot=None, n_mels=24, n_frames=5,
+        microphone_model="empirical_reference",
+        microphone_overrides=dict(
+            gain_db=gain, response_fir=[0.75, 0.25], noise_rms_pa=0.03))
+        for name, gain in (("left", 4), ("right", 12)))
+    observer.mics = microphone_specs(entries)
+    sensors = tuple(SimpleNamespace(
+        cfg=entry, publish_pressure_features=patches.append)
+        for entry in entries)
+    client = OnlinePBR(observer, sensors, 37, Probe(np.float32))
+    live = [(client.advance(row), tuple(patches[-2:])) for row in rows]
+    paths = _archive(tmp_path, rows, observer)
+    with open_observation_artifact(paths[0]) as opened:
+        assert opened.scene.microphones == observer.mics
+        assert opened.scene.microphone_seed == 37
+        assert opened.scene.seed == 13
+    _equal(live, replay_features(*paths, SHAPES, renderer=Probe(np.float32)))
+
+
 def test_point_clock_local_copy():
     row = _control(_captures(1)[0])
     local = _rebase(row, 10)

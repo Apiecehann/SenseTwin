@@ -11,9 +11,10 @@ The writer keeps no history-sized temporary audio or nested-record spool. Fixed 
 ```mermaid
 flowchart LR
   OBS["fixed scene and audio fields"] --> W["observation writer"]
+  MIC[Ordered microphone settings and noise seed] --> W
   REC["ordered event/frame records"] --> W
   BLK["ordered audio blocks"] --> W
-  W --> ZIP["v4 sidecar: fixed members + one member per nonempty audio field"]
+  W --> ZIP["v5 sidecar: fixed members + one member per nonempty audio field"]
   ZIP --> R["observation reader"]
   R --> WIN["bounded window: core + pre-roll + tail, at most 8s"]
 ```
@@ -26,6 +27,6 @@ The reader owns the archive and materializes only requested field slices. Stored
 
 ## Compatibility and Failure Modes
 
-Archive format `sensetwin.replay_audio_observation` version 4 is the current layout. Versions 1 through 3 are rejected with an unsupported-format error and require re-export, including version 3 artifacts whose audio fields happen to be empty.
+Archive format `sensetwin.replay_audio_observation` version 5 stores the complete acquisition settings for each declared microphone and the acquisition seed in fixed scene metadata. An offline scene without a separate acquisition seed uses the scene seed. Earlier archives lack this guarantee and require re-export from the original evidence.
 
 The writer publishes atomically only after all records and audio blocks are complete. Arrays in stream records are rejected before publication. A malformed NPY header, a manifest/shape mismatch, a non-stored audio member, an out-of-bounds read, a backward read, or a gap beyond the previous overlap fails immediately rather than silently rescanning the archive.

@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from ...microphone_models import MicrophoneModel, resolve_microphone
+
 Point = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
 _QUATERNION_TOLERANCE = 1.0e-9
@@ -32,13 +34,20 @@ class MicrophoneSpec:
     id: str
     pose: MicrophonePose = field(default_factory=MicrophonePose)
     parent_id: str = ""
+    model: MicrophoneModel = resolve_microphone("empirical_reference")
 
     def __post_init__(self) -> None:
         _name(self.id, "microphone id")
         if not isinstance(self.pose, MicrophonePose):
             raise MicrophoneError("A microphone needs a MicrophonePose")
-        if self.parent_id:
-            _name(self.parent_id, "microphone parent_id")
+        if not isinstance(self.model, MicrophoneModel):
+            raise MicrophoneError("A microphone needs a resolved model")
+        _parent(self.parent_id)
+
+
+def _parent(value):
+    if value:
+        _name(value, "microphone parent_id")
 
 
 @dataclass(frozen=True)
@@ -81,14 +90,18 @@ def _point(value: Point, where: str) -> None:
         raise MicrophoneError(f"A {where} needs three finite numbers")
 
 
-def _quaternion(value: Quaternion) -> None:
+def _quaternion_values(value):
     try:
-        values = tuple(float(item) for item in value)
+        return tuple(map(float, value))
     except (TypeError, ValueError) as error:
         raise MicrophoneError(
             "A microphone quaternion needs four finite numbers"
         ) from error
-    if len(values) != 4 or not all(math.isfinite(item) for item in values):
+
+
+def _quaternion(value: Quaternion) -> None:
+    values = _quaternion_values(value)
+    if len(values) != 4 or not all(map(math.isfinite, values)):
         raise MicrophoneError(
             "A microphone quaternion needs four finite numbers")
     norm = math.sqrt(sum(item * item for item in values))

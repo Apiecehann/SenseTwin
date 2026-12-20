@@ -6,6 +6,7 @@ from dataclasses import fields, is_dataclass, replace
 import numpy as np
 
 from .artifact_types import restore_object
+from ...sensors.audio.microphone_models import MicrophoneModel
 from ...sensors.audio.pbr_engine.core.acoustic_frame import AcousticFrame
 from ...sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord, LoadInterval)
@@ -34,13 +35,14 @@ from ...sensors.audio.pbr_engine.physics.group.statics import (
     AppliedLoad, StaticSolution)
 
 FORMAT = "sensetwin.replay_audio_observation"
-VERSION = 4
+VERSION = 5
 SAMPLE_RATE = 48000
 STREAM_BLOCK_SAMPLES = SAMPLE_RATE
 _TYPES = {cls.__name__: cls for cls in (
     CausalSceneObservation, DiscreteStrikeEvent, RobotSourceSlot,
     ContactRecord, LoadInterval, ContinuousFrictionSource, AcousticFrame,
-    MicrophoneSpec, MicrophonePose, MicrophoneFrame, AssemblySpec,
+    MicrophoneModel, MicrophoneSpec, MicrophonePose, MicrophoneFrame,
+    AssemblySpec,
     ElementSpec, PortSpec, JunctionSpec, ContactProfile, DriveProfile,
     LayerProfile, PlateProfile, GroupObject, ObjectPose, GroupObjectFrame,
     BoundaryLoad, ExternalSupportRecord, AppliedLoad, StaticSolution,
@@ -76,7 +78,7 @@ def _dataclass_record(value):
 
 def save_observation_artifact(observation, path, *, world=0,
                                stream_records, audio_blocks):
-    """Write v4 from explicit single-pass stream and audio-block inputs."""
+    """Write v5 from explicit single-pass stream and audio-block inputs."""
     from .observation_writer import save_observation_artifact as save
 
     return save(observation, path, world=world, stream_records=stream_records,

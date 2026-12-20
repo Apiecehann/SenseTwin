@@ -4,13 +4,15 @@ One-sentence responsibility: turn recorded or same-run causal observations and a
 
 ## Contact replay
 
-An explicit [measured point renderer](../../sensors/audio/README.md#shared-contact-evidence) selects the live transaction for archived feature replay. The archive supplies each interval's endpoints in microphone order. Restarting replay creates independent history.
+An explicit [measured point renderer](../../sensors/audio/README.md#shared-contact-evidence) selects the live transaction for archived feature replay. The archive supplies each interval's endpoints in microphone order. Replay initializes acquisition with the archived settings and microphone noise seed, so changes to the model library cannot alter recorded settings. Restarting replay creates independent history.
 
 ```mermaid
 flowchart LR
     A[Verified archive] --> C[Control interval and poses]
     C --> T[Audio interval transaction]
-    T --> F[Pressure and Mel]
+    A --> M[Ordered models and noise seed]
+    M --> T
+    T --> F[Pressure and causal Mel from ADC samples]
 ```
 
 `replay_intervals.py` joins each archived increment with the current scene and listener endpoints for the [shared interval clock](../../sensors/audio/README.md#shared-contact-evidence). Automatic replay requires both endpoint frames for the objects and microphones in each interval. An absent stream fails the interval even if a static pose is available. When the capture binds an observation digest, replay rejects a different scene. Archive chunk sizes and export overlap settings do not alter this sequence. Compare pressure before PCM conversion and compare causal Log-Mel with identical channel order and feature dimensions. A different renderer precision can consume the same evidence in a fresh session. Exact equality is expected only with matching deterministic computation.

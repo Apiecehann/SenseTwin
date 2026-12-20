@@ -71,7 +71,10 @@ def replay_features(observation, contacts, shapes, *, renderer=None):
         validate_observation_structure(opened.scene)
         reader.validate_for_replay(opened.n_samples, SR)
         _check_scene(reader, opened)
-        clock = FeatureIntervals(reader, shapes, _render_factory(renderer))
+        models = tuple(spec.model for spec in opened.scene.microphones)
+        clock = FeatureIntervals(
+            reader, shapes, _render_factory(renderer),
+            models=models, seed=opened.scene.microphone_seed)
         if len(clock.features) != opened.channel_count:
             raise ValueError("inconsistent replay feature count")
         scene = partial(_scene, opened)

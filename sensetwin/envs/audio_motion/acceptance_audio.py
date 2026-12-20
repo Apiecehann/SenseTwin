@@ -193,7 +193,10 @@ class AcceptanceAudioObserver:
             raise ValueError("audio observation needs a positive duration")
         first = self.specs["specimen"].elements[0]
         second = self.specs["support"].elements[0]
+        runtime = getattr(self.env, "_automatic_contact_runtime", None)
+        live = getattr(runtime, "live_audio", None)
         return CausalSceneObservation(
+            microphone_seed=int(getattr(live, "seed", seed)),
             mechanism_kind="group_impact", duration_s=float(duration_s),
             n_samples=n_samples, seed=int(seed),
             primary_material=second.material,

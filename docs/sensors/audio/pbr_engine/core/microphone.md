@@ -7,6 +7,7 @@ The existing `kind: audio` gains placement through `bind`, `pos` and `rot`, and 
 ```mermaid
 flowchart LR
     CFG["kind: audio instances<br/>bind · pos · rot"] --> RESOLVE["audio tier<br/>entry resolution"]
+    MODEL[Resolved acquisition settings] --> SPEC
     RESOLVE --> SPEC["MicrophoneSpec<br/>stable identity and resolved configuration"]
     SIM["runtime body/world transforms"] --> POSE["MicrophonePose<br/>true world pose at a stated time"]
     SPEC --> OBS["CausalSceneObservation"]
@@ -27,7 +28,7 @@ flowchart LR
 
 ## Boundaries
 
-These contracts extend the offline acoustic observation only. The online sensor keeps its existing causal `64`-bin Log-Mel algorithm and observation shape. Microphone placement does not add room reverb, occlusion or absorption, and it does not change `RobotSourceSlot`, which remains provenance-only and silent.
+Each microphone carries its immutable acquisition settings, including overrides. New specifications default to the empirical reference model. The scene carries a separate microphone noise seed when acquisition uses a different random stream from the trial. The renderer produces pressure independently of acquisition. Microphone placement does not add room reverb, occlusion or absorption, and it does not change `RobotSourceSlot`, which remains provenance-only and silent.
 
 The [listener rendering contract](../physics/listener.md) owns static and moving evaluation. The [render contract](../render/README.md) owns the output shape, propagation and pressure finalization.
 

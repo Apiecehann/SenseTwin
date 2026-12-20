@@ -250,6 +250,7 @@ class CausalSceneObservation:
     contact_mu_source: str = ""
     contact_points: ContactPointEvent | None = None
     point_bindings: tuple[Binding, ...] = ()
+    microphone_seed: int | None = None
 
     def __post_init__(self) -> None:
         validate_friction_sources(self.friction_sources)

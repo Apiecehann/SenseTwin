@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from sensetwin.sensors.audio.audio_entry import measurement_model
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
     MicrophonePose, MicrophoneSpec,
@@ -37,6 +38,7 @@ def microphone_specs(entries):
                 tuple(entry.pos or (0.0, 0.0, 0.0)),
                 tuple(entry.rot or (0.0, 0.0, 0.0, 1.0)),
             ),
+            model=measurement_model(entry),
             parent_id=entry.bind or "",
         )
         for entry in entries

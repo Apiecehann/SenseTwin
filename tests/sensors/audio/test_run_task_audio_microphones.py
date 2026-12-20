@@ -106,6 +106,37 @@ def test_audio_entries_define_specs_and_runtime_poses_keep_order(
     assert [len(entity.reads) for entity in (rear, front)] == [2, 2]
 
 
+@pytest.mark.parametrize("field", ["microphone_seed", "model"])
+def test_missing_microphone_evidence_fails(field):
+    import json
+    from sensetwin.learning.visualization.observation_reader import (
+        _validate_manifest_record,
+    )
+    from sensetwin.learning.visualization.observation_writer import (
+        _scene_manifest,
+    )
+
+    observer = AcceptanceAudioObserver(_env())
+    scene = observer.observation(0.1, 42, (), (), ())
+    manifest = json.loads(_scene_manifest(scene, 0)[0])
+    fixed = manifest["observation"]["fields"]
+    spec = fixed["microphones"][0]["fields"]
+    target = spec if field == "model" else fixed
+    del target[field]
+    with pytest.raises(ValueError, match="microphone"):
+        _validate_manifest_record(manifest)
+
+
+def test_trial_and_acquisition_seeds_are_independent():
+    env = _env()
+    env._automatic_contact_runtime = SimpleNamespace(
+        live_audio=SimpleNamespace(seed=37))
+    observer = AcceptanceAudioObserver(env)
+    scene = observer.observation(0.1, 42, (), (), ())
+    assert scene.seed == 42
+    assert scene.microphone_seed == 37
+
+
 def test_microphone_fallback_keeps_legacy_pair_without_audio_entries():
     observer = AcceptanceAudioObserver(_env())
     assert observer.mics == microphones()

@@ -11,7 +11,7 @@ from zipfile import ZipFile
 import numpy as np
 
 from .observation_stream import OrderedStreamReader, StoredAudioField
-from .replay_observation import FORMAT, _restore_observation
+from .replay_observation import FORMAT, VERSION, _restore_observation
 
 
 class _LazyArrays:
@@ -116,7 +116,8 @@ def open_observation_artifact(path, **kwargs) -> ObservationReader:
 
 def _read_manifest(archive):
     manifest = json.loads(archive.read("manifest.json"))
-    if (manifest.get("format"), manifest.get("version")) != (FORMAT, 4):
+    identity = manifest.get("format"), manifest.get("version")
+    if identity != (FORMAT, VERSION):
         raise ValueError("unsupported replay-audio observation format")
     _validate_manifest_record(manifest)
     return manifest
@@ -130,9 +131,22 @@ def _validate_manifest_record(manifest):
     if missing:
         raise ValueError("audio observation missing required field(s): "
                          f"{sorted(missing)}")
+    _validate_microphones(record)
     if "microphone_frames" in record:
         raise ValueError(
             "audio observation microphone_frames must use the stream")
+
+
+def _validate_microphones(record):
+    seed = record.get("microphone_seed")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("missing or invalid microphone noise seed")
+    if not all(map(_has_model, record.get("microphones", ()))):
+        raise ValueError("missing archived microphone model")
+
+
+def _has_model(spec):
+    return isinstance(spec, dict) and "model" in spec.get("fields", {})
 
 
 def _stream_window(reader, name, first, last):

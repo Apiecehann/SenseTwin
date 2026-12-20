@@ -155,8 +155,11 @@ def _fixed_arrays(arrays):
 
 def _scene_manifest(observation, world):
     arrays = {}
+    seed = observation.microphone_seed
+    if seed is None:
+        seed = observation.seed
     fixed = replace(
-        observation, events=(), droplet_events=(),
+        observation, microphone_seed=seed, events=(), droplet_events=(),
         group_object_frames=(), microphone_frames=())
     record = _json_default(fixed, arrays)
     encoded = record.get("fields", record)
@@ -202,7 +205,7 @@ def _require_complete(pending):
 
 def save_observation_artifact(observation, path, *, world=0,
                                stream_records, audio_blocks):
-    """Write v4 from explicit single-pass stream and audio-block inputs."""
+    """Write v5 from explicit single-pass stream and audio-block inputs."""
     with ObservationArtifactWriter(path, observation, world=world) as writer:
         writer.write_streams(stream_records)
         writer.write_audio_blocks(audio_blocks)

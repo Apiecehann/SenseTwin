@@ -1,4 +1,4 @@
-"""Bounded v4 sample storage preserves bytes without history-sized metadata."""
+"""Bounded v5 sample storage preserves bytes without history-sized metadata."""
 from __future__ import annotations
 
 from io import StringIO
@@ -279,14 +279,15 @@ def test_unbounded_window_duration_fails_before_materialization(
         open_observation_artifact(path, **kwargs)
 
 
-def test_v3_archive_fails_fast_even_without_audio_fields(tmp_path):
-    path = tmp_path / "v3.npz"
+@pytest.mark.parametrize("version", [3, 4])
+def test_legacy_archive_fails_fast(tmp_path, version):
+    path = tmp_path / "old.npz"
     _save(observation(), path)
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         arrays = archive.read("arrays.npz")
         streams = archive.read("streams.jsonl")
-    manifest["version"] = 3
+    manifest["version"] = version
     with ZipFile(path, "w") as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
         archive.writestr("arrays.npz", arrays)
