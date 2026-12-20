@@ -105,7 +105,52 @@ def test_active_shell_fits_grip(monkeypatch):
     from sensetwin.envs.sim2real_bench import aud05_instrument as model
 
     monkeypatch.setattr(model, "surface", lambda *args, **kw: None)
-    pts = model.button_shell(None, "test", (0, 0, 0), None, active=True)
+    pts = model.button_shell(None, "test", (0, 0, 0), None, slim=True)
     half = np.array(model.GRIP_SIZE) / 2
     np.testing.assert_allclose(np.min(pts, axis=0), -half)
     np.testing.assert_allclose(np.max(pts, axis=0), half)
+
+
+def test_neighbor_shell_matches_grip(monkeypatch):
+    from sensetwin.envs.sim2real_bench import aud05_instrument as model
+
+    shapes = []
+
+    def capture(a, n, p, *x, **k):
+        shapes.append(p)
+
+    monkeypatch.setattr(model, "surface", capture)
+    monkeypatch.setattr(model, "convex", capture)
+    model.idle_button(None, "E", 1, 0.253, None)
+    visual, collision = shapes
+    np.testing.assert_allclose(visual, collision)
+    np.testing.assert_allclose(np.ptp(visual, axis=0), model.GRIP_SIZE)
+
+
+def test_regrip_at_parked_angle():
+    c = SimpleNamespace(device="cpu", wrist_angle=0.44)
+    w = sequence(c, None, None, turn).wps
+    for i in (5, 7, 9):
+        c.clutched = True
+        assert w[i].right_grip(c) == w[i - 1].right_grip
+        c.clutched = False
+        assert w[i].right_grip(c) > w[i + 1].right_grip
+
+
+def test_centering_corrects_only_along_jaws():
+    import torch
+
+    from sensetwin.envs.sim2real_bench import aud05_sequence as seq
+
+    arm = SimpleNamespace(hand_rot=lambda: torch.eye(3)[None])
+    c = SimpleNamespace(
+        servo=SimpleNamespace(right=arm),
+        wrist_angle=0.0,
+        command_angle=0.0,
+        jaw_trim=0.0,
+    )
+    error = np.array([0.002, -0.0003, 0.001])
+    arm.tool_pos = lambda: torch.tensor(seq.PEG_TARGET + error)[None]
+    delta = seq.centered(c) - seq.PEG_TARGET
+    assert 0 < delta[1] < -error[1]
+    np.testing.assert_array_equal(delta[[0, 2]], [0, 0])

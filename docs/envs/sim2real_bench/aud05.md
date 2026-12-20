@@ -7,6 +7,8 @@ flowchart LR
     Robot[Two arms] -->|Left palm weld| Pick[Mounted blade]
     Robot -->|Left jaw clearance| Grip[Pick handle]
     Robot -->|Both pads loaded| Clutch[Clutch and brake] --> Shaft[Worm shaft]
+    Robot -->|Measured jaw axis and position| Expert
+    Clutch -->|Park shaft and open jaws| Robot
     Shaft -->|Every physics step| Clutch
     Shaft --> Pitch[Nominal pitch]
     Pick -->|Control interval| Crossing[Soundhole crossing]
@@ -20,9 +22,9 @@ The palm weld carries the pick throughout the episode. The left jaws leave room 
 
 The modeled soprano has four posts and one installed A string. The fixture starts the button angled to leave wrist travel in the required direction. The encoder references this opening pose for the sampled preload. The motion controller uses the existing nominal tension law for feedback and scoring. A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
 
-Between four alternating pick strokes, the right hand turns the worm through the same grasp in either direction. Each turn requires current load on both pads. The expert divides the remaining correction across the remaining turns and parks the shaft at each stop. See [integrated validation](aud05_validation.md) for the contact and motion evidence.
+Between four alternating pick strokes, the right hand makes three short turns. The controller corrects lateral tracking error along the jaw axis and anticipates wrist motion. The jaws open with the brake engaged and close again at the parked angle for the next turn. The flat button keeps the wrist aligned with the previous stop. Each turn requires current load on both pads. The expert divides the remaining correction across the remaining turns and parks the shaft at each stop. See [integrated validation](aud05_validation.md) for the contact and motion evidence.
 
-The model spaces the upper pair of idle tuners and the lower row of posts 34 mm apart to clear the rotating fingers. The active post, string path and 14:1 worm ratio stay fixed. The slimmer active button fits its rectangular grip proxy. Contact depth measures overlap against that box, including the space at its rounded corners. The idle buttons use convex hulls of their own shells.
+The model spaces the upper pair of idle tuners and the lower row of posts 34 mm apart to clear the rotating fingers. The active post, string path and 14:1 worm ratio stay fixed. The A and E buttons share a slim profile to clear the rotating fingers. The active button fits its rectangular grip proxy. Contact depth measures overlap against that box, including the space at its rounded corners. The idle buttons use convex hulls of their own shells.
 
 The string drive samples the mounted blade and shaft after each scene update. It projects the blade into a right-handed frame at the material node of the tapered A string, with the first axis running from nut to saddle. The measured tension change per radian and the speaking length compliance determine the effective take-up relative to the settled shaft. The shaft is a prescribed boundary. The robot receives no reaction from the string solver.
 

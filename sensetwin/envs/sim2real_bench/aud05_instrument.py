@@ -83,7 +83,8 @@ def headstock(a, steel, ivory):
 def idle_button(a, note, side, post_y, black):
     if note != "A":
         pts = button_shell(
-            a, "button_" + note, (side * 0.041, post_y, 0.052), black
+            a, "button_" + note, (side * 0.041, post_y, 0.052), black,
+            slim=note == "E",
         )
         convex(a, "button_col_" + note, pts)
 
@@ -129,7 +130,7 @@ def string(a, xpos, post, post_y, side, radius, ivory):
 GRIP_SIZE = (0.012, 0.012, 0.021)
 
 
-def button_shell(asset, name, center, material, active=False):
+def button_shell(asset, name, center, material, slim=False):
     # Rounded face with a shallow waist on the inner edge of the kidney.
     t = np.linspace(0, 2 * math.pi, 40, endpoint=False)
     profile = np.stack(
@@ -139,7 +140,7 @@ def button_shell(asset, name, center, material, active=False):
         ),
         axis=1,
     )
-    if active:
+    if slim:
         profile -= (profile.max(axis=0) + profile.min(axis=0)) / 2
         profile *= GRIP_SIZE[1:] / np.ptp(profile, axis=0)
     pts = [
@@ -176,7 +177,7 @@ def assemble(a):
 
     button = MeshAsset("Button", mass_kg=0.004)
     black = button.mat("black_ebonite", (0.027, 0.024, 0.022), roughness=0.53)
-    button_shell(button, "kidney_button", (0, 0, 0), black, active=True)
+    button_shell(button, "kidney_button", (0, 0, 0), black, slim=True)
     button.add_col_box("grip_faces", (0, 0, 0), GRIP_SIZE)
     rotor = export(button)
     # Only the worm shaft rotates on the anchored articulation.

@@ -11,7 +11,8 @@ from .task_kit import BimanualWaypoint, BimanualWaypointController
 
 
 OPEN = 0.0078
-GRIP = 0.005
+GRIP = 0.0054
+ROLL_STEP = 0.006
 PEG_TARGET = ORIGIN + PEG - [0.005, 0, 0]
 START = ORIGIN + [-STRING_X - 0.014, -HOLE_Y + 0.017, 0.081]
 FINISH = START + [0.018, 0, 0]
@@ -19,10 +20,25 @@ FINISH = START + [0.018, 0, 0]
 
 def tuner_rot(c):
     delta = c.wrist_angle - c.command_angle
-    c.command_angle += float(np.clip(delta, -0.006, 0.006))
+    c.command_angle += float(np.clip(delta, -ROLL_STEP, ROLL_STEP))
     return rot_euler(c.command_angle, device=c.device) @ rot_euler(
         0, 1.46, device=c.device
     )
+
+
+def centered(c):
+    arm = c.servo.right
+    axis = arm.hand_rot()[0, :, 1].detach().cpu().numpy()
+    tool = arm.tool_pos()[0].detach().cpu().numpy()
+    error = (ORIGIN + PEG - tool) @ axis
+    c.jaw_trim = np.clip(c.jaw_trim + 0.22 * error, -0.0006, 0.0006)
+    delta = c.wrist_angle - c.command_angle
+    lead = np.clip(delta, -ROLL_STEP, ROLL_STEP) * 0.03
+    return PEG_TARGET + (c.jaw_trim - lead) * axis
+
+
+def turn_gap(c):
+    return GRIP if c.clutched else 0.0068
 
 
 def offset(c):
@@ -44,6 +60,7 @@ def withdraw(c):
 
 def sequence(ctx, pick_neutral, disengage, couple):
     ctx.clearance = 1.0
+    ctx.jaw_trim = 0.0
     ctx.command_angle = ctx.wrist_angle
 
     def wp(name, tuner_pos, tuner_gap, pick_pos, **kw):
@@ -65,7 +82,7 @@ def sequence(ctx, pick_neutral, disengage, couple):
         w.append(
             wp(
                 f"pluck_{i}",
-                PEG_TARGET,
+                centered,
                 GRIP,
                 end,
                 tol=0.005,
@@ -77,8 +94,8 @@ def sequence(ctx, pick_neutral, disengage, couple):
             w.append(
                 wp(
                     f"turn_{i}",
-                    PEG_TARGET,
-                    GRIP,
+                    centered,
+                    turn_gap,
                     end,
                     on_enter=couple,
                     ori_tol=0.06,
@@ -91,7 +108,7 @@ def sequence(ctx, pick_neutral, disengage, couple):
     w.append(
         wp(
             "release_peg",
-            PEG_TARGET,
+            centered,
             OPEN,
             START + [0, 0, 0.055],
             on_enter=disengage,
@@ -135,7 +152,7 @@ def approach(wp):
         ),
         wp(
             "grip_both",
-            PEG_TARGET,
+            centered,
             GRIP,
             START + [0, 0, 0.03],
             tol=0.005,
@@ -144,7 +161,7 @@ def approach(wp):
         ),
         wp(
             "ready_pluck",
-            PEG_TARGET,
+            centered,
             GRIP,
             START,
             tol=0.005,
