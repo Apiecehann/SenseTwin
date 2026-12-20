@@ -28,11 +28,12 @@ def _cpu_drive(session, obs, start, *, core_count):
     return audio[None]
 
 
-def _record(folder, monkeypatch, verify=True):
+def _record(folder, monkeypatch, verify=True, *, rigid_work="off"):
     monkeypatch.setattr(_PairSession, "render_core", _cpu_drive)
     env, state, contacts = _preview(substeps=4)
     env.task.task_id = "aud_04_spatula_scrape"
     env.task.verify_a04_preview = verify
+    env.task.rigid_work = rigid_work
     observer = env._contact_audio_observer
     observer.reset()
     preview = env._preview_audio
@@ -75,10 +76,26 @@ def test_record_and_export(tmp_path, monkeypatch):
     writer.close()
     state = SimpleNamespace(writer=writer)
     audio_archive.export(archive, tmp_path, state)
+    details = json.loads((tmp_path / "audio_render.json").read_text())
+    assert details["rigid_diagnostic"] is None
     assert state.video == "showcase.mp4"
     sr, pcm = wavfile.read(tmp_path / "audio.wav")
     assert sr == 48000 and pcm.size == 4800
     _verify_mux(tmp_path / "showcase.mp4", pcm)
+
+
+@pytest.mark.parametrize("level", ["summary", "trace"])
+def test_verified_export_level(tmp_path, monkeypatch, level):
+    from sensetwin.envs.sim2real_bench import run_hang_mug
+
+    monkeypatch.setattr(run_hang_mug, "_mux", lambda folder: None)
+    archive = _record(tmp_path, monkeypatch, rigid_work=level)
+    state = SimpleNamespace(writer=SimpleNamespace(frames=3))
+    audio_archive.export(archive, tmp_path, state)
+    details = json.loads((tmp_path / "audio_render.json").read_text())
+    report = details["rigid_diagnostic"]
+    assert report["level"] == level
+    assert report == archive.cursor.diagnostic()
 
 
 def _batches(tmp_path, monkeypatch):

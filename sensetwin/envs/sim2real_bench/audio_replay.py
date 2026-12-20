@@ -89,9 +89,10 @@ def replay(path, frames, *, rigid_work='off'):
     return np.concatenate(wave), details
 
 
-def export_audio(output, frames, wave=None):
+def export_audio(output, frames, wave=None, *, rigid_work="off"):
     if wave is None:
-        audio, details = replay(output / ARCHIVE, frames)
+        audio, details = replay(
+            output / ARCHIVE, frames, rigid_work=rigid_work)
     else:
         audio, details = _online(wave, frames)
     tracks = dict(audio=audio)

@@ -146,8 +146,8 @@ class LiveEvidence:
 
     def __init__(self, env, preview):
         self.header = _header(env, preview)
-        level = getattr(env.task, 'rigid_work', 'off')
-        self.cursor = BenchBinding(self.header, level)
+        self.rigid_work = getattr(env.task, 'rigid_work', 'off')
+        self.cursor = BenchBinding(self.header, self.rigid_work)
         self.samples = []
         self.pending = None
 
@@ -264,7 +264,8 @@ def export(archive, output, state):
     if archive is not None:
         from .audio_replay import export_audio
         wave = archive if isinstance(archive, list) else None
-        export_audio(output, state.writer.frames, wave)
+        level = getattr(archive, "rigid_work", "off")
+        export_audio(output, state.writer.frames, wave, rigid_work=level)
         state.video = "showcase.mp4"
 
 
