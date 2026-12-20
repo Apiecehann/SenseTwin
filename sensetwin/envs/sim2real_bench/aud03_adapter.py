@@ -13,7 +13,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
 
 from .aud03_acoustics import Calibration, Measurement, Mixer, Response
 from .aud03_points import Inventory, Point, bind, contacts
-from .empirical_a03 import Empirical, ImpactMixer, LEGACY, VERSION
+from .empirical_a03 import EMPIRICAL, Empirical, ImpactMixer
 from .strict_recording import WIDTH
 
 
@@ -94,7 +94,7 @@ def _restore(header):
     model, data = header
     data["references"] = tuple(map(_reference, data["references"]))
     data["paths"] = tuple(Response(**p) for p in data["paths"])
-    empirical = data["reference"] in (LEGACY, VERSION)
+    empirical = data["reference"] in EMPIRICAL
     kind = Empirical if empirical else Calibration
     return _mixer(Inventory(**model), kind(**data, measurements=None))
 
@@ -117,7 +117,7 @@ def bind_fill(env, calibration, publish):
             "supply independent losses, grain and bead calibration "
             "and measured receiver paths")
     if not isinstance(calibration, Empirical):
-        require(calibration.reference not in (LEGACY, VERSION),
+        require(calibration.reference not in EMPIRICAL,
                 "reserved reference")
         require(callable(calibration.measurements),
                 "missing independent losses")

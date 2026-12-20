@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import pi, sqrt
 
 import numpy as np
-from scipy.signal import fftconvolve
+from scipy.signal import butter, fftconvolve, sosfilt
 
 from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
 from .particle_stream import Event, ParticleStream, require
@@ -92,6 +92,10 @@ class TinStream(ParticleStream):
         grain = name == "grain"
         require(grain or name == "bead", "unknown tin excitation")
         count = self.rng.poisson(spec.events_per_j * work) if grain else 1
+        self._strikes(name, spec, work, sample, events, count)
+
+    def _strikes(self, name, spec, work, sample, events, count):
+        grain = name == "grain"
         for _ in range(count):
             mark = self.rng.choice(spec.marks)
             emitted = spec.efficiency * work / count
@@ -113,3 +117,53 @@ class TinStream(ParticleStream):
         block[:len(part)] = part
         self.pending = self.pending[samples:].copy()
         return block
+
+
+def _unit(x):
+    return x / np.linalg.norm(x)
+
+
+def _bed(tin, diameter, rng):
+    # Random contact phases across many parallel sliding tracks.
+    t = np.arange(round(.245 * SR)) / SR
+    rate = 160 * .08 / diameter
+    taps = rng.normal(size=t.size)
+    taps *= rng.random(t.size) < -np.expm1(-rate / SR)
+    # A softer, slower rolling bed under a finer, earlier rustle.
+    roll = sosfilt(_ROLL, taps)
+    fine = sosfilt(_FINE, taps)
+    shell = fftconvolve(taps, _response(tin, True, rng))[:len(t)]
+    attack = -np.expm1(-t / .014)
+    settling = np.exp(-t / rng.uniform(.052, .080))
+    slide = _unit(roll) + .37 * _unit(shell)
+    texture = slide * settling + 1.65 * _unit(fine) * settling ** 1.5
+    return texture * attack * np.minimum(1, (.245 - t) / .035)
+
+
+_ROLL = butter(3, (420, 1550), 'bandpass', fs=SR, output='sos')
+_FINE = butter(4, (1350, 3500), 'bandpass', fs=SR, output='sos')
+
+
+class SandStream(TinStream):
+    """A continuous granular bed fed by each parcel work allowance."""
+
+    def __init__(self, references, target, seed, tin):
+        super().__init__(references, target, seed, tin)
+        self.bed_rng = np.random.default_rng(
+            np.random.SeedSequence(seed).spawn(1)[0])
+        self.diameter = 2 * next(
+            r.drive.radius_m for r in self.references
+            if r.drive.process == "grain")
+
+    def _strikes(self, name, spec, work, sample, events, count):
+        if name == "bead":
+            return super()._strikes(name, spec, work, sample, events, count)
+        # Reproduce v2 RNG consumption for all subsequent resolved strikes.
+        for _ in range(count):
+            mark = self.rng.choice(spec.marks)
+            _response(self.tin, True, self.rng)
+            _contact(mark, True, self.rng)
+        emitted = spec.efficiency * work
+        pulse = _bed(self.tin, self.diameter, self.bed_rng)
+        events.append(Event(sample, name, spec.marks[0].hz, emitted))
+        self._queue(sample - self.cursor, pulse, emitted)

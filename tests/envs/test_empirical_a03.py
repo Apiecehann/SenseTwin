@@ -13,7 +13,9 @@ from sensetwin.envs.sim2real_bench.empirical_a03 import (
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE, SR,
 )
-from sensetwin.sensors.audio.pbr_engine.render.tin_shell import TinStream
+from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
+    SandStream, TinStream,
+)
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH
 from tests.envs.test_a03_evidence import extract, inventory, summary
 
@@ -69,9 +71,9 @@ def test_shell_loading_and_size():
     assert 150 < hz[0] < 500
 
 
-def _overlap(width):
+def _overlap(width, stream=TinStream):
     model = factory(None)
-    source = TinStream(model.references, model.target, 31, TIN)
+    source = stream(model.references, model.target, 31, TIN)
     sand, bead = map(_drive, extract(summary()))
     groups = {120: [Impact("a", bead), Impact("b", bead)],
               125: [Impact("c", replace(sand, work_j=2e-6))]}
@@ -81,8 +83,9 @@ def _overlap(width):
     return np.r_[first, tail], events
 
 
-def test_overlap_budget_and_decay():
-    x, events = _overlap(WIDTH)
+@pytest.mark.parametrize("stream", [TinStream, SandStream])
+def test_overlap_budget_and_decay(stream):
+    x, events = _overlap(WIDTH, stream)
     assert {e.process for e in events} == {"bead", "grain"}
     assert not np.any(x[:120])
     assert np.any(x[WIDTH:2 * WIDTH])
@@ -90,6 +93,26 @@ def test_overlap_budget_and_decay():
     energy = (x @ x) * 4 * np.pi / (SR * AIR_IMPEDANCE)
     budget = sum(e.radiated_j for e in events)
     assert energy == pytest.approx(budget, rel=1e-12, abs=0)
-    np.testing.assert_array_equal(_overlap(126)[0], x)
+    np.testing.assert_array_equal(_overlap(126, stream)[0], x)
     power = abs(np.fft.rfft(x)) ** 2
     assert power[4000:].sum() < .04 * power.sum()
+
+
+def _sand_then_bead(stream):
+    model = factory(None)
+    source = stream(model.references, model.target, 31, TIN)
+    sand, bead = map(_drive, extract(summary()))
+    groups = {0: [Impact("a", replace(sand, work_j=2e-6))],
+              SR // 2: [Impact("b", bead)]}
+    x, _ = source.render(SR, groups)
+    return np.split(x, 2)
+
+
+def test_distributed_sand_keeps_later_beads():
+    old, bead = _sand_then_bead(TinStream)
+    new, later = _sand_then_bead(SandStream)
+    np.testing.assert_array_equal(bead, later)
+    # Energy reaches the settling phase without one sharp attack.
+    assert np.linalg.norm(new[SR // 12:]) > .15 * np.linalg.norm(new)
+    assert abs(new).max() < abs(old).max()
+    assert not new[SR // 4:].any()
