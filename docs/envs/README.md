@@ -12,6 +12,10 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; live viewer selection belongs to `sim.visualizers`, and replay rendering remains a top-level learning consumer.
 
+## Sonic Collide contact materials
+
+Sonic Collide specifies the same sliding coefficient and tangential friction slope for the specimen and support. The task pins the slope to the current Newton default so future backend defaults cannot silently change either block's setting. [Simulation](../sim/README.md#solved-contact-work) owns material mixing.
+
 ## Audio Listener Boundary
 
 The approved stage-3 architecture extends existing `kind: audio` entries with `bind`, `pos`, `rot` and `renderer` and permits multiple named microphone instances. Environments resolve those entries through the sensor registry and expose the runtime transforms of their bound frames. The audio tier composes each placement with its bound frame's true world pose and records microphone specifications, poses and frames; environments do not substitute a fixed acoustic receiver for that pose.

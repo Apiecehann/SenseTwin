@@ -119,8 +119,11 @@ class CollideCfg(BaseCollideCfg):
         self.sim.physics.solver_cfg.iterations = 50
         self.sim.physics = configure(self.sim.physics)
         for path in ("*/AudioSpecimen/*", "*/AudioSupport/*"):
-            self.contact_materials[path] = dict(priority=3, mu=0.15, condim=3, point_contact=True,
-                mu_torsional=0.0, mu_rolling=0.0, ke=250000.0, kd=320.0)
+            self.contact_materials[path] = dict(
+                priority=3, mu=0.15, condim=3, point_contact=True,
+                mu_torsional=0.0, mu_rolling=0.0,
+                ke=250000.0, kd=320.0, kf=1000.0,
+            )
 
 
 class CollideTask(Task):

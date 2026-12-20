@@ -1,4 +1,4 @@
-"""Sonic Collide's task contract excludes tactile sensors."""
+"""Sonic Collide contact materials and sensor restrictions."""
 
 from __future__ import annotations
 
@@ -10,6 +10,13 @@ from sensetwin.sensors.kinds import SensorCfg
 
 def _collide_cfg():
     return load_cfg("SenseTwin-Sonic-Collide-v0")()
+
+
+def test_sonic_collide_pins_both_block_friction_slopes() -> None:
+    materials = _collide_cfg().contact_materials
+    for path in ("*/AudioSpecimen/*", "*/AudioSupport/*"):
+        assert materials[path]["kf"] == 1000.0
+        assert materials[path]["mu"] == 0.15
 
 
 def test_sonic_collide_default_has_no_tactile_entries() -> None:
