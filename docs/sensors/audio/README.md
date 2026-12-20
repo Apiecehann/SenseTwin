@@ -425,6 +425,29 @@ A quiet interval before excitation contributes silence. Missing evidence, unsupp
 
 ## Target measurement and observation
 
+### Standalone acquisition
+
+`microphone_models.py` resolves the [sensor library](../README.md#target-microphone-configuration) into immutable settings for each declared channel. The caller retains channel identity and placement. Select `empirical_reference` explicitly for an uncalibrated omnidirectional receiver with a flat response. Unknown models and invalid overrides fail before sampling.
+
+```mermaid
+flowchart LR
+    M[Effective settings per channel] --> D[Relative polar response per arrival]
+    D --> P[Coherent unclipped pressure in Pa]
+    P --> F[Common causal frequency response]
+    N[Independent equivalent pressure noise] --> S[Sensitivity and preamp]
+    F --> S
+    M --> F & S & Q
+    S --> Q[Round and saturate to signed ADC codes]
+    Q --> A[Samples relative to peak full scale]
+    A --> L[Causal feature input]
+```
+
+`acquisition.py` consumes the pressure sum at 48 kHz. The physical branch applies only the relative directional response. If a measured path filter already includes the common frequency response, select a unity acquisition filter. Sensitivity converts the filtered pressure plus equivalent white noise into volts. Preamp gain precedes quantization. Dividing signed codes by the magnitude of the negative rail preserves the asymmetric positive limit and keeps feature levels independent of block peaks.
+
+Each session retains filter tails and independent noise streams derived from the episode seed and channel order. Process contiguous blocks in order, including quiet intervals. Only a complete finite block advances all channels. Reset starts the same sequence from rest.
+
+### Integration target
+
 The current online point and strict Bench paths can feed pressure directly to Log-Mel. Other renderers already deliver normalized samples. The following approved contract replaces that ambiguity when each path migrates.
 
 ```mermaid
