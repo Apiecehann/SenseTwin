@@ -1,7 +1,7 @@
 """Causal A01 microphone from independently measured PBF transfers."""
 
 from dataclasses import dataclass
-from math import ceil, isclose
+from math import ceil, expm1, isclose
 from typing import Callable
 
 import numpy as np
@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_stream import (
     ParticleStream,
 )
 from sensetwin.sensors.audio.pbr_engine.render.pour_stream import (
-    PRIOR, PourStream,
+    LEGACY, PRIOR, MixingStream, PourStream,
 )
 
 from .aud01_archive import Model, pack, unpack
@@ -29,6 +29,8 @@ from .collector_audio_scene import MIC
 def _stream(model):
     args = model.references, model.target, model.seed
     if model.validation == PRIOR:
+        return MixingStream(*args, column_m=_column(0.))
+    if model.validation == LEGACY:
         return PourStream(*args, column_m=_column(0.))
     return ParticleStream(*args)
 
@@ -106,6 +108,16 @@ class Renderer:
         require(distance <= self.model.radius_m, "outside response support")
         return source
 
+    def _fill(self, window):
+        stream = self.stream
+        if isinstance(stream, PourStream):
+            rate = window["net_cup_m3_s"] * 1e6
+            self.volume_ml += window["net_cup_m3_s"] * window["dt"] * 1e6
+            stream.column_m = _column(max(0., self.volume_ml))
+            if isinstance(stream, MixingStream):
+                alpha = -expm1(-window["dt"] / .075)
+                stream.flow_ml_s += alpha * (rate - stream.flow_ml_s)
+
     def render(self, window):
         require(isclose(window["start"], self.time, abs_tol=1e-12),
                 "PBF clock gap")
@@ -117,9 +129,7 @@ class Renderer:
         require(len(ids) == len(current), "duplicate particle work")
         # Transfers become available at completion of the solver interval.
         pressure, _ = self.stream.render(count, {start: self.pending})
-        if isinstance(self.stream, PourStream):
-            self.volume_ml += window["net_cup_m3_s"] * window["dt"] * 1e6
-            self.stream.column_m = _column(max(0., self.volume_ml))
+        self._fill(window)
         self.pending = current
         self.index += 1
         audio, self.memory = lfilter(

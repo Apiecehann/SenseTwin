@@ -105,3 +105,19 @@ def test_fill_shortens_column_after_interval():
     stream.column_m -= .007
     _, high = stream.render(67, {67: [_wall(1)]})
     assert high[0].hz > low[0].hz
+
+
+def test_net_flow_shapes_wake_without_adding_work():
+    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
+    renderer = Renderer(factory(ctx).model)
+    window = dict(start=0., dt=.075, tracks=[], net_cup_m3_s=8e-6)
+    assert not renderer.render(window).pressure_pa.any()
+    stream = renderer.stream
+    assert 0 < stream.flow_ml_s < 8.
+    still = _pour()
+    still.column_m = stream.column_m
+    slow, _ = still.render(7200, {0: [_wall(0)]})
+    fast, _ = stream.render(7200, {stream.cursor: [_wall(0)]})
+    assert stream.emitted == pytest.approx(still.emitted, abs=1e-20)
+    assert np.linalg.norm(fast[2000:]) > np.linalg.norm(slow[2000:])
+    assert not fast[6200:].any()

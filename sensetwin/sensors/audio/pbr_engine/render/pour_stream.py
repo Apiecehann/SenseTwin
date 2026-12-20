@@ -8,7 +8,8 @@ from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
 from .particle_sources import require
 from .particle_stream import Event, ParticleStream
 
-PRIOR = "empirical-a01-pour-v2-pending-calibration"
+LEGACY = "empirical-a01-pour-v2-pending-calibration"
+PRIOR = "empirical-a01-pour-v3-pending-calibration"
 ENERGY = 4 * pi / (AIR_IMPEDANCE * SR)
 
 
@@ -76,3 +77,49 @@ class PourStream(ParticleStream):
         self.emitted += float(pressure @ pressure) * ENERGY
         require(self.emitted <= self.work, "pour exceeds available work")
         return pressure
+
+
+def _band(hz, center, width):
+    ratio = hz / center
+    return ratio / np.hypot(1 - ratio**2, width * ratio)
+
+
+class MixingStream(PourStream):
+    """A finite turbulent wake carries each impact into the next."""
+
+    flow_ml_s = 0.
+
+    def _wake(self, column, strength):
+        # Broad eddy, cavity and surface bands with viscous rolloff.
+        n = SR // 8
+        hz = np.fft.rfftfreq(n, 1 / SR)
+        shape = .65 * _band(hz, 320 + 180 * strength, .9)
+        shape += .38 * _band(hz, column, .34)
+        shape += .49 * _band(hz, 1750 + 900 * strength, .85)
+        shape /= 1 + (hz / 4600)**4
+        spectrum = np.fft.rfft(self.rng.standard_normal(n)) * shape
+        t = np.arange(n) / SR
+        attack = -np.expm1(-t / (.003 + .009 * strength))
+        decay = np.exp(-t / (.022 + .021 * strength))
+        taper = np.minimum(1., (n - 1 - np.arange(n)) / (.015 * SR))
+        wake = np.fft.irfft(spectrum) * attack * decay * taper
+        return wake / np.linalg.norm(wake)
+
+    def _cloud(self, median, strength):
+        cloud = np.zeros(SR // 8)
+        for _ in range(6 + int(10 * strength)):
+            wave = self._bubble(median)
+            delay = self.rng.exponential(.014 + .014 * strength)
+            offset = min(int(delay * SR), len(cloud) - len(wave))
+            cloud[offset:offset + len(wave)] += self.rng.normal() * wave
+        return cloud / np.linalg.norm(cloud)
+
+    def _packet(self, spec):
+        require(.02 <= self.column_m <= .15, "unsupported cup column")
+        column = C_AIR / (4 * self.column_m)
+        flow = max(0., self.flow_ml_s)
+        strength = flow / (flow + 2.)
+        median = sqrt(spec.marks[0].hz * spec.marks[-1].hz)
+        cloud = self._cloud(median * (1.25 + strength), strength)
+        packet = self._wake(column, strength) + (.53 - .29 * strength) * cloud
+        return column, packet / np.linalg.norm(packet)

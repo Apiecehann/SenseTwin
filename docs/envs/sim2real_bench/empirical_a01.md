@@ -9,7 +9,7 @@ flowchart LR
     K --> B[Select strongest admissible impact]
     F --> B
     B --> S[Empirical pour stream]
-    P --> N[Net cup volume through completed intervals]
+    P --> N[Completed cup volume and smoothed net inflow]
     N --> S
     S --> D[Delayed geometric spreading]
     D --> R[Bench microphone and replay]
@@ -17,6 +17,6 @@ flowchart LR
 
 Select `sensetwin.envs.sim2real_bench.empirical_a01:factory` with the [strict audio runner](audio_events.md). The archive identifies empirical estimates pending calibration. An interval without an admissible impact supplies no new excitation. Endpoint kinetic energy loss is an upper budget for the preview, since fluid interactions can also change particle energy. Only a fraction of the strongest resolved floor projection contributes.
 
-The second empirical version passes completed work and accumulated cup volume to the [pour renderer](../../sensors/audio/pbr_engine/render/pour.md). Fill assumes an initially empty cup and a cylindrical approximation to its inner profile. The bubble population is inferred from impact work without direct measurements of entrainment. Earlier and measured archives retain their original particle stream.
+The third empirical version passes completed work, accumulated cup volume and a causal average of net volume flux to the [pour renderer](../../sensors/audio/pbr_engine/render/pour.md). Fill assumes an initially empty cup and a cylindrical approximation to its inner profile. The bubble population is inferred from impact work without direct measurements of entrainment. Net inflow is a proxy for mixing intensity and can understate the entering stream when water also leaves the cup. Earlier and measured archives retain their original renderers.
 
 Pulse marks, yield and propagation are assumptions. Delay uses the far edge of the source region to avoid early arrivals. Use independently measured transfers and receiver calibration for physical validation.
