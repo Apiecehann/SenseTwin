@@ -82,6 +82,7 @@ class Recording:
         require(self.adc.dtype == np.int32, "invalid ADC codes")
         require(self.pressure.shape[:2] == (frames, WIDTH),
                 "incomplete pressure")
+        self._check_path()
         blocks = self.blocks(frames * WIDTH)
         stream = Stream(self.microphone, bins, history)
         for i, pressure in zip(range(frames), blocks, strict=True):
@@ -93,6 +94,14 @@ class Recording:
             require(close(patch, self.patches[i]),
                     "feature replay mismatch")
         return self
+
+    def _check_path(self):
+        arrival = self.microphone.arrival
+        if arrival is None:
+            return
+        require(self.kind == "strings", "missing A05 arrival evidence")
+        with np.load(BytesIO(self.payload), allow_pickle=False) as data:
+            arrival.check(data["distances_m"])
 
     def save(self, path, outputs=OUTPUTS):
         selected = selection(outputs)

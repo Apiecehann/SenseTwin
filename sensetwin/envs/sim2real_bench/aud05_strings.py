@@ -47,9 +47,12 @@ class Instrument:
     sources: tuple[LossSource, ...]
     outward_trace: np.ndarray
     distances_m: np.ndarray
+    direct_source_m: tuple[float, float, float] | None = None
 
     def driven(self):
-        require(all(v is not None for v in vars(self).values()), MISSING)
+        required = vars(self).copy()
+        required.pop("direct_source_m")
+        require(all(v is not None for v in required.values()), MISSING)
         require(self.reference.strip(), MISSING)
         require(0 < self.tension_n_rad < math.inf, MISSING)
         require(0 <= self.pick.string < len(self.strings), MISSING)

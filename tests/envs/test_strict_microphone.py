@@ -58,10 +58,77 @@ def test_overrides(monkeypatch, tmp_path, recording):
 
 
 def test_no_arrival_direction():
+    task = strict_audio.configure(
+        tuning(), calibration, microphone_overrides={"polar_pressure": .5},
+    )
+    ctx = context()
     with pytest.raises(ValueError, match="arrival evidence"):
-        strict_audio.configure(
-            tuning(), calibration, microphone_overrides={"polar_pressure": .5},
-        )
+        strict_audio.start(environment(ctx), ctx, task)
+
+
+def direct(ctx):
+    from sensetwin.envs.sim2real_bench.collector_audio_scene import MIC
+
+    source = tuple(np.asarray(MIC) + [1., 0., 0.])
+    return replace(calibration(ctx), direct_source_m=source)
+
+
+def directional(rotation, pattern=None, **overrides):
+    task = strict_audio.configure(
+        tuning(), direct, verify=True, microphone_polar=pattern,
+        microphone_overrides=dict(noise_rms_pa=0, **overrides),
+    )
+    ctx = context()
+    env = environment(ctx)
+    env.scene["audio_mic"].cfg.rot = rotation
+    strict_audio.start(env, ctx, task)
+    for step in range(1, 17):
+        set_pose(ctx, .004, .02 * step)
+        ctx.on_contact_substep(ctx, step / 240)
+        env.sim.step += 1
+        if step % 8 == 0:
+            strict_audio.publish(env, ctx)
+    return strict_audio.finish(ctx, 2)
+
+
+def test_cardioid(recording, tmp_path):
+    back = directional((0, 0, 1, 0), polar_pressure=.5)
+    front = directional((0, 0, 0, 1), polar_pressure=.5)
+    np.testing.assert_array_equal(front.pressure, back.pressure)
+    np.testing.assert_array_equal(front.pressure[0], recording.pressure[0])
+    assert front.adc.any()
+    assert not back.adc.any()
+    path = tmp_path / "rear.npz"
+    back.save(path)
+    np.testing.assert_array_equal(replay(path).adc, back.adc)
+
+
+def test_measured(tmp_path):
+    from sensetwin.sensors.audio.pbr_engine.core.polar import Measured
+
+    pattern = Measured([[1, 0, 0], [-1, 0, 0]], [[1, 0], [0, -1]])
+    back = directional((0, 0, 1, 0), pattern)
+    reference = directional((0, 0, 0, 1), response_fir=[0, -1])
+    np.testing.assert_array_equal(back.adc, reference.adc)
+    path = tmp_path / "measured.npz"
+    back.save(path)
+    np.testing.assert_array_equal(replay(path).adc, back.adc)
+
+
+def test_empirical_direction():
+    from sensetwin.envs.sim2real_bench.collector_audio_scene import MIC
+    from sensetwin.envs.sim2real_bench.empirical_a05 import nylon
+
+    model = nylon(37.)
+    cfg = environment(context()).scene["audio_mic"].cfg
+    mic = strict_audio.microphone(overrides={"polar_pressure": 0})
+    bound = mic.bind(model, cfg, None)
+    delta = np.asarray(model.direct_source_m) - MIC
+    np.testing.assert_allclose(bound.taps(), delta[0] / np.linalg.norm(delta))
+    with pytest.raises(ValueError, match="single exterior"):
+        mic.bind(replace(model, distances_m=np.ones((1, 2))), cfg, None)
+    with pytest.raises(ValueError, match="distance mismatch"):
+        mic.bind(replace(model, distances_m=np.ones((1, 1))), cfg, None)
 
 
 def test_old_archive(tmp_path):

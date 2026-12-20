@@ -17,7 +17,7 @@ from .strict_recording import (
 def configure(
     task, factory, *, verify=False, persist=True, outputs=OUTPUTS,
     microphone_model="empirical_reference", microphone_overrides=None,
-    microphone_seed=0,
+    microphone_seed=0, microphone_polar=None,
 ):
     """Return an independent task with a per-attempt calibration factory."""
     require(callable(factory), "provide a settled calibration factory")
@@ -28,6 +28,7 @@ def configure(
     configured.strict_microphone = microphone(
         microphone_model, microphone_overrides, microphone_seed,
     )
+    configured.strict_polar = microphone_polar
     configured.strict_outputs = selection(outputs)
     return configured
 
@@ -101,9 +102,12 @@ def start(env, ctx, task):
     if factory is None:
         return False
     bind, owner = _binding(env, ctx, task)
-    receiver = Receiver(env, _sensor(env), task.strict_microphone)
+    sensor = _sensor(env)
+    model = factory(ctx)
+    mic = task.strict_microphone.bind(model, sensor.cfg, task.strict_polar)
+    receiver = Receiver(env, sensor, mic)
     receiver.verify = getattr(task, "verify_strict_audio", False)
-    receiver.drive = bind(owner, factory(ctx), receiver.append)
+    receiver.drive = bind(owner, model, receiver.append)
     receiver.sensor.publish_pressure_features(receiver.stream.mel.patch)
     env._preview_audio = ctx.strict_receiver = receiver
     return True

@@ -141,7 +141,11 @@ flowchart LR
     Bind -->|Missing| Abort
     Bind -->|Available| Drive[Substep measurements]
     Drive --> Pressure[Receiver pressure]
-    Pressure --> ADC[Omnidirectional microphone and signed ADC]
+    Pressure -->|Omnidirectional| ADC[Microphone and signed ADC]
+    Pressure -->|Directional| Arrival{Single direct A05 path?}
+    Arrival -->|No| Abort
+    Arrival -->|Yes| Polar[Local directional pressure filter]
+    Polar --> ADC
     ADC -->|Full-scale samples| Patch[Causal microphone features]
     Pressure --> Complete
     ADC --> Complete
@@ -164,7 +168,9 @@ Calibration must bind successfully before the first microphone publication. A su
 
 The capture covers the actual completed control intervals, including headless runs. Every stored strict NPZ retains the original physical evidence. Version 2 adds four selectable outputs. Use `--strict-outputs pa adc features config` (all by default) or pass a subset as `outputs` to `strict_audio.configure`. An empty selection suppresses the archive. Omitting features also removes the microphone observation from HDF5. In-memory verification always has all four outputs.
 
-The default microphone is `empirical_reference`. Set `--microphone-model`, `--microphone-overrides` (JSON object) and `--microphone-seed` to change the device, its settings and the repeatable noise sequence. The Python options are `microphone_model`, `microphone_overrides` and `microphone_seed`. The strict adapters provide mixed pressure without arrival directions, so directional devices are rejected. The configuration records the resolved device, noise seed and feature dimensions.
+The default microphone is `empirical_reference`. Set `--microphone-model`, `--microphone-overrides` (JSON object) and `--microphone-seed` to change the device, its settings and the repeatable noise sequence. The Python options are `microphone_model`, `microphone_overrides` and `microphone_seed`. For a directional microphone, A05 requires a single fixed direct exterior path with a known world source matching the first receiver distance. The empirical instrument supplies its equivalent piston center. Mixed arrivals and missing geometry fail before publication.
+
+Select a first-order pattern through the device pressure fraction or pass a measured directional response as `microphone_polar` to `strict_audio.configure`. The microphone uses its local direction toward the source to select a causal filter before digitization. Filter history spans control intervals. The pressure export remains unweighted. Replay reconstructs the response from the archived source, receiver orientation and pattern and checks the path against the recorded instrument. The configuration records the resolved device, noise seed and feature dimensions.
 
 Only a complete version 2 archive supports `strict_recording.replay`. Partial exports and older direct-pressure features lack evidence for the full comparison. Physical replay tolerates floating-point roundoff. The digitizer uses the captured pressure to avoid turning a small solver difference at a quantization threshold into a different code. ADC codes, configuration identity and sample clocks must match exactly. Causal features allow floating-point roundoff.
 

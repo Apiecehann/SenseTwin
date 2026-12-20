@@ -82,6 +82,7 @@ def nylon(nominal_preload, *, progressive=False):
         (LossSource("structural", reference, False),),
         trace,
         paths,
+        direct_source_m=tuple(center),
     )
 
 
