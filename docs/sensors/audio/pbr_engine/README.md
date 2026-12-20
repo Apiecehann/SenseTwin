@@ -233,6 +233,15 @@ Automatic mode supports rigid point/area auto mapping only; line/ring auto mappi
 
 ## Native execution architecture
 
+The fixed point interval job accepts projected constant loads across all participating banks. Its transactional output includes selected port participation, signed work histories, terminal states and modal motion for tracked readout.
+
+```mermaid
+flowchart LR
+    R[Fixed point renderer] -->|Banks, drives and pair limits| N[Native batch]
+    N -->|Shared trajectory and motion| R
+    R -->|Selected work| V[Physics prefix verification]
+```
+
 The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
 
 C++ is the sole native dispatcher. Within each channel, Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` before native submission. Python thread pools are confined to compile-only preparation and the bounded automatic pairwise channel dispatcher: preparation returns source-index-ordered results, while rendering runs at most two channels with copied `ContextVar` environments and channel-local caches. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.

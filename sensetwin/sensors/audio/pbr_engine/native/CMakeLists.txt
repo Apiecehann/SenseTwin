@@ -25,6 +25,7 @@ endif()
 # sources so both production libraries expose only the generic PBR ABI.
 set(PBR_KERNEL_SOURCES
   continuous_bank.cpp
+  port_work.cpp
   forced_bank.cpp
   forced_energy.cpp
   forced_summary.cpp

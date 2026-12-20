@@ -48,11 +48,20 @@ inline void attribute_step(const Sources &sources, size_t index,
 }
 
 inline void shared_sample(const ForcedBank &bank, const Sources &sources,
-                          std::vector<ForcedMode> &states, int i) {
+                          std::vector<ForcedMode> &states, int i,
+                          double *motion) {
     EnergyStep step;
     for (int j = 0; j < bank.n_modes; ++j) {
         auto &mode = states[j];
         const double before = mode.q;
+        if (motion) {
+            const auto k = drive_index(bank, j, i);
+            const double u = bank.forcing[k];
+            const double w = mode.omega;
+            motion[2 * k] = mode.v;
+            motion[2 * k + 1] = (u - 2 * mode.gamma * mode.v
+                                 - w * w * mode.q) / w;
+        }
         advance_energy_mode(bank, mode, j, i, step);
         attribute_step(sources, drive_index(bank, j, i), i, mode.q - before);
     }
@@ -88,32 +97,34 @@ inline int finish_shared(const ForcedBank &bank, const Sources &sources,
         0, planes, bank.residual, initial, 1.0);
 }
 
-inline int integrate_shared(const ForcedBank &bank, const Sources &sources) {
+inline int integrate_shared(const ForcedBank &bank, const Sources &sources,
+                            double *motion) {
     EnergyLedger ledger;
     auto states = make_energy_states(bank, ledger);
     for (const auto &source : sources) {
         std::fill_n(source.work, bank.n_samples, 0.0);
     }
     for (int i = 0; i < bank.n_samples; ++i) {
-        shared_sample(bank, sources, states, i);
+        shared_sample(bank, sources, states, i, motion);
     }
     save_states(bank, states);
     return finish_shared(bank, sources, ledger.initial);
 }
 
 inline int run_shared(const ForcedBank &bank, const Sources &sources,
-                      double *tracks) {
+                      double *tracks, double *motion) {
     const int code = validate(bank);
     if (code != 0) return code;
     sum_tracks(bank, sources, tracks);
     if (!finite_array(tracks, static_cast<size_t>(bank.n_samples)
                               * bank.n_modes)) return -2;
-    return integrate_shared(bank, sources);
+    return integrate_shared(bank, sources, motion);
 }
 
 // Caller supplies dense energy and final state buffers. Discard outputs
 // on failure. The bank's forcing pointer is replaced locally.
-inline int shared_work(ForcedBank bank, const Sources &sources) {
+inline int shared_work(ForcedBank bank, const Sources &sources,
+                       double *motion = nullptr) {
     if (!all_true({bank.n_modes > 0, bank.n_samples > 0,
                    bank.final_q != nullptr, bank.final_v != nullptr,
                    bank.summary == nullptr, bank.modes != nullptr,
@@ -123,7 +134,7 @@ inline int shared_work(ForcedBank bank, const Sources &sources) {
     std::vector<double> tracks(cells);
     bank.measure_energy = true;
     bank.forcing = tracks.data();
-    return run_shared(bank, sources, tracks.data());
+    return run_shared(bank, sources, tracks.data(), motion);
 }
 
 }  // namespace pbr::forced_detail

@@ -15,3 +15,20 @@ typedef struct PbrSharedWorkJob {
     int32_t n_samples;
     int32_t n_sources;
 } PbrSharedWorkJob;
+
+typedef struct PbrPortWorkJob {
+    const double *modes;
+    const double *radiation;
+    const double *initial;
+    const double *forces;
+    const double *limits;
+    double *prefixes;
+    double *terminal;
+    double *motion;
+    double *transmission;
+    const int32_t *sizes;
+    int32_t n_modes;
+    int32_t n_samples;
+    int32_t n_banks;
+    int32_t n_sources;
+} PbrPortWorkJob;

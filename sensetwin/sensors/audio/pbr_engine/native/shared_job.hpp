@@ -50,13 +50,14 @@ inline forced_detail::Sources shared_sources(const PbrSharedWorkJob &d,
     return sources;
 }
 
-inline int execute_shared(const PbrJob &job, double *const *out, size_t) {
-    const auto &d = job.data.shared_work;
+inline forced_detail::ForcedBank shared_bank(const PbrSharedWorkJob &d,
+                                             double rate,
+                                             double *const *out) {
     const size_t n = d.n_samples;
     forced_detail::ForcedBank bank;
     bank.n_modes = d.n_modes;
     bank.n_samples = d.n_samples;
-    bank.sample_rate = job.sample_rate;
+    bank.sample_rate = rate;
     bank.modes = d.modes;
     bank.radiation = d.radiation;
     bank.initial_q = d.initial;
@@ -68,6 +69,13 @@ inline int execute_shared(const PbrJob &job, double *const *out, size_t) {
     bank.radiated = out[0] + 2 * n;
     bank.nonradiative = out[0] + 3 * n;
     bank.residual = out[0] + 4 * n;
+    return bank;
+}
+
+inline int execute_shared(const PbrJob &job, double *const *out, size_t) {
+    const auto &d = job.data.shared_work;
+    auto bank = shared_bank(d, job.sample_rate, out);
+    const size_t n = d.n_samples;
     auto sources = shared_sources(d, out[0] + 5 * n);
     const int status = forced_detail::shared_work(bank, sources);
     if (status) return status;

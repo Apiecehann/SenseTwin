@@ -5,7 +5,8 @@ from enum import IntEnum
 from threading import RLock
 import numpy as np
 from .native_descriptors import (
-    DoublePtr, Int32Ptr, PbrMovingDistanceJob, PbrSharedWorkJob,
+    DoublePtr, Int32Ptr, PbrPortWorkJob, PbrMovingDistanceJob,
+    PbrSharedWorkJob,
 )
 from .native_string_job import PbrStringJob
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
@@ -17,7 +18,8 @@ class PbrJobKind(IntEnum):
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
-    MOVING_DISTANCE, SHARED_WORK, STRING, KIND_COUNT = 12, 13, 14, 15
+    MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
+    PORT_WORK, KIND_COUNT = 15, 16
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -142,12 +144,13 @@ class PbrJobData(C.Union):
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
-         "moving_distance", "shared_work", "string"),
+         "moving_distance", "shared_work", "string", "port_work"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
-         PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob),
+         PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
+         PbrPortWorkJob),
     ))
 
 class PbrJob(C.Structure):
@@ -162,7 +165,7 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
-    "string").split()))
+    "string port_work").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

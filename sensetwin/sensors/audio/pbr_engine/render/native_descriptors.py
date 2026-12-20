@@ -25,3 +25,22 @@ class PbrSharedWorkJob(C.Structure):
         ("n_modes", C.c_int32), ("n_samples", C.c_int32),
         ("n_sources", C.c_int32),
     ]
+
+
+class PbrPortWorkJob(C.Structure):
+    _fields_ = [
+        ("modes", DoublePtr),
+        ("radiation", DoublePtr),
+        ("initial", DoublePtr),
+        ("forces", DoublePtr),
+        ("limits", DoublePtr),
+        ("prefixes", DoublePtr),
+        ("terminal", DoublePtr),
+        ("motion", DoublePtr),
+        ("transmission", DoublePtr),
+        ("sizes", Int32Ptr),
+        ("n_modes", C.c_int32),
+        ("n_samples", C.c_int32),
+        ("n_banks", C.c_int32),
+        ("n_sources", C.c_int32),
+    ]

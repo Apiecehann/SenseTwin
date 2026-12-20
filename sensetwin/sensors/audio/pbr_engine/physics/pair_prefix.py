@@ -10,13 +10,14 @@ class Prescribed:
     """Render origin for a measured constant-wrench response."""
 
     face_changes = ()
+    reduced = frozenset()
 
 
 def measured(trial, result, state, binding):
     if isinstance(result, Prescribed):
         # Any caller replacement must lose the native origin.
         trial = replace(trial)
-        origin = state, binding, result.face_changes
+        origin = state, binding, result.face_changes, result.reduced
         object.__setattr__(trial, "_reference", origin)
     return trial
 
@@ -41,20 +42,32 @@ def carry(opening, state, binding, trial, coupled, checks):
                   if c.compression_j)
     fixed = _fixed(trial, state, binding)
     _face_limits(checks, trial, fixed, binding.clock[trial.substep_index])
+    reduced = _reduced(trial, fixed)
     remaining = []
     for key, solve in coupled.items():
         if key in stored or not _loaded(data, solve):
             continue
-        amount = _charge(checks, solve, opening.get(key, 0.), fixed)
+        amount = _charge(checks, solve, opening.get(key, 0.), fixed,
+                         key in reduced)
         remaining.append((key, _local(
             checks, key, amount, data, solve, trial)))
     return tuple(remaining)
 
 
+def _reduced(trial, fixed):
+    return trial._reference[3] if fixed else ()
+
+
 def _face_limits(checks, trial, fixed, step):
     if not fixed:
         return
+    _apply_faces(checks, trial, step)
+
+
+def _apply_faces(checks, trial, step):
     for face, delta in zip(step.faces, trial._reference[2], strict=True):
+        if face.solve.interaction in trial._reference[3]:
+            continue
         key = face.solve.interaction, "friction"
         cap = checks[key]
         checks[key] = cap._replace(local_j=max(cap.local_j, delta))
@@ -82,12 +95,12 @@ def _compressed(force, normal, index):
     return fsum(float(f) * float(n) for f, n in rows) < 0.
 
 
-def _charge(checks, solve, prior, fixed):
+def _charge(checks, solve, prior, fixed, reduced):
     key = solve.interaction
     if not 0. <= prior < inf:
         raise ValueError("invalid opening pair balance")
     joint = checks[key, "joint"]
-    _current_limits(checks, solve, prior, fixed)
+    _current_limits(checks, solve, prior, fixed and not reduced)
     if fixed:
         _paired_caps(checks, key)
     terms = (*joint.signed, -prior)

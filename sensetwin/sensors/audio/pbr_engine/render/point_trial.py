@@ -1,6 +1,5 @@
 """Detached point-load CPU trial over one absolute physics interval."""
 
-from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from math import ulp
 
@@ -11,7 +10,9 @@ from ..core.point_binding import absolute_sample as _sample
 from ..physics.admissible_solve import Family, solve
 from ..physics.modal_transfer import retain, transfer
 from ..physics.pair_prefix import Prescribed, measured
-from ..physics.prefix_balance import Contact, State, Trial, advance, assess
+from ..physics.prefix_balance import (
+    Contact, Infeasible, State, Trial, advance, assess,
+)
 from .point_readout import _verify  # noqa: F401
 from .point_motion import Motion, readout
 from .modal_energy_native import _resistance
@@ -19,7 +20,8 @@ from .point_wrench import (
     face_change, original_rows, paired_projection, projection,
 )
 from .rigid.pulse import _native_modes
-from .shared_work import BankInput, Measurement, measure_shared
+from .native_port import limits_for, evaluate, unrestricted
+from .shared_work import BankInput, Measurement
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,7 @@ class _Fixed(_Candidate, Prescribed):
     """Native response to the original constant loads only."""
 
     face_changes: tuple
+    reduced: frozenset
 
 
 def _inventory(scenes):
@@ -127,6 +130,13 @@ def _span(data, step):
     if duration <= 0 or not abs(measured - duration) <= 2 * ulp(duration):
         raise ValueError("substep duration off absolute sample grid")
     return span
+
+
+def _current(binding, index):
+    step = binding.clock[index]
+    if index != step.substep_index:
+        raise ValueError("invalid substep index")
+    return step
 
 
 def _points(binding, step):
@@ -188,25 +198,6 @@ def _friction(point, data, originals, scenes, members, ports):
                       scenes[point.world], members, ports)
 
 
-def _add(drives, event, load):
-    if event not in drives:
-        drives[event] = load
-        return
-    drives[event].normal[:] += load.normal
-    drives[event].friction[:] += load.friction
-
-
-def _measure(batch, banks, samples, projections, loads):
-    drives = defaultdict(dict)
-    for ordinal, wrench in loads.items():
-        point = projections[ordinal]
-        for key, load in point.drives(wrench):
-            _add(drives[key], point.event, load)
-    result = measure_shared(batch, banks, drives, samples=samples,
-                            sample_rate=SR)
-    return _Candidate(result, dict(drives))
-
-
 def _family(projections, samples, family):
     if family is not None:
         if not isinstance(family, Family) or family.sample_rate != SR:
@@ -238,9 +229,7 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     is keyed by world and microphone ID. Without a declared load family,
     apply a fixed wrench and zero contact claims.
     """
-    step = binding.clock[index]
-    if index != step.substep_index:
-        raise ValueError("invalid substep index")
+    step = _current(binding, index)
     data = _points(binding, step)
     span = _span(data, step)
     samples = span.stop - span.start
@@ -251,17 +240,31 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     projections = _projections(
         binding, step, rows, scenes, members, normals, data)
 
+    limits = unrestricted(batch, banks, family)
+    cached, changes = {}, ()
+
     def measure(loads):
-        value = _measure(batch, banks, samples, projections, loads)
+        nonlocal changes
+        value = _Candidate(*evaluate(
+            batch, banks, samples, projections, loads, limits, cached))
         if family is None:
             changes = tuple(
                 face_change(f, projections, loads, initial, value.terminal)
                 for f in step.faces)
-            return _Fixed(value.result, value.drives, changes)
+            gains = value.result.transmission or {}
+            reduced = frozenset(k for k, pair in gains.items()
+                                if min(pair) < 1.)
+            return _Fixed(value.result, value.drives, changes, reduced)
         return value
 
-    fraction, final, selected, claims = _check(
-        state, binding, step, projections, measure, samples, family)
+    args = state, binding, step, projections, measure, samples, family
+    try:
+        fraction, final, selected, claims = _check(*args)
+    except Infeasible:
+        if limits is None or not (limits := limits_for(
+                state, binding, step, changes)):
+            raise
+        fraction, final, selected, claims = _check(*args)
     audio, pressure, pending, geometry, weighted = readout(
         batch, basis, span, selected.drives, initial, selected.result,
         scenes, previous)

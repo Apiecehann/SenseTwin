@@ -30,6 +30,8 @@ class Drive(NamedTuple):
 class Measurement(NamedTuple):
     banks: tuple[tuple[Bank, Modal], ...]
     terminal: dict[Bank, np.ndarray]
+    motion: dict | None = None
+    transmission: dict | None = None
 
 
 def _count(value):

@@ -38,7 +38,8 @@ typedef enum PbrJobKind {
     PBR_JOB_MOVING_DISTANCE = 12,
     PBR_JOB_SHARED_WORK = 13,
     PBR_JOB_STRING = 14,
-    PBR_JOB_KIND_COUNT = 15
+    PBR_JOB_PORT_WORK = 15,
+    PBR_JOB_KIND_COUNT = 16
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -253,6 +254,7 @@ typedef union PbrJobData {
     PbrMovingDistanceJob moving_distance;
     PbrSharedWorkJob shared_work;
     PbrStringJob string;
+    PbrPortWorkJob port_work;
 } PbrJobData;
 
 typedef struct PbrJob {

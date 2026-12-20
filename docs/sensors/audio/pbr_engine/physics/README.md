@@ -536,6 +536,19 @@ At each loaded prefix the unallocated remainder bounds possible unloading. It in
 
 Normal unloading requires strictly positive signed rigid normal work summed over all verified points of the pair in this substep. Friction enters the signed joint balance independently, so even a large sliding loss leaves the normal unloading test unchanged. During unloading the prefix pays for the normal structural response measured by render under the unchanged constant wrench. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. The friction cap always applies. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
 
+#### Passive port transmission
+
+```mermaid
+flowchart LR
+    A[Sealed loaded pair] --> B[Full projected response]
+    B -->|Insufficient funding| C[Reduce failing mechanism across both ports]
+    C --> D[Integrate shared motion from original opening]
+    B -->|Funded| E[Verify signed prefix]
+    D --> E
+```
+
+For a compressive pair bound to the capture checksum, a reciprocal transmission between zero and one multiplies both the generalized force and the conjugate displacement seen by the measured wrench. Rigid force, impulse and work stay fixed. The native solve seeks the largest locally funded transmission for each failing mechanism with the other drives held fixed. Work is quadratic because displacement is affine in the held load. All points and both sides of the pair share the same mechanism coefficient. Any reduced pair loses the prescribed unloading exception. New output requires current joint funding and separate signed mechanism funding. The final shared trajectory must pass every original bank and prefix check.
+
 #### Stalled translation
 
 ```mermaid
