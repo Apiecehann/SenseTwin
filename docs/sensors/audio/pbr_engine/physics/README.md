@@ -611,3 +611,18 @@ flowchart LR
 ```
 
 The evaluator must project every trial through the same linear ports and restart every bank from the same displacement and velocity. Modal displacement is then affine in the interpolation fraction, so signed source work is quadratic. Three measurements determine each signed contribution. For positive output caps, partition the search at each bank contribution's sign changes before reconstructing the residual on each interval. Testing boundaries and interiors covers disconnected regions and isolated tangencies in exact arithmetic. Only measured candidates can pass. Ill-conditioned roots may fail closed at finite precision. This reference does not choose a family for live rendering.
+
+## Detached room propagation
+
+`room_geometry.py` owns finite panels and segment visibility. `room_paths.py` supplies reference pressure paths. `room_batch.py` isolates [batch path solving](listener.md#detached-room-evaluation) from emission and reception in `room_stream.py`.
+
+```mermaid
+flowchart LR
+    S[Room stream] --> B[Emission geometry batch]
+    B --> C[CPU path solver]
+    C --> Q[Replaceable segment query]
+    B --> A[Alternative path solver]
+    Q --> C
+    C & A --> G[Checked paths by source and receiver]
+    G --> S
+```

@@ -168,3 +168,21 @@ The low band uses the time-domain [Rayleigh–Sommerfeld integral](https://qiweb
 The high band uses the [image method](https://doi.org/10.1121/1.382599) with finite specular footprints and opaque visibility. Higher orders use delayed images across both bands. Reverberation ends at the selected reflection order. Each bounce scales pressure by the supplied real coefficient. Repeated paths decay through reflection, spreading and optional frequency-dependent air loss. Air uses a causal smoothing kernel fitted to supplied Nyquist loss per metre. This simplified spectrum needs calibration for the intended atmosphere.
 
 The complementary filters sum to a pure delay, reported separately from acoustic flight. Each emission block freezes source and obstacle geometry. Already scheduled waves retain their original geometry. The receiver position stays fixed and its [polar response](../core/microphone.md#directional-reception) follows orientation at reception. Split blocks at changes and feed silence to drain pending waves. This model omits in-flight scene interaction, diffuse scattering and continuous Doppler. Axis-aligned disjoint panels, bounded quadrature and finite path enumeration constrain this CPU reference. A batch backend must return the same nearest panel index for open segments, using scene order for ties and a miss for parallel rays.
+
+### Replaceable room solvers
+
+```mermaid
+flowchart LR
+    B[Sources and receivers with emission scene] --> C{Solver}
+    C --> R[Reference paths with selectable visibility]
+    C --> D[Whole batch with private device state]
+    D & R --> P[One group per ordered source and receiver pair]
+    P --> V[Validate while reading paths]
+    V --> F[Air absorption and flight]
+    F --> M[Directional reception]
+    V -->|Invalid| X[Discard block and retain prior stream state]
+```
+
+A visibility replacement implements the open-segment convention above. A whole-batch replacement owns traversal and reduction, including any device acceleration structures and cache invalidation when emission geometry changes. Only final path groups cross that boundary. A stream requests a single pair through the same interface. Consume each group completely before committing a block.
+
+Each arrival supplies travelled metres, a world unit direction from the receiver toward the last interaction or source, and a signed pressure kernel per metre including spreading, surface response and crossover latency. Empty space contributes exactly one direct arrival. In shadow the low-frequency incident term remains for cancellation by signed diffraction contributions. The stream alone adds air loss and travel delay rounded up to a sample, then applies the microphone response at reception.

@@ -8,8 +8,9 @@ from ..core.constants import C_AIR, SR
 from ..core.microphone import MicrophonePose
 from ..core.polar import FirstOrder, Measured
 from .exterior import real_array, require
-from .room_geometry import SegmentQuery, cpu_hits, point, validate
-from .room_paths import LATENCY, arrivals
+from .room_batch import CpuPaths, PathSolver, RoomBatch
+from .room_geometry import SegmentQuery, cpu_hits, point
+from .room_paths import LATENCY
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,9 @@ def _emit(path, samples, loss):
     require(delay <= 2 * SR, "flight exceeds two seconds")
     blend = (1 - 10 ** (-loss * path.length / 20)) / 2
     taps = np.convolve(path.taps, [1 - blend, blend])
-    return _Packet(delay, path.direction, np.convolve(samples, taps))
+    values = np.convolve(samples, taps)
+    require(np.isfinite(values).all(), "wave overflow")
+    return _Packet(delay, path.direction, values)
 
 
 def _group(packets, count):
@@ -66,11 +69,13 @@ class RoomStream:
     def __init__(self, position, *,
                  polar: FirstOrder | Measured = FirstOrder(),
                  pitch_m=.06, order=2, nearby=(),
-                 air_db_m=0., query: SegmentQuery = cpu_hits):
+                 air_db_m=0., query: SegmentQuery = cpu_hits,
+                 solver: PathSolver | None = None):
         self._mic = point(position)
         self._nearby = frozenset(nearby)
         self._polar = polar
-        self._query = query
+        require(solver is None or query is cpu_hits, "ambiguous solver")
+        self._solver = CpuPaths(query) if solver is None else solver
         self._pitch = pitch_m
         self._order = order
         self._loss = air_db_m
@@ -79,11 +84,10 @@ class RoomStream:
         self._pending = []
         self._residual = np.empty(0)
 
-    def _new(self, samples, source, panels):
+    def _new(self, samples, batch):
         if not samples.any():
             return []
-        paths = arrivals(source, self._mic, panels, self._pitch,
-                         self._order, self._query)
+        paths = batch.solve(self._solver)[0, 0]
         packets = []
         used = sum(p.values.nbytes for p in self._pending)
         for path in paths:
@@ -101,9 +105,11 @@ class RoomStream:
         count = len(samples)
         require(0 < count <= 4096, "unsupported block size")
         require(np.array_equal(self._mic, pose.position), "moving mic")
-        scene = tuple(panels)
-        validate(scene, self._nearby, self._order)
-        fresh = self._new(samples, point(source), scene)
+        batch = RoomBatch(
+            [point(source)], [self._mic], panels, nearby=self._nearby,
+            pitch_m=self._pitch, order=self._order,
+        )
+        fresh = self._new(samples, batch)
         active, pending = _group(self._pending + fresh, count)
         output = _receive(active, pose, self._polar, count, self._residual)
         require(np.isfinite(output).all(), "pressure overflow")
