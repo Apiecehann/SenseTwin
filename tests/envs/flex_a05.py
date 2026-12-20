@@ -42,7 +42,7 @@ def render(source, output):
         output / "energy.csv", rows, delimiter=",",
         header="pick_j,shaft_j,heat_j,cumulative_radiation_j,stored_j",
     )
-    recording.save(output / "diagnostic.npz")
+    recording.verify().save(output / "diagnostic.npz")
 
 
 def main(source, output):

@@ -11,20 +11,23 @@ from sensetwin.sensors.audio.online_pbr import CausalMel, SR
 from .strict_recording import Recording, WIDTH, require
 
 
-def configure(task, factory):
+def configure(task, factory, *, verify=False, persist=True):
     """Return an independent task with a per-attempt calibration factory."""
     require(callable(factory), "provide a settled calibration factory")
     configured = copy(task)
     configured.strict_calibration = factory
+    configured.verify_strict_audio = verify
+    configured.persist_strict_audio = persist
     return configured
 
 
-def selected(task, spec):
+def selected(task, spec, **options):
     if spec is None:
         return task
     module, _, name = spec.partition(":")
     require(all((module, name)), "supply --strict-audio module:factory")
-    return configure(task, getattr(import_module(module), name))
+    factory = getattr(import_module(module), name)
+    return configure(task, factory, **options)
 
 
 def _available(ctx, key):
@@ -88,6 +91,7 @@ def start(env, ctx, task):
         return False
     bind, owner = _binding(env, ctx, task)
     receiver = Receiver(env, _sensor(env))
+    receiver.verify = getattr(task, "verify_strict_audio", False)
     receiver.drive = bind(owner, factory(ctx), receiver.append)
     receiver.sensor.publish_pressure_features(receiver.mel.patch)
     env._preview_audio = ctx.strict_receiver = receiver
@@ -100,11 +104,14 @@ def publish(env, ctx):
         receiver.commit(env)
 
 
-def finish_attempt(ctx, frames, success):
+def finish_attempt(ctx, frames, success, metrics):
     """Only successful attempts produce strict recording evidence."""
-    if success:
-        return finish(ctx, frames)
-    return None
+    if not success:
+        return None
+    recording = finish(ctx, frames)
+    if recording is not None and ctx.strict_receiver.verify:
+        metrics["pressure_and_feature_replay_exact"] = True
+    return recording
 
 
 def finish(ctx, frames):
@@ -113,14 +120,16 @@ def finish(ctx, frames):
         return receiver.finish(frames)
 
 
-def save(recording, path):
-    if recording is not None:
+def save(recording, path, task=None):
+    if recording is not None and getattr(task, "persist_strict_audio", True):
         recording.save(path)
 
 
 class Receiver:
     """Expose only the most recent complete scripted microphone patch."""
 
+    verify = False
+    recording = None
     archive = None
     evidence = None
 
@@ -153,13 +162,19 @@ class Receiver:
         expected = (len(self.observed) + 1) * WIDTH
         require(self.received == expected, "missing receiver intervals")
         pressure = np.vstack(self.blocks)
+        require(np.isfinite(pressure).all(), "nonfinite pressure")
         patch = self.mel.push(pressure[:, 0])
+        require(np.isfinite(patch).all(), "nonfinite features")
         self.sensor.publish_pressure_features(patch)
         self.step = step
         from sensetwin.envs.audio_sensed import audio_source_sensed
         sensed = audio_source_sensed(env, "mic", {})
         observed = sensed["values"][0, ..., 0]
-        require(np.array_equal(patch, observed), "microphone disagreement")
+        require(observed.shape == patch.shape, "microphone shape mismatch")
+        require(np.isfinite(observed).all(), "nonfinite microphone read")
+        if self.verify:
+            require(np.array_equal(patch, observed),
+                    "microphone disagreement")
         self.observed.append(observed.copy())
         self.pressure.append(pressure)
         self.blocks.clear()
@@ -174,9 +189,14 @@ class Receiver:
         require(frames == len(self.observed), "incomplete microphone read")
         payload, digest = self.drive.finish(frames * WIDTH)
         model = self.drive.calibration
-        return Recording(
+        require(model.reference.strip(), "missing calibration reference")
+        recording = Recording(
             payload, digest, model.reference,
             getattr(model, "tension_n_rad", None),
             np.stack(self.pressure), np.stack(self.observed),
             getattr(self.drive, "kind", "strings"),
         )
+        if self.verify:
+            recording.verify()
+            self.recording = recording
+        return recording

@@ -78,8 +78,6 @@ class Recording:
             **self.shaft(),
             observed=self.patches, receiver_m=MIC, sample_rate=SR,
         )
-        stream.seek(0)
-        replay(stream)
         with path.open("xb") as output:
             output.write(stream.getbuffer())
 

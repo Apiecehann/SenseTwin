@@ -119,7 +119,7 @@ def test_round_trip(recording, tmp_path):
 def test_changed_calibration(recording, change, tmp_path):
     path = tmp_path / "mismatch.npz"
     with pytest.raises(ValueError, match="shaft calibration mismatch"):
-        replace(recording, **change).save(path)
+        replace(recording, **change).verify().save(path)
     assert not path.exists()
 
 
@@ -161,7 +161,8 @@ def test_missing_shaft(recording, model_data):
 def test_reject_disagreement(recording, tmp_path):
     path = tmp_path / "invalid.npz"
     with pytest.raises(ValueError, match="pressure replay"):
-        replace(recording, pressure=recording.pressure + 1).save(path)
+        bad = replace(recording, pressure=recording.pressure + 1)
+        bad.verify().save(path)
     assert not path.exists()
     with pytest.raises(ValueError, match="feature replay"):
         replace(recording, patches=recording.patches + 1).verify()
@@ -228,3 +229,31 @@ def test_hdf5_observed_pose_and_time(recording, tmp_path):
         np.testing.assert_allclose(mic["timing"][0, :3], 1 / 30)
         values = mic["values"][:]
         np.testing.assert_array_equal(values[..., 0], recording.patches)
+
+
+def test_strict_options(monkeypatch):
+    import sys
+    from sensetwin.envs.sim2real_bench import run_one
+
+    args = [
+        "run_one", tuning().task_id, "--verify-strict-audio",
+        "--no-save-strict-audio",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit) as error:
+        run_one.options()
+    assert error.value.code == 2
+    args.extend(["--strict-audio", "tests.envs.test_a05_strings:calibration"])
+    task = run_one.resolve(run_one.options())
+    assert task.verify_strict_audio
+    assert not task.persist_strict_audio
+
+
+def test_nonfinite_pressure_before_publication():
+    env, ctx = start()
+    pressure = np.full((strict_audio.WIDTH, 1), np.nan)
+    ctx.strict_receiver.append(NS(start_sample=0, pressure_pa=pressure))
+    env.sim.step += 8
+    with pytest.raises(ValueError, match="nonfinite pressure"):
+        strict_audio.publish(env, ctx)
+    assert not ctx.strict_receiver.observed

@@ -80,7 +80,19 @@ def options():
         "--strict-audio", metavar="MODULE:FACTORY",
         help="Require measured audio from a local calibration factory",
     )
-    return ap.parse_args()
+    ap.add_argument(
+        "--verify-strict-audio", action="store_true",
+        help="Replay pressure and features in memory before acceptance",
+    )
+    ap.add_argument(
+        "--no-save-strict-audio", action="store_true",
+        help="Omit the strict NPZ without changing validation or HDF5",
+    )
+    args = ap.parse_args()
+    requested = args.verify_strict_audio or args.no_save_strict_audio
+    if requested and args.strict_audio is None:
+        ap.error("strict audio options require --strict-audio")
+    return args
 
 
 def value_or_default(value, default):
@@ -118,7 +130,10 @@ def resolve(args):
     if args.task_id not in tasks:
         print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks)}")
         sys.exit(2)
-    return selected(tasks[args.task_id], args.strict_audio)
+    return selected(
+        tasks[args.task_id], args.strict_audio,
+        verify=args.verify_strict_audio, persist=not args.no_save_strict_audio,
+    )
 
 
 def main():

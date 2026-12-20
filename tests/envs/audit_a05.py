@@ -267,14 +267,17 @@ def alignment(path, payload):
 def run(directory, seed):
     directory.mkdir(parents=True, exist_ok=False)
     trace = Trace()
-    task = configure(task_aud_05_bimanual_ukulele_tuning(), trace.start)
+    task = configure(
+        task_aud_05_bimanual_ukulele_tuning(), trace.start, verify=True,
+    )
     with patch.object(Drive, "advance", trace.monitor()):
         report = run_benchmark_task(
             task, seed=seed, headless=True, out_dir=directory
         )
     frames = report["frames"]
     summary = trace.save(directory / "poses.npz", frames)
-    recording = trace.ctx.strict_receiver.finish(frames)
+    receiver = trace.ctx.strict_receiver
+    recording = receiver.recording or receiver.finish(frames)
     alignment(directory / "poses.npz", recording.payload)
     if not report["success"]:
         recording.save(directory / "diagnostic.npz")

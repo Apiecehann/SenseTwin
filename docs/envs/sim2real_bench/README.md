@@ -11,7 +11,13 @@ flowchart LR
     A[Audited attempt] -->|Failure| F[Report failure without a strict recording]
     F -->|Collection budget remains| R[Reset with the next seed]
     A -->|Success| C{Complete receiver evidence?}
-    C -->|Yes| P[Save strict recording]
+    C -->|Yes| V{Deep validation requested?}
+    V -->|Yes| D[Replay in memory]
+    D -->|Mismatch| E
+    D -->|Match| B[Accept microphone evidence]
+    V -->|No| B
+    B -->|Persistence enabled| P[Save strict recording]
+    B -->|Dataset enabled| H[Write observed features]
     C -->|No| E[Reject recording]
 ```
 

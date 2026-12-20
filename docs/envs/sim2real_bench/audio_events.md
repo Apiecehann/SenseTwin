@@ -144,13 +144,18 @@ flowchart LR
     Pressure --> Patch[Current microphone features]
     Patch --> Read[Read back each control interval]
     Drive --> Evidence[Lossless model and inputs]
-    Evidence --> Replay[Fresh replay from sample zero]
-    Read --> Check{Exact pressure and feature match}
-    Replay --> Check
+    Read --> Complete[Complete successful attempt]
+    Evidence --> Complete
+    Complete -->|Production| Accepted[Accepted evidence]
+    Complete -->|Deep validation| Replay[Fresh in-memory replay]
+    Replay --> Check{Exact pressure and feature match}
     Check -->|Mismatch| Abort
-    Check -->|Match| Archive[Strict recording]
-    Archive -->|Successful collection| Dataset
+    Check -->|Match| Accepted
+    Accepted -->|Persistence enabled| Archive[Strict recording]
+    Accepted -->|Dataset enabled| Dataset
 ```
+
+Production checks calibration, physical constraints, timing, finite values and receiver coverage during capture. Use `--verify-strict-audio` to reconstruct the pressure and causal features in memory and report exact agreement before accepting the recording. Use `--no-save-strict-audio` independently to omit only the strict NPZ file. The corresponding `strict_audio.configure` options are `verify=True` and `persist=False`. Saving alone makes no replay claim.
 
 Calibration must bind successfully before the first microphone publication. A successful strict collection requires a replayable recording even when the HDF5 writer is disabled. Fill replay accepts a transfer only in the control interval where its solver step ended.
 

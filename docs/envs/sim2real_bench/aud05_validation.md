@@ -9,7 +9,7 @@ flowchart LR
     Expert -->|Physics steps| Trace[Link poses, joints, shaft and tip]
     Expert -->|Solver gaps and pad loads| Grip[Overlap and contact persistence]
     Expert --> Receiver[Strict empirical receiver]
-    Receiver --> Replay[Exact pressure and feature replay]
+    Receiver --> Replay[Explicit in-memory pressure and feature replay]
     Receiver --> Copy[Single gain listening copy] --> Pitch[Decay pitch per stroke]
     Gate --> Report[Validation report]
     Grip --> Report

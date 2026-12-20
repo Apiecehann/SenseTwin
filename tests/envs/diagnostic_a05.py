@@ -82,7 +82,9 @@ def monitor(rows):
 
 
 def run(directory, rows):
-    task = configure(task_aud_05_bimanual_ukulele_tuning(), instrument)
+    task = configure(
+        task_aud_05_bimanual_ukulele_tuning(), instrument, verify=True,
+    )
     score = task.check_success
     contexts = []
 
@@ -165,7 +167,8 @@ def main(directory):
         header="end_s,overlap_m,shaft_rad,pick_j,shaft_j,heat_j,"
         "cumulative_radiation_j,stored_j",
     )
-    recording = ctx.strict_receiver.finish(report["frames"])
+    receiver = ctx.strict_receiver
+    recording = receiver.recording or receiver.finish(report["frames"])
     export(directory, recording, summary)
 
 

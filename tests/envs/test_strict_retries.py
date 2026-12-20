@@ -115,3 +115,47 @@ def test_success_requires_coverage(bench, tmp_path, monkeypatch):
             tactile_type="none", observer=None, layout=None, max_steps=1,
         )
     assert not (tmp_path / "strict_audio.npz").exists()
+
+
+@pytest.mark.parametrize("verify", [False, True])
+@pytest.mark.parametrize("persist", [False, True])
+def test_independent_options(bench, tmp_path, monkeypatch, verify, persist):
+    env, task = bench
+    task = strict_audio.configure(
+        task, calibration, verify=verify, persist=persist,
+    )
+    calls = []
+    original = strict_audio.Recording.blocks
+
+    def counted(recording, samples):
+        calls.append(samples)
+        return original(recording, samples)
+
+    monkeypatch.setattr(strict_audio.Recording, "blocks", counted)
+    report = preview.execute_preview(
+        env, task, output=tmp_path, headless=True, seed=1,
+        tactile_type="none", observer=None, layout=None, max_steps=1,
+    )
+    assert report["success"]
+    assert calls == ([1600] if verify else [])
+    assert (tmp_path / "strict_audio.npz").exists() == persist
+    key = "pressure_and_feature_replay_exact"
+    assert report["metrics"].get(key, False) is verify
+
+
+def test_reject_before_write(bench, tmp_path, monkeypatch):
+    env, task = bench
+    task = strict_audio.configure(task, calibration, verify=True)
+
+    def corrupt(recording, samples):
+        return recording.pressure + 1
+
+    monkeypatch.setattr(strict_audio.Recording, "blocks", corrupt)
+    with pytest.raises(ValueError, match="pressure replay"):
+        collect.run_collection_variant(
+            env, task, need=1, variant_id=0, base_seed=1,
+            max_attempts_per_ep=1, out_dir=tmp_path, driver_dir=tmp_path,
+            writer=None, headless=True, pc_points=0, tactile_type="none",
+            record_tactile=False,
+        )
+    assert not list(tmp_path.iterdir())

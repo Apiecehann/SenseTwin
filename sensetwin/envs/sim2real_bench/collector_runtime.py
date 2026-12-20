@@ -104,7 +104,7 @@ def _record_successful_attempt(
 
     strict_audio.save(
         checked_recording(task, result),
-        driver_dir / f"ep_{index:04d}_strict.npz",
+        driver_dir / f"ep_{index:04d}_strict.npz", task,
     )
     _save_automatic_contacts(env, driver_dir, index)
     _record_result(
@@ -199,12 +199,13 @@ def _run_attempt(
             break
     success, metrics = outcome(task, ctx, diverged, controller)
     success = audit.finish(success, metrics)
+    recording = strict_audio.finish_attempt(ctx, len(times), success, metrics)
     return {
         "success": bool(success),
         "metrics": metrics,
         "elapsed_s": round(time.monotonic() - started, 2),
         "capture": capture,
-        "recording": strict_audio.finish_attempt(ctx, len(times), success),
+        "recording": recording,
         "times": np.asarray(times, dtype=np.float64),
         "forces": np.asarray(forces, dtype=np.float64),
         "speeds": np.asarray(speeds, dtype=np.float64),
