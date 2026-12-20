@@ -119,6 +119,7 @@ def _setup(monkeypatch):
     scene = _preview()
     env, *_ = scene
     env.task.task_id = "aud_04_spatula_scrape"
+    env.task.verify_a04_preview = True
     env._contact_audio_observer.reset()
     return scene
 

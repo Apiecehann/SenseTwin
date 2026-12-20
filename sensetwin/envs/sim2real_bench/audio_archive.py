@@ -258,13 +258,14 @@ def finish(env):
     archive = getattr(preview, "archive", None)
     if archive:
         archive.finish()
-    return archive
+    return archive if archive else getattr(preview, "wave", None)
 
 
 def export(archive, output, state):
-    if archive:
+    if archive is not None:
         from .audio_replay import export_audio
-        export_audio(output, state.writer.frames)
+        wave = archive if isinstance(archive, list) else None
+        export_audio(output, state.writer.frames, wave)
         state.video = "showcase.mp4"
 
 
@@ -280,4 +281,7 @@ def _attach(env, output, outputs):
     if getattr(env, "_preview_audio", None) is None:
         raise RuntimeError("A04 requires online microphone reads")
     preview = env._preview_audio
-    preview.evidence = preview.archive = AudioArchive(env, output, outputs)
+    if getattr(env.task, "verify_a04_preview", False):
+        preview.evidence = preview.archive = AudioArchive(env, output, outputs)
+    else:
+        preview.wave = []

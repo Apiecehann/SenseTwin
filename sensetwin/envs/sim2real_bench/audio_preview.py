@@ -126,6 +126,7 @@ class PreviewAudio:
         cfg = self.sensor.cfg
         self.session = BenchSession(cfg.n_mels, cfg.n_frames)
         self.archive = None
+        self.wave = None
         self.step = env.sim.get_physics_step_count()
         self.evidence = LiveEvidence(env, self)
         self.sensor.publish_pressure_features(self.session.mel.patch)
@@ -164,8 +165,7 @@ class PreviewAudio:
         staged = copy(self.sensor)
         staged._data = copy(self.sensor._data)
         staged.publish_pressure_features(patch)
-        if self.archive is not None:
-            self.archive.write(pressure, staged.frames_mel()[0, ..., 0])
+        self._record(pressure, staged)
         for world, rows in work.items():
             observer.friction[world].extend(rows)
         self.evidence.commit(cursor)
@@ -173,6 +173,12 @@ class PreviewAudio:
         self.session = trial
         self.pressure = pressure
         self.step = step
+
+    def _record(self, pressure, staged):
+        if self.archive is not None:
+            self.archive.write(pressure, staged.frames_mel()[0, ..., 0])
+        if self.wave is not None:
+            self.wave.append(pressure)
 
     def read(self, env, sensor):
         if sensor is not self.sensor:

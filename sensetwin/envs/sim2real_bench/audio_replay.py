@@ -1,4 +1,4 @@
-"""Verify a fresh A04 replay against each real online read before export."""
+"""Export A04 pressure from the online preview or verified replay."""
 
 import json
 from types import SimpleNamespace
@@ -98,7 +98,19 @@ def _verify_diagnostic(meta, cursor):
         raise ValueError("Bench zero response diagnostic mismatch")
 
 
-def export_audio(output, frames):
-    audio, details = replay(output / ARCHIVE, frames)
+def export_audio(output, frames, wave=None):
+    if wave is None:
+        audio, details = replay(output / ARCHIVE, frames)
+    else:
+        audio, details = _online(wave, frames)
     tracks = dict(audio=audio)
     _write(output, tracks, details, _gain([(tracks, details)]), False)
+
+
+def _online(wave, frames):
+    if not frames or len(wave) != frames:
+        raise ValueError("A04 video and audio frame count mismatch")
+    audio = np.concatenate(wave)
+    if audio.shape != (frames * (SR // 30),):
+        raise ValueError("incomplete A04 pressure")
+    return audio, dict(frames=frames, sample_rate=SR, source="online")

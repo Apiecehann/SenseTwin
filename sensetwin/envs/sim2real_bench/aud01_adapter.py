@@ -175,30 +175,34 @@ class Renderer:
 class Subscription:
     kind = "liquid"
 
-    def __init__(self, calibration, append):
+    def __init__(self, calibration, append, retain=True):
         self.calibration = calibration
         self.renderer = Renderer(calibration.model)
         self.append = append
-        self.windows = []
+        self.windows = [] if retain else None
 
     def __call__(self, frame):
         batch = self.calibration.measure(frame)
         window = capture(frame, batch)
         self.append(self.renderer.render(window))
-        self.windows.append(window)
+        if self.windows is not None:
+            self.windows.append(window)
+
+    def complete(self, samples):
+        self.renderer.complete(samples)
 
     def finish(self, samples):
-        self.renderer.complete(samples)
+        self.complete(samples)
         return pack(self.calibration.model, self.windows)
 
 
-def bind_liquid(ctx, calibration, append):
+def bind_liquid(ctx, calibration, append, *, retain=True):
     require(isinstance(calibration, LiquidCalibration),
             "supply LiquidCalibration with losses and entrainment")
     require(callable(calibration.measure), "missing measurements")
     water = ctx.continuum_water
     require(water.recorder is None, "liquid observer already installed")
-    subscription = Subscription(calibration, append)
+    subscription = Subscription(calibration, append, retain)
     water.subscribe(subscription)
     return subscription
 

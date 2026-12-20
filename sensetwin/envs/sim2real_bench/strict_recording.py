@@ -38,12 +38,21 @@ class Recording:
     digest: str
     reference: str
     tension_n_rad: float | None
-    pressure: np.ndarray
-    patches: np.ndarray
-    adc: np.ndarray
+    pressure: np.ndarray | None
+    patches: np.ndarray | None
+    adc: np.ndarray | None
     microphone: Microphone
     fingerprint: str
     kind: str = "strings"
+    layout: tuple[int, int, int] | None = None
+
+    @property
+    def frames(self):
+        return self.shape[0]
+
+    @property
+    def shape(self):
+        return self.layout or self.patches.shape
 
     def blocks(self, samples):
         if self.kind == "fill":
@@ -73,6 +82,9 @@ class Recording:
 
     def verify(self):
         require(self.reference.strip(), "missing calibration reference")
+        require(all(x is not None for x in (
+            self.patches, self.pressure, self.adc,
+        )), "incomplete strict ADC archive")
         frames, bins, history = self.patches.shape
         require(min(frames, bins, history) > 0, "empty recording")
         identity = self.microphone.fingerprint((bins, history))
@@ -111,7 +123,7 @@ class Recording:
         np.savez(
             stream, model=np.frombuffer(self.payload, dtype=np.uint8),
             digest=self.digest, reference=self.reference,
-            kind=self.kind, strict_version=2, frames=len(self.patches),
+            kind=self.kind, strict_version=2, frames=self.frames,
             receiver_m=MIC, sample_rate=SR,
             **self.shaft(), **self.signals(selected),
         )
@@ -131,7 +143,7 @@ class Recording:
         if "features" in selected:
             fields["observed"] = self.patches
         if "config" in selected:
-            shape = self.patches.shape[1:]
+            shape = self.shape[1:]
             fields["microphone_json"] = self.microphone.encode(shape)
             fields["microphone_digest"] = self.fingerprint
         return fields

@@ -60,6 +60,7 @@ def run_collection_variant(
             env,
             task,
             seed=seed,
+            dataset=writer is not None,
             headless=headless,
             pc_points=pc_points,
             record_tactile=record_tactile,
@@ -149,6 +150,7 @@ def _run_attempt(
     task: Any,
     *,
     seed: int,
+    dataset: bool = False,
     headless: bool,
     pc_points: int,
     record_tactile: bool,
@@ -159,7 +161,7 @@ def _run_attempt(
     controller = task.controller_factory(ctx)
     env.settle(8)
     env.enable_contact_audio()
-    strict_audio.start(env, ctx, task)
+    strict_audio.start(env, ctx, task, dataset=dataset)
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(

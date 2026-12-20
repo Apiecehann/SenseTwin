@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import copy
 import json
 import sys
 from pathlib import Path
@@ -77,6 +78,14 @@ def options():
         default=None,
         help="Cap a preview at N control steps",
     )
+    _audio_options(ap)
+    args = ap.parse_args()
+    if args.verify_a04_preview:
+        _check_preview(ap, args)
+    return _checked(ap, args)
+
+
+def _audio_options(ap):
     ap.add_argument(
         "--strict-audio", metavar="MODULE:FACTORY",
         help="Require measured audio from a local calibration factory",
@@ -96,8 +105,19 @@ def options():
     ap.add_argument("--microphone-model")
     ap.add_argument("--microphone-overrides", type=json.loads)
     ap.add_argument("--microphone-seed", type=int)
-    args = ap.parse_args()
-    return _checked(ap, args)
+    ap.add_argument(
+        "--verify-a04-preview", action="store_true",
+        help="Archive and independently replay a rendered A04 preview",
+    )
+
+
+def _check_preview(ap, args):
+    from .aud04_assets import TASK_ID
+
+    invalid = (args.headless, args.collect, args.episodes > 0,
+               args.task_id != TASK_ID, args.strict_audio is not None)
+    if any(invalid):
+        ap.error("--verify-a04-preview requires a rendered A04 preview")
 
 
 def _checked(ap, args):
@@ -146,6 +166,10 @@ def resolve(args):
     if args.task_id not in tasks:
         print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks)}")
         sys.exit(2)
+    if args.verify_a04_preview:
+        task = copy(tasks[args.task_id])
+        task.verify_a04_preview = True
+        return task
     return selected(
         tasks[args.task_id], args.strict_audio,
         verify=args.verify_strict_audio,

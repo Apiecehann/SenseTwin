@@ -13,7 +13,7 @@ from sensetwin.sensors.audio.audio_sensor import AudioSensor
 from tests.envs.test_benchmark_audio_work import _capture, _scene
 
 
-def _preview():
+def _preview(substeps=None):
     env, observer, state, contacts = _scene()
     env.num_envs = 1
     env.cfg.sensors = SimpleNamespace(audio_observe=("mic",))
@@ -29,6 +29,8 @@ def _preview():
     sensor._num_envs = 1
     sensor._data = SimpleNamespace()
     env.scene = {"audio_mic": sensor}
+    if substeps is not None:
+        env.cfg.sim.physics.num_substeps = substeps
     env._preview_audio = PreviewAudio(env)
     return env, state, contacts
 

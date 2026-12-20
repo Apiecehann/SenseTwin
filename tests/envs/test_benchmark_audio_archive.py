@@ -28,11 +28,11 @@ def _cpu_drive(session, obs, start, *, core_count):
     return audio[None]
 
 
-def _record(folder, monkeypatch):
+def _record(folder, monkeypatch, verify=True):
     monkeypatch.setattr(_PairSession, "render_core", _cpu_drive)
-    env, state, contacts = _preview()
+    env, state, contacts = _preview(substeps=4)
     env.task.task_id = "aud_04_spatula_scrape"
-    env.cfg.sim.physics.num_substeps = 4
+    env.task.verify_a04_preview = verify
     observer = env._contact_audio_observer
     observer.reset()
     preview = env._preview_audio
@@ -42,14 +42,15 @@ def _record(folder, monkeypatch):
             env._episodes[0].context.time_s = i / 30
             env.sim.step += 1
             state.body_qd[0, 1] = 2 * (i == 1)
-            contacts.force[0] = (-5, -6, 0, 0, 0, 0) if i else 0
+            contacts.force[0] = np.array((-5, -6, 0, 0, 0, 0)) * bool(i)
             observer.capture_pre_step()
             observer.sample(i / 30, world=0)
             _capture(env, state, contacts)
             env.drain_contact_audio()
             patch = _read(env)
-            preview.archive.verify(preview, {"audio:mic": {
-                "values": patch}})
+            if verify:
+                preview.archive.verify(preview, {"audio:mic": {
+                    "values": patch}})
         return audio_archive.finish(env)
 
 

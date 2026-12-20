@@ -69,7 +69,7 @@ def checked_recording(task, result):
 def _check_frames(recording, result):
     if recording is None:
         raise ValueError("missing strict recording")
-    if len(recording.patches) != len(result["times"]):
+    if recording.frames != len(result["times"]):
         raise ValueError("incomplete strict recording")
 
 

@@ -2,6 +2,7 @@
 
 from copy import copy, deepcopy
 from importlib import import_module
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -97,7 +98,7 @@ def _binding(env, ctx, task):
     return bind_frame, ctx
 
 
-def start(env, ctx, task):
+def start(env, ctx, task, *, dataset=False):
     factory = getattr(task, "strict_calibration", None)
     if factory is None:
         return False
@@ -106,8 +107,10 @@ def start(env, ctx, task):
     model = factory(ctx)
     mic = task.strict_microphone.bind(model, sensor.cfg, task.strict_polar)
     receiver = Receiver(env, sensor, mic)
-    receiver.verify = getattr(task, "verify_strict_audio", False)
-    receiver.drive = bind(owner, model, receiver.append)
+    receiver.select(task, dataset)
+    receiver.drive = bind(
+        owner, model, receiver.append, retain=receiver.retain,
+    )
     receiver.sensor.publish_pressure_features(receiver.stream.mel.patch)
     env._preview_audio = ctx.strict_receiver = receiver
     return True
@@ -136,8 +139,14 @@ def finish(ctx, frames):
 
 
 def save(recording, path, task=None):
-    if recording is not None and getattr(task, "persist_strict_audio", True):
+    if not isinstance(recording, Recording):
+        return
+    if getattr(task, "persist_strict_audio", True):
         recording.save(path, getattr(task, "strict_outputs", OUTPUTS))
+
+
+def _stack(blocks):
+    return np.stack(blocks) if blocks else None
 
 
 class Receiver:
@@ -153,12 +162,25 @@ class Receiver:
         self.adc = []
         self.sensor = sensor
         self.step = env.sim.get_physics_step_count()
-        self.received = 0
+        self.received = self.frames = 0
         self.blocks = []
         self.pressure = []
         self.observed = []
         cfg = sensor.cfg
         self.stream = Stream(mic, cfg.n_mels, cfg.n_frames)
+
+    def select(self, task, dataset):
+        self.verify = getattr(task, "verify_strict_audio", False)
+        outputs = getattr(task, "strict_outputs", OUTPUTS)
+        persist = getattr(task, "persist_strict_audio", True)
+        saved = outputs if persist else frozenset()
+        self.retain = any((self.verify, saved))
+        self.outputs = OUTPUTS if self.verify else saved
+        self._include_dataset(outputs, dataset)
+
+    def _include_dataset(self, outputs, dataset):
+        if dataset:
+            self.outputs |= outputs & {"features"}
 
     def capture_runtime(self, env, batch, forces):
         env._append_work(forces)
@@ -176,7 +198,7 @@ class Receiver:
     def commit(self, env):
         step = env.sim.get_physics_step_count()
         require(step == self.step + env.cfg.decimation, "physics clock gap")
-        expected = (len(self.observed) + 1) * WIDTH
+        expected = (self.frames + 1) * WIDTH
         flush = getattr(self.drive, "flush", None)
         if flush is not None and self.received < expected:
             flush(self.append)
@@ -190,10 +212,17 @@ class Receiver:
         observed = self._observe(env, step, patch)
         self.stream = trial
         self.step = step
-        self.adc.append(codes)
-        self.observed.append(observed.copy())
-        self.pressure.append(pressure)
+        self.frames += 1
+        self._retain(codes, pressure)
+        if "features" in self.outputs:
+            self.observed.append(observed.copy())
         self.blocks.clear()
+
+    def _retain(self, codes, pressure):
+        if "adc" in self.outputs:
+            self.adc.append(codes)
+        if "pa" in self.outputs:
+            self.pressure.append(pressure)
 
     def _observe(self, env, step, patch):
         previous = self.step
@@ -221,17 +250,29 @@ class Receiver:
         return sensor
 
     def finish(self, frames):
-        require(frames == len(self.observed), "incomplete microphone read")
-        payload, digest = self.drive.finish(frames * WIDTH)
+        require(frames == self.frames, "incomplete microphone read")
+        require(self.received == frames * WIDTH, "incomplete receiver")
         model = self.drive.calibration
         require(model.reference.strip(), "missing calibration reference")
-        identity = self.microphone.fingerprint(self.stream.mel.patch.shape)
+        if not self.retain:
+            self.drive.complete(self.received)
+            return SimpleNamespace(
+                frames=frames, patches=_stack(self.observed),
+            )
+        return self._recording(model, frames)
+
+    def _recording(self, model, frames):
+        payload, digest = self.drive.finish(self.received)
+        shape = self.stream.mel.patch.shape
+        identity = ""
+        if "config" in self.outputs:
+            identity = self.microphone.fingerprint(shape)
         recording = Recording(
             payload, digest, model.reference,
             getattr(model, "tension_n_rad", None),
-            np.stack(self.pressure), np.stack(self.observed),
-            np.stack(self.adc), self.microphone, identity,
-            getattr(self.drive, "kind", "strings"),
+            _stack(self.pressure), _stack(self.observed),
+            _stack(self.adc), self.microphone, identity,
+            getattr(self.drive, "kind", "strings"), (frames, *shape),
         )
         if self.verify:
             recording.verify()

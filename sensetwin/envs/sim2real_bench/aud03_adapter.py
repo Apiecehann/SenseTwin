@@ -29,6 +29,10 @@ def _loss(calibration, point):
     return calibration.measurements(point.identity)
 
 
+def _event(point, measured):
+    return vars(point), vars(measured) if measured else None
+
+
 def _restore_loss(loss):
     return Measurement(**loss) if loss is not None else None
 
@@ -49,12 +53,15 @@ def _header(model, calibration):
 class FillDrive:
     kind = "fill"
 
-    def __init__(self, model, calibration, publish, count):
+    def __init__(self, model, calibration, publish, count, retain=True):
         self.calibration = calibration
         self.mixer = _mixer(model, calibration)
         self.publish = publish
         self.count = count
         self.index = 0
+        self.file = None
+        if not retain:
+            return
         self.data = BytesIO()
         self.file = GzipFile(fileobj=self.data, mode="wb", compresslevel=1)
         _write(self.file, _header(model, calibration))
@@ -69,16 +76,24 @@ class FillDrive:
         for point in contacts(model, self.mixer.groups, points, self.index):
             measured = _loss(self.calibration, point)
             self.mixer.admit(point, measured)
-            frame.append((vars(point), vars(measured) if measured else None))
-        _write(self.file, frame)
+            if self.file is not None:
+                frame.append(_event(point, measured))
+        self._write_frame(frame)
         self.publish(SimpleNamespace(
             start_sample=self.index * WIDTH,
             pressure_pa=self.mixer.render(),
         ))
         self.index += 1
 
-    def finish(self, samples):
+    def _write_frame(self, frame):
+        if self.file is not None:
+            _write(self.file, frame)
+
+    def complete(self, samples):
         require(self.index * WIDTH == samples, "missing fill frames")
+
+    def finish(self, samples):
+        self.complete(samples)
         self.file.close()
         payload = self.data.getvalue()
         return payload, sha256(payload).hexdigest()
@@ -112,7 +127,7 @@ def replay_fill(payload, digest, samples, reference):
         require(mixer.stop == samples, "missing fill frames")
 
 
-def bind_fill(env, calibration, publish):
+def bind_fill(env, calibration, publish, *, retain=True):
     require(isinstance(calibration, Calibration),
             "supply independent losses, grain and bead calibration "
             "and measured receiver paths")
@@ -129,4 +144,4 @@ def bind_fill(env, calibration, publish):
             "missing A03 solver points")
     model = Inventory(recorder.body_labels, recorder._shape_body_cpu)
     count = env.cfg.sim.physics.num_substeps * env.cfg.decimation
-    return FillDrive(model, calibration, publish, count)
+    return FillDrive(model, calibration, publish, count, retain)

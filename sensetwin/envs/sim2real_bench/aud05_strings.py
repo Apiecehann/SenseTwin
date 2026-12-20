@@ -24,6 +24,10 @@ from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     shaft_rate,
 )
 
+from sensetwin.sensors.audio.pbr_engine.render.string_session import (
+    StringSession,
+)
+
 from .aud05_sensing import blade_at, endpoint, node_frame
 
 MISSING = (
@@ -61,8 +65,9 @@ class Instrument:
         wire.check(np.size(self.body.omega))
         return wire
 
-    def recorder(self, tip):
-        return StringRecorder(
+    def recorder(self, tip, retain=True):
+        engine = StringRecorder if retain else StringSession
+        return engine(
             self.body,
             self.strings,
             self.pick,
@@ -84,16 +89,16 @@ def sample(time_s):
 class Drive:
     """Only the selected shaft winds. All strings load the bridge."""
 
-    def __init__(self, ctx, data):
+    def __init__(self, ctx, data, retain=True):
         require(isinstance(data, Instrument), MISSING)
         wire = data.driven()
         self.calibration = data
         self.frame = node_frame(data.pick.node / wire.spans)
         self.tip, self.zero = endpoint(ctx, self.frame)
-        self.recorder = data.recorder(self.tip)
+        self.recorder = data.recorder(self.tip, retain)
         self.nut = np.zeros(len(data.strings))
         self.rate = shaft_rate(data.strings, data.pick, data.tension_n_rad)
-        self.angles = [self.zero]
+        self.angles = [self.zero] if retain else None
         self.stride = None
 
     def capture(self, ctx, time_s, publish):
@@ -118,9 +123,14 @@ class Drive:
             self.recorder.position, np.vstack(nuts), np.vstack(tips),
         )
         self.stride = count
-        self.angles.extend(angle for _, angle in endpoints)
+        if self.angles is not None:
+            self.angles.extend(angle for _, angle in endpoints)
         self.nut, self.tip = nut, tip
         return block
+
+    def complete(self, samples):
+        require(samples > 0, "invalid episode size")
+        require(self.recorder.position == samples, "incomplete string episode")
 
     def finish(self, expected_samples):
         model = self.calibration
@@ -135,8 +145,8 @@ class FrameDrive(Drive):
     steps = 8
     interval = SR // 240
 
-    def __init__(self, ctx, data):
-        super().__init__(ctx, data)
+    def __init__(self, ctx, data, retain=True):
+        super().__init__(ctx, data, retain)
         pose = ctx.scene["plectrum"].data.root_link_pose_w.torch
         shaft = ctx.scene["ukulele"].data.joint_pos.torch
         dtype = torch.promote_types(pose.dtype, shaft.dtype)
@@ -171,8 +181,8 @@ class FrameDrive(Drive):
         self.used = 0
 
 
-def bind_frame(ctx, calibration, publish):
-    return _bind(ctx, calibration, publish, FrameDrive)
+def bind_frame(ctx, calibration, publish, *, retain=True):
+    return _bind(ctx, calibration, publish, FrameDrive, retain)
 
 
 def bind_strings(ctx, calibration, publish):
@@ -180,12 +190,12 @@ def bind_strings(ctx, calibration, publish):
     return _bind(ctx, calibration, publish, Drive)
 
 
-def _bind(ctx, calibration, publish, factory):
+def _bind(ctx, calibration, publish, factory, retain=True):
     require(ctx.time_s == 0, "bind A05 before stepping")
     require("string_audio" not in vars(ctx), "duplicate A05 binding")
     require(callable(publish), "supply an A05 block consumer")
     brake = ctx.on_contact_substep
-    drive = factory(ctx, calibration)
+    drive = factory(ctx, calibration, retain)
     require(callable(brake), "set up the A05 expert before binding")
 
     def capture(c, end_s):

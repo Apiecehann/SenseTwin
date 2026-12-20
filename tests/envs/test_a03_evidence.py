@@ -128,7 +128,7 @@ def test_rolling():
     assert roll.work_j == pytest.approx(.1 / 60)
 
 
-def run(contents, model):
+def run(contents, model, **options):
     ctx = NS(scene={}, ep_spec=NS(params={"contents": contents}))
     env = environment(ctx)
     env.cfg.decimation = 2
@@ -139,7 +139,7 @@ def run(contents, model):
         _shape_body_cpu=inventory().owners,
     )
     env._append_work = lambda forces: None
-    task = strict_audio.configure(shake_sort(), lambda ctx: model)
+    task = strict_audio.configure(shake_sort(), lambda ctx: model, **options)
     assert strict_audio.start(env, ctx, task)
     ctx.strict_receiver.capture(env, summary())
     env.sim.step += 2

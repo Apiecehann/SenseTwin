@@ -187,7 +187,7 @@ flowchart LR
     Append -->|Failed before writing| Pending
 ```
 
-`benchmark_advance.py` coordinates control advances and contact sampling. A retry of the control advance resumes the retained interval before completing the episode update. Physics and observer sampling run once. The preview shares prepared assets and keeps only the current interval and trial render state beyond the committed state. Recording reads the staged microphone before publication and checks the published read during preview capture. When the optional automatic-contact runtime records substeps, its cumulative sequence also anchors replay. The preview reuses the drained interval on retry and leaves the runtime recording intact. A write that may have changed the archive ends the recording and requires recapture.
+`benchmark_advance.py` coordinates control advances and contact sampling. A retry of the control advance resumes the retained interval before completing the episode update. Physics and observer sampling run once. The preview shares prepared assets and stages one interval at a time. Explicit A04 verification reads the staged microphone before publication and checks the published read during preview capture. When the optional automatic-contact runtime records substeps, its cumulative sequence also anchors replay. The preview reuses the drained interval on retry and leaves the runtime recording intact. A write that may have changed the archive ends the recording and requires recapture.
 
 After settling, only a complete solver interval can advance the microphone. Missing recorder data, unresolved pairs and stale reads fail. Each pair and mechanism keeps a render session anchored at its first contact. The two-body renderer computes a finite unforced response to each interval. The preview retains up to half a second of that response and adds it to subsequent microphone samples, even in intervals without new excitation. This preview limit and the texture phase chosen per interval can produce differences from whole-episode replay.
 
@@ -207,13 +207,14 @@ flowchart LR
 
 `audio_ports.py` resolves loaded contact locations for inspection separately from playback. Both tines share the spatula body across all load channels. A force or torque requires a port even when the signed work vanishes. Unloaded proximity rows stay in the binding. A missing pose or unsupported loaded collider prevents a port assignment. The circular stoneware floor requires a supported vector traction model and physical material and support data before these ports can drive a modal trial. The blade assembly also needs its attachment and grip boundary conditions.
 
-`audio_archive.py` records the rendered A04 preview in control order. Each increment preserves the solver point table, including substeps without contact, alongside the measured pair rows, detected strikes, online pressure and the actual sensed microphone patch. The archive includes the resolved shape groups, listener, material and clock needed to interpret the recording.
+A04 exports the online pressure directly after checking video coverage. Select `--verify-a04-preview` on a rendered preview to record solver evidence, verify each archived interval and require an independent replay before export. Each increment preserves the solver point table, including substeps without contact, alongside the measured pair rows, detected strikes, online pressure and the actual sensed microphone patch. The archive includes the resolved shape groups, listener, material and clock needed to interpret the recording.
 
 ```mermaid
 flowchart LR
     Capture[Validated solver interval] --> Online[Incremental pair renderer]
-    Capture --> Archive[bench_audio.zip]
-    Online --> Read[Online pressure and sensed features] --> Archive
+    Capture -->|Verification requested| Archive[bench_audio.zip]
+    Online --> Read[Online pressure and sensed features] -->|Verification requested| Archive
+    Online -->|Production pressure| WAV
     Archive --> Restore[Check point counts, pair identities and clocks]
     Capture --> Bind[Bind immutable points to measured task pairs]
     Restore --> Bind

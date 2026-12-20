@@ -150,7 +150,7 @@ flowchart LR
     Pressure --> Complete
     ADC --> Complete
     Patch --> Read[Read back each control interval]
-    Drive --> Evidence[Lossless model and inputs]
+    Drive -->|Archive or deep validation| Evidence[Lossless model and inputs]
     Read --> Complete[Complete successful attempt]
     Evidence --> Complete
     Complete -->|Production| Accepted[Accepted evidence]
@@ -164,7 +164,7 @@ flowchart LR
 
 Production checks calibration, physical constraints, timing, finite values and receiver coverage during capture. Use `--verify-strict-audio` to reconstruct physical pressure in memory and verify the microphone and features from the captured pressure before accepting the recording. Use `--no-save-strict-audio` independently to omit only the strict NPZ file. The corresponding `strict_audio.configure` options are `verify=True` and `persist=False`. Saving alone makes no replay claim.
 
-Calibration must bind successfully before the first microphone publication. A successful strict collection requires a replayable recording even when the HDF5 writer is disabled. Fill replay accepts a transfer only in the control interval where its solver step ended.
+Calibration must bind successfully before the first microphone publication. Every successful attempt checks source completion and receiver coverage. Only deep validation or a selected archive retains source trajectories. Signal histories follow the selected archive outputs and dataset features. Deep validation independently retains all signals for comparison. Online sensing continues with only the current interval and causal state when neither output nor validation needs a history. Fill replay accepts a transfer only in the control interval where its solver step ended.
 
 The capture covers the actual completed control intervals, including headless runs. Every stored strict NPZ retains the original physical evidence. Version 2 adds four selectable outputs. Use `--strict-outputs pa adc features config` (all by default) or pass a subset as `outputs` to `strict_audio.configure`. An empty selection suppresses the archive. Omitting features also removes the microphone observation from HDF5. In-memory verification always has all four outputs.
 
