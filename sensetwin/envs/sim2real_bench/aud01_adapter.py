@@ -17,6 +17,9 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_sources import (
 from sensetwin.sensors.audio.pbr_engine.render.particle_stream import (
     ParticleStream,
 )
+from sensetwin.sensors.audio.pbr_engine.render.pour_flow import (
+    FLOW, FlowStream,
+)
 from sensetwin.sensors.audio.pbr_engine.render.pour_stream import (
     LEGACY, PRIOR, MixingStream, PourStream,
 )
@@ -28,6 +31,12 @@ from .collector_audio_scene import MIC
 
 def _stream(model):
     args = model.references, model.target, model.seed
+    if model.validation == FLOW:
+        return FlowStream(*args, column_m=_column(0.))
+    return _archived(model, args)
+
+
+def _archived(model, args):
     if model.validation == PRIOR:
         return MixingStream(*args, column_m=_column(0.))
     if model.validation == LEGACY:
