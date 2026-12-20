@@ -276,3 +276,33 @@ flowchart LR
   - [Acoustic Engine](sensors/audio/pbr_engine/README.md)
     - [Core](sensors/audio/pbr_engine/core/README.md) · [Microphone observation](sensors/audio/pbr_engine/core/microphone.md) · [Material](sensors/audio/pbr_engine/material/README.md) · [Evidence](sensors/audio/pbr_engine/evidence/README.md)
     - [Physics](sensors/audio/pbr_engine/physics/README.md) · [Listener evaluation](sensors/audio/pbr_engine/physics/listener.md) · [Extraction](sensors/audio/pbr_engine/extraction/README.md) · [Render](sensors/audio/pbr_engine/render/README.md)
+
+## Approved acoustic upgrade
+
+This is the target architecture. The implementation descriptions elsewhere on this page cover the pre-upgrade paths. Both collection entries stay available. They share receiver configuration and measurement semantics while retaining their own scene evidence.
+
+```mermaid
+flowchart LR
+    G[General collection] -->|capture| E[Environments]
+    B[Sim-26 collection] -->|capture| T[Bench tasks]
+    E -->|sensor declarations| S[Sensors]
+    T -->|sensor declarations| S
+    S -->|resolved microphones| A[Audio sensors]
+    E -->|timed evidence and observation requests| A
+    T -->|timed evidence and observation requests| A
+    A -->|physical inputs and receiver geometry| P[PBR engine]
+    P -->|arrival contributions| A
+    A -->|observations| E
+    A -->|observations| T
+    A -. optional evidence .-> D[Recording]
+    click G href="runtime/"
+    click B href="envs/sim2real_bench/"
+    click E href="envs/"
+    click T href="envs/sim2real_bench/"
+    click S href="sensors/"
+    click A href="sensors/audio/"
+    click P href="sensors/audio/pbr_engine/"
+    click D href="learning/recording/"
+```
+
+See [execution and validation](architecture.md#target-acoustic-execution) for the approved scheduling boundary.

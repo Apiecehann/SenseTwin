@@ -166,3 +166,22 @@ Connection behavior stays with the receiving module: [sensors/audio](sensors/aud
 ## Sensor Tiers
 
 `sensors` publishes readings and does not know who records them. Its four tiers and their contracts — camera RGB-D, fused geometry, tactile frames, contact audio — are documented from [the sensors module](sensors/README.md). The tactile frame boundary and the simulation-only diagnostics that share its snapshot are stated in the [tactile tier](sensors/tactile/README.md), so this page keeps only the repository-level contract: a sensor reading is a value, and the recorder adapts it.
+
+## Target acoustic execution
+
+The current execution paths above include native jobs, optional device work and Python orchestration. The approved upgrade preserves [both entry points](README.md#approved-acoustic-upgrade). Its unit of parallel work is an independent session. Sessions sharing mutable solver or generator state require isolation before they can run concurrently.
+
+```mermaid
+flowchart LR
+    R[Timed scene evidence] --> S[Independent audio sessions]
+    O[Observation deadlines] --> S
+    S --> W[Warp device work]
+    S --> C[Native C++ and oneTBB]
+    W --> A[Audio measurement and publication]
+    C --> A
+    S -. explicit verification .-> V[In-memory replay]
+    A -. reference readings .-> V
+    S -. configured persistence .-> D[Evidence storage]
+```
+
+Keep compatible arrays and computation on the Warp device across stages where possible. Transfer only the inputs or results needed across execution boundaries. The [engine](sensors/audio/pbr_engine/README.md#target-physical-output) owns physical computation and the [audio tier](sensors/audio/README.md#target-measurement-and-observation) owns deadlines, measurement state and validation policy. Persistence and deep verification can be enabled independently.

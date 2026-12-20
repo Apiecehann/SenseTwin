@@ -313,3 +313,21 @@ The [full-render benchmark contract](render/README.md#sonic-collide-setup-and-fu
 - [Physics](physics/README.md) · [Extraction](extraction/README.md) · [Render](render/README.md)
 - [Regression baseline](regression.md)
 - [Task coverage and calibration gaps](coverage.md)
+
+## Target physical output
+
+The current spatial and streaming PCM contracts below describe existing delivery paths. The approved physical boundary separates those outputs from receiver pressure.
+
+```mermaid
+flowchart LR
+    X[Timed mechanical evidence] --> V[Vibration and energy balance]
+    V --> R[Radiation and propagation]
+    G[Receiver geometry] --> R
+    R -->|signed pressure and arrival geometry| A[Audio tier]
+    R -. reserved segment intersections .-> Q[Future RTX backend]
+    R -. reserved whole path batches .-> Q
+```
+
+Receive ordered physical inputs and receiver geometry from audio. Preserve source energy ownership across receiver counts, retain travel time and distinguish incoming directions until microphone weighting. Deliver finite, unclipped Pa with timing and response provenance to the [measurement boundary](../README.md#target-measurement-and-observation). Keep empirical delivery gain and PCM clipping outside physical synthesis.
+
+The current string session advances coupled states in Python. The target native C++ implementation advances the complete A05 vibration coupling, including string, bridge, body, cavity and exterior loading. Preserve energy checks, pending radiation and resumable state. Use oneTBB for independent complex native work under the [session isolation policy](../../../architecture.md#target-acoustic-execution). RTX support is limited to the two reserved interfaces in the diagram. Neither requires a live RTX backend.

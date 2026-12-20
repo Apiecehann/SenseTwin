@@ -76,3 +76,16 @@ A new measured device is data — a mount, a pad grid, a calibration LUT, a netw
 ## Failure modes
 
 A kind no registry entry carries is refused with the list of kinds that do exist, so a misspelt kind is a message rather than a sensor a scene quietly does not have. A field or a role a kind does not offer is refused by name. A restored snapshot is applied before the environment is built, and the policy loader then refuses a checkpoint whose recorded `spec_hash` disagrees with the rebuilt environment, because a recovered sensor block that describes another observation contract is worse than a missing one.
+
+## Target microphone configuration
+
+Today the [microphone contract](audio/pbr_engine/core/microphone.md) describes named instances and their poses. The approved upgrade adds a shared microphone model library owned by sensors. Both collection paths resolve models here.
+
+```mermaid
+flowchart LR
+    M[Named microphone model] --> R[Resolve each declared instance]
+    I[Placement and instance overrides] --> R
+    R -->|ordered effective configuration| A[Audio tier]
+```
+
+A model supplies the common response and acquisition settings. Instance overrides take precedence for that microphone alone. Preserve identity, binding, order and the effective settings for replay. Reject unknown models and incompatible overrides before capture. A named empirical reference model makes uncalibrated behavior explicit and carries no claim of measured hardware accuracy. The outgoing configuration feeds [audio measurement](audio/README.md#target-measurement-and-observation).

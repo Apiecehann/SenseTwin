@@ -422,3 +422,32 @@ A quiet interval before excitation contributes silence. Missing evidence, unsupp
 
 - [Impact listening](impact_listening.md)
 - [Slide listening](slide_listening.md)
+
+## Target measurement and observation
+
+The current online point and strict Bench paths can feed pressure directly to Log-Mel. Other renderers already deliver normalized samples. The following approved contract replaces that ambiguity when each path migrates.
+
+```mermaid
+flowchart LR
+    I[Timed evidence and poses] --> B[Batch to earliest observer deadline]
+    O[Stateful observers] -->|next required sample| B
+    B --> P[Physical engine]
+    P -->|unclipped arrivals in Pa| R[Directional response per arrival]
+    M[Resolved microphone] --> R
+    R --> S[Coherent pressure sum in Pa]
+    S --> F[Stateful acquisition filters and sensitivity]
+    M --> F
+    F --> A[ADC]
+    A --> L[Causal features]
+    A --> G[Listening copy with playback gain]
+    L --> O
+    I -. retained for explicit checks .-> V[Strict replay observer]
+    V -->|verification deadline when enabled| B
+    F -->|filter deadline| B
+```
+
+Use the [resolved microphone](../README.md#target-microphone-configuration) and the receiver pose at arrival. Express the direction toward the incident path in microphone coordinates. Apply the directional response once before summation, including when the engine evaluates it on behalf of the sensor. A preweighted contribution bypasses that operation. An unresolved mixture cannot support a new directional response. Reject incompatible measurements. Preserve linear pressure beyond unit magnitude. Convert pressure to electrical signal and then digital samples using the model. Only the acquisition and delivery stages may saturate according to their own ranges. Listening gain never affects features, evidence or mechanical energy.
+
+An observer includes any stateful filter or enabled strict validator that needs an intermediate result. Advance through consecutive intervals only to the earliest required boundary. Preserve pending arrivals, filter state and feature history across batches. Publish only completed causal outputs. A future input must leave earlier outputs unchanged. Batching must match the unbatched causal reference within the applicable numerical tolerances.
+
+Production keeps solver and energy constraints, input completeness and time ordering, finite results and failure protection. Reject invalid intervals before publication. Production does not require a second solve or sample-by-sample comparison. Development or explicit deep validation retains enough raw evidence, configuration and initial state to recompute the complete measurement in memory and compare pressure, ADC and features. Missing replay evidence fails that check. Writing evidence is a separate configuration choice.
