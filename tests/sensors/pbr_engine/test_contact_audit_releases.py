@@ -178,9 +178,10 @@ def test_seated_release_is_a_passive_finite_click(renderer, mode):
     y = renderer.render_stream_window(obs)[0]
     at = round(event.time_s*SR)
     assert not y[:at].any() and np.count_nonzero(y) > 100
-    assert 0.01 < max(abs(y)) < .65 and max(abs(np.diff(y))) < .5
+    pcm = GLOBAL_MIC_GAIN * y
+    assert 0.01 < max(abs(pcm)) < .65 and max(abs(np.diff(pcm))) < .5
     radiated = (np.sum(y.astype(float)**2)*4*math.pi
-                /(SR*GLOBAL_MIC_GAIN**2*AIR_IMPEDANCE))
+                /(SR*AIR_IMPEDANCE))
     assert radiated <= event.energy_j
 
 

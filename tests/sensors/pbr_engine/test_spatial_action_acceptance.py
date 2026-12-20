@@ -23,7 +23,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import RobotSourceSlot
 from sensetwin.sensors.audio.pbr_engine.physics.group.contact_law import (
     compile_group_contact_law,
 )
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.spatial import (
     render_spatial_48k,
 )
@@ -123,7 +122,7 @@ def test_each_interval_has_a_closed_measured_wrench(scenario):
 
 
 def _expected_energy(pcm):
-    pressure = np.asarray(pcm, dtype=float) / GLOBAL_MIC_GAIN
+    pressure = np.asarray(pcm, dtype=float)
     return 4 * math.pi * float(np.sum(pressure ** 2)) / (AIR_IMPEDANCE * SR)
 
 
@@ -220,5 +219,5 @@ def test_each_segment_adds_only_its_own_event_and_ringdown(
             _assert_torsion_peak(pressure, start, B_DIMS_M[0])
         expected += pressure
     np.testing.assert_array_equal(
-        pcm, (GLOBAL_MIC_GAIN * expected).astype(np.float32))
+        pcm, expected.astype(np.float32))
     assert not meta["pressure_budget"]["clipped"]

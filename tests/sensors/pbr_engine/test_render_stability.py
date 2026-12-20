@@ -120,7 +120,7 @@ def test_modal_impact_radiation_stays_passive():
     bk = compile_body_resonator(wood, thin)
     ev_thin = DiscreteStrikeEvent(0.01, 1.0e-5, tau_c_s=0.0003)
     y_thin = PBRPhysicalRenderer._render_modal_impacts(bk, [ev_thin], SR, 1.0, wood, wood)
-    e_rad = 4.0 * math.pi * float(np.sum(y_thin ** 2)) / (SR * AIR_IMPEDANCE * GLOBAL_MIC_GAIN ** 2)
+    e_rad = 4.0 * math.pi * float(np.sum(y_thin ** 2)) / (SR * AIR_IMPEDANCE)
     # Radiation stays within 15% of the 1.0e-5 J strike energy.
     assert e_rad <= 1.0e-5 * 1.15
 
@@ -156,7 +156,8 @@ def test_wood_drawer_keeps_float32_headroom(renderer):
     )
     y_dr, _ = renderer.render_stream_window(obs_dr)
     # Full scale is 1.0; the drawer keeps its peak below 0.96 in float32.
-    assert y_dr.dtype == np.float32 and float(np.max(np.abs(y_dr))) < 0.96
+    assert y_dr.dtype == np.float32
+    assert GLOBAL_MIC_GAIN * np.max(abs(y_dr)) < .96
 
 
 def test_contact_geometry_uses_declared_shapes():
@@ -484,7 +485,7 @@ def test_hot_glass_grain_packet_respects_delivery_ceiling(renderer):
     peak = max(float(np.max(np.abs(y_hot))),
                float(np.max(np.abs(resample_poly(y_hot, 1, 2)))))
     assert np.isfinite(y_hot).all()
-    assert peak <= 1.0 + 1.0e-6
+    assert GLOBAL_MIC_GAIN * peak <= 1.0 + 1.0e-6
 
 
 def test_late_withdrawal_preserves_earlier_film_drain():

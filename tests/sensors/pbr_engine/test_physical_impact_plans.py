@@ -165,7 +165,7 @@ def test_box_volume_pressure_is_band_limited(renderer, point, floor):
     modal, _, _, force, df = renderer._principled_native(plan, obs.n_samples, np.ones(obs.n_samples))
     a, _, table = renderer._contact_geometry(obs)
     renderer._radiate_contacts(modal, replace(plan, contacts=(bypass,)), force, df, zlib.crc32(repr((a, table)).encode()))
-    assert floor < np.max(abs(signal)) < .9
+    assert floor < GLOBAL_MIC_GAIN * np.max(abs(signal)) < .9
     # Signed lid modes can cancel in the unfiltered sum. Measure diffraction
     # on each pressure transfer, keeping modal and direct paths out of the comparison.
     for port in contact.volume_radiators:
@@ -191,7 +191,7 @@ def test_high_energy_impact_keeps_headroom(case, renderer):
     signal, _ = renderer.render_stream_window(obs)
     assert np.isfinite(signal).all() and np.max(abs(signal)) > .05
     radiated = 4 * math.pi * np.sum(
-        (signal.astype(float) / GLOBAL_MIC_GAIN) ** 2
+        signal.astype(float) ** 2
     ) / (AIR_IMPEDANCE * SR)
     incoming = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2
                    for c in compile_obs(obs).contacts)

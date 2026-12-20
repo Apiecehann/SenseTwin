@@ -22,9 +22,9 @@ def checked_render(obs):
     budget = np.zeros(obs.n_samples)
     for e in obs.events:
         budget[round(SR*e.time_s)] += e.energy_j
-    radiated = 4*math.pi*(pcm.astype(float)/GLOBAL_MIC_GAIN)**2/(AIR_IMPEDANCE*SR)
+    radiated = 4*math.pi*pcm.astype(float)**2/(AIR_IMPEDANCE*SR)
     assert np.max(np.cumsum(radiated-budget)) < 1.e-10
-    assert np.isfinite(pcm).all() and abs(pcm).max() < .85
+    assert np.isfinite(pcm).all() and GLOBAL_MIC_GAIN * abs(pcm).max() < .85
     assert not pcm[:round(SR*obs.events[0].time_s)].any()
     cut = round(SR*obs.events[0].time_s)+70
     short = replace(obs, n_samples=cut, duration_s=cut/SR,
@@ -62,7 +62,7 @@ def test_pawl_click_excites_spring_modes():
     # Coherent panel radiation leaves the odd plate modes carrying the
     # pressure, which lifts the spectral centroid of the click.
     assert 2200 < centroid(pcm) < 6400
-    assert 0.0 < abs(pcm).max() < 1.0
+    assert 0.0 < GLOBAL_MIC_GAIN * abs(pcm).max() < 1.0
     active = pcm[SR//40:SR//20]
     assert np.sqrt(np.mean(active**2)) > 0.0
     event = _captive_pawl_obs().events[0]
@@ -133,7 +133,7 @@ def test_block_drop_bed_radiates_in_band(drop):
     pcm, _ = checked_render(case)
     # The block's bulk modes now radiate their own faces; the one global
     # conversion sets the level, and the bed still carries the surface event.
-    assert .10 < abs(pcm).max() < .55
+    assert .10 < GLOBAL_MIC_GAIN * abs(pcm).max() < .55
     surface, _ = checked_render(replace(case, events=case.events[1:]))
     assert abs(surface).max() > .009
     assert 1500 < centroid(surface) < 5200

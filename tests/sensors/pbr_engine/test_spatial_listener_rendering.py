@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from audio_metrics import check_delivery
+
 import numpy as np
 import pytest
 
@@ -13,7 +15,6 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
     MicrophoneFrame, MicrophonePose, MicrophoneSpec,
 )
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.listener import (
     _registered_sources, active_listener, propagate_compact,
     register_source_position,
@@ -57,11 +58,10 @@ class _ImpulseRenderer(PressureBudgetMixin):
         source = np.zeros(obs.n_samples)
         source[10] = self.strength
         if context is None:
-            pressure = GLOBAL_MIC_GAIN*source
-            pressure, budget = self._finalize_pressure(pressure, obs)
+            pressure, budget = self._finalize_pressure(source, obs)
             self.reference_pcm = pressure
             return pressure, {"channel": self.seen[-1], **budget}
-        pressure = GLOBAL_MIC_GAIN*propagate_compact(
+        pressure = propagate_compact(
             source, (0.0, 0.0, 0.0), obs.n_samples)
         return pressure, {"channel": self.seen[-1]}
 
@@ -70,12 +70,12 @@ def _expected_impulse(distance, count, strength):
     delay = distance * SR / C_AIR
     at = int(round(delay))
     expected = np.zeros(count)
-    expected[10 + at] = GLOBAL_MIC_GAIN * strength / distance
+    expected[10 + at] = strength / distance
     return expected.astype(np.float32)
 
 
 def _energy(pcm):
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    pressure = pcm.astype(float)
     return float(4.0 * np.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR))
 
 
@@ -108,7 +108,8 @@ def test_spatial_channels_follow_declared_order_with_analytic_energy():
 def test_listener_channels_preserve_geometry_without_credit_limiting():
     unit_distance = C_AIR * 200.0 / SR
     obs = _observation((2.0 * unit_distance, unit_distance))
-    strength = 1.0
+    # Preserve the historical test impulse of 0.186 Pa at one metre.
+    strength = 0.186
     audio, meta = render_spatial_48k(_ImpulseRenderer(strength), obs)
     distances = (2.0 * unit_distance, unit_distance)
     expected = np.stack([_expected_impulse(
@@ -121,13 +122,20 @@ def test_listener_channels_preserve_geometry_without_credit_limiting():
     assert _energy(audio[0]) < _energy(audio[1])
 
 
-def test_listener_overload_clips_only_final_delivery():
+def test_listener_overload_clips_only_final_delivery(tmp_path):
     unit_distance = C_AIR * 200.0 / SR
     obs = _observation((2.0 * unit_distance, unit_distance))
     audio, meta = render_spatial_48k(_ImpulseRenderer(1.0e6), obs)
-    assert np.all(np.isfinite(audio)) and np.max(np.abs(audio)) == 1.0
+    expected = np.stack([
+        _expected_impulse(d, obs.n_samples, 1.e6)
+        for d in (2 * unit_distance, unit_distance)])
+    np.testing.assert_array_equal(audio.max(axis=1), expected.max(axis=1))
+    np.testing.assert_array_equal(
+        audio.argmax(axis=1), expected.argmax(axis=1))
+    assert check_delivery(audio, tmp_path) == 2
+    assert np.all(np.isfinite(audio)) and np.max(np.abs(audio)) > 1.0
     for channel in meta["channels"]:
-        assert channel["pressure_budget"]["clipped"]
+        assert not channel["pressure_budget"]["clipped"]
 
 
 class _LocalAnchorRenderer(PressureBudgetMixin):

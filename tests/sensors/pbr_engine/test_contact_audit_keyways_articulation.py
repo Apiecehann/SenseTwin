@@ -73,7 +73,7 @@ def test_keyway_rotation_sounds_without_driver_power(tmp_path, renderer):
     assert np.sqrt(np.mean(y[25*frame:33*frame]**2)) > .0005
     assert obs.power_w_48k[25*frame] > 0.
     # H3 far-field damping moves this intentional peak from < .16 to .16592.
-    assert np.max(abs(y)) < .17
+    assert GLOBAL_MIC_GAIN * np.max(abs(y)) < .17
     prefix, yp = capture(29)
     np.testing.assert_array_equal(yp, y[:prefix.n_samples])
 

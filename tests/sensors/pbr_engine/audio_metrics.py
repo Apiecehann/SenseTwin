@@ -3,6 +3,24 @@ import numpy as np
 from scipy.signal import resample_poly
 
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+
+
+def playback(pressure):
+    """Historical full-scale units before clipping, for listening gates."""
+    return GLOBAL_MIC_GAIN * np.asarray(pressure, dtype=float)
+
+
+def check_delivery(pressure, tmp_path):
+    """Verify actual PCM delivery independently of the pressure budget."""
+    from sensetwin.sensors.audio.pbr_engine.render.pcm import OrderedPCMWriter
+
+    values = np.atleast_2d(playback(pressure))
+    with OrderedPCMWriter(tmp_path / "test.wav", len(values)) as writer:
+        writer.write_window(values, 0)
+        assert writer.clipped_samples == np.count_nonzero(abs(values) > 1)
+        assert 0 < writer.peak <= 1.0
+        return writer.clipped_samples
 
 
 def spectral(signal):
@@ -21,6 +39,7 @@ def high_fraction(signal, hz):
 
 def active_rms_and_peak(y, sample_rate=SR):
     """Same 25 ms, 1.8e-4 RMS activity gate as the canary report."""
+    y = playback(y)
     width = int(.025*sample_rate)
     frames = y[:len(y)//width*width].reshape(-1, width).astype(float)
     mean_square = np.mean(frames**2, axis=1)

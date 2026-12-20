@@ -12,7 +12,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.render import granular
 from sensetwin.sensors.audio.pbr_engine.render.granular import GranularMixin
 from sensetwin.sensors.audio.pbr_engine.render.kernels import track_bed, tracks
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
@@ -65,7 +64,7 @@ def _render_statistical_tracks(monkeypatch, first, second, submode):
         "granular_flow", n / SR, n, 0, granular_submode=submode)
     monkeypatch.setattr(granular, "render_grains", lambda *args: (
         first, second, {}))
-    fluid_scale = GLOBAL_MIC_GAIN * np.sqrt(AIR_IMPEDANCE / (4 * np.pi))
+    fluid_scale = np.sqrt(AIR_IMPEDANCE / (4 * np.pi))
     harness = type("Harness", (GranularMixin,), {
         "shear_source": 0.0,
         "bubble_source": 0.0,

@@ -140,8 +140,8 @@ def test_the_seam_stays_passive_and_inside_headroom():
     damping = 2.0 * bank.mass_kg * np.log(1000.0) / bank.rt60_s
     radiated = 4.0 * np.pi * np.abs(bank.radiation_gain) ** 2 / AIR_IMPEDANCE
     assert np.all(radiated <= damping * (1.0 + 1.0e-12))
-    radiated_j = (4.0 * np.pi * np.sum((pcm / GLOBAL_MIC_GAIN) ** 2)
+    radiated_j = (4.0 * np.pi * np.sum(pcm.astype(float) ** 2)
                   / (AIR_IMPEDANCE * SR))
     assert 0.0 < radiated_j < _ENERGY_J
     assert np.all(np.isfinite(pcm))
-    assert float(np.max(np.abs(pcm))) < 1.0
+    assert GLOBAL_MIC_GAIN * np.max(np.abs(pcm)) < 1.0

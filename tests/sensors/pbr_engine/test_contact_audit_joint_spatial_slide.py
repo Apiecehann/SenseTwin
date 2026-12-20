@@ -13,7 +13,7 @@ from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.physics.slide import (
     compile_two_body_slide_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from audio_metrics import check_delivery
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
@@ -164,7 +164,7 @@ _SLIDE_IDS = [
 
 @pytest.mark.parametrize("case", _SLIDE_CASES, ids=_SLIDE_IDS)
 def test_spatial_slide_trace_spends_only_its_credit(renderer, case,
-                                                     monkeypatch):
+                                                     monkeypatch, tmp_path):
     from scipy.signal import welch
 
     obs = case()
@@ -180,12 +180,11 @@ def test_spatial_slide_trace_spends_only_its_credit(renderer, case,
     monkeypatch.setattr(renderer, "_principled_slide", capture)
     pcm, _ = renderer.render_stream_window(obs)
     scene, plan, speed, power, args, kwargs, pressure = calls[0]
-    gained = GLOBAL_MIC_GAIN*pressure.astype(float)
-    expected = np.clip(gained.astype(np.float32), -1., 1.)
+    expected = pressure.astype(np.float32)
     np.testing.assert_array_equal(pcm, expected)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert np.max(np.abs(pcm)) <= 1.
+    check_delivery(pcm, tmp_path)
     assert 0. < np.max(np.abs(pcm))
     assert np.mean(pcm == 0) < .01
 
@@ -197,10 +196,10 @@ def test_spatial_slide_trace_spends_only_its_credit(renderer, case,
     finalized, meta = renderer._finalize_pressure(pressure, metered)
     np.testing.assert_array_equal(finalized, pcm)
     budget = meta["pressure_budget"]
-    assert budget["clipped"] == bool(np.any(np.abs(gained) >= 1.))
+    assert budget["clipped"] is False
     source_energy = 4*math.pi*np.sum(pressure**2)/(AIR_IMPEDANCE*SR)
     pcm_energy = 4*math.pi*np.sum(
-        (pcm.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
+        pcm.astype(float)**2)/(AIR_IMPEDANCE*SR)
     assert budget["source_reference_energy_j"] == pytest.approx(
         pcm_energy, rel=1e-15)
     assert budget["credited_work_j"] == pytest.approx(

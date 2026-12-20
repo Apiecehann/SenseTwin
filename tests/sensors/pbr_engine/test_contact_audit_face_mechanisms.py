@@ -149,7 +149,7 @@ def test_loaded_cutting_face_radiates_broadband_shear(renderer, case):
     band = spectrum[(hz >= 200) & (hz <= 8000)]
     assert 10*np.log10(spectrum.max()/np.median(band)) < 25.
     assert np.exp(np.mean(np.log(band)))/np.mean(band) > .1
-    assert 0 < max(abs(y)) < .90
+    assert 0 < max(abs(GLOBAL_MIC_GAIN*y)) < .90
 
 
 def test_blade_contact_face_is_razor_thin():
@@ -214,8 +214,8 @@ def test_sustained_rolling_excites_finite_wood_receiver(tmp_path, renderer,
     assert np.sqrt(np.mean(env**2)) > 10**(-60/20)
     assert env.std() < .7*env.mean()
     assert np.mean(env < .2*env.mean()) < .15
-    assert np.max(abs(y)) < .90
-    energy = 4*math.pi*np.sum((y/GLOBAL_MIC_GAIN)**2)/(SR*AIR_IMPEDANCE)
+    assert np.max(abs(GLOBAL_MIC_GAIN*y)) < .90
+    energy = 4*math.pi*np.sum(y.astype(float)**2)/(SR*AIR_IMPEDANCE)
     assert energy <= watts.sum()/30
 
 
@@ -236,7 +236,7 @@ def test_thread_prescribed_slip_cannot_self_excite(tmp_path, renderer):
         assert obs.load_n_48k.max() == pytest.approx(.008/(.013*obs.contact_mu))
         # The first speed sample cannot create an inferred clamp spike.
         y = renderer.render_stream_window(obs)[0].astype(float)
-        credit = (np.repeat(power, SR//30)*GLOBAL_MIC_GAIN**2
+        credit = (np.repeat(power, SR//30)
                   * AIR_IMPEDANCE*SR/(4*math.pi))
         assert np.max(np.cumsum(y*y-credit)) <= 1.e-7
         return y
@@ -247,5 +247,5 @@ def test_thread_prescribed_slip_cannot_self_excite(tmp_path, renderer):
     env = np.sqrt(np.mean(slow[SR:].reshape(-1, SR//120)**2, axis=1))
     flutter = abs(np.fft.rfft(env-env.mean()))[30]*2/len(env)
     assert flutter < .22*env.mean()
-    assert np.max(abs(fast)) < .90
+    assert np.max(abs(GLOBAL_MIC_GAIN*fast)) < .90
     np.testing.assert_array_equal(slow[:40*SR//30], render(1., 40))

@@ -1,5 +1,18 @@
 # Rendering physics
 
+## Regression units
+
+```mermaid
+flowchart LR
+    Pressure[Physical pressure in Pa] --> Samples[Unclipped float32 Pa]
+    Samples --> Energy[Acoustic energy and credit checks]
+    Samples --> Levels[Legacy listening gain for headroom and dBFS]
+    Pressure --> Playback[Legacy listening gain before float32 rounding]
+    Playback --> Golden[Historical PCM comparison]
+```
+
+Physical energy integrates squared pressure directly. Historical listening tests use 0.186 full scale per pascal. Apply this scale before testing headroom and before selecting active frames. The exact playback baseline requires the original rounding order. Compare its samples using pressure before conversion, and independently verify the delivered pressure against that same signal rounded to float32.
+
 ## Particle sources
 
 ```mermaid

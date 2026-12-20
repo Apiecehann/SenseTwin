@@ -9,7 +9,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.slide import compile_two_body_sl
 from sensetwin.sensors.audio.pbr_engine.core.observation import DiscreteStrikeEvent
 from sensetwin.sensors.audio.pbr_engine.extraction.extract import extract_scene_observation
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
 from physical_fixtures import (
     MECHANISMS,
@@ -160,7 +159,7 @@ def test_rolling_power_tracks_motion(renderer):
 def test_cantilever_tip_work_sets_level(renderer, monkeypatch):
     _, signal = _cantilever_render(renderer, monkeypatch)
     tip_peak = .95*np.arctanh(10**(-2.3/20)/.95)
-    expected = GLOBAL_MIC_GAIN*.5*tip_peak
+    expected = .5*tip_peak
     assert np.max(np.abs(signal)) == pytest.approx(expected, rel=1.0e-6)
 
 

@@ -32,9 +32,9 @@ def render(obs):
         budget += track/SR
     for e in obs.events:
         budget[round(e.time_s*SR)] += e.energy_j
-    radiated = 4*math.pi*(pcm.astype(float)/GLOBAL_MIC_GAIN)**2/(SR*AIR_IMPEDANCE)
+    radiated = 4*math.pi*pcm.astype(float)**2/(SR*AIR_IMPEDANCE)
     assert np.max(np.cumsum(radiated-budget)) < 1.e-10
-    assert np.isfinite(pcm).all() and max(abs(pcm)) < .90
+    assert np.isfinite(pcm).all() and GLOBAL_MIC_GAIN * max(abs(pcm)) < .90
     return pcm
 
 

@@ -10,7 +10,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.slide import (
 )
 from sensetwin.sensors.audio.pbr_engine.evidence_geometry import rigid_fields
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.renderer import (
     PBRPhysicalRenderer,
 )
@@ -144,7 +143,7 @@ def test_rail_and_floor_share_the_metered_budget(renderer, monkeypatch):
     np.testing.assert_array_equal(allocations[0][0], obs.load_n_48k)
     assert np.any(allocations[1][1][n//2:] > 0)
     assert np.all(allocations[0][1]+allocations[1][1] <= meter+1.e-12)
-    cost = (4*math.pi*(metered.astype(float)/GLOBAL_MIC_GAIN)**2
+    cost = (4*math.pi*metered.astype(float)**2
             / AIR_IMPEDANCE)
     assert np.max(np.cumsum(cost-meter)) <= 1.e-9
 

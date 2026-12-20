@@ -24,6 +24,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.modal.plate import (
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from physical_fixtures import renderer
+from audio_metrics import check_delivery
 
 
 def observation(kind, **fields):
@@ -366,7 +367,9 @@ def test_release_pitch_ignores_assembly_mass(renderer, tmp_path):
     freqs = np.fft.rfftfreq(len(y), 1/SR)
     band = abs(freqs - freqs[spec.argmax()]) <= 120
     assert spec[band].sum()/spec.sum() < .60
-    assert np.mean(y**2) > .0001 and 0 < np.max(abs(y)) <= 1.0
+    playback = GLOBAL_MIC_GAIN * y
+    assert np.mean(playback**2) > .0001
+    assert check_delivery(y, tmp_path) > 0
 
 
 def _slow_slide_speed():
@@ -403,7 +406,7 @@ def test_seated_joint_radiates_sub_milliwatt_work(renderer,monkeypatch):
     assert not signal[:SR//4].any()
     rms = np.sqrt(np.mean(signal[SR//4:3*SR//4]**2))
     assert np.isfinite(signal).all()
-    assert rms > 0.0 and np.max(np.abs(signal)) <= 1.0
+    assert rms > 0.0 and GLOBAL_MIC_GAIN * np.max(abs(signal)) <= 1.0
 
 
 def test_film_drain_scales_with_plate_footprint():

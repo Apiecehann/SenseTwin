@@ -15,7 +15,6 @@ from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
 )
 from sensetwin.sensors.audio.pbr_engine.physics.bank import ModalBank
 from sensetwin.sensors.audio.pbr_engine.physics.group import compile_group_plan
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
 )
@@ -117,5 +116,4 @@ def test_single_mode_acoustic_canary_matches_analytic_convolution():
                             - (1.0-ratio**2)*np.sin(omega*time))
     response = gain.real*velocity+gain.imag*acceleration
     expected = math.sqrt(2.0*energy)*np.convolve(response, pulse)[:count]
-    expected *= GLOBAL_MIC_GAIN
     np.testing.assert_allclose(actual, expected, rtol=1.0e-12, atol=1.0e-15)

@@ -17,7 +17,7 @@ from sensetwin.sensors.audio.pbr_engine.si_materials import (
 from fixtures import tape_observation
 from metadata_fixtures import observation
 from physical_fixtures import renderer
-from golden import assert_canary
+from golden import assert_canary, playback_canary
 
 def _screw_capture(tmp_path, renderer, monkeypatch):
     """Deterministic velocity pickup that records the extractor's preload."""
@@ -199,5 +199,5 @@ def test_descriptive_stock_leaves_rigid_impact_unchanged(renderer):
 
 
 def test_geometry_free_tape_matches_canary(renderer):
-    pcm = renderer.render_stream_window(tape_observation())[0]
+    pcm = playback_canary(renderer, tape_observation())
     assert_canary("tape", pcm)

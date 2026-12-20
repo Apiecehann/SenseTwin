@@ -6,6 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from audio_metrics import playback
 from fixtures import make_renderer, observation
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
@@ -28,6 +29,12 @@ def _clear_compiled_banks():
     clear_plan_cache()
     yield
     clear_plan_cache()
+
+
+def _assert_playback_parity(actual, expected):
+    # The historical absolute tail tolerance is in full-scale units.
+    np.testing.assert_allclose(
+        playback(actual), playback(expected), rtol=1.0e-6, atol=1.0e-6)
 
 
 def _pose(x):
@@ -128,8 +135,7 @@ def test_rigid_plan_is_compiled_once_and_channels_match_legacy(
     assert calls["pulse"] == 1
     assert calls["bank"] == 2 * (count + 1)
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
-    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_playback_parity(actual, expected)
     _assert_metadata_parity(actual_meta, expected_meta)
 
 
@@ -178,7 +184,7 @@ def test_consecutive_observations_do_not_share_source_state(monkeypatch):
     assert calls["compile"] == 1
     assert calls["pulse"] == 2
     expected, _ = _legacy(monkeypatch, renderer, second)
-    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_playback_parity(actual, expected)
 
 
 def test_rail_strike_uses_its_own_prepared_plan(monkeypatch):
@@ -194,8 +200,7 @@ def test_rail_strike_uses_its_own_prepared_plan(monkeypatch):
     assert calls["compile"] == 2
     assert calls["pulse"] == 1
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
-    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_playback_parity(actual, expected)
     _assert_metadata_parity(actual_meta, expected_meta)
 
 
@@ -209,8 +214,7 @@ def test_landing_strike_uses_its_own_prepared_plan(monkeypatch):
     assert calls["compile"] == 2
     assert calls["pulse"] == 1
     expected, expected_meta = _legacy(monkeypatch, renderer, obs)
-    # Local bank output omits only the sub-micro-Pa post-RT60 decay tail.
-    np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    _assert_playback_parity(actual, expected)
     _assert_metadata_parity(actual_meta, expected_meta)
 
 

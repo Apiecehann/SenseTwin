@@ -19,7 +19,7 @@ from physical_fixtures import (
 from audio_metrics import (
     centroid,
     high_fraction,
-    listen_metrics,
+    listen_metrics, playback,
 )
 
 
@@ -41,7 +41,8 @@ def test_sphere_collision_gain_is_causal(renderer):
     assert not np.any(coast[obs.power_w_48k == 0])
     assert not np.any(obs.power_w_48k[math.ceil(.24*SR):])
     np.testing.assert_array_equal(full[:int(.27*SR)], coast[:int(.27*SR)])
-    assert .004 < np.max(abs(coast)) and np.max(abs(full)) < 1.
+    assert .004 < np.max(abs(playback(coast)))
+    assert np.max(abs(playback(full))) < 1.
     # The strike adds coherent pressure without a pre-delivery cap.
     gain_db = 20 * np.log10(np.max(abs(full)) / np.max(abs(coast)))
     assert gain_db > 0.3
@@ -76,7 +77,7 @@ def test_dish_clink_falls_in_band(name, renderer):
     # The shallow cap's high-order rings now carry their full multipole
     # radiation; the old statistical normalization kept them artificially low.
     assert 8000 < listen_metrics(signal)[1] < 10000
-    assert .03 < np.max(abs(signal)) < .95
+    assert .03 < np.max(abs(playback(signal))) < .95
 
 
 @pytest.mark.parametrize(("striker", "work"), [("hardwood", .055), ("steel", .022)],

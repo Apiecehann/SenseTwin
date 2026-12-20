@@ -175,18 +175,17 @@ def test_slide_trace_spends_only_its_credit(renderer):
     metered = replace(obs, n_samples=n, duration_s=n/SR,
                       power_w_48k=power)
     pcm, meta = renderer._finalize_pressure(pressure, metered)
-    gained = GLOBAL_MIC_GAIN*pressure.astype(float)
-    expected = np.clip(gained.astype(np.float32), -1., 1.)
+    expected = pressure.astype(np.float32)
     np.testing.assert_array_equal(pcm, expected)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert np.max(np.abs(pcm)) <= 1.
+    assert GLOBAL_MIC_GAIN * np.max(np.abs(pcm)) <= 1.
 
     budget = meta["pressure_budget"]
-    assert budget["clipped"] == bool(np.any(np.abs(gained) >= 1.))
+    assert budget["clipped"] is False
     source_energy = 4*math.pi*np.sum(pressure**2)/(AIR_IMPEDANCE*SR)
     pcm_energy = 4*math.pi*np.sum(
-        (pcm.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
+        pcm.astype(float)**2)/(AIR_IMPEDANCE*SR)
     assert budget["source_reference_energy_j"] == pytest.approx(
         pcm_energy, rel=1e-15)
     assert budget["credited_work_j"] == pytest.approx(

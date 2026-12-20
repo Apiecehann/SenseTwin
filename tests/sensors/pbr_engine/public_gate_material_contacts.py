@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 from scipy.signal import resample_poly
 
+from audio_metrics import playback
+
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
@@ -40,6 +42,7 @@ def material_fixture(kind, primary, secondary, dims, **fields):
 
 def diagnostic_metrics(audio):
     """Listening-band metrics; legacy active RMS remains diagnostic only."""
+    audio = playback(audio)
     mono = resample_poly(audio.astype(float), 1, 2)
     freq = np.fft.rfftfreq(len(mono), 2/SR)
     power = abs(np.fft.rfft(mono))**2

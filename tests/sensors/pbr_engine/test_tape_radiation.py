@@ -15,7 +15,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.kernels import grains
 from sensetwin.sensors.audio.pbr_engine.render.kernels.deform import (
     surface_radiation_efficiency,
@@ -40,7 +39,7 @@ def _scales(obs):
 
 
 def _radiated_joules(pcm):
-    pressure = pcm.astype(np.float64) / GLOBAL_MIC_GAIN
+    pressure = pcm.astype(np.float64)
     return 4.0 * np.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * 48000.)
 
 

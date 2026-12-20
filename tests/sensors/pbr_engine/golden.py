@@ -44,12 +44,36 @@ def _git_commit() -> str:
         return "unknown"
 
 
+def playback_canary(renderer, obs):
+    """Observe Pa before float32 rounding for exact v11 PCM regression."""
+    from unittest.mock import patch
+    from audio_metrics import playback
+    from sensetwin.sensors.audio.pbr_engine.render import pressure_budget
+    from sensetwin.sensors.audio.pbr_engine.render.kernels import grains
+    from sensetwin.sensors.audio.pbr_engine.render.rigid import finalize
+
+    convert = pressure_budget.pressure_samples
+    captured = []
+
+    def observe(pressure):
+        captured.append(np.array(pressure, copy=True))
+        return convert(pressure)
+
+    with (patch.object(finalize, "pressure_samples", observe),
+          patch.object(grains, "pressure_samples", observe),
+          patch.object(pressure_budget, "pressure_samples", observe)):
+        samples = renderer.render_stream_window(obs)[0]
+    pressure = captured[0]
+    np.testing.assert_array_equal(samples, pressure.astype(np.float32))
+    return np.clip(playback(pressure).astype(np.float32), -1., 1.)
+
+
 def render_canaries(renderer) -> dict[str, np.ndarray]:
     from fixtures import golden_observations
 
     arrays = {}
     for name, obs in golden_observations().items():
-        pcm = renderer.render_stream_window(obs)[0]
+        pcm = playback_canary(renderer, obs)
         if pcm.shape[0] == 1:
             pcm = pcm[0]
         arrays[name] = np.asarray(pcm, dtype="<f4")

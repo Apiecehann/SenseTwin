@@ -28,7 +28,7 @@ from audio_metrics import (
 def test_strong_hardwood_strike_keeps_headroom(renderer):
     obs = canary_observations()["wood_strong"]
     y, _ = renderer.render_stream_window(obs)
-    assert np.isfinite(y).all() and .01 < max(abs(y)) < 1.0
+    assert np.isfinite(y).all() and .01 < max(abs(GLOBAL_MIC_GAIN*y)) < 1.0
 
 
 def test_supported_bowl_render_spectrum(renderer):
@@ -37,7 +37,7 @@ def test_supported_bowl_render_spectrum(renderer):
     # The migrated vessel adds coherent wall/floor rim radiation to the nested
     # bowl: the controlled canary's centroid moves from 4.37 kHz to 6.71 kHz.
     assert 3000 < centroid(y) < 7500 and 1-high_fraction(y, 300) < .10
-    assert np.isfinite(y).all() and .01 < max(abs(y)) < 1.0
+    assert np.isfinite(y).all() and .01 < max(abs(GLOBAL_MIC_GAIN*y)) < 1.0
     # Sensitivity check with the strong block's work applied to metal, then two
     # diminishing contacts during the shell ring-down.
     strikes = [replace(obs.events[0], energy_j=.097/2**i, time_s=.01+i*.015) for i in range(3)]
@@ -45,7 +45,7 @@ def test_supported_bowl_render_spectrum(renderer):
     stress, _ = renderer.render_stream_window(stress_obs)
     assert np.isfinite(stress).all()
     radiated = 4 * math.pi * np.sum(
-        (stress.astype(float) / GLOBAL_MIC_GAIN) ** 2
+        stress.astype(float) ** 2
     ) / (AIR_IMPEDANCE * SR)
     incoming = sum(0.5 * c.mass_eff_kg * c.velocity_m_s ** 2
                    for c in compile_obs(stress_obs).contacts)
@@ -62,7 +62,8 @@ def test_canary_plans_conserve_recorded_work():
 def test_canary_renders_stay_below_headroom(renderer):
     for case, obs in canary_observations().items():
         audio, _ = renderer.render_stream_window(obs)
-        assert np.isfinite(audio).all() and 0 < max(abs(audio)) < 1.0, case
+        assert np.isfinite(audio).all()
+        assert 0 < max(abs(GLOBAL_MIC_GAIN*audio)) < 1.0, case
 
 
 def test_render_levels_stay_within_range(renderer):
@@ -72,7 +73,8 @@ def test_render_levels_stay_within_range(renderer):
     y = {case: renderer.render_stream_window(obs)[0]
          for case, obs in cases.items()}
     for audio in y.values():
-        assert np.isfinite(audio).all() and .0005 < np.max(abs(audio)) < 1
+        assert np.isfinite(audio).all()
+        assert .0005 < np.max(abs(GLOBAL_MIC_GAIN*audio)) < 1
     rms = lambda a: np.sqrt(np.mean(a**2))
     # Controlled canaries: the migrated vessel's coherent wall/floor radiation
     # moves nest from 9.91 dB to 28.06 dB above the light-wood strike.
@@ -199,7 +201,7 @@ def test_textile_breath_follows_contact_force(renderer, monkeypatch):
 ], ids=["cup", "nest"])
 def test_shell_render_stays_in_band(case, low, high, renderer):
     y, _ = renderer.render_stream_window(case())
-    assert low <= centroid(y) <= high and np.max(abs(y)) < 1
+    assert low <= centroid(y) <= high and np.max(abs(GLOBAL_MIC_GAIN*y)) < 1
 
 
 def test_nest_render_keeps_active_level(renderer):
@@ -211,7 +213,7 @@ def test_radiated_energy_stays_below_input(renderer):
     for obs in (_rim_and_floor_cup(), _nested_vessel(), observation("wood"),
                 observation("box"), observation("mat")):
         y, _ = renderer.render_stream_window(obs)
-        radiated_j = 4*math.pi*np.sum((y.astype(float)/GLOBAL_MIC_GAIN)**2)/(AIR_IMPEDANCE*SR)
+        radiated_j = 4*math.pi*np.sum(y.astype(float)**2)/(AIR_IMPEDANCE*SR)
         incoming_j = sum(.5*c.mass_eff_kg*c.velocity_m_s**2 for c in compile_obs(obs).contacts)
         assert 0 < radiated_j < incoming_j
 
