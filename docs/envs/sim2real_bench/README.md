@@ -4,11 +4,15 @@
 
 ## Strict audio in scripted attempts
 
+Strict selection includes the fixed Bench microphone across all modalities, using empirical_reference by default. Each source still needs independent calibration and work evidence. Without strict selection the task modality determines microphone inclusion.
+
 The collector and preview check microphone coverage at each completed control step. A controller failure before the first advance still produces the original failure metrics. Each retry starts a fresh receiver after settling. The [strict audio path](audio_events.md#strict-scripted-runs) sends fixed receiver pressure to the audio sensor module for digitization. Online observations and training share the causal features derived from its full-scale samples.
 
 ```mermaid
 flowchart LR
-    A[Audited attempt] -->|Failure| F[Report failure without a strict recording]
+    S[Strict selection] --> M[Fixed Bench receiver]
+    M --> A[Audited attempt]
+    A -->|Failure| F[Report failure without a strict recording]
     F -->|Collection budget remains| R[Reset with the next seed]
     A -->|Success| C{Complete receiver evidence?}
     C -->|Yes| V{Deep validation requested?}

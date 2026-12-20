@@ -142,7 +142,8 @@ def _sensors(
     dual_wrist: bool,
 ) -> SensorsCfg:
     tactile = task.modality in ("tactile", "omni")
-    audio = task.modality in ("audio", "omni")
+    strict = getattr(task, "strict_calibration", None) is not None
+    audio = strict or task.modality in ("audio", "omni")
     entries = lab_real2sim_entries(
         robot=_robot_profile(task.robot_mode, tactile_type),
         renderer=renderer,

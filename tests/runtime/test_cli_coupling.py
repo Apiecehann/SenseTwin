@@ -112,7 +112,7 @@ def test_pbr_rejects_unsupported_task() -> None:
     args = _args()
     args.audio_renderer = "pbr"
 
-    with pytest.raises(ValueError, match="observed PBR microphones"):
+    with pytest.raises(ValueError, match="edge conditions"):
         configure_collection(args, "SenseTwin-CubePlate-v0", 1)
 
 

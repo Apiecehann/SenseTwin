@@ -1,0 +1,1275 @@
+{
+  "official": [
+    {
+      "task_id": "SenseTwin-Bulb-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Bulb-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-ClothFold-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ClothFold-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-CubePlate-Play-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-CubePlate-Play-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply matching cube and plate models with edge conditions"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-CubePlate-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-CubePlate-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply matching cube and plate models with edge conditions"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-DrawerCycle-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-DrawerCycle-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-EggCarton-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-EggCarton-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-HangMug-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-HangMug-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/models/daily-manipulation/mug.usda",
+        "mug.usda missing specimen collision surface",
+        "hook.usda missing support collision surface"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-HingeDoor-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-HingeDoor-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-IkeaTable-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-IkeaTable-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-Play-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-Play-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-Tactile-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-Tactile-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-ObstaclePickPlace-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ObstaclePickPlace-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: declare cuboid acoustic materials and bind all colliders"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-PegInsert-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-PegInsert-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-PushBlock-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-PushBlock-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-SliceFruit-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-SliceFruit-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-SpringButton-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-SpringButton-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-ThreadCycle-v0",
+      "suite": "General",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ThreadCycle-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Bounce-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Bounce-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: need curved traction model and acoustic materials"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Collide-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Collide-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "pre_construction",
+      "diagnostics": [
+        "ready for simulation"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Fill-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Fill-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/wrappers/audio_cup.usda",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "required": "Volume transport, entrainment and power budget"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-GranularPour-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-GranularPour-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/wrappers/audio_cup.usda",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "required": "Wall impulses, fill properties and measured losses"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Latch-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Latch-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Coupled load paths, port work and separation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Peel-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Peel-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Place-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Place-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply matching cube and plate models with edge conditions"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Pour-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Pour-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/wrappers/audio_cup.usda",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "required": "Volume transport, entrainment and power budget"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Roll-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Roll-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: need curved traction model and acoustic materials"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-RollRamp-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-RollRamp-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: need curved traction model and acoustic materials"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Scrape-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Scrape-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: declare cuboid acoustic materials and bind all colliders"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Shake-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Shake-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/wrappers/audio_cup.usda",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "required": "Wall impulses, fill properties and measured losses"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetCrumple-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetCrumple-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetDrag-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetDrag-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetFold-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetFold-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetRub-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetRub-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Slide-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Slide-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: declare cuboid acoustic materials and bind all colliders"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Slosh-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Slosh-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing specimen collision surface: assets/wrappers/audio_cup.usda",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "required": "Volume transport, entrainment and power budget"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftCompress-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftCompress-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftStretch-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftStretch-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftTwist-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftTwist-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Spin-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Spin-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: declare cuboid acoustic materials and bind all colliders"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Stir-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Stir-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: declare cuboid acoustic materials and bind all colliders"
+      ],
+      "required": "Volume transport, entrainment and power budget"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Tap-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Tap-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: supply acoustic models for the striker and fixture rails"
+      ],
+      "required": "Measured contact loads, losses and material response"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Tear-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Tear-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Wipe-v0",
+      "suite": "Sonic",
+      "entry": "collector_pbr",
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Wipe-v0]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "left",
+        "right"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "measured PBR requires: deformation needs measured local traction and slip history"
+      ],
+      "required": "Local traction, slip, strain and dissipation"
+    },
+    {
+      "task_id": "3d_01_stack_blocks_three",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_01_stack_blocks_three]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['block_base', 'block_mid', 'block_top']",
+        "['mid_base', 'top_mid'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Work at both block interfaces"
+    },
+    {
+      "task_id": "3d_02_hang_mug",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_02_hang_mug]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['mug', 'rack']",
+        "['tree'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Ceramic mug and rack impact response"
+    },
+    {
+      "task_id": "3d_03_roofed_bookshelf",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_03_roofed_bookshelf]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['bookshelf', 'target_book']",
+        "[] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Book and shelf sliding loads"
+    },
+    {
+      "task_id": "3d_04_cabinet_door_place",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_04_cabinet_door_place]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['block', 'cabinet']",
+        "[] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Cabinet hinge work and placement impacts"
+    },
+    {
+      "task_id": "3d_05_tulip_vase",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_05_tulip_vase]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "missing scene asset assets/models/sim2real_bench/d05_scanned_rose/rose_scan.obj"
+      ],
+      "required": "Stem grip and vase contact losses"
+    },
+    {
+      "task_id": "3d_06_bimanual_pen_capping",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_06_bimanual_pen_capping]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['body_blue', 'body_red', 'cap_blue', 'cap_red']",
+        "['mate_red', 'mate_blue'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Mating work for both pen caps"
+    },
+    {
+      "task_id": "3d_07_bimanual_fold_glasses",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_07_bimanual_fold_glasses]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['case', 'glasses']",
+        "['velvet_contact'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Hinge torque and case damping"
+    },
+    {
+      "task_id": "3d_08_bimanual_hang_frame",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_08_bimanual_hang_frame]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['frame', 'frame_rest', 'jack', 'pegboard']",
+        "['frame_pegs'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Frame and peg support response"
+    },
+    {
+      "task_id": "aud_01_blind_pouring",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_01_blind_pouring]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['kettle', 'microphone', 'mug']",
+        "['left_handle', 'right_handle'] supply LiquidCalibration with losses and entrainment"
+      ],
+      "required": "Wall and surface dissipation, crossings and entrainment from the CPU liquid initialized with seed 42"
+    },
+    {
+      "task_id": "aud_02_pill_counting",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_02_pill_counting]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['microphone', 'pill_0', 'pill_1', 'pill_2', 'pill_3', 'pill_4', 'pill_5', 'pill_bottle', 'steel_cup']",
+        "['impact_0', 'impact_1', 'impact_2', 'impact_3', 'impact_4', 'impact_5', 'left_jar', 'right_jar'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Resolve each of six capsule impacts and steel cup radiation"
+    },
+    {
+      "task_id": "aud_03_shake_classify_canister",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_03_shake_classify_canister]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['beads_0', 'beads_1', 'beads_2', 'beads_3', 'beads_4', 'marker_0', 'marker_1', 'marker_2', 'microphone', 'sand_0', 'sand_1', 'sand_10', 'sand_11', 'sand_12', 'sand_13', 'sand_14', 'sand_15', 'sand_16', 'sand_17', 'sand_18', 'sand_19', 'sand_2', 'sand_20', 'sand_21', 'sand_22', 'sand_23', 'sand_24', 'sand_25', 'sand_26', 'sand_3', 'sand_4', 'sand_5', 'sand_6', 'sand_7', 'sand_8', 'sand_9', 'tin_0', 'tin_1', 'tin_2']",
+        "[] supply independent losses, grain and bead calibration and measured receiver paths"
+      ],
+      "required": "Verified solver points, independent sand and bead losses and measured shell response"
+    },
+    {
+      "task_id": "aud_04_spatula_scrape",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_04_spatula_scrape]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['microphone', 'patty', 'riser_pad', 'source_plate', 'spatula', 'spatula_rack', 'target_plate']",
+        "['blade_plate', 'patty_target'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Blade slip work and plate passivity"
+    },
+    {
+      "task_id": "aud_05_bimanual_ukulele_tuning",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_05_bimanual_ukulele_tuning]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['microphone', 'neck_rest', 'plectrum', 'ukulele']",
+        "['pick_left', 'pick_right', 'peg_left', 'peg_right'] Supply A05 Instrument measurements for the settled string bank, tension per shaft radian, blade, dry body, cavity, separate losses and exterior response at the installed receiver."
+      ],
+      "required": "Settled strings, shaft tension, blade, body and cavity losses and exterior response"
+    },
+    {
+      "task_id": "omni_01_power_drill_screw",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_01_power_drill_screw]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['drill', 'holster', 'jack', 'microphone', 'screw', 'screw_block']",
+        "['drill_block'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Loaded driver power and screw work"
+    },
+    {
+      "task_id": "omni_02_board_slot_insertion",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_02_board_slot_insertion]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['cradle', 'jack', 'latch_l', 'latch_r', 'microphone', 'ram', 'slot_board']",
+        "['ram_slot'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Module insertion forces and latch release"
+    },
+    {
+      "task_id": "omni_03_snap_lock_lunchbox",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_03_snap_lock_lunchbox]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['box_body', 'box_lid', 'jack', 'microphone', 'wing_front', 'wing_right']",
+        "['finger_lid'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Wing and lid snap energy"
+    },
+    {
+      "task_id": "omni_04_bimanual_stapler",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_04_bimanual_stapler]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['card', 'card_stand', 'jack', 'microphone', 'output_tray', 'staple_pin', 'stapler_base', 'stapler_head']",
+        "['head_card'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Head, pin and cardstock penetration work"
+    },
+    {
+      "task_id": "omni_05_bimanual_slot_battery",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_05_bimanual_slot_battery]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['battery', 'jack', 'microphone', 'neg_spring', 'test_btn', 'tester', 'vblock']",
+        "['cell_tester'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Cell, spring and terminal contact losses"
+    },
+    {
+      "task_id": "tac_01_fragile_chip",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_01_fragile_chip]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['chip_c', 'chip_n', 'chip_p', 'source_plate', 'target_plate']",
+        "['target_support', 'housing_plate', 'pad_l_chip', 'pad_r_chip', 'housing_chip', 'table_chip', 'pad_table'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Chip shard and plate impulses"
+    },
+    {
+      "task_id": "tac_02_automotive_connector",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_02_automotive_connector]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['base', 'deck', 'guide', 'plug']",
+        "['plug_table', 'plug_receptacle', 'blade_deck'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Blade and receptacle insertion work"
+    },
+    {
+      "task_id": "tac_03_tilt_whiteboard_wipe",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_03_tilt_whiteboard_wipe]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['board', 'eraser', 'ink_0', 'ink_1', 'ink_2', 'ink_3', 'stand']",
+        "['left_grip', 'right_grip', 'eraser_table', 'wipe', 'zone_0', 'zone_1', 'zone_2', 'zone_3'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Distributed felt traction across wipe zones"
+    },
+    {
+      "task_id": "tac_04_lightbulb_screw",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_04_lightbulb_screw]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['bulb', 'socket']",
+        "['left_bulb', 'right_bulb', 'socket_load', 'gate_load', 'ramp_load', 'housing_socket', 'stop_load'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Lug, ramp and stop loads"
+    },
+    {
+      "task_id": "tac_05_card_swipe",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_05_card_swipe]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['card', 'holder', 'reader']",
+        "['left_card', 'right_card', 'housing_reader', 'card_head', 'card_reader', 'card_stand'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Card slip across the read head"
+    },
+    {
+      "task_id": "tac_06_bimanual_zipper",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_06_bimanual_zipper]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['pouch', 'slider', 'tape_a', 'tape_b', 'zip_l_0', 'zip_l_1', 'zip_l_10', 'zip_l_11', 'zip_l_12', 'zip_l_13', 'zip_l_2', 'zip_l_3', 'zip_l_4', 'zip_l_5', 'zip_l_6', 'zip_l_7', 'zip_l_8', 'zip_l_9', 'zip_r_0', 'zip_r_1', 'zip_r_10', 'zip_r_11', 'zip_r_12', 'zip_r_13', 'zip_r_2', 'zip_r_3', 'zip_r_4', 'zip_r_5', 'zip_r_6', 'zip_r_7', 'zip_r_8', 'zip_r_9']",
+        "['jaw_load'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Slider and pouch coupling beyond jaw load"
+    },
+    {
+      "task_id": "tac_07_bimanual_damped_box",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_07_bimanual_damped_box]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['base', 'lid']",
+        "['lid_support', 'base_support'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Lid damping beyond tray and table support"
+    },
+    {
+      "task_id": "tac_08_bimanual_bottle_cap",
+      "suite": "Sim",
+      "entry": "strict_no_measurements",
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_08_bimanual_bottle_cap]",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "receivers": [
+        "mic"
+      ],
+      "microphone_model": "empirical_reference",
+      "entry_status": "rejected",
+      "diagnostics": [
+        "['cap', 'jar']",
+        "['right_grasp', 'cap_table'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "required": "Closure torque and thread losses"
+    }
+  ]
+}

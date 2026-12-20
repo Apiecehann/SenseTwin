@@ -81,6 +81,20 @@ def _asset(scene, member):
 
 def eligible(cfg, *, required=False):
     """Missing declarations can disable auto. Broken assets always fail."""
+    if required and not cfg.sensors.audio_entries():
+        _place_receivers(cfg)
+    return _validate(cfg, required)
+
+
+def _place_receivers(cfg):
+    from .audio_motion.rigid_cuboids import install_rig
+
+    table = getattr(cfg.scene, "table", None)
+    if getattr(getattr(table, "spawn", None), "size", None):
+        install_rig(cfg)
+
+
+def _validate(cfg, required):
     gaps = capability_gaps(cfg)
     if gaps:
         if required:
@@ -150,7 +164,7 @@ def _verify_block(path, member):
 def rigid_observer(env):
     from .audio_motion.acceptance_audio import AcceptanceAudioObserver
 
-    eligible(env.cfg, required=True)
+    _validate(env.cfg, required=True)
     contacts = env.cfg.sensors.automatic_contacts
     if not getattr(contacts, "capture_substeps", False):
         raise ValueError("measured PBR requires substep point capture")

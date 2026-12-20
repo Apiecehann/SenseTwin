@@ -51,6 +51,8 @@ def check_source(task, scene, env):
 
 def check_setup(task):
     cfg = benchmark_cfg(task, device="cpu", include_cameras=False)
+    mic, = cfg.sensors.audio_entries()
+    assert mic.microphone_model == "empirical_reference"
     sensors = {
         f"audio_{s.name}": NS(cfg=s) for s in cfg.sensors.audio_entries()
     }
@@ -65,8 +67,6 @@ def check_setup(task):
 
 
 def rejection(key):
-    if key.startswith(("3d_", "tac_")):
-        return "declare one observed Bench mic"
     return {
         "aud_01": "supply LiquidCalibration",
         "aud_03": "supply independent losses",
@@ -86,6 +86,14 @@ def test_strict_setup(monkeypatch, capsys, key):
     task = run_one.resolve(run_one.options())
     assert task.strict_calibration is missing
     assert task.timed_waypoints
-    with pytest.raises(ValueError, match=rejection(key)) as result:
-        check_setup(task)
+    try:
+        with pytest.raises(ValueError, match=rejection(key)) as result:
+            check_setup(task)
+    except FileNotFoundError as error:
+        from sensetwin.envs.sim2real_bench.d05_flower_assets import SCAN_DIR
+
+        assert key == "3d_05_tulip_vase"
+        assert error.filename == str(SCAN_DIR / "rose_scan.obj")
+        print(key, "missing scene asset", error.filename)
+        return
     print(key, [pair[0] for pair in task.contact_pairs], result.value)

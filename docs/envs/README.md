@@ -181,14 +181,18 @@ The [Bench preview](sim2real_bench/README.md#online-preview-audio) supplies its 
 
 ### Rigid contact audio
 
+When collection explicitly requests measured audio and the scene has no receivers, a horizontal kit work surface anchors the existing stereo rig with the empirical_reference microphone model. Declared receivers take precedence. Automatic selection still uses the original scene declarations. Receiver placement supplies no evidence for source eligibility.
+
 `rigid_audio.py` owns the shared capability check for collection, evaluation, online sensing and recorded observations. The observer models a fixed table, a specimen and support, and the Panda hand and fingers. The automatic contact configuration can bind two scene cuboids in specimen and support order to named SI materials. The scene supplies dimensions, mass, mobility, prim labels and contact friction. The observer checks density consistency and rejects extra colliders. The legacy matched USD pair retains its original diagnostic presets. A matched asset establishes model applicability, not independent physical calibration.
 
 ```mermaid
 flowchart LR
-    CFG[Scene declarations] --> ASSET[Check matched USD meshes and mass]
+    REQ[Explicit collection] --> RIG[Keep declared receivers or place kit stereo rig]
+    RIG --> CFG[Scene declarations]
+    CFG --> ASSET[Check matched USD meshes and mass]
     CFG --> BOX[Check cuboid geometry, mass and SI material]
-    BOX --> RIG[Use declared receivers or install kit stereo rig]
-    RIG --> LIVE
+    BOX --> AUTO[Ensure cuboid rig for automatic selection]
+    AUTO --> LIVE
     ASSET --> LIVE[Probe recorder labels and robot colliders in one world]
     LIVE --> OBS[Bind member and microphone poses]
     OBS --> AUDIO[Measured contact audio]

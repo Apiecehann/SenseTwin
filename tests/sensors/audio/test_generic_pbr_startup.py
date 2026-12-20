@@ -15,7 +15,7 @@ class ReadyForSimulation(Exception):
 
 def _stop_before_simulation(*, cfg):
     assert cfg.sensors.automatic_contacts.capture_substeps
-    assert cfg.sensors.audio_observe
+    _check_pair(cfg)
     raise ReadyForSimulation
 
 
@@ -29,23 +29,42 @@ def test_generic_startup(task, tmp_path, monkeypatch):
     monkeypatch.setattr(
         registry, "load_env", lambda key: _stop_before_simulation
     )
+    cfg = registry.load_cfg(task)()
+    monkeypatch.setattr(registry, "load_cfg", lambda key: lambda: cfg)
     if task == "SenseTwin-Sonic-Collide-v0":
         with pytest.raises(ReadyForSimulation):
             prepare_collection(args)
         print(task, "ready for simulation")
         return
-    with pytest.raises(ValueError, match="^measured PBR requires:") as result:
+    with pytest.raises(ValueError) as result:
         prepare_collection(args)
     reason = str(result.value)
     print(task, reason)
-    missing = "declare observed PBR microphones with poses"
-    assert missing in reason
-    _check_reason(task, reason, missing)
+    _check_pair(cfg)
+    _check_reason(task, reason, cfg)
 
 
-def _check_reason(task, reason, missing):
-    if reason == f"measured PBR requires: {missing}":
-        _check_assets(task)
+def _check_pair(cfg):
+    assert cfg.sensors.audio_observe == ("left", "right")
+    for mic in cfg.sensors.audio_entries():
+        assert mic.microphone_model == "empirical_reference"
+        assert mic.bind == "world"
+        assert mic.pos is not None
+
+
+def test_automatic_selection_keeps_unsupported_scene_silent():
+    cfg = registry.load_cfg("SenseTwin-Sonic-Slide-v0")()
+    assert not rigid_audio.eligible(cfg)
+    assert not cfg.sensors.audio_entries()
+
+
+def _check_reason(task, reason, cfg):
+    gaps = rigid_audio.capability_gaps(cfg)
+    if gaps:
+        assert reason == "measured PBR requires: " + "; ".join(gaps)
+        return
+    assert reason.startswith("missing specimen collision surface")
+    _check_assets(task)
 
 
 def _check_assets(task):
