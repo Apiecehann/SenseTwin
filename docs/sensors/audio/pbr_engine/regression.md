@@ -226,3 +226,18 @@ main(reference=old)
 `python -m tests.sensors.pbr_engine.test_micro_opening` measured the isolated two-port patch over eight samples. Median time per substep across five sets of 500 CPU trials was 28.2 µs for the exact gap and 238 µs when fitting the gap within measured uncertainty.
 
 The [rim-support fixture](../../../../tests/sensors/pbr_engine/test_support_footprint.py) took 270 ms per 100 ms plate render at both 10³ and 10⁸ N/m. For each stiffness, create a fresh reference renderer and observation, warm one render, then take the median of five sets of five stream-window calls on that observation. This includes the entire reference render with CUDA radiation. Neither isolated fixture establishes the incremental cost of adding a support or micro-opening to Collide.
+
+## A05 timing
+
+Run `python -m tests.envs.benchmark_a05 OUTPUT solve` with the [seed 42 interval fixture](../../../../tests/envs/a05_interval.py) installed. Use separate processes with `off`, `on` and `camera` in place of `solve` for the scripted prefix. Compare the first observation and subsequent control steps separately. Keep deep verification outside the online budget.
+
+```mermaid
+flowchart LR
+    A[Prescribed trajectory] --> B[Restore separate sessions]
+    B --> C[Compare pressure at both block sizes]
+    D[Settled Bench script] --> E[Control and physics]
+    E --> F[Optional live microphone observation]
+    F --> G[Freeze recording]
+    G --> H[Independent development replay]
+    E --> I[Separate camera run]
+```
