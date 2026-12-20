@@ -417,3 +417,8 @@ Same-run `collect.py --audio-renderer pbr` uses the equivalent capture lifecycle
 ## Failure modes
 
 A quiet interval before excitation contributes silence. Missing evidence, unsupported scene geometry and gaps in capture fail explicitly.
+
+## Empirical listening diagnostics
+
+- [Impact listening](impact_listening.md)
+- [Slide listening](slide_listening.md)
