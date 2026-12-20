@@ -8,13 +8,13 @@ import pytest
 from sensetwin.envs.sim2real_bench.aud03_adapter import FillDrive
 from sensetwin.envs.sim2real_bench.aud03_adapter import replay_fill
 from sensetwin.envs.sim2real_bench.empirical_a03 import (
-    Impact, TIN, factory, impact,
+    Impact, RollingHistory, TIN, factory, impact,
 )
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE, SR,
 )
 from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
-    SandStream, ShearStream, TinStream,
+    DiagnosticStream, SandStream, ShearStream, TinStream,
 )
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH
 from tests.envs.test_a03_evidence import extract, inventory, summary
@@ -126,3 +126,37 @@ def test_shear_suppresses_low_modes_and_preserves_beads():
     assert power[:400].sum() < .005 * power.sum()
     assert np.linalg.norm(sand[SR // 8:]) > .4 * np.linalg.norm(sand)
     assert not sand[round(.46 * SR):].any()
+
+
+@pytest.mark.parametrize("growth,height,expected", [
+    (.2, .006, True), (0, .006, False), (.2, .10, False),
+])
+def test_tabletop_drift(growth, height, expected):
+    history = RollingHistory()
+    model = inventory()
+    groups = model.bind()
+    _, bead = extract(summary())
+    vectors = np.array(bead.vectors)
+    vectors[0, 2] = height
+    vectors[4] = 0.
+    for tick in range(21):
+        vectors[5, 0] = 5 + growth * tick
+        p = replace(bead, vectors=vectors, sequence=tick, duration=.01)
+        assert not history.suspect(p, model, groups)
+    vectors[1] = (1, 0, 0)
+    assert history.suspect(p, model, groups) == expected
+    assert not history.suspect(replace(p, sequence=23), model, groups)
+
+
+def test_exclusions_preserve_later_strikes():
+    model = factory(None)
+    _, bead = map(_drive, extract(summary()))
+    groups = {0: [Impact("a", bead, True)],
+              SR // 2: [Impact("b", bead)]}
+    args = model.references, model.target, 31, TIN
+    x, events = DiagnosticStream(*args).render(SR, groups)
+    original, _ = ShearStream(*args).render(SR, groups)
+    assert len(events) == 1
+    assert not x[:SR // 2].any()
+    assert original[:SR // 2].any()
+    np.testing.assert_array_equal(x[SR // 2:], original[SR // 2:])

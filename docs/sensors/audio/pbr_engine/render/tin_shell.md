@@ -6,6 +6,8 @@
 flowchart LR
     Geometry[Shell mass, dimensions and material estimate] --> Modes[Wall bending, end plate and trapped air]
     Fill[Fill mass and contact regime] --> Modes
+    Selection[Optional diagnostic exclusions] --> Events
+    Events -->|Excluded bead| Draw[Advance strike randomness without radiation]
     Impact[Admitted contact work] --> Events[Resolved strikes and pooled grain work]
     Events --> Bed[Shared settling power]
     Bed --> Friction[Continuous friction pressure]

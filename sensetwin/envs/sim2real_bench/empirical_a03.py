@@ -1,7 +1,8 @@
 """Opt-in A03 normal impacts. All acoustic priors await calibration."""
 
-from dataclasses import dataclass
-from math import ceil, dist
+from collections import defaultdict, deque
+from dataclasses import dataclass, replace
+from math import ceil, dist, hypot
 
 import numpy as np
 
@@ -11,7 +12,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
 )
 
 from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
-    SandStream, ShearStream, Tin, TinStream,
+    DiagnosticStream, SandStream, ShearStream, Tin, TinStream,
 )
 
 from .aud03_acoustics import Calibration, Mixer, Response
@@ -23,7 +24,8 @@ LEGACY = "empirical:a03:normal:v1"
 SHOWERS = "empirical:a03:tin:v2"
 ROLLING = "empirical:a03:tin:v3"
 VERSION = "empirical:a03:tin:v4"
-EMPIRICAL = (LEGACY, SHOWERS, ROLLING, VERSION)
+DIAGNOSTIC = "empirical:a03:tin:v5"
+EMPIRICAL = (LEGACY, SHOWERS, ROLLING, VERSION, DIAGNOSTIC)
 GRAIN = .00010
 SHELL_KG = .060
 TIN = Tin(RADIUS, HEIGHT, HEIGHT - FLOOR - LID, SHELL_KG, LOAD,
@@ -62,10 +64,20 @@ def factory(ctx):
                      (*grain, *bead), (response,), None)
 
 
+def diagnostic_factory(ctx):
+    """Opt-in listening comparison with suspected rolling drift excluded."""
+    base = factory(ctx)
+    refs = tuple(replace(r, recording=DIAGNOSTIC) for r in base.references)
+    path, = base.paths
+    return replace(base, reference=DIAGNOSTIC, references=refs,
+                   paths=(replace(path, recording=DIAGNOSTIC),))
+
+
 @dataclass(frozen=True)
 class Impact:
     identity: str
     drive: Drive
+    excluded: bool = False
 
     def drives(self):
         return (self.drive,)
@@ -104,7 +116,56 @@ def impact(point, model, groups, radius):
     return Drive("bead", work, speed, fill.radius)
 
 
+def _level(point, first_group):
+    sign = 1 if first_group < 0 else -1
+    p, n, _, _, v = point.vectors[:5]
+    return all((abs(p[2] - FLOOR) < .0005, sign * n[2] > .999,
+                hypot(*n[:2]) < .001, hypot(*v) < .002))
+
+
+def _growth(history, point):
+    if len(history) < 2:
+        return False
+    start, slow, high = history[0]
+    last, fast, low = history[-1]
+    span = (last - start) * point.duration
+    # Allow at least 20 um for fluctuations in the support point.
+    drop = max(high - low, .00002)
+    return all((last >= point.sequence - 1, span >= .19,
+                fast > 1.25 * slow, fast**2 - slow**2 > 2 * 9.81 * drop))
+
+
+class RollingHistory:
+    def __init__(self):
+        self.support = defaultdict(deque)
+
+    def suspect(self, point, model, groups):
+        a = model.owners[point.shape0]
+        b = model.owners[point.shape1]
+        if max(groups[a], groups[b]) != 2:
+            return False
+        history = self.support[min(a, b), max(a, b)]
+        if _level(point, groups[a]):
+            self._record(history, point)
+            return False
+        return all((abs(point.vectors[1][2]) < .01, _growth(history, point)))
+
+    def _record(self, history, point):
+        if history and history[-1][0] != point.sequence - 1:
+            history.clear()
+        speed = FILLS[2].radius * hypot(*point.vectors[5][:2])
+        history.append((point.sequence, speed, point.vectors[0][2]))
+        while (point.sequence - history[0][0]) * point.duration > .2:
+            history.popleft()
+
+
 def _stream(reference):
+    if reference == DIAGNOSTIC:
+        return DiagnosticStream
+    return _archived_stream(reference)
+
+
+def _archived_stream(reference):
     if reference == VERSION:
         return ShearStream
     return SandStream if reference == ROLLING else TinStream
@@ -113,6 +174,7 @@ def _stream(reference):
 class ImpactMixer(Mixer):
     def __init__(self, model, calibration):
         super().__init__(model, calibration)
+        self.history = RollingHistory()
         if calibration.reference != LEGACY:
             stream = _stream(calibration.reference)
             self.channels[0].source = stream(
@@ -126,6 +188,8 @@ class ImpactMixer(Mixer):
                 "fill transfer outside control interval")
         drive = impact(point, self.model, self.groups,
                        self.calibration.grain_radius_m)
+        excluded = self.calibration.reference == DIAGNOSTIC and (
+            self.history.suspect(point, self.model, self.groups))
         if drive is not None:
-            row = Impact(point.identity, drive)
+            row = Impact(point.identity, drive, excluded)
             self.channels[0].schedule(point, row)

@@ -53,7 +53,10 @@ flowchart LR
     Solve[Verified fill to shell points] --> Loss[Closing impact estimate]
     Solve --> Evidence[Empirical replay]
     Mass[Fill and shell masses] --> Loss
-    Loss --> Events[Resolved strikes and distributed sand motion]
+    Loss --> Select[Preview selection]
+    Solve --> Support[Recent bead support and rolling history]
+    Support -->|Diagnostic only| Select
+    Select --> Events[Resolved strikes and distributed sand motion]
     Priors[Assumed grain size, yield and pulse statistics] --> Events
     Events -->|Beads| Shell[Loaded tin modes]
     Events -->|Sand| Bed[Continuous friction driven by parcel work]
@@ -67,3 +70,5 @@ flowchart LR
 For each closing contact the preview budgets at most the normal midpoint work, net dissipative wrench work and loss of relative normal kinetic energy in a two-body translation model. This approximation ignores rotational inertia and simultaneous constraint coupling. It suppresses slow support contacts. The sand preview pools closing work over time to drive one continuous friction sound. Its low assumed radiation efficiency represents losses inside the bed. It cannot resolve individual grain trajectories or sustained slip without closing impacts. The path uses the farthest distance in the source region to avoid early arrivals. The preview supplies the [empirical tin renderer](../../sensors/audio/pbr_engine/render/tin_shell.md) with shell dimensions, a steel sheet estimate, fill mass and impact statistics. Acoustic yield, damping and transmission remain assumptions. Earlier direct pulse archives retain their original replay model. Real recordings and independently measured dissipation are needed to test the predictions.
 
 The solver uses 27 rigid parcels of about 8.16 mm diameter for a 20 g sand load. The current acoustic preview assumes equivalent spherical grains of diameter 0.20 mm at the same density, about 1.84 million grains. This size is an empirical texture target. The previous 0.50 mm acoustic prior remains available through archive replay.
+
+The separate `empirical_a03:diagnostic_factory` isolates suspected tabletop drift for listening comparisons. It flags wall strikes after sustained low-slip rolling on a level floor at tabletop height when the bead gains speed well beyond what the small observed drop alone could supply. The [tin renderer](../../sensors/audio/pbr_engine/render/tin_shell.md) receives this selection alongside the original drive. The archive retains every solved point. Relative motion cannot rule out external work or hidden particle contacts, so this comparison can omit real impacts. Use the ordinary preview for the complete fill contribution. Neither preview voices gripper contact.

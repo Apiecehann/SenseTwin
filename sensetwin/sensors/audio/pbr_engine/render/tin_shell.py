@@ -220,3 +220,29 @@ class ShearStream(SandStream):
         self.power = self.power[samples:]
         dominant = np.where(abs(sand) > abs(bead), sand, bead)
         return np.copysign(np.hypot(sand, bead), dominant)
+
+
+def _selection(rows):
+    # Match ParticleStream ordering of resolved strikes before pooled sand.
+    for row in sorted(rows, key=lambda item: item.identity):
+        if row.drive.process == "bead":
+            yield row.excluded
+
+
+class DiagnosticStream(ShearStream):
+    """A03 comparison with one selection per resolved bead drive."""
+
+    def render(self, samples, groups):
+        self.selection = iter([
+            flag for _, rows in sorted(groups.items())
+            for flag in _selection(rows)
+        ])
+        return super().render(samples, groups)
+
+    def _schedule(self, item, sample, events):
+        name, spec, _ = item
+        if name == "bead" and next(self.selection):
+            self.rng.choice(spec.marks)
+            _response(self.tin, False, self.rng)
+            return
+        super()._schedule(item, sample, events)
