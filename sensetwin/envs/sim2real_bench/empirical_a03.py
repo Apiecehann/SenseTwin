@@ -11,7 +11,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
 )
 
 from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
-    SandStream, Tin, TinStream,
+    SandStream, ShearStream, Tin, TinStream,
 )
 
 from .aud03_acoustics import Calibration, Mixer, Response
@@ -21,8 +21,9 @@ from .strict_recording import MIC, SR, WIDTH
 
 LEGACY = "empirical:a03:normal:v1"
 SHOWERS = "empirical:a03:tin:v2"
-VERSION = "empirical:a03:tin:v3"
-EMPIRICAL = (LEGACY, SHOWERS, VERSION)
+ROLLING = "empirical:a03:tin:v3"
+VERSION = "empirical:a03:tin:v4"
+EMPIRICAL = (LEGACY, SHOWERS, ROLLING, VERSION)
 GRAIN = .00010
 SHELL_KG = .060
 TIN = Tin(RADIUS, HEIGHT, HEIGHT - FLOOR - LID, SHELL_KG, LOAD,
@@ -53,7 +54,7 @@ def factory(ctx):
         VERSION, center, coverage, MIC, SR,
         (0.,) * delay + (.25 / distance,),
     )
-    grain = _priors("grain", GRAIN, 2e-7, 2e-5,
+    grain = _priors("grain", GRAIN, 2e-7, 6e-7,
                     (Mark(SR / 6, 6), Mark(SR / 5, 5)))
     bead = _priors("bead", FILLS[2].radius, .002, 5e-5,
                    (Mark(SR / 13, 13), Mark(SR / 9, 9)))
@@ -104,7 +105,9 @@ def impact(point, model, groups, radius):
 
 
 def _stream(reference):
-    return SandStream if reference == VERSION else TinStream
+    if reference == VERSION:
+        return ShearStream
+    return SandStream if reference == ROLLING else TinStream
 
 
 class ImpactMixer(Mixer):

@@ -164,6 +164,59 @@ class SandStream(TinStream):
             _response(self.tin, True, self.rng)
             _contact(mark, True, self.rng)
         emitted = spec.efficiency * work
-        pulse = _bed(self.tin, self.diameter, self.bed_rng)
         events.append(Event(sample, name, spec.marks[0].hz, emitted))
-        self._queue(sample - self.cursor, pulse, emitted)
+        self._grain(sample - self.cursor, emitted)
+
+    def _grain(self, offset, emitted):
+        pulse = _bed(self.tin, self.diameter, self.bed_rng)
+        self._queue(offset, pulse, emitted)
+
+
+def _settling():
+    time = np.arange(round(.46 * SR)) / SR
+    # Empirical transit and settling times of the moving bed.
+    taper = np.minimum(1, (.46 - time) / .08)
+    return (time * np.exp(-time / .089) * taper) ** 2
+
+
+_SETTLING = _settling()
+
+
+class ShearStream(SandStream):
+    """One continuous carrier, with power supplied by closed contacts."""
+
+    def __init__(self, references, target, seed, tin):
+        super().__init__(references, target, seed, tin)
+        # Assumed sliding speed in m/s divided by grain spacing.
+        cutoff = np.clip(.92 / self.diameter, 2400, 7500)
+        self.band = butter(3, (1450, cutoff), 'bandpass',
+                           fs=SR, output='sos')
+        self.state = np.zeros((len(self.band), 2))
+        self.texture = np.empty(0)
+        self.power = np.empty(0)
+
+    def _extend(self, stop):
+        if stop <= len(self.texture):
+            return
+        size = stop - len(self.texture)
+        noise = self.bed_rng.standard_normal(size)
+        part, self.state = sosfilt(self.band, noise, zi=self.state)
+        self.texture = np.concatenate((self.texture, part))
+        self.power = np.pad(self.power, (0, size))
+
+    def _grain(self, offset, emitted):
+        stop = offset + len(_SETTLING)
+        self._extend(stop)
+        region = slice(offset, stop)
+        budget = emitted * SR * AIR_IMPEDANCE / (4 * pi)
+        weight = np.sum(_SETTLING * self.texture[region] ** 2)
+        self.power[region] += _SETTLING * (budget / weight)
+
+    def _mix(self, samples):
+        bead = super()._mix(samples)
+        self._extend(samples)
+        sand = self.texture[:samples] * np.sqrt(self.power[:samples])
+        self.texture = self.texture[samples:]
+        self.power = self.power[samples:]
+        dominant = np.where(abs(sand) > abs(bead), sand, bead)
+        return np.copysign(np.hypot(sand, bead), dominant)

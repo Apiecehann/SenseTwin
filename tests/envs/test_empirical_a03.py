@@ -14,7 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE, SR,
 )
 from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
-    SandStream, TinStream,
+    SandStream, ShearStream, TinStream,
 )
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH
 from tests.envs.test_a03_evidence import extract, inventory, summary
@@ -83,7 +83,7 @@ def _overlap(width, stream=TinStream):
     return np.r_[first, tail], events
 
 
-@pytest.mark.parametrize("stream", [TinStream, SandStream])
+@pytest.mark.parametrize("stream", [TinStream, SandStream, ShearStream])
 def test_overlap_budget_and_decay(stream):
     x, events = _overlap(WIDTH, stream)
     assert {e.process for e in events} == {"bead", "grain"}
@@ -116,3 +116,13 @@ def test_distributed_sand_keeps_later_beads():
     assert np.linalg.norm(new[SR // 12:]) > .15 * np.linalg.norm(new)
     assert abs(new).max() < abs(old).max()
     assert not new[SR // 4:].any()
+
+
+def test_shear_suppresses_low_modes_and_preserves_beads():
+    sand, bead = _sand_then_bead(ShearStream)
+    _, original = _sand_then_bead(TinStream)
+    np.testing.assert_array_equal(bead, original)
+    power = abs(np.fft.rfft(sand)) ** 2
+    assert power[:400].sum() < .005 * power.sum()
+    assert np.linalg.norm(sand[SR // 8:]) > .4 * np.linalg.norm(sand)
+    assert not sand[round(.46 * SR):].any()
