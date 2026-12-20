@@ -240,31 +240,31 @@ def _flush_tail(session, writer, last, expected) -> None:
 def _iter_applied(reader, manifest, sinks):
     from sensetwin.learning.visualization.observation_reader import (
         open_observation_artifact)
-    if not _value(manifest, "path"):
-        window = _value(manifest, "window")
-        with open_observation_artifact(
-                _value(manifest, "observation_path"), **window) as opened:
-            yield from opened.iter_windows()
-        return
     from sensetwin.sensors.audio.automatic_contact_apply import (
         StreamingApplyTransformer)
     from .replay_intervals import applied_intervals
     window = _value(manifest, "window")
     with open_observation_artifact(
             _value(manifest, "observation_path"), **window) as observation:
+        if not _value(manifest, "path"):
+            yield from observation.iter_windows()
+            return
         if hasattr(reader, "iter_batches"):
-            yield from applied_intervals(
-                reader, observation, sinks, _replay_batches(reader, manifest))
+            batches = _replay_batches(reader, manifest, observation)
+            yield from applied_intervals(reader, observation, sinks, batches)
             return
         transformer = StreamingApplyTransformer(observation, reader, *sinks)
         yield from transformer.iter_windows()
 
 
-def _replay_batches(reader, manifest):
+def _replay_batches(reader, manifest, observation):
     if not hasattr(reader, "replay_batches"):
         return reader.iter_batches()
-    return reader.replay_batches(
-        _value(manifest, "n_samples"), _value(manifest, "sample_rate"))
+    if isinstance(manifest, dict):
+        return reader.replay_batches(
+            manifest.get("n_samples", observation.n_samples),
+            manifest.get("sample_rate", observation.sample_rate))
+    return reader.replay_batches(manifest.n_samples, manifest.sample_rate)
 
 
 def _sinks(manifest):
