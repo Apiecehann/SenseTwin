@@ -191,14 +191,14 @@ Streaming application clips each validated friction interval at the observation 
 
 The current summary reader accepts v6 automatic contacts and, when recorded, v2 solved substeps. Both require complete sliding, rolling and spin work and motion evidence. These formats alone lack the point measurements required for strict replay.
 
-Submit aligned sources to the [PBR engine](pbr_engine/README.md#contact-synthesis). Online observations and training use causal Log-Mel from physical pressure. Replay and export use the same synthesis contract. Missing required PBR inputs or render failure must surface explicitly. Neither WorldSonus nor generated noise substitutes for a failed render.
+Submit aligned sources to the [PBR engine](pbr_engine/README.md#contact-synthesis). Online observations and training use causal Log-Mel from digitized microphone samples. Replay and export use the same synthesis contract. Missing required PBR inputs or render failure must surface explicitly. Neither WorldSonus nor generated noise substitutes for a failed render.
 
 ```mermaid
 flowchart LR
     S[Solved contacts] --> J[Evidence join]
     I[Impact events] --> J
     D[Recorded contacts] --> J
-    J --> P[PBR] --> M[Causal Log-Mel]
+    J --> P[PBR] -->|Pa| A[Acquisition] --> M[Causal Log-Mel]
     P --> W[Listener audio]
     J --> T[Coverage diagnostics]
 ```
@@ -227,7 +227,7 @@ flowchart LR
     APPLY --> PBR["Measured point solver"]
     PBR --> WAV["audio/rendered.wav"]
     PBR --> MP4["video_pbr.mp4"]
-    PBR --> DATA["causal Log-Mel observations"]
+    PBR -->|Pa| ADC[Microphone acquisition] --> DATA["causal Log-Mel observations"]
     click ENTRIES href="#contracts"
     click RESOLVE href="#contracts"
     click OBSDATA href="pbr_engine/core/README.md"
@@ -292,7 +292,7 @@ flowchart LR
 | Optional device-resident vibration/audio source simulation; no ring or Log-Mel | `sensetwin/sim/audio/` |
 | Device-resident source-frame ring and Log-Mel sampling; no excitation or spectrum synthesis | `sampler.py` |
 | Device-only tensor access and placed-microphone pose resolution; no host tensor reads | `device.py`, `pose_device.py` |
-| Microphone state, diagnostic traces and pressure-derived features | `audio_sensor.py`, `audio_diagnostics.py`, `online_pbr.py` |
+| Microphone state, diagnostic traces and pressure-derived features | `audio_sensor.py`, `audio_diagnostics.py`, `online_pbr.py`, `online_stage.py`, `audio_entry.py` |
 | Offline physical acoustic synthesis and listener evaluation | `pbr_engine/` |
 | Newton contact-to-PBR adaptation: legacy measured-preload bridge and automatic-contact runtime/producer | `newton_contact.py`, `automatic_contact_*.py` |
 | Automatic-contact public records and their shared value validation | `automatic_contact_model.py`, `automatic_contact_model_validation.py` |
@@ -331,9 +331,9 @@ flowchart LR
     Evidence[Measured batch and poses] --> Trial[Trial clock, detector, tracks and sinks]
     Live[Accepted state] --> Trial
     Trial --> Render[Trial render]
-    Render --> Mel[All microphone features]
+    Render -->|Pa| Acquire[Filter and digitize] --> Mel[All microphone features]
     Mel -->|publish together| Live
-    Trial & Render & Mel -->|failure| Drop[Discard trial]
+    Trial & Render & Acquire & Mel -->|failure| Drop[Discard trial]
 ```
 
 **Source simulation is optional and pre-step.** `AudioSourceSimulator.update` runs only when a caller requests source telemetry. It does not run implicitly from physics, alter environment/policy/recording behavior, or create a second sensor observation. Its latest frame remains valid until the next update or reset; the [source contract](../../sim/audio/README.md) defines that lifetime.
@@ -448,7 +448,7 @@ Each session retains filter tails and independent noise streams derived from the
 
 ### Integration target
 
-The current online point and strict Bench paths can feed pressure directly to Log-Mel. Other renderers already deliver normalized samples. The following approved contract replaces that ambiguity when each path migrates.
+Automatic online audio uses the episode seed and declaration order to initialize independent channel noise streams. The feature session requires unclipped pressure in pascals. It rejects renderers that supply delivery samples or leave their output units unspecified. The point solver supplies summed pressure without arrival directions, so this path accepts only omnidirectional models. Each interval advances the acquisition filters, noise generators and feature history together. A failed publication discards the interval, and repeated reads reuse the committed pressure and features. Reset reconstructs the measurement state. The following diagram also shows the target contract for renderers with individual arrivals.
 
 ```mermaid
 flowchart LR

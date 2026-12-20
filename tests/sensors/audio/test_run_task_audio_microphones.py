@@ -69,8 +69,10 @@ def test_audio_entries_define_specs_and_runtime_poses_keep_order(
     env.cfg.sensors.entries = (
         SimpleNamespace(kind="camera", name="scene"),
         SensorCfg(name="rear", kind="audio", role="observe", renderer="pbr",
+                  microphone_model="empirical_reference",
                   bind="world", pos=(1., 2., 3.), rot=(0., 0., 0., 1.)),
         SensorCfg(name="front", kind="audio", role="observe", renderer="pbr",
+                  microphone_model="empirical_reference",
                   bind="world", pos=(4., 5., 6.),
                   rot=(0., 0., np.sqrt(0.5), np.sqrt(0.5))),
     )

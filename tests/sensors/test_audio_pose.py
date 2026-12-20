@@ -173,7 +173,8 @@ def test_multiple_microphones_keep_independent_poses(make_sensor):
     second = make_sensor(name="right", pos=(-0.1, 0, 0))
     np.testing.assert_allclose(first.pose_w()[0, :3], (0.1, 0, 0))
     np.testing.assert_allclose(second.pose_w()[0, :3], (-0.1, 0, 0))
-    entry = SensorCfg(name="mic", kind="audio", bind="Robot", pos=(1, 2, 3))
+    entry = SensorCfg(name="mic", kind="audio", bind="Robot",
+                      microphone_model="empirical_reference", pos=(1, 2, 3))
     built = AudioKind().build(entry)
     assert built.pos == (1.0, 2.0, 3.0)
     assert {"bind", "pos", "rot"} <= set(AUDIO_FIELDS)

@@ -34,6 +34,8 @@ class Observer:
 
 
 class Renderer:
+    exposes_pressure_pa = True
+
     def render_stream_window(self, obs):
         assert obs.group_auto_measured
         return np.array([np.ones(obs.n_samples), np.zeros(obs.n_samples)]), {}
@@ -54,7 +56,7 @@ def test_stream():
     assert len(patches) == 4
     assert client.session.position == 960
     assert patches[2].max() > -8.0
-    assert patches[3].max() == -8.0
+    assert -8.0 < patches[3].max() < patches[2].max()
     with pytest.raises(ValueError, match="nonconsecutive"):
         client.advance(batch(3))
 

@@ -38,7 +38,7 @@ flowchart TB
 
 ## Contracts
 
-**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code. The approved stage-3 audio extension keeps `kind: audio` and adds `bind`, `pos`, `rot` and `renderer`; multiple named instances represent multiple microphones, and `worldsonus` / `pbr` select offline strategies rather than sensor kinds.
+**A sensor is a statement, not an inheritance.** An entry names a kind, a name and the fields its kind declares; a field belonging to another kind is refused by name. Nothing in the tier is a calibration a task inherits — the two camera mounts, both tactile pads and the audio policy are measured data in a shipped preset, a sheet or `assets/` — so resizing a pad or moving a camera is an edit to a statement rather than to code. Each audio entry represents a placed microphone with its own [measurement settings](#target-microphone-configuration).
 
 **The audio tier publishes listener telemetry as well as the online patch.** The runtime records true world microphone poses. Offline PBR receives `MicrophoneSpec`, `MicrophonePose` and `MicrophoneFrame` through `CausalSceneObservation` and returns `(n_mics, n_samples)` from `render_spatial_48k`. Sonic Collide declares ordered world-frame `left` and `right` audio entries with the PBR strategy; its acoustic observer derives microphone specifications and frames from those scene entries and resolved runtime poses. The [audio tier](audio/README.md#audio-renderer-strategies) owns entry resolution and recording; [core](audio/pbr_engine/core/microphone.md) owns the observation contract and [render](audio/pbr_engine/render/README.md) owns direct listener evaluation. The online Log-Mel algorithm is unchanged, and PBR sidecars do not become dataset audio.
 
@@ -79,7 +79,7 @@ A kind no registry entry carries is refused with the list of kinds that do exist
 
 ## Target microphone configuration
 
-Today the [microphone contract](audio/pbr_engine/core/microphone.md) describes named instances and their poses. The approved upgrade adds a shared microphone model library owned by sensors. Both collection paths resolve models here.
+Each audio declaration names a microphone model and may override its measurement settings. The shipped rigs select the empirical reference. The [microphone contract](audio/pbr_engine/core/microphone.md) defines the ordered identity and pose that accompany each measurement.
 
 ```mermaid
 flowchart LR

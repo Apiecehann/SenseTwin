@@ -8,6 +8,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .acquisition import Acquisition
+from .audio_entry import measurement_model, require_omni
+from .microphone_models import resolve_microphone
 from .automatic_contact_apply import StreamingApplyTransformer
 from .automatic_contact_stream import ContactWindow
 from .online_stage import accept_step, publish_patches, trial_step
@@ -58,10 +61,10 @@ class CausalMel:
         down = (right - x) / (right - center)
         self.bank = np.maximum(0, np.minimum(up, down))
 
-    def push(self, pressure):
-        if not np.isfinite(pressure).all():
-            raise ValueError("non-finite PBR pressure")
-        data = np.concatenate((self.history, pressure))
+    def push(self, samples):
+        if not np.isfinite(samples).all():
+            raise ValueError("non-finite microphone samples")
+        data = np.concatenate((self.history, samples))
         if data.size < FFT:
             self.history = data
             return self.patch.copy()
@@ -74,9 +77,9 @@ class CausalMel:
         return self.patch.copy()
 
 
-def feature_patches(features, pressure):
+def feature_patches(features, samples):
     return tuple(mel.push(channel) for mel, channel in zip(
-        features, pressure, strict=True))
+        features, samples, strict=True))
 
 
 class IntervalCounts:
@@ -96,11 +99,19 @@ class IntervalCounts:
 class FeatureIntervals(IntervalCounts):
     """Stage a control interval until all pressure features are ready."""
 
-    def __init__(self, reader, shapes, renderer):
+    def __init__(self, reader, shapes, renderer, *, models=None, seed=0):
         self.index = -1
         self._pressure = None
         self.features = tuple(CausalMel(*shape) for shape in shapes)
-        self.session = feature_session(renderer, len(self.features))
+        count = len(self.features)
+        self.session = feature_session(renderer, count)
+        if models is None:
+            models = (resolve_microphone("empirical_reference"),) * count
+        self.models = tuple(map(require_omni, models))
+        if len(self.models) != count:
+            raise ValueError("inconsistent microphone model count")
+        self.acquisition = Acquisition(self.models, seed=seed)
+        self.digital = None
         self.intervals = ContactIntervals(reader, self, self)
 
     def process(self, batch, scene=None, validate=None):
@@ -110,7 +121,8 @@ class FeatureIntervals(IntervalCounts):
         if validate is not None:
             validate(applied.observation)
         pressure = render_interval(trial.session, applied)
-        patches = feature_patches(trial.features, pressure)
+        trial.digital = trial.acquisition.process(pressure)
+        patches = feature_patches(trial.features, trial.digital.samples)
         trial.session.position = applied.stop_sample
         trial.index = batch.sample_index
         trial._pressure = pressure.copy()
@@ -134,15 +146,15 @@ class OnlinePBR(FeatureIntervals):
         reader = SimpleNamespace(
             cfg=cfg, manifest={"policy": cfg.runtime_policy()})
         shapes = ((s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
+        models = tuple(measurement_model(s.cfg) for s in sensors)
         selected = _renderer() if renderer is None else renderer
-        super().__init__(reader, shapes, selected)
+        super().__init__(reader, shapes, selected, models=models, seed=seed)
 
     def publish_initial(self):
         """Publish empty history at reset before any interval exists."""
         if self.index != -1:
             raise RuntimeError("contact clock reset without PBR reset")
-        for sensor, mel in zip(self.sensors, self.features, strict=True):
-            sensor.publish_pressure_features(mel.patch.copy())
+        publish_patches(self.sensors, (m.patch.copy() for m in self.features))
 
     def advance(self, batch):
         if batch is None:

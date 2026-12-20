@@ -34,6 +34,8 @@ SHAPES = ((24, 5), (24, 5))
 class Probe:
     """Carry pressure from measured friction across control boundaries."""
 
+    exposes_pressure_pa = True
+
     def __init__(self, dtype):
         self.dtype = dtype
         self.level = dtype(0)

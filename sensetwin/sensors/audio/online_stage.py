@@ -12,6 +12,8 @@ def trial_step(live, counts):
     trial.intervals.transformer = _transformer(
         live.intervals.transformer, counts)
     trial.session = live.session.trial_core()
+    # Acquisition replaces its channel tuple only after a complete block.
+    trial.acquisition = copy(live.acquisition)
     trial.features = tuple(copy(mel) for mel in live.features)
     return trial
 

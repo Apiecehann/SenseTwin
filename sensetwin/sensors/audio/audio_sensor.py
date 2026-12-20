@@ -10,7 +10,7 @@ from sensetwin.sensors.audio.audio_driver import (
 )
 from sensetwin.sensors.audio.audio_entry import (
     AUDIO_ENTITY_PREFIX, AUDIO_RENDERERS, audio_entity_name,
-    resolve_audio_renderer,
+    measurement_model, resolve_audio_renderer,
 )
 from sensetwin.sensors.audio.audio_diagnostics import (
     diagnostic_vector as _vector,
@@ -48,6 +48,8 @@ class AudioSensorCfg(SensorBaseCfg):
     audio_mechanism: str = "impact"
     audio_prompt: str = _DEFAULT_PROMPT
     renderer: str = "pbr"
+    microphone_model: str = "empirical_reference"
+    microphone_overrides: dict[str, Any] | None = None
     sample_rate: int = 48000
     n_mels: int = 64
     n_frames: int = 16
@@ -58,6 +60,7 @@ class AudioSensor(resolve_symbol("SensorBase")[0], AudioDeviceSamplerMixin):
     cfg: AudioSensorCfg
     def __init__(self, cfg: AudioSensorCfg):
         cfg.renderer = resolve_audio_renderer(cfg.renderer)
+        measurement_model(cfg)
         self._data = AudioSensorData()
         material, threshold = resolve_excitation_config(
             cfg.audio_material, cfg.impulse_force_threshold_n,
@@ -276,6 +279,8 @@ class AudioKind(SensorKind):
             prim_path=robot,
             name=entry.name,
             renderer=resolve_audio_renderer(entry.renderer),
+            microphone_model=measurement_model(entry).model,
+            microphone_overrides=entry.microphone_overrides,
             bind=bind,
             pos=pos,
             rot=rot,

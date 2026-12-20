@@ -18,7 +18,10 @@ class StrictRenderer:
 
 
 def feature_session(renderer, channels):
-    return RenderSession(session_renderer(renderer), ".", channels=channels)
+    source = session_renderer(renderer)
+    if getattr(source, "exposes_pressure_pa", False) is not True:
+        raise ValueError("renderer must supply unclipped pressure in Pa")
+    return RenderSession(source, ".", channels=channels)
 
 
 def session_renderer(renderer):
@@ -30,6 +33,7 @@ def session_renderer(renderer):
 class PointHistory:
     """A shallow trial copy keeps the immutable opening until acceptance."""
 
+    exposes_pressure_pa = True
     previous = None
     energy = None
 

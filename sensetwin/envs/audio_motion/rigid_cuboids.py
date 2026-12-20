@@ -148,6 +148,7 @@ def install_rig(cfg):
         x, y, z = mic.pose.position
         entries.append(SensorCfg(
             name=mic.id, kind="audio", role="observe", renderer="pbr",
+            microphone_model="empirical_reference",
             bind="world", pos=(x + dx, y + dy, z + dz),
             rot=mic.pose.quaternion_xyzw))
     cfg.sensors.entries = tuple(entries)

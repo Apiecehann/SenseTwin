@@ -100,8 +100,10 @@ class CollideCfg(BaseCollideCfg):
         SensorCfg(name="contact", kind="contact", bodies="panda_.*finger", history_length=0, update_period=0.0),
         SensorCfg(name="hand_contact", kind="contact", bodies="panda_hand", history_length=0, update_period=0.0),
         SensorCfg(name="left", kind="audio", role="observe", renderer="pbr",
+                  microphone_model="empirical_reference",
             bind="world", pos=(0.22, -0.38, 0.28), rot=(0., 0., 0., 1.)),
         SensorCfg(name="right", kind="audio", role="observe", renderer="pbr",
+                  microphone_model="empirical_reference",
             bind="world", pos=(0.78, 0.38, 0.28), rot=(0., 0., 0., 1.)),
     ))
 

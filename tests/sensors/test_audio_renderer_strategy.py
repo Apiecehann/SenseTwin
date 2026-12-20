@@ -47,14 +47,16 @@ def test_audio_sensor_initialization_rejects_unknown_renderer(monkeypatch):
 
 @pytest.mark.parametrize("renderer", AUDIO_RENDERERS)
 def test_sensor_cfg_accepts_audio_renderers(renderer):
-    entry = SensorCfg(name="mic", kind="audio", renderer=renderer)
+    entry = SensorCfg(name="mic", kind="audio", renderer=renderer,
+                      microphone_model="empirical_reference")
     assert "renderer" in AUDIO_FIELDS
     assert entry.renderer == renderer
     assert AudioKind().build(entry).renderer == renderer
 
 
 def test_audio_kind_build_defaults_empty_renderer_to_pbr():
-    entry = SensorCfg(name="mic", kind="audio")
+    entry = SensorCfg(name="mic", kind="audio",
+                      microphone_model="empirical_reference")
     assert AudioKind().build(entry).renderer == "pbr"
 
 

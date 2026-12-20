@@ -143,6 +143,7 @@ def _audio_entries(
         SensorCfg(
             name="mic",
             kind="audio",
+            microphone_model="empirical_reference",
             role="observe",
             renderer=options.audio_renderer,
             audio_material=options.audio_material,

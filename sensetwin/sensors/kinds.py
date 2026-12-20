@@ -103,6 +103,8 @@ CONTACT_FIELDS: tuple[str, ...] = ("bodies", "history_length", "force_threshold"
 
 AUDIO_FIELDS: tuple[str, ...] = (
     "renderer",
+    "microphone_model",
+    "microphone_overrides",
     "audio_material",
     "audio_mechanism",
     "audio_prompt",
@@ -450,6 +452,8 @@ class SensorCfg:
     optical_backend: str = ""
     xense_serial: str = ""
     use_clean_bg: bool = False
+    microphone_model: str = ""
+    microphone_overrides: dict[str, Any] | None = None
     audio_material: str = ""
     audio_mechanism: str = ""
     audio_prompt: str = ""
