@@ -122,7 +122,6 @@ def test_reset_rebinds_strict_session(monkeypatch):
     from sensetwin.envs import rigid_audio
     _native(monkeypatch)
     observer = Observer()
-    observer.mics = (SimpleNamespace(id="left"), SimpleNamespace(id="right"))
     monkeypatch.setattr(rigid_audio, "rigid_observer", lambda e: observer)
     monkeypatch.setattr(audio_sensed, "_sensor", lambda e, n: Sensor())
     recorder = SimpleNamespace(reset=lambda: None)
