@@ -41,6 +41,7 @@ set(PBR_KERNEL_SOURCES
   principled_pulse_internal.cpp
   contact_pulse.cpp
   modal_bank.cpp
+  string_solver.cpp
   job_dispatch.cpp
   job_execute.cpp
   job_alias.cpp

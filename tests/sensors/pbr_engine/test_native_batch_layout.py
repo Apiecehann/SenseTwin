@@ -10,7 +10,8 @@ from sensetwin.sensors.audio.pbr_engine.render import native_batch as abi
 ROOT = Path(__file__).resolve().parents[3]
 HEADER = ROOT / "sensetwin/sensors/audio/pbr_engine/native/job_abi.h"
 BLOCK = re.compile(r"typedef struct (\w+) \{(.*?)\} \1;", re.S)
-FIELD = re.compile(r"^\s*((?:const )?\w+\s*\*?)\s*(\w+);$", re.M)
+FIELD = re.compile(
+    r"^\s*((?:const )?\w+\s*\*?)\s*(\w+(?:,\s*\w+)*);$", re.M)
 TYPES = {
     "double": C.c_double, "int32_t": C.c_int32, "uint64_t": C.c_uint64,
     "const double *": abi.DoublePtr, "double *": abi.DoublePtr,
@@ -25,19 +26,23 @@ SIZES = {
     "PbrForcedCheckpointsJob": 104, "PbrForcedSparseSummaryJob": 104,
     "PbrFluidJob": 184, "PbrSharedWorkJob": 64,
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
+    "PbrStringJob": 48,
     "PbrJob": 200, "PbrBatchOptions": 8,
 }
+
+
+def _fields(body):
+    return [(" ".join(decl.split()), field.strip())
+            for decl, names in FIELD.findall(body)
+            for field in names.split(",")]
 
 
 def _declarations():
     text = HEADER.read_text(encoding="utf-8") + "\n"
     text += (HEADER.parent / "pbr_moving_job.h").read_text(encoding="utf-8")
     text += (HEADER.parent / "pbr_shared_job.h").read_text(encoding="utf-8")
-    return {
-        name: [(" ".join(decl.split()), field)
-               for decl, field in FIELD.findall(body)]
-        for name, body in BLOCK.findall(text)
-    }
+    text += (HEADER.parent / "string_job.h").read_text(encoding="utf-8")
+    return {name: _fields(body) for name, body in BLOCK.findall(text)}
 
 
 def _layout(fields):

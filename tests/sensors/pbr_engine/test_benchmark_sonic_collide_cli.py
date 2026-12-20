@@ -28,6 +28,16 @@ def test_cap_seconds_rejects_invalid_values(value, capsys):
         ).err
 
 
+@pytest.fixture
+def worker_environment(monkeypatch, tmp_path):
+    library = tmp_path / "pbr_principled.dll"
+    # The worker writes this variable directly before starting its process.
+    monkeypatch.setenv("PBR_NATIVE_LIB", "")
+    monkeypatch.setattr(benchmark, "_single_thread_environment", lambda: None)
+    monkeypatch.setattr(benchmark, "native_library_path", lambda _: library)
+
+
+@pytest.mark.usefixtures("worker_environment")
 @pytest.mark.parametrize("cap_seconds", [None, 1800.])
 def test_execute_worker_passes_cap_to_lifecycle(
         monkeypatch, tmp_path, cap_seconds):
@@ -42,9 +52,6 @@ def test_execute_worker_passes_cap_to_lifecycle(
         return 0., False, [], {"ok": True}
 
     context = SimpleNamespace(Queue=lambda: object(), Process=process)
-    monkeypatch.setattr(benchmark, "_single_thread_environment", lambda: None)
-    monkeypatch.setattr(benchmark, "native_library_path", lambda _root: (
-        tmp_path / "pbr_principled.dll"))
     monkeypatch.setattr(benchmark.mp, "get_context", lambda _name: context)
     monkeypatch.setattr(benchmark, "_execute_worker_lifecycle", lifecycle)
     args = SimpleNamespace(render=True, sample_interval=.1,
@@ -58,6 +65,7 @@ def test_execute_worker_passes_cap_to_lifecycle(
     assert captured["lifecycle"][3] == expected
 
 
+@pytest.mark.usefixtures("worker_environment")
 @pytest.mark.parametrize("long_report", [None, Path("long-report.json")])
 def test_worker_preserves_optional_long_report(monkeypatch, tmp_path,
                                                long_report):
@@ -68,12 +76,10 @@ def test_worker_preserves_optional_long_report(monkeypatch, tmp_path,
         return object()
 
     context = SimpleNamespace(Queue=lambda: object(), Process=process)
-    monkeypatch.setattr(benchmark, "_single_thread_environment", lambda: None)
-    monkeypatch.setattr(benchmark, "native_library_path", lambda _root: (
-        tmp_path / "pbr_principled.dll"))
     monkeypatch.setattr(benchmark.mp, "get_context", lambda _name: context)
-    monkeypatch.setattr(benchmark, "_execute_worker_lifecycle", lambda *_args: (
-        0., False, [], {"ok": True}))
+    monkeypatch.setattr(
+        benchmark, "_execute_worker_lifecycle",
+        lambda *_args: (0., False, [], {"ok": True}))
     args = SimpleNamespace(render=True, sample_interval=.1,
                            verify_determinism=False)
 
@@ -93,9 +99,10 @@ class _Manifest:
     metrics: dict
 
 
-@pytest.mark.parametrize("use_reference", [False, True])
-def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch,
-                                                   use_reference):
+@pytest.mark.parametrize("use_reference,expected", [
+    (False, None), (True, ["a", "b"])])
+def test_render_report_keeps_complete_cache_checks(
+        tmp_path, monkeypatch, use_reference, expected):
     from sensetwin.learning.visualization import replay_audio
     from sensetwin.sensors.audio import (
         automatic_contact_io, automatic_contact_stream,
@@ -150,5 +157,4 @@ def test_render_report_keeps_complete_cache_checks(tmp_path, monkeypatch,
     assert result["bounded"]["cache_bytes"] == 128
     assert acceptance(result)["checks"]["cache_evidence"] is True
     assert captured["repeat"] is (not use_reference)
-    expected = ["a", "b"] if use_reference else None
     assert result["reference_pcm_sha256"] == expected
