@@ -21,6 +21,8 @@ flowchart LR
 
 Newton/MJWarp mixes object-level collision materials automatically. Six-dimensional contacts resolve normal force, tangential force, rolling torque and spin torque. Rotational resistance has units of length. Preserve solver defaults for unrelated shapes.
 
+Before mixing, a task can override the tangential friction slope independently of the sliding coefficient on matching shapes. Shapes without a slope override retain their builder values.
+
 ```mermaid
 flowchart LR
     M[Collider profiles] --> S[Solver mixing] --> W[Pointwise substep work]
