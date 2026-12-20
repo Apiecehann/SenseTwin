@@ -29,6 +29,7 @@ class Batch:
     start_s: float
     dt_s: float
     rows: tuple[Measurement, ...]
+    jet: dict | None = None
 
 
 def flow(frame):
@@ -83,6 +84,7 @@ def capture(frame, batch):
         velocity=frame.kettle_cm_s.tolist(),
         spin=frame.kettle_rad_s.tolist(),
         **flow(frame),
+        **({} if batch.jet is None else dict(jet=batch.jet)),
         tracks=[_track(frame, row) for row in batch.rows],
     )
 

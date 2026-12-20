@@ -23,14 +23,20 @@ from sensetwin.sensors.audio.pbr_engine.render.pour_flow import (
 from sensetwin.sensors.audio.pbr_engine.render.pour_stream import (
     LEGACY, PRIOR, MixingStream, PourStream,
 )
+from sensetwin.sensors.audio.pbr_engine.render.pour_jet import (
+    JET, JetStream,
+)
 
 from .aud01_archive import Model, pack, unpack
+from .aud01_jet import Ledger
 from .aud01_windows import Batch, capture, transfer
 from .collector_audio_scene import MIC
 
 
 def _stream(model):
     args = model.references, model.target, model.seed
+    if model.validation == JET:
+        return JetStream(model.seed, .031, .110)
     if model.validation == FLOW:
         return FlowStream(*args, column_m=_column(0.))
     return _archived(model, args)
@@ -109,6 +115,7 @@ class Renderer:
         self.volume_ml = 0.
         self.pending = ()
         self.index = 0
+        self.ledger = Ledger(model)
         self.time = 0.
 
     def _source(self, window, track):
@@ -133,6 +140,20 @@ class Renderer:
         start = self.stream.cursor
         self.time += window["dt"]
         count = _sample(self.time) - start
+        pressure = self._pressure(window, start, count)
+        self.index += 1
+        audio, self.memory = lfilter(
+            self.taps, [1.], pressure, zi=self.memory,
+        )
+        require(np.isfinite(audio).all(), "invalid microphone pressure")
+        return Block(start, audio[:, None])
+
+    def _pressure(self, window, start, count):
+        if isinstance(self.stream, JetStream):
+            inputs = self.ledger.consume(window)
+            pressure = self.stream.render(count)
+            self.stream.admit(*inputs)
+            return pressure
         current = [self._source(window, t) for t in window["tracks"]]
         ids = {row.identity for row in current}
         require(len(ids) == len(current), "duplicate particle work")
@@ -140,12 +161,7 @@ class Renderer:
         pressure, _ = self.stream.render(count, {start: self.pending})
         self._fill(window)
         self.pending = current
-        self.index += 1
-        audio, self.memory = lfilter(
-            self.taps, [1.], pressure, zi=self.memory,
-        )
-        require(np.isfinite(audio).all(), "invalid microphone pressure")
-        return Block(start, audio[:, None])
+        return pressure
 
     def complete(self, samples):
         require(self.stream.cursor == samples, "incomplete liquid audio")

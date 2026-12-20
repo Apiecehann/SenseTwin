@@ -12,8 +12,15 @@ from sensetwin.envs.sim2real_bench.aud01_adapter import (
 )
 from sensetwin.envs.sim2real_bench.aud01_archive import unpack
 from sensetwin.envs.sim2real_bench.aud01_liquid import Liquid
-from sensetwin.envs.sim2real_bench.aud01_windows import transfer
-from sensetwin.envs.sim2real_bench.empirical_a01 import factory, measure
+from sensetwin.envs.sim2real_bench.aud01_boundary import VOLUME
+from sensetwin.envs.sim2real_bench.aud01_jet import Arrivals, reduce_jet
+from sensetwin.envs.sim2real_bench.aud01_windows import capture
+from sensetwin.envs.sim2real_bench.empirical_a01 import factory
+from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
+    Mark, Reference,
+)
+from sensetwin.sensors.audio.pbr_engine.render.particle_sources import Drive
+from sensetwin.sensors.audio.pbr_engine.render.pour_flow import FLOW
 from sensetwin.sensors.audio.pbr_engine.render.particle_sources import Wall
 from sensetwin.sensors.audio.pbr_engine.render.pour_stream import PRIOR
 from tests.envs.test_a01_liquid import CUP, POSE
@@ -37,10 +44,11 @@ def test_floor_replay():
     payload, digest = subscription.finish(400)
     model, windows = unpack(payload, digest)
     assert "pending-calibration" in model.validation
-    track, = windows[0]["tracks"]
-    impact, _ = transfer(0, windows[0], track)
-    drive, = impact.drives()
-    assert 0 < drive.work_j <= impact.loss_j
+    dt, fill, rate, speed, work = reduce_jet(windows[0])
+    assert fill == pytest.approx(VOLUME)
+    assert rate * dt == pytest.approx(VOLUME)
+    assert speed == 1.5
+    assert 0 < work <= .5 * .001 * VOLUME * speed**2
     audio = replay_liquid(payload, digest, 400)
     np.testing.assert_array_equal(
         audio, np.vstack([b.pressure_pa for b in blocks]),
@@ -57,28 +65,40 @@ def frame():
     water.subscribe(frames.append)
     water.advance(POSE, CUP, 1 / 720)
     sample, = frames
-    assert measure(sample).rows
+    assert Arrivals()(sample).jet["arrivals"]["ids"]
     return sample
 
 
 def test_wrong_location(frame):
     frame.candidates_cm.numpy()[:, 0] = [48., -11., .8]
-    assert not measure(frame).rows
+    assert reduce_jet(capture(frame, Arrivals()(frame)))[-1] == 0
 
 
 def test_energy_gain(frame):
     frame.after.v_cm_s.numpy()[0] = [200., 0., 0.]
-    assert not measure(frame).rows
+    assert reduce_jet(capture(frame, Arrivals()(frame)))[-1] == 0
 
 
 def test_no_load(frame):
     frame.corrections_cm.numpy()[:, 0] = 0.
-    assert not measure(frame).rows
+    assert reduce_jet(capture(frame, Arrivals()(frame)))[-1] == 0
+
+
+def _reference(speed, hz):
+    # Shared calibration schema, nominal acoustic yield of 1 ppm.
+    drive = Drive("wall", 1e-8, speed, 0.)
+    return Reference(FLOW, drive, 1e-14, (Mark(hz, 384),))
+
+
+def _legacy(version):
+    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
+    refs = (_reference(.01, 600.), _reference(4., 1500.))
+    model = replace(factory(ctx).model, validation=version, references=refs)
+    return Renderer(model)
 
 
 def _pour():
-    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
-    return Renderer(replace(factory(ctx).model, validation=PRIOR)).stream
+    return _legacy(PRIOR).stream
 
 
 def _wall(i):
@@ -110,8 +130,7 @@ def test_fill_shortens_column_after_interval():
 
 
 def test_net_flow_shapes_wake_without_adding_work():
-    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
-    renderer = Renderer(replace(factory(ctx).model, validation=PRIOR))
+    renderer = _legacy(PRIOR)
     window = dict(start=0., dt=.075, tracks=[], net_cup_m3_s=8e-6)
     assert not renderer.render(window).pressure_pa.any()
     stream = renderer.stream
@@ -126,8 +145,7 @@ def test_net_flow_shapes_wake_without_adding_work():
 
 
 def _flow():
-    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
-    return Renderer(factory(ctx).model).stream
+    return _legacy(FLOW).stream
 
 
 def test_flow_energy_and_chunk_invariance():
@@ -155,3 +173,43 @@ def test_flow_controls_spectrum_without_supplying_work():
     fast, _ = stream.render(800, {67: [_wall(2)]})
     assert stream.budget == still.budget
     assert not np.array_equal(slow, fast)
+
+
+def test_pool_arrival_relative_velocity_and_single_use(frame):
+    frame.corrections_cm.numpy()[:, 0] = 0.
+    frame.before.x_cm.numpy()[0] = [48., 9., 2.]
+    frame.before.x_cm.numpy()[1] = [48., 9., 1.8]
+    frame.before.region.numpy()[1] = 2
+    frame.before.v_cm_s.numpy()[1] = [0., 0., -20.]
+    frame.after.v_cm_s.numpy()[0] = [0., 0., -40.]
+    observer = Arrivals()
+    window = capture(frame, observer(frame))
+    dt, _, rate, speed, work = reduce_jet(window)
+    assert rate * dt == pytest.approx(VOLUME)
+    assert speed == pytest.approx(1.3)
+    expected = .5 * .001 * VOLUME * (1.3**2 - .2**2)
+    assert work == pytest.approx(expected)
+    assert reduce_jet(capture(frame, observer(frame)))[-1] == 0.
+    rows = window["jet"]["arrivals"]
+    rows["target"][0][2] = .9
+    with pytest.raises(ValueError, match="contact"):
+        reduce_jet(window)
+    rows["x"][0][2] = .9
+    rows["target"][0][2] = .7
+    with pytest.raises(ValueError, match="outside mug"):
+        reduce_jet(window)
+
+
+def test_strict_jet_ledger(frame):
+    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
+    renderer = Renderer(factory(ctx).model)
+    window = capture(frame, Arrivals()(frame))
+    with pytest.raises(ValueError, match="missing jet evidence"):
+        reduce_jet({})
+    renderer.render(window)
+    second = dict(window, start=frame.dt_s)
+    with pytest.raises(ValueError, match="repeated"):
+        renderer.render(second)
+    second["jet"]["count"] += 1
+    with pytest.raises(ValueError, match="cup count"):
+        renderer.ledger.consume(second)
