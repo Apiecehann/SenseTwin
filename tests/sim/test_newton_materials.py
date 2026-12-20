@@ -32,6 +32,8 @@ def test_omitted_slope_needs_no_buffer():
     "pattern, fields, message",
     [
         ("tool", {"kf": -1}, "invalid contact kf"),
+        ("tool", {"kf": float("nan")}, "invalid contact kf"),
+        ("tool", {"kf": float("inf")}, "invalid contact kf"),
         ("tool", {"ke": 0}, "invalid contact ke"),
         ("tool", {"condim": 2}, "invalid contact dimension"),
         ("tool", {"point_contact": 1}, "must be a boolean"),

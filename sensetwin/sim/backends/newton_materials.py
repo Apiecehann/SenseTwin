@@ -1,6 +1,7 @@
 """Apply per-shape contact materials before Newton model finalization."""
 
 from fnmatch import fnmatchcase
+from math import isfinite
 
 from sensetwin.sim.upstream import resolve_symbol
 from sensetwin.sim.backends.newton_builder import current_builder
@@ -23,6 +24,8 @@ def _matches(builder, pattern):
 
 
 def _material_value(key, value):
+    if key == "kf" and not isfinite(value):
+        raise ValueError(f"invalid contact {key}: {value}")
     if value < 0 or (key == "ke" and value == 0):
         raise ValueError(f"invalid contact {key}: {value}")
     return float(value)
