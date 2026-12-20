@@ -43,3 +43,21 @@ The single-world strict path binds physical bodies after settling. It accepts ei
 Independent measurements must bound each point's dissipated work and supply the actual sand grain size. The parcel transfers its work once. The [particle renderer](../../sensors/audio/pbr_engine/render/physics.md) uses independent event counts per joule for unresolved grains. The response for each emitting region includes propagation delay, shell filtering and the fixed receiver at the Bench sample rate. Each interval becomes audible only after its completion. A recording covers the observed window, including any silence before arrivals.
 
 This isolates the fill contribution. It omits external handling and interparticle radiation. Measurements and provenance are supplied by the calibration provider and need independent experimental review. The repository supplies no such calibration.
+
+## Empirical impact preview
+
+The optional `sensetwin.envs.sim2real_bench.empirical_a03:factory` estimates normal impact sound pending independent calibration. Its replay archive identifies the empirical model and preserves the solved contacts. The measured path above remains separate.
+
+```mermaid
+flowchart LR
+    Solve[Verified fill to shell points] --> Loss[Closing impact estimate]
+    Solve --> Evidence[Empirical replay]
+    Mass[Fill and shell masses] --> Loss
+    Loss --> Events[Particle source]
+    Priors[Assumed grain size, yield and pulse statistics] --> Events
+    Events --> Air[Delayed attenuated direct path]
+    Air --> Mic[Bench pressure and features]
+    Evidence --> Loss
+```
+
+For each closing contact the preview budgets at most the normal midpoint work, net dissipative wrench work and loss of relative normal kinetic energy in a two-body translation model. This approximation ignores rotational inertia and simultaneous constraint coupling. It suppresses slow support contacts and omits slip and rolling radiation. The path uses the farthest distance in the source region to avoid early arrivals. Pulse spectra, acoustic yield and transmission remain assumptions. Real recordings and independently measured dissipation are needed to test the predictions.

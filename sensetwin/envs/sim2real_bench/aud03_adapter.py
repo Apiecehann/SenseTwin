@@ -1,4 +1,4 @@
-"""Bind measured A03 evidence and replay the original solved drives."""
+"""Bind A03 solver evidence and replay the original solved drives."""
 
 from dataclasses import asdict
 from gzip import GzipFile
@@ -13,7 +13,24 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
 
 from .aud03_acoustics import Calibration, Measurement, Mixer, Response
 from .aud03_points import Inventory, Point, bind, contacts
+from .empirical_a03 import Empirical, ImpactMixer, VERSION
 from .strict_recording import WIDTH
+
+
+def _mixer(model, calibration):
+    if isinstance(calibration, Empirical):
+        return ImpactMixer(model, calibration)
+    return Mixer(model, calibration)
+
+
+def _loss(calibration, point):
+    if isinstance(calibration, Empirical):
+        return None
+    return calibration.measurements(point.identity)
+
+
+def _restore_loss(loss):
+    return Measurement(**loss) if loss is not None else None
 
 
 def _write(file, value):
@@ -34,7 +51,7 @@ class FillDrive:
 
     def __init__(self, model, calibration, publish, count):
         self.calibration = calibration
-        self.mixer = Mixer(model, calibration)
+        self.mixer = _mixer(model, calibration)
         self.publish = publish
         self.count = count
         self.index = 0
@@ -50,9 +67,9 @@ class FillDrive:
         frame = []
         model = self.mixer.model
         for point in contacts(model, self.mixer.groups, points, self.index):
-            measured = self.calibration.measurements(point.identity)
+            measured = _loss(self.calibration, point)
             self.mixer.admit(point, measured)
-            frame.append((vars(point), vars(measured)))
+            frame.append((vars(point), vars(measured) if measured else None))
         _write(self.file, frame)
         self.publish(SimpleNamespace(
             start_sample=self.index * WIDTH,
@@ -77,7 +94,8 @@ def _restore(header):
     model, data = header
     data["references"] = tuple(map(_reference, data["references"]))
     data["paths"] = tuple(Response(**p) for p in data["paths"])
-    return Mixer(Inventory(**model), Calibration(**data, measurements=None))
+    kind = Empirical if data["reference"] == VERSION else Calibration
+    return _mixer(Inventory(**model), kind(**data, measurements=None))
 
 
 def replay_fill(payload, digest, samples, reference):
@@ -88,7 +106,7 @@ def replay_fill(payload, digest, samples, reference):
                 "wrong fill calibration")
         for line in file:
             for point, loss in json.loads(line):
-                mixer.admit(Point(**point), Measurement(**loss))
+                mixer.admit(Point(**point), _restore_loss(loss))
             yield mixer.render()
         require(mixer.stop == samples, "missing fill frames")
 
@@ -97,7 +115,10 @@ def bind_fill(env, calibration, publish):
     require(isinstance(calibration, Calibration),
             "supply independent losses, grain and bead calibration "
             "and measured receiver paths")
-    require(callable(calibration.measurements), "missing independent losses")
+    if not isinstance(calibration, Empirical):
+        require(calibration.reference != VERSION, "reserved reference")
+        require(callable(calibration.measurements),
+                "missing independent losses")
     require(env.num_envs == 1, "single A03 world required")
     require(env._automatic_contact_runtime is None,
             "use dedicated A03 point capture")
