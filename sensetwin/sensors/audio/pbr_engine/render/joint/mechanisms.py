@@ -3,11 +3,10 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import RHO_AIR, SR
-from ..constants import GLOBAL_MIC_GAIN
 from ...evidence.vessels import bearing_radius
 from ..kernels.soft import compliant_rubbing
 from ..kernels.modes import (
-    current_listener, project_gained_source, project_source,
+    current_listener, project_source,
     statistical_power_sum,
 )
 from ..kernels.patches import joint_panel_pressure, patch_excitation
@@ -15,7 +14,7 @@ from scipy.signal import lfilter
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
-from ..pressure_budget import pcm_samples
+from ..pressure_budget import pressure_samples
 
 from ...core.flow import StageFinished
 from .mechanisms_special import (
@@ -73,14 +72,14 @@ def _render_spring_latch(self, state):
         pole = math.exp(-resistance/(state.mass*SR))
         accel = lfilter([(1-pole)*SR, -(1-pole)*SR], [1., -pole], state.obs.travel_speed_48k)
         piston = RHO_AIR*area*accel/(2*math.pi)
-        _add_joint_statistical(state, GLOBAL_MIC_GAIN*project_source(
+        _add_joint_statistical(state, project_source(
             piston, state.obs, "specimen", "support"))
     if len(state.obs.angular_speed_48k) == state.n and np.any(state.obs.angular_speed_48k):
         # Rotation gives actual tangential travel at the lid bearing.
         radius = bearing_radius(state.mechanism, state.obs.mass_kg, state.moving)
         bearing = replace(state.obs, slip_speed_48k=radius*state.obs.angular_speed_48k)
         _add_joint_statistical(
-            state, GLOBAL_MIC_GAIN*compliant_rubbing(
+            state, compliant_rubbing(
                 bearing, state.moving, state.obs.power_w_48k, SR,
                 state.obs.seed))
 
@@ -112,7 +111,7 @@ def _render_loaded_joint(self, state):
         # All elastic eigenfrequencies can lie above the audio band
         # for short stock. The moving contact still radiates locally.
         _add_joint_statistical(
-            state, GLOBAL_MIC_GAIN*compliant_rubbing(
+            state, compliant_rubbing(
                 state.obs,state.moving,state.work,SR,state.obs.seed))
 
 
@@ -143,7 +142,7 @@ def _render_joint_lugre(self, state, key, journal, radius, spacing, preload):
                              gains=lg_g, mat_key=key,
                              slip_48k=state.obs.slip_speed_48k, load_48k=preload,
                              contact_mu=state.obs.contact_mu, seed=state.obs.seed)
-    _add_joint_statistical(state, project_gained_source(
+    _add_joint_statistical(state, project_source(
         self._mount_pressure(vel,state.obs,radius),
         state.obs, "specimen", "support"))
     if state.obs.specimen_dims_m or state.obs.support_dims_m:
@@ -151,14 +150,14 @@ def _render_joint_lugre(self, state, key, journal, radius, spacing, preload):
         # locally even when the mounting panel scarcely moves.
         normal = state.work*(journal.surface_roughness_m/spacing)**2
         _add_joint_statistical(
-            state, GLOBAL_MIC_GAIN*compliant_rubbing(
+            state, compliant_rubbing(
                 state.obs,journal,normal,SR,state.obs.seed))
 
 
 def _render_joint_power(self, state):
     """Render local rubbing from a power-only joint trace."""
     _add_joint_statistical(
-        state, GLOBAL_MIC_GAIN*compliant_rubbing(
+        state, compliant_rubbing(
             state.obs,state.moving,state.obs.power_w_48k,SR,state.obs.seed))
 
 
@@ -168,8 +167,8 @@ def _render_panel_pressure(self, state):
             and (state.obs.specimen_dims_m or state.obs.support_dims_m)
             and (state.metered_joint or len(state.obs.load_n_48k)==state.n)):
         housing = resolve_si_material(material_name(state.obs.source_body_material) or state.moving.name)
-        _add_joint_statistical(state, project_gained_source(
-            GLOBAL_MIC_GAIN*joint_panel_pressure(
+        _add_joint_statistical(state, project_source(
+            joint_panel_pressure(
                 state.obs,housing,state.wall,state.work,SR),
             state.obs, "specimen", "support"))
 
@@ -201,11 +200,12 @@ def _stage_joint_finalize(self, state):
     else:
         state.y += impacts
     if state.sub in {"spring_latch", "interference_plug"} and len(state.obs.power_w_48k)==state.n:
-        signal = pcm_samples(
-            state.y, clip=current_listener() is None)
+        signal = pressure_samples(state.y)
         meta = {"mechanism": "joint_" + state.sub,
                 "events_count": len(state.obs.events),
                 "modes_hz": state.bank.frequency_hz.tolist()}
         raise StageFinished((signal, meta))
-    raise StageFinished((pcm_samples(state.y), {"mechanism":"joint_"+state.sub,
-            "events_count":len(state.events),"modes_hz":state.bank.frequency_hz.tolist()}))
+    raise StageFinished((pressure_samples(state.y), {
+        "mechanism": "joint_" + state.sub,
+        "events_count": len(state.events),
+        "modes_hz": state.bank.frequency_hz.tolist()}))

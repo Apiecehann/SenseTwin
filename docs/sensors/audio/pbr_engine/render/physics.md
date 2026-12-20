@@ -62,7 +62,17 @@ R_k(t)=\lVert\mathbf x_s(\tau)-\mathbf r_k(t)\rVert,\quad
 
 The source is sampled at \(\tau\), while the microphone is sampled at the current time \(t\). Negative \(\tau\) clamps only the source position track; compact strength outside its recorded interval is zero. The shared solver's bisection fallback uses \(D_{\rm now}/(1\pm V_s/c_0)\) with source-only \(V_s<c_0\), so a fast receiver is not rejected for source supersonicity.
 
-On legacy/statistical paths, the one-metre reference is an independent source-domain power-budget and regression quantity. It is never formed as an intermediate waveform and then scaled or delayed into \(p_k\), and final limiting uses each microphone channel's own energy and input credit. Automatic pairwise audio instead uses the object-level modal energy ledger below. Its microphones are pure readout, with no listener credit, budget-only reference render or shared pressure-budget gate. Automatic pairwise active-listener PCM is the raw physical pressure represented directly as float32: `GLOBAL_MIC_GAIN` is not applied and no normalization is performed. Its reference render and legacy/statistical outputs retain their existing gain contracts. Both paths retain finite-value checks and normalized PCM clipping as output representation limits.
+The physical renderer returns finite float32 sound pressure in pascals for both reference and microphone channels. Peaks above one pascal survive unchanged. The one-metre reference supports independent source diagnostics. Each listener uses its own geometry. Automatic pairwise audio uses the object-level modal ledger and needs no reference render for microphone readout.
+
+```mermaid
+flowchart LR
+    Source[Source mechanics and energy accounting] --> Reference[One-metre reference pressure]
+    Source --> Receiver[Pressure at microphone pose]
+    Receiver --> Samples[Unclipped pressure in Pa]
+    Reference --> Samples
+    Samples --> Acquisition[Microphone acquisition]
+    Samples --> Playback[Optional playback gain and PCM clipping]
+```
 
 ## Modal pressure
 
@@ -153,7 +163,7 @@ flowchart LR
 
 Automatic mode supplies measured loads directly from instantaneous solved-wrench samples: there is no analytic statics fallback, no control-duration impulse reinterpretation and no redistribution of Newton wrenches. Internal member-member preloads set junction stiffness only; external-support reactions alone enter equilibrium residuals. Residuals diagnose mismatch without changing the drive. Rigid point/area contacts are the only automatic mapping; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Transient collisions never enter static pre-resolution. The [automatic contact model](../physics/contact_groups.md#automatic-production-contact-model) owns production rules.
 
-The CPU end-to-end test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 PCM and the legacy final pressure budget; it is not verification of the modal ledger. The [current verification layers](../regression.md#verification-layers) own automated checks, and the pending physical 562 Hz load-removal measurement remains separate.
+The CPU end-to-end test carries synthetic control-step captures through runtime save, artifact load, automatic application and the legacy group renderer for both a member-member hold and an external-support side-load case. It checks finite float32 pressure and the legacy final pressure budget; it is not verification of the modal ledger. The [current verification layers](../regression.md#verification-layers) own automated checks, and the pending physical 562 Hz load-removal measurement remains separate.
 
 ## Legacy interval boundaries and complete-clip summing
 
@@ -165,11 +175,11 @@ flowchart LR
     NEW["new interval group<br/>complete unfinalized clip"] --> SUM
     EV["boundary event"] -->|"belongs to new interval"| NEW
     SUM --> DIRECT["+ direct radiation once per clip"]
-    DIRECT --> BUDGET["one pressure budget<br/>radiated ≤ input"]
-    BUDGET --> FINAL["one final gain → float32 → finite → clip<br/>normalized PCM [-1, 1]"]
+    DIRECT --> BUDGET["Report contact credit and energy"]
+    BUDGET --> FINAL["Finite float32 pressure in Pa"]
 ```
 
-Only after this legacy sum does the shared public group/assembly/timeline finalizer run. Continuous friction work and discrete impact energy are each counted once in its credit. The completed linear sum is therefore the only clip that receives output limiting or representation conversion. It forms credit from the assembled timeline, applies the full-space factor
+The shared group, assembly and timeline finalizer counts continuous friction work and discrete impact energy once. It reports contact credit using the full-space factor
 
 \[
 \mathrm{credit}_i=\frac{Z_0}{4\pi}P_i+
@@ -178,7 +188,7 @@ Only after this legacy sum does the shared public group/assembly/timeline finali
 \mathrm{credited\_work\_j}=\frac{\sum_iP_i}{f_s}+\sum_jE_j,
 \]
 
-converts the independent one-metre reference pressure samples to joules with \(4\pi\sum p_{1m}^2/(Z_0f_s)\), applies `GLOBAL_MIC_GAIN`, converts to float32, rejects non-finite values and clips absolute normalized PCM to one. Listener channels are calculated directly at their microphone poses and finalized from their own energy and input credit; no reference waveform or coefficient is converted into listener audio. The group switch transfers no modal state between intervals; complete-clip summing is what keeps the old tail audible.
+and converts the independent one-metre reference pressure samples to joules with \(4\pi\sum p_{1m}^2/(Z_0f_s)\). Listener energy and input credit are diagnostics. The group switch transfers no modal state between intervals. Summing complete clips keeps the old tail audible.
 
 ## Object-level modal energy ledger
 
@@ -234,7 +244,7 @@ The native forced bank is the production authority for forced-ZOH validation and
 
 Direct impact energy is debited per owner. Within an overlap cluster, waveforms belonging to one owner are summed coherently before their full-space energy is measured. Different owners keep separate self-energy debits; their cross-owner interference is retained in microphone pressure but is not assigned to either ledger. Collision clusters merge overlapping forcing and direct-event spans, then compare each owner's positive modal-work and direct-energy use with the shared event allowance. Signed work may decrease an owner's balance, but opposite owner signs do not cancel the cluster's allowance use.
 
-Microphone pressure remains the direct modal superposition at each true microphone pose. It does not feed back into the ledger, receive listener credit or invoke a budget-only one-metre reference render. Active-listener delivery converts that physical pressure directly to float32 and clips absolute normalized PCM to one without applying `GLOBAL_MIC_GAIN` or any normalization; finite-value and clipping checks are representation limits only. The automatic pairwise reference render keeps the existing gain contract. The [render contract](README.md#automatic-pairwise-modal-energy-ledger) owns the boundary, and the [physics contract](../physics/README.md#modal-group-energy-ownership) owns bank ownership and radiation resistance.
+Microphone pressure remains the direct modal superposition at each true microphone pose. It does not feed back into the ledger, receive listener credit or invoke a budget-only one-metre reference render. Both reference and listener readouts preserve physical pressure. The [render contract](README.md#automatic-pairwise-modal-energy-ledger) owns the boundary, and the [physics contract](../physics/README.md#modal-group-energy-ownership) owns bank ownership and radiation resistance.
 
 ## Continuous bilateral friction
 

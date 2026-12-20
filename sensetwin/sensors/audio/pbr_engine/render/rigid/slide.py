@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...physics.bodies import BodyGeometrySpec
-from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..constants import _CAPTIVE_RELAXATION_S
 from ...core.constants import SR
 from ...physics.impact import compile_two_body_impact_plan
 from ...physics.slide import compile_two_body_slide_plan

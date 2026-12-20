@@ -13,7 +13,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 )
 from sensetwin.sensors.audio.pbr_engine.render.listener import active_listener
 from sensetwin.sensors.audio.pbr_engine.render.listener import _registered_sources
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     PressureBudgetMixin,
 )
@@ -37,7 +36,7 @@ def _isolated_listener_sources():
         _registered_sources.reset(token)
 
 
-def test_mono_and_listener_finalization_share_gain_budget_and_pcm():
+def test_mono_and_listener_finalization_share_pressure_units():
     event = DiscreteStrikeEvent(1 / SR, 0.01)
     obs = CausalSceneObservation(
         "group_impact", 8 / SR, 8, 1,
@@ -56,7 +55,7 @@ def test_mono_and_listener_finalization_share_gain_budget_and_pcm():
     assert np.all(np.isfinite(mono))
 
 
-def test_listener_pcm_is_not_regained_or_limited_before_delivery_clip():
+def test_listener_preserves_pressure():
     obs = CausalSceneObservation(
         "group_impact", 8 / SR, 8, 1,
         power_w_48k=np.zeros(8), events=[])
@@ -67,20 +66,17 @@ def test_listener_pcm_is_not_regained_or_limited_before_delivery_clip():
         actual, meta = PressureBudgetMixin()._finalize_listener_pcm(pcm, obs)
     finally:
         active_listener.reset(token)
-    np.testing.assert_array_equal(actual, np.clip(pcm, -1.0, 1.0))
+    np.testing.assert_array_equal(actual, original)
     np.testing.assert_array_equal(pcm, original)
     assert actual.dtype == np.float32
-    assert meta["pressure_budget"]["clipped"]
+    assert not meta["pressure_budget"]["clipped"]
     assert meta["pressure_budget"]["listener_credit_work_j"] == 0.0
 
 
-@pytest.mark.parametrize("listener,expected", [
-    (None, np.array([-1.0, 0.25, -0.5, 1.0], dtype=np.float32)),
-    (object(), np.array([-2.0, 0.25, -0.5, 1.0], dtype=np.float32)),
-])
+@pytest.mark.parametrize("listener", [None, object()])
 def test_guided_measured_power_rigid_audio_is_linear(
-        listener, expected, monkeypatch):
-    audio = np.array([-2.0, 0.25, -0.5, 1.0]) / GLOBAL_MIC_GAIN
+        listener, monkeypatch):
+    audio = np.array([-2.0, 0.25, -0.5, 1.0])
     original = audio.copy()
     state = SimpleNamespace(
         n=4, power=np.zeros(0), guided=True, measured_power=True,
@@ -99,7 +95,7 @@ def test_guided_measured_power_rigid_audio_is_linear(
         pcm, meta = finalize._stage_contact_finalize(_Renderer(), state)
     finally:
         active_listener.reset(token)
-    np.testing.assert_array_equal(pcm, expected)
+    np.testing.assert_array_equal(pcm, original)
     np.testing.assert_array_equal(state.audio, original)
     assert meta == {}
 
@@ -120,16 +116,13 @@ def test_synthesis_stages_have_no_pre_delivery_pressure_limiter(stage):
     assert "tanh" not in source
 
 
-@pytest.mark.parametrize("listener,expected", [
-    (None, np.array([-1.0, 0.5, -1.0, 1.0], dtype=np.float32)),
-    (object(), np.array([-2.0, 0.5, -2.0, 1.0], dtype=np.float32)),
-])
-def test_joint_special_finalize_clips_only_mono_delivery(
-        listener, expected):
+@pytest.mark.parametrize("listener", [None, object()])
+def test_joint_special_finalize_preserves_pressure(
+        listener):
     n = 4
     state = SimpleNamespace(
         sub="spring_latch", statistical=[], events=[], n=n,
-        y=np.array([-2.0, 0.5, -2.0, 1.0]) / GLOBAL_MIC_GAIN,
+        y=np.array([-2.0, 0.5, -2.0, 1.0]),
         bank=SimpleNamespace(frequency_hz=np.zeros(0)),
         obs=SimpleNamespace(
             power_w_48k=np.zeros(n), events=[], specimen_dims_m=None),
@@ -145,4 +138,4 @@ def test_joint_special_finalize_clips_only_mono_delivery(
             mechanisms._stage_joint_finalize(_Renderer(), state)
     finally:
         active_listener.reset(token)
-    np.testing.assert_array_equal(finished.value.result[0], expected)
+    np.testing.assert_array_equal(finished.value.result[0], state.y)

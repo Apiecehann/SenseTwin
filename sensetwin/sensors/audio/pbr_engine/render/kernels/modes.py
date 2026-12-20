@@ -69,16 +69,6 @@ def project_source(strength, obs, *names, event=None):
     )
 
 
-def project_gained_source(strength, obs, *names, event=None):
-    """Project a track already carrying the global microphone calibration."""
-    if current_listener() is None:
-        return strength
-    from ..constants import GLOBAL_MIC_GAIN
-    return GLOBAL_MIC_GAIN*project_source(
-        np.asarray(strength, dtype=np.float64)/GLOBAL_MIC_GAIN,
-        obs, *names, event=event)
-
-
 def statistical_power_sum(tracks):
     """Add independent track powers, retaining the dominant track's sign."""
     values = np.asarray(tuple(tracks), dtype=np.float64)

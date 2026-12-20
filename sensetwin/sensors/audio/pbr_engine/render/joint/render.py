@@ -2,7 +2,7 @@
 from __future__ import annotations
 import numpy as np
 from ...physics.bodies import BodyGeometrySpec
-from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..constants import _CAPTIVE_RELAXATION_S
 from ...physics.bank import ModalBank
 from ...core.constants import SR
 from ...physics.modal.plate import _table_modes, cantilever_bank
@@ -10,12 +10,12 @@ from ...physics.body import compile_body_resonator
 from ...evidence.selectors import contact_pair_names
 from ..kernels.patches import joint_panel_pressure
 from ..kernels.modes import (
-    current_listener, project_gained_source, statistical_power_sum,
+    current_listener, project_source, statistical_power_sum,
 )
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
-from ..pressure_budget import pcm_samples
+from ..pressure_budget import pressure_samples
 
 from ...core.flow import StageFinished
 
@@ -38,16 +38,16 @@ def _stage_joint_setup(self, state):
             guide = replace(guide, power_w_48k=rail_work)
             signal, meta = self._render_principled_rigid_contact(guide)
             power *= panel_fraction
-            panel = GLOBAL_MIC_GAIN*joint_panel_pressure(
+            panel = joint_panel_pressure(
                 state.obs, state.moving,
                 resolve_si_material(state.obs.secondary_material), power, SR)
-            panel = project_gained_source(
+            panel = project_source(
                 panel, state.obs, "specimen", "support")
             if current_listener() is None:
                 combined = signal.astype(np.float64) + panel
             else:
                 combined = statistical_power_sum((signal, panel))
-            signal = pcm_samples(combined)
+            signal = pressure_samples(combined)
         else:
             signal, meta = self._render_principled_rigid_contact(guide)
         meta["mechanism"] = "joint_" + state.sub
@@ -82,11 +82,11 @@ def _stage_joint_beams(self, state):
                 damping = float(accel_damp) * blade_mass if accel_damp is not None else 0.0
             beam = cantilever_bank(state.moving,dimensions,state.length,blade_mass,damping)
             state.y = self._pluck_pressure(state.obs,beam,state.moving,state.length,state.width,state.gauge)
-            raise StageFinished((pcm_samples(state.y), {
+            raise StageFinished((pressure_samples(state.y), {
                 "mechanism":state.sub,"modes_hz":beam.frequency_hz.tolist(),"free_span_m":state.length}))
         beam = cantilever_bank(state.moving,None,state.obs.support_length_m,state.obs.mass_kg,state.obs.contact_kd)
         tip = self._render_modal_impacts(beam,state.obs.events,state.n,state.obs.mass_kg,state.moving,state.wall)
-        raise StageFinished((pcm_samples(.5*tip), {
+        raise StageFinished((pressure_samples(.5*tip), {
             "mechanism": state.sub,
             "modes_hz": beam.frequency_hz.tolist()}))
     state.bank = self._fixture_bank(state.obs, state.wall)

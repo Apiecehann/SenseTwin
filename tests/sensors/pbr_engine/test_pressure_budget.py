@@ -14,7 +14,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
 )
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     FULL_FIELD_CREDIT_SCALE,
     FULL_FIELD_POWER_SCALE,
@@ -85,7 +84,7 @@ def test_continuous_credit_does_not_limit_or_scale_pressure():
     n_samples = SR
     power = np.full(n_samples, 1.0e-7)
     obs = _observation(power=power, n_samples=n_samples)
-    pressure = np.full(n_samples, 0.5 / GLOBAL_MIC_GAIN)
+    pressure = np.full(n_samples, 0.5)
     original = pressure.copy()
     pcm, meta = renderer._finalize_pressure(pressure, obs)
     np.testing.assert_array_equal(
@@ -101,7 +100,7 @@ def test_discrete_credit_does_not_limit_or_scale_pressure():
     event = DiscreteStrikeEvent(0.0, 1.0e-7)
     obs = _observation(events=[event], n_samples=SR)
     pressure = np.zeros(SR)
-    pressure[0] = 0.5 / GLOBAL_MIC_GAIN
+    pressure[0] = 0.5
     original = pressure.copy()
     pcm, meta = renderer._finalize_pressure(pressure, obs)
     budget = meta["pressure_budget"]
@@ -119,7 +118,7 @@ def test_finalizer_reports_independent_joules_from_final_pcm():
     event = DiscreteStrikeEvent(2 / SR, 0.002)
     obs = _observation(power=power, events=[event])
     pcm, meta = renderer._finalize_pressure(np.full(4, 1.0e-3), obs)
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    pressure = pcm.astype(float)
     expected = 4 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR)
     budget = meta["pressure_budget"]
     assert budget["source_reference_energy_j"] == pytest.approx(expected, rel=1e-15)
@@ -148,7 +147,7 @@ def test_zero_credit_pressure_scales_linearly_without_clipping():
     original = pressure.copy()
     obs = _observation()
     pcm, meta = renderer._finalize_pressure(pressure, obs)
-    expected = (GLOBAL_MIC_GAIN * pressure).astype(np.float32)
+    expected = pressure.astype(np.float32)
     np.testing.assert_array_equal(pcm, expected)
     np.testing.assert_array_equal(pressure, original)
     assert meta["pressure_budget"]["credited_work_j"] == 0.0
@@ -158,15 +157,15 @@ def test_zero_credit_pressure_scales_linearly_without_clipping():
     assert not meta["pressure_budget"]["clipped"]
 
 
-def test_hundredth_joule_event_clips_final_peak_to_one():
+def test_hundredth_joule_event_preserves_unclipped_pressure():
     renderer = PressureBudgetMixin()
     event = DiscreteStrikeEvent(1 / SR, 1 / 100)
     obs = _observation(events=[event])
     pcm, meta = renderer._finalize_pressure(np.full(4, 1.0e3), obs)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert float(np.max(np.abs(pcm))) == 1.0
-    assert meta["pressure_budget"]["clipped"]
+    np.testing.assert_array_equal(pcm, np.full_like(pcm, 1.0e3))
+    assert not meta["pressure_budget"]["clipped"]
 
 
 def test_finalizer_rejects_float32_overflow():

@@ -4,7 +4,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ...physics.bodies import BodyGeometrySpec
-from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..constants import _CAPTIVE_RELAXATION_S
 from ...physics.body import compile_body_resonator
 from ...physics.radiation import PlateAperture
 from ...physics.slide.fields import aperture_radiation
@@ -183,7 +183,7 @@ class JointPartsMixin:
             pulse = np.convolve(ring, front/front.sum())
             size = min(n-at, len(pulse))
             power = SR*event.energy_j*share*radiation/resistance
-            out[at:at+size] += (GLOBAL_MIC_GAIN*math.sqrt(power*AIR_IMPEDANCE/(2*math.pi))
+            out[at:at+size] += (math.sqrt(power*AIR_IMPEDANCE/(2*math.pi))
                                 *pulse[:size])
         return out
 

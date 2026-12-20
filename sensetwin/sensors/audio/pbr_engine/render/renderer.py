@@ -23,7 +23,7 @@ from .group import GroupRenderMixin
 from .joint.mixin import JointMixin
 from .modal_energy import energy_contribution_totals, modal_energy_totals
 from .native_batch import NativeBatch
-from .pressure_budget import PressureBudgetMixin
+from .pressure_budget import PressureBudgetMixin, pressure_samples
 from .prepared import _uses_friction_prepared
 from .rigid.mixin import RigidMixin
 from .slide.mixin import SlideMixin
@@ -59,6 +59,8 @@ class PBRPhysicalRenderer(
 ):
     """Renders 48 kHz physical audio from an observation and a library."""
 
+    exposes_pressure_pa = True
+
     def __init__(
         self,
         library: PBRAcousticLibrary,
@@ -82,7 +84,7 @@ class PBRPhysicalRenderer(
         self._stream_cache_stats = {}
 
     def render_stream_window(self, obs: CausalSceneObservation):
-        """Render one bounded window; full-episode arrays are not accepted."""
+        """Return finite, unclipped pressure samples in Pa and metadata."""
         self._ensure_stream_state()
         self._prepare_window(obs)
         audio, meta = self._render_spatial_window(obs)
@@ -95,8 +97,7 @@ class PBRPhysicalRenderer(
         }
         self._accumulate_energy(meta)
         self._accumulate_cache(meta)
-        audio = _mono_audio(obs, audio)
-        return audio, meta
+        return pressure_samples(_mono_audio(obs, audio)), meta
 
     def _prepare_window(self, obs) -> None:
         group = obs.mechanism_kind in {"assembly_impact", "group_impact"}

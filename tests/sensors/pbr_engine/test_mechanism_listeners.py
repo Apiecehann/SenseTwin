@@ -19,7 +19,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.slide import (
     compile_two_body_slide_plan,
 )
 from sensetwin.sensors.audio.pbr_engine.render import listener
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from sensetwin.sensors.audio.pbr_engine.render.kernels import modes, soft
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
@@ -264,13 +263,12 @@ def test_modal_impacts_apply_moving_gain_after_source_convolution():
     expected[at:at+size] = (
         impulse*bank.per_event_pickup_gains[0, 0]/bank.mass_kg[0]
         *(gains*velocity))
-    expected *= GLOBAL_MIC_GAIN
     np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-15)
 
     wrong_velocity = env*(np.cos(omega*t)-q*np.sin(omega*t))
     wrong_accel = env*(-2*q*np.cos(omega*t)-(1-q*q)*np.sin(omega*t))
     wrong = np.convolve(gains*wrong_velocity, pulse_norm)[:size]
-    assert not np.allclose(actual[at:at+size]/GLOBAL_MIC_GAIN,
+    assert not np.allclose(actual[at:at+size],
                            impulse*.5/bank.mass_kg[0]*wrong,
                            rtol=1e-6, atol=1e-12)
 

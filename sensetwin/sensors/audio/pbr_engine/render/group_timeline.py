@@ -4,7 +4,7 @@ Each event-bearing interval is solved and rendered independently from rest over
 the full sample axis. Their pre-microphone pressures add, so a later contact
 set cannot erase an earlier group's ring-down. Direct contact radiation belongs
 to its event's interval and therefore runs exactly once per event. The summed
-pressure is passivity-budgeted once, checked, and converted to clipped PCM.
+pressure is checked and returned in Pa with contact-credit diagnostics.
 """
 from __future__ import annotations
 

@@ -19,7 +19,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     RobotSourceSlot,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import BoundaryLoad
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
 from test_group_plan import measured_preloads
 from test_group_render import _authored_observation
 
@@ -124,7 +123,7 @@ def test_group_fields_reject_wrong_entry_types(renderer, field):
             _observation(), **{field: (object(),)}))
 
 
-def test_extreme_energy_stays_finite_passive_and_clipped(renderer):
+def test_extreme_energy_stays_finite_passive_and_unclipped(renderer):
     obs = _observation()
     energy_j = 10000.0
     events = [
@@ -137,8 +136,8 @@ def test_extreme_energy_stays_finite_passive_and_clipped(renderer):
     extreme = replace(obs, events=events, power_w_48k=power)
     pcm, meta = renderer.render_stream_window(extreme)
     assert np.all(np.isfinite(pcm))
-    assert float(np.max(np.abs(pcm))) <= 1.0
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    assert float(np.max(np.abs(pcm))) > 1.0
+    pressure = pcm.astype(float)
     radiated = float(
         4.0 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR))
     incoming = float(np.sum(power)) / SR + sum(
@@ -173,7 +172,7 @@ def test_public_entries_share_the_finalizer(renderer, monkeypatch, obs):
     assert calls == [obs]
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    pressure = pcm.astype(float)
     expected = 4 * math.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR)
     assert meta["pressure_budget"]["source_reference_energy_j"] == pytest.approx(
         expected, rel=1e-15)
@@ -184,12 +183,12 @@ def test_low_energy_public_entry_does_not_clip(renderer, kind):
     pcm, meta = renderer.render_stream_window(_authored_observation(kind))
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert 0.0 < float(np.max(np.abs(pcm))) < 1.0
+    assert float(np.max(np.abs(pcm))) > 1.0
     assert not meta["pressure_budget"]["clipped"]
 
 
 @pytest.mark.parametrize("kind", ["group_impact", "assembly_impact"])
-def test_hundredth_joule_public_entry_peaks_at_one(
+def test_hundredth_joule_public_entry_preserves_unclipped_pressure(
         renderer, monkeypatch, kind):
     obs = _authored_observation(kind)
     event = replace(obs.events[0], energy_j=1 / 100, v_impact_m_s=None)
@@ -205,5 +204,5 @@ def test_hundredth_joule_public_entry_peaks_at_one(
     pcm, meta = renderer.render_stream_window(obs)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert float(np.max(np.abs(pcm))) == 1.0
-    assert meta["pressure_budget"]["clipped"]
+    np.testing.assert_array_equal(pcm, np.full_like(pcm, 1.0e3))
+    assert not meta["pressure_budget"]["clipped"]

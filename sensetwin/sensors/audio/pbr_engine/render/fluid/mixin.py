@@ -4,9 +4,8 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
-from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.modes import (
-    band_filter, current_listener, project_gained_source, project_source,
+    band_filter, current_listener, project_source,
     statistical_power_sum,
 )
 from scipy.signal import butter
@@ -161,7 +160,8 @@ class FluidMixin(FluidBasinMixin):
             imp_j[at] += float(event.energy_j)
         impulses = np.sqrt(SR * imp_j)
         radius = math.sqrt(liquid.surface_tension_n_m/(liquid.density_kg_m3*9.81))
-        return GLOBAL_MIC_GAIN*liquid_entry(impulses,radius,liquid.density_kg_m3,obs.viscosity_cst,SR)
+        return liquid_entry(
+            impulses, radius, liquid.density_kg_m3, obs.viscosity_cst, SR)
 
     @staticmethod
     def _fluid_wall_coupling(obs):
@@ -200,7 +200,7 @@ class FluidMixin(FluidBasinMixin):
                 slap_evs = [replace(e, energy_j=.08*e.energy_j) for e in slap_evs]
             water = self._water_entry(obs, slap_evs, liquid)
             if spatial:
-                water = project_gained_source(
+                water = project_source(
                     water, obs, "liquid", "basin",
                     event=slap_evs[0]
                     if slap_evs[0].position_m is not None else None)
@@ -229,9 +229,9 @@ class FluidMixin(FluidBasinMixin):
                                 event=event
                                 if event.position_m is not None else None)
                         if spatial:
-                            discrete[at:end] += GLOBAL_MIC_GAIN*front
+                            discrete[at:end] += front
                         else:
-                            out[at:end] += GLOBAL_MIC_GAIN*front
+                            out[at:end] += front
         if bottom:
             impact = self._container_contact(obs, bottom, "wall")
             # Water loading damps the ringing basin and transmits primarily

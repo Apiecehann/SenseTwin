@@ -6,7 +6,6 @@ import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
 from typing import Any
 from ..core.observation import CausalSceneObservation
-from .constants import GLOBAL_MIC_GAIN
 from .kernels.tracks import grain_impacts
 from .kernels.phases import event_phases
 from .kernels.modes import (
@@ -65,7 +64,7 @@ class GranularMixin:
         span, aspect = _plunge_geometry(obs)
         dry_track = grain_impacts(
             dry, n, SR, replace(grain, grain_radius_m=radius), cup, span,
-            obs.vessel_floor_thickness_m, aspect, GLOBAL_MIC_GAIN,
+            obs.vessel_floor_thickness_m, aspect, 1.0,
             obs.grain_mass_kg, phase_seed=obs.seed + 12,
         )
         slap = self._water_entry(
@@ -90,7 +89,7 @@ class GranularMixin:
 
     def _plunge_fluid(self, obs, n):
         power = obs.power_w_48k if len(obs.power_w_48k) else np.zeros(n)
-        scale = GLOBAL_MIC_GAIN * math.sqrt(AIR_IMPEDANCE / (4 * math.pi))
+        scale = math.sqrt(AIR_IMPEDANCE / (4 * math.pi))
         return scale * self._call_fluid_c(
             power_w=power,
             aux_power_w=np.zeros(n, dtype=np.float64),
@@ -115,7 +114,7 @@ class GranularMixin:
 
     def _render_granular_bed(self, obs):
         n = obs.n_samples
-        bed, grains, grain_meta = render_grains(obs, SR, GLOBAL_MIC_GAIN)
+        bed, grains, grain_meta = render_grains(obs, SR, 1.0)
         setdown, setdown_count = self._setdown_track(obs, n)
         grain_energy = float(np.sum(grains ** 2)) / float(SR)
         bed_energy = float(np.sum(bed ** 2)) / float(SR)

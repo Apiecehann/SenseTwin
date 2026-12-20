@@ -15,7 +15,6 @@ import math
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
-from .constants import GLOBAL_MIC_GAIN
 from .listener import (
     active_listener, listener_distance_scale, listener_event_arrival,
     listener_event_distance_scale,
@@ -25,16 +24,12 @@ FULL_FIELD_POWER_SCALE = AIR_IMPEDANCE / (4 * math.pi)
 FULL_FIELD_CREDIT_SCALE = FULL_FIELD_POWER_SCALE * SR
 
 
-def pcm_samples(pressure, *, apply_gain: bool = True,
-                clip: bool = True) -> np.ndarray:
-    """Shared gain and float32 conversion before the sole output clip."""
-    values = np.asarray(pressure, dtype=float)
-    if apply_gain:
-        values = GLOBAL_MIC_GAIN * values
-    _require_finite(values)
-    pcm = values.astype(np.float32)
-    _require_finite(pcm)
-    return np.clip(pcm, -1.0, 1.0) if clip else pcm
+def pressure_samples(pressure) -> np.ndarray:
+    """Preserve pascals above full scale and reject float32 overflow."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        samples = np.asarray(pressure, dtype=np.float32)
+    _require_finite(samples)
+    return samples
 
 
 class PressureBudgetMixin:
@@ -75,28 +70,20 @@ class PressureBudgetMixin:
             credit *= listener_distance_scale(obs.n_samples)
         return _event_credit(obs, credit)
 
-    def _finalize_listener_pcm(self, pcm, obs):
-        """Convert listener PCM and report its geometry-corrected credit."""
+    def _finalize_listener_pcm(self, pressure, obs):
+        """Report listener energy using the receive geometry."""
         credit = self._contact_credit(obs)
-        finalized = pcm_samples(pcm, apply_gain=False)
-        clipped = bool(np.any(np.abs(finalized) >= 1.0))
-        budget = _listener_budget_metadata(obs, finalized, credit)
-        budget["pressure_budget"]["clipped"] = clipped
-        return finalized, budget
+        samples = pressure_samples(pressure)
+        return samples, _listener_budget_metadata(obs, samples, credit)
 
-    def _finalize_object_pressure(self, pressure, *, apply_gain: bool = True):
-        """Finalize object pressure with gain unless already at raw level."""
-        pcm = pcm_samples(pressure, apply_gain=apply_gain)
-        clipped = bool(np.any(np.abs(pcm) >= 1.0))
-        return pcm, {"pressure_budget": {"clipped": clipped}}
+    def _finalize_object_pressure(self, pressure):
+        """Read out the source ledger without changing the waveform."""
+        return pressure_samples(pressure), {"pressure_budget": {
+            "clipped": False}}
 
     def _finalize_pressure(self, pressure, obs):
-        """Apply microphone gain and clip only at final PCM delivery."""
-        pcm = pcm_samples(pressure)
-        clipped = bool(np.any(np.abs(pcm) >= 1.0))
-        budget = _budget_metadata(obs, pcm)
-        budget["pressure_budget"]["clipped"] = clipped
-        return pcm, budget
+        samples = pressure_samples(pressure)
+        return samples, _budget_metadata(obs, samples)
 
 
 def _budget_arrays(pressure, credit):
@@ -188,12 +175,12 @@ def _event_work(obs) -> float:
 
 
 def _budget_metadata(obs, pcm) -> dict:
-    """Input joules and one-metre reference energy from final PCM."""
+    """Input joules and one-metre reference energy from pressure."""
     return {
         "pressure_budget": {
             "credited_work_j": _credited_work(obs),
             "source_reference_energy_j": _radiated_energy(pcm),
-            "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
+            "clipped": False,
         },
     }
 
@@ -205,14 +192,14 @@ def _listener_budget_metadata(obs, pcm, credit) -> dict:
             "listener_energy_j": _radiated_energy(pcm),
             "listener_credit_work_j": float(np.sum(credit))
             / FULL_FIELD_CREDIT_SCALE,
-            "clipped": bool(np.any(np.abs(pcm) >= 1.0)),
+            "clipped": False,
         },
     }
 
 
 def _radiated_energy(pcm) -> float:
-    """Full-space joules represented by the final normalized PCM samples."""
-    pressure = pcm.astype(float) / GLOBAL_MIC_GAIN
+    """Full-space joules represented by the pressure samples."""
+    pressure = pcm.astype(float)
     return float(
         4.0 * np.pi * np.sum(pressure ** 2) / (AIR_IMPEDANCE * SR))
 

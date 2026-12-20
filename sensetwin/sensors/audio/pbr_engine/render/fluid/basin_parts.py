@@ -10,7 +10,6 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
 from ...material.si.catalog import resolve_si_material
-from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.fluid import (
     air_column_noise,
     entrained_bubbles,
@@ -167,7 +166,7 @@ def _basin_wall(mix, run):
     )
     z = math.sqrt(run.s.rho * run.s.liquid.bulk_modulus_pa)
     transmission = 4 * z * AIR_IMPEDANCE / (z + AIR_IMPEDANCE) ** 2
-    run.scale = GLOBAL_MIC_GAIN * run.transfer * math.sqrt(transmission)
+    run.scale = run.transfer * math.sqrt(transmission)
 
 
 def _basin_native(mix, run):

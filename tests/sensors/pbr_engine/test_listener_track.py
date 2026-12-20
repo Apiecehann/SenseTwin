@@ -261,7 +261,7 @@ def test_event_credit_requires_arrival_inside_clip(arrival, credited):
         np.testing.assert_array_equal(credit, np.zeros(48))
 
 
-def test_late_event_credit_does_not_silence_pressure_before_clip():
+def test_late_event_credit_preserves_pressure():
     context = _track([_pose(2.0), _pose(2.0)])
     event = SimpleNamespace(time_s=0.0, energy_j=1.0,
                             position_m=(0.0, 0.0, 0.0))
@@ -275,9 +275,9 @@ def test_late_event_credit_does_not_silence_pressure_before_clip():
     finally:
         _registered_sources.reset(sources_token)
         active_listener.reset(token)
-    np.testing.assert_array_equal(pcm, np.ones(48, dtype=np.float32))
+    np.testing.assert_array_equal(pcm, np.full(48, 1.0e3, np.float32))
     assert meta["pressure_budget"]["listener_credit_work_j"] == 0.0
-    assert meta["pressure_budget"]["clipped"]
+    assert not meta["pressure_budget"]["clipped"]
 
 
 def test_listener_extreme_pressure_reports_float32_conversion_overflow():

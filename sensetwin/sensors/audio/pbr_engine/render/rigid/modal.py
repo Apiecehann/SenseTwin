@@ -7,7 +7,6 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.contact_law import hertz_duration, reduced_modulus
-from ..constants import GLOBAL_MIC_GAIN
 from ..listener import (
     active_listener, listener_gain, listener_gain_track,
     register_source_position,
@@ -39,7 +38,7 @@ def render_modal_impacts(bank, events, n_samples, moving_mass, material,
     )
     for index, event in enumerate(events):
         _render_event(bank, event, index, params)
-    return GLOBAL_MIC_GAIN * out
+    return out
 
 
 def _render_event(bank, event, index, params):

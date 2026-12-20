@@ -5,10 +5,9 @@ import math
 import numpy as np
 from ...physics.bodies import BodyGeometrySpec
 from ...core.constants import SR
-from ..listener import active_listener
 from .slide import surface_pressure, surface_work
 from ..slide.reuse import primary_plan
-from ..pressure_budget import pcm_samples
+from ..pressure_budget import pressure_samples
 from ...physics.slide import compile_two_body_slide_plan
 from ...physics.impact import compile_two_body_impact_plan
 from ...evidence.materials import material_name
@@ -31,8 +30,7 @@ def _stage_contact_finalize(self, state):
             _render_surface(self, state, surface_plan, work,
                             apply_pw_share, normal_share)
     _finalize_rail(self, state)
-    spatial = active_listener.get() is not None
-    return pcm_samples(state.audio, clip=not spatial), _contact_meta(state)
+    return pressure_samples(state.audio), _contact_meta(state)
 
 
 def _recover_speed_from_power(state):

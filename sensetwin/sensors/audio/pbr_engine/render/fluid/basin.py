@@ -7,8 +7,7 @@ from scipy.signal import butter, sosfilt
 
 from ...core.constants import SR
 from ...core.observation import CausalSceneObservation
-from ..constants import GLOBAL_MIC_GAIN
-from ..pressure_budget import pcm_samples
+from ..pressure_budget import pressure_samples
 from ..kernels.fluid import film_drain
 from ..kernels.modes import (
     current_listener, listener_anchor, project_source,
@@ -37,7 +36,7 @@ class FluidBasinMixin:
         out = run.zero.copy()
         if obs.fluid_submode == "viscous_lift":
             pressure, film_count = film_drain(obs, SR)
-            out = GLOBAL_MIC_GAIN * pressure
+            out = pressure
         if obs.fluid_submode != "viscous_lift" or run.drops:
             _basin_cavities(run)
             _basin_wall(self, run)
@@ -47,20 +46,20 @@ class FluidBasinMixin:
                 native,
             )
             if current_listener() is None:
-                out = out + GLOBAL_MIC_GAIN * run.transfer * lowpassed
+                out = out + run.transfer * lowpassed
                 out = out + _basin_spray(run)
                 out = out + _basin_bed(run)
             else:
-                tracks = [out/GLOBAL_MIC_GAIN, project_source(
+                tracks = [out, project_source(
                     run.transfer*lowpassed, obs, "liquid", "basin")]
                 tracks.extend(project_source(
-                    track/GLOBAL_MIC_GAIN, obs, "liquid", "basin")
+                    track, obs, "liquid", "basin")
                     for track in (_basin_spray(run), _basin_bed(run)))
-                out = GLOBAL_MIC_GAIN*statistical_power_sum(tracks)
+                out = statistical_power_sum(tracks)
         spatial = current_listener() is not None
         discrete = self._mix_fluid_discrete_events(obs, out, spatial=spatial)
         if spatial:
-            out = GLOBAL_MIC_GAIN*statistical_power_sum((
-                out/GLOBAL_MIC_GAIN, discrete/GLOBAL_MIC_GAIN))
-        shaped = pcm_samples(out)
+            out = statistical_power_sum((
+                out, discrete))
+        shaped = pressure_samples(out)
         return shaped, _basin_meta(obs, s, film_count)

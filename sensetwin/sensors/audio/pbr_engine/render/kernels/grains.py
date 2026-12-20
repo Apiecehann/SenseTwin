@@ -14,7 +14,7 @@ from .deform import surface_radiation_efficiency
 from .modes import band_filter, modal_kernel
 from .soft import sheet_gauge
 from .phases import event_phases
-from ..pressure_budget import pcm_samples
+from ..pressure_budget import pressure_samples
 
 
 # Unit-second-moment snap marks already carry the continuous-work integral.
@@ -125,7 +125,7 @@ def render_avalanche(obs, sr, mic_gain):
             y += gain*band_filter(macro, (adhesive_lo, adhesive_hi), sr)
         else:
             y += gain*lfilter(_sheet_kernel(mat, paper, sr, gauge_ratio), [1.], macro)
-    return pcm_samples(y), {"mechanism": obs.soft_submode,
+    return pressure_samples(y), {"mechanism": obs.soft_submode,
             "events_count": len(obs.events), "micro_snaps": int(counts.sum())}
 
 def grain_response(grain, wall, span, gauge, sr, impact_speed, aspect, mass=None, *, tau_override=None):

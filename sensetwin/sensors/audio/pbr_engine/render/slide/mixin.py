@@ -4,7 +4,7 @@ import math
 import numpy as np
 from scipy.signal import butter
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
-from ..constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from ..constants import _CAPTIVE_RELAXATION_S
 from ..kernels.patches import asperity_excitation
 from scipy.signal import lfilter, sosfilt
 from ..kernels.modes import (
@@ -184,7 +184,7 @@ class SlideMixin(SlideCaptiveMixin):
         if obs.support_dims_m is None and obs.specimen_dims_m is None:
             # A span-only observation specifies the legacy extended-leaf
             # approximation: refer the contact velocity to the RMS leaf speed.
-            return (GLOBAL_MIC_GAIN*AIR_IMPEDANCE*velocity*
+            return (AIR_IMPEDANCE*velocity*
                     obs.support_length_m/(math.sqrt(3)*radius))
         # Compact baffled source at one metre: p = rho*A*dv/dt/(2*pi*r).
         # Limit the high-frequency impedance to the local plane-wave value.
@@ -194,7 +194,7 @@ class SlideMixin(SlideCaptiveMixin):
         gain = pole / (1 + pole)
         pressure = lfilter([gain, -gain], [1., (1 - pole) / (1 + pole)],
                            velocity)
-        return GLOBAL_MIC_GAIN * AIR_IMPEDANCE * pressure
+        return AIR_IMPEDANCE * pressure
 
     @staticmethod
     def _captive_bank(bank, dashpot=0., stiffness=0.):

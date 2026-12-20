@@ -9,9 +9,6 @@ from test_prepared_automatic_pairwise import (
     _measured_observation, _with_microphones,
 )
 from sensetwin.sensors.audio.pbr_engine.render import friction_prepared
-from sensetwin.sensors.audio.pbr_engine.render.constants import (
-    GLOBAL_MIC_GAIN,
-)
 from sensetwin.sensors.audio.pbr_engine.render.listener import active_listener
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     PressureBudgetMixin,
@@ -21,17 +18,12 @@ from sensetwin.sensors.audio.pbr_engine.render.spatial import (
 )
 
 
-def _expected_pcm(pressure, apply_gain):
-    values = GLOBAL_MIC_GAIN * pressure if apply_gain else pressure
-    return np.clip(values.astype(np.float32), -1.0, 1.0)
-
-
 @pytest.mark.parametrize("listener", [None, object()])
 @pytest.mark.parametrize("pressure", [
     np.array([0.25, -0.5, 0.75, -0.125]),
     np.array([-2.0, -0.25, 0.5, 2.0]),
 ])
-def test_prepared_pcm_gain_depends_only_on_active_listener(
+def test_prepared_preserves_pressure_for_reference_and_listener(
         listener, pressure, monkeypatch):
     prepared = friction_prepared.PreparedFrictionRender(
         (), len(pressure), {"friction_direct": False})
@@ -43,26 +35,31 @@ def test_prepared_pcm_gain_depends_only_on_active_listener(
         pcm, metadata = prepared.render(PressureBudgetMixin(), object())
     finally:
         active_listener.reset(token)
-    expected = _expected_pcm(pressure, apply_gain=listener is None)
+    expected = pressure.astype(np.float32)
     np.testing.assert_array_equal(pcm, expected)
     assert pcm.dtype == np.float32
     assert np.all(np.isfinite(pcm))
-    assert metadata["pressure_budget"]["clipped"] == bool(
-        np.any(np.abs(expected) >= 1.0))
+    assert metadata["pressure_budget"]["clipped"] is False
 
 
-def test_object_and_legacy_default_finalizers_keep_microphone_gain():
+def test_object_and_legacy_finalizers_preserve_pressure():
     renderer = PressureBudgetMixin()
     pressure = np.array([0.25, -0.5, 0.75, -0.125])
-    expected = _expected_pcm(pressure, apply_gain=True)
+    expected = pressure.astype(np.float32)
     object_pcm, _ = renderer._finalize_object_pressure(pressure)
     observation = type("Observation", (), {
         "friction_sources": (), "events": (), "n_samples": len(pressure),
         "power_w_48k": np.zeros(len(pressure)),
     })()
-    legacy_pcm, _ = renderer._finalize_pressure(pressure, observation)
+    legacy_pcm, meta = renderer._finalize_pressure(pressure, observation)
     np.testing.assert_array_equal(object_pcm, expected)
     np.testing.assert_array_equal(legacy_pcm, expected)
+    from sensetwin.sensors.audio.pbr_engine.core.constants import (
+        AIR_IMPEDANCE, SR,
+    )
+    energy = 4 * np.pi * np.sum(pressure**2) / (AIR_IMPEDANCE * SR)
+    assert meta["pressure_budget"]["source_reference_energy_j"] == (
+        pytest.approx(energy))
 
 
 def test_prepared_listener_rejects_nonfinite_pressure(monkeypatch):
@@ -100,6 +97,6 @@ def test_automatic_spatial_pcm_equals_each_raw_pressure(
     assert len(raw) == 2
     for channel, pressure in zip(pcm, raw):
         np.testing.assert_array_equal(
-            channel, _expected_pcm(pressure, apply_gain=False))
+            channel, pressure.astype(np.float32))
         assert channel.dtype == np.float32
         assert np.all(np.isfinite(channel))

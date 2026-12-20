@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, SR
-from ..constants import GLOBAL_MIC_GAIN
 from ..kernels.modes import listener_anchor
 from .captive_parts import (
     _captive_drive,
@@ -44,13 +43,13 @@ class SlideCaptiveMixin:
         texture, local_share, efficiency = _captive_texture(
             obs, stock, journal, wall, radius, length, width, gauge,
             drive, release_transmission)
-        y = GLOBAL_MIC_GAIN*pressure
+        y = pressure
         impacts = self._render_modal_impacts(
             bank, obs.events, obs.n_samples, obs.mass_kg, journal, wall)
         y += impacts
         tail_energy = local_share*efficiency*SR*AIR_IMPEDANCE
         tail_gain = math.sqrt(tail_energy/(2*math.pi))
-        y = math.sqrt(1-local_share)*y + GLOBAL_MIC_GAIN*texture*tail_gain
+        y = math.sqrt(1-local_share)*y + texture*tail_gain
         return y.astype(np.float32), {
             "mechanism": "joint_"+obs.joint_submode,
             "events_count": len(obs.events),

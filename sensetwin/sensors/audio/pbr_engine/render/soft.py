@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
-from .constants import GLOBAL_MIC_GAIN, _CAPTIVE_RELAXATION_S
+from .constants import _CAPTIVE_RELAXATION_S
 from ..physics.bank import ModalBank
 from .kernels.modes import (
     band_filter, current_listener, listener_anchor, project_source,
@@ -14,7 +14,7 @@ from .kernels.soft_deform import deforming_pressure
 from .kernels.deform import flexural_release, shell_buckling
 from .kernels.patches import patch_excitation
 from .kernels.grains import render_avalanche
-from .pressure_budget import pcm_samples
+from .pressure_budget import pressure_samples
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
 
@@ -28,13 +28,12 @@ class SoftMixin:
     def _deformation_sources(self, obs):
         sub = obs.soft_submode
         if sub in {"paper_tear","adhesive_peel"}:
-            pcm, meta = render_avalanche(obs, SR, GLOBAL_MIC_GAIN)
+            pcm, meta = render_avalanche(obs, SR, 1.0)
             return project_source(pcm, obs, "deforming_surface"), meta
         if sub == "polymer_crinkle":
             y = project_source(
                 shell_buckling(obs, SR), obs, "deforming_surface")
-            y = GLOBAL_MIC_GAIN*y
-            return pcm_samples(y), {
+            return pressure_samples(y), {
                 "mechanism": sub, "events_count": len(obs.events)}
         default = {"fabric_rub":"fabric","fabric_drape":"fabric","fabric_fold":"fabric",
                    "open_cell_foam":"open_cell_foam","yarn_creak":"braided_rope"}
@@ -47,9 +46,10 @@ class SoftMixin:
         stock = props.get("stock_scale", 1.)
         if sub == "porcelain_crush":
             bank = self._fixture_bank(obs,wall)
-            y = GLOBAL_MIC_GAIN*compliant_rubbing(obs,moving,obs.power_w_48k,SR,obs.seed,bank,wall)
+            y = compliant_rubbing(
+                obs, moving, obs.power_w_48k, SR, obs.seed, bank, wall)
             y += self._fracture_cascade(obs,moving,wall,bank)
-            return pcm_samples(y), {
+            return pressure_samples(y), {
                 "mechanism": sub, "events_count": len(obs.events)}
         y = project_source(
             deforming_pressure(obs, moving, SR), obs, "deforming_surface")
@@ -75,9 +75,8 @@ class SoftMixin:
                     exc*np.sqrt(power), (540.*hardness, 3600.*hardness), SR)
                 y += project_source(scrape, obs, "board", "support")
         elif sub == "wood_cleave":
-            y *= GLOBAL_MIC_GAIN
             y += self._fracture_cascade(obs,moving,wall,self._fixture_bank(obs,wall))
-            return pcm_samples(y), {
+            return pressure_samples(y), {
                 "mechanism": sub, "events_count": len(obs.events)}
         elif sub == "wood_fan_snap":
             y += project_source(
@@ -96,9 +95,9 @@ class SoftMixin:
                 obs, "deforming_surface")
         elif obs.events and sub != "open_cell_foam":
             y += self._render_modal_impacts(self._fixture_bank(obs,wall),obs.events,obs.n_samples,
-                                            obs.mass_kg,moving,wall)/GLOBAL_MIC_GAIN
-        y *= GLOBAL_MIC_GAIN
-        return pcm_samples(y), {"mechanism":sub,"events_count":len(obs.events)}
+                                            obs.mass_kg,moving,wall)
+        return pressure_samples(y), {
+            "mechanism": sub, "events_count": len(obs.events)}
 
     def _fracture_cascade(self, obs, moving, wall, bank):
         from ..physics.bodies import BodyGeometrySpec
@@ -136,7 +135,7 @@ class SoftMixin:
                 flexural_release(cracks,obs.n_samples,SR,moving,
                                   span*.58,dims[0]*.50,loss=.14,roots=roots),
                 obs, "deforming_surface")
-            return GLOBAL_MIC_GAIN*(body+fibres)
+            return (body+fibres)
         pieces = [v for k,v in sorted(obs.scene_bodies.items()) if k.startswith("piece_") and v.get("dims_m")]
         result = np.zeros(obs.n_samples)
         rng = np.random.default_rng(obs.seed)

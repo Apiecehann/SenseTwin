@@ -45,9 +45,7 @@ class PreparedFrictionRender:
     def render(self, renderer, obs) -> tuple:
         """Render and finalize one reference or listener channel."""
         audio, meta = self.render_raw(renderer, self.meta["friction_direct"])
-        apply_gain = active_listener.get() is None
-        pcm, budget = renderer._finalize_object_pressure(
-            audio, apply_gain=apply_gain)
+        pcm, budget = renderer._finalize_object_pressure(audio)
         return pcm, {**meta, **budget}
 
     def clone_for_channel(self) -> PreparedFrictionRender:
@@ -69,8 +67,7 @@ class PreparedFrictionRender:
             try:
                 render_friction_impacts(
                     renderer, self.impacts, self.n_samples, channel)
-                pcm, budget = renderer._finalize_object_pressure(
-                    channel, apply_gain=False)
+                pcm, budget = renderer._finalize_object_pressure(channel)
                 meta = {**self.meta, "radiation_cache": self.cache.stats,
                         **budget}
                 results.append((pcm, meta))
