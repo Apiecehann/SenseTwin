@@ -186,3 +186,25 @@ flowchart LR
 A visibility replacement implements the open-segment convention above. A whole-batch replacement owns traversal and reduction, including any device acceleration structures and cache invalidation when emission geometry changes. Only final path groups cross that boundary. A stream requests a single pair through the same interface. Consume each group completely before committing a block.
 
 Each arrival supplies travelled metres, a world unit direction from the receiver toward the last interaction or source, and a signed pressure kernel per metre including spreading, surface response and crossover latency. Empty space contributes exactly one direct arrival. In shadow the low-frequency incident term remains for cancellation by signed diffraction contributions. The stream alone adds air loss and travel delay rounded up to a sample, then applies the microphone response at reception.
+
+### On-demand room observation
+
+A fresh room stream can supply an independent observation timeline. Use continuous processing for downstream filters or feedback that must advance on every sample. For intermittent readout, advance the timeline for every emission block, including silence, and request a half-open sample interval only when an observer is due.
+
+```mermaid
+flowchart LR
+    A[Advance] --> H[Bounded emission scenes and reception poses]
+    O[Observer requests retained interval] --> C{Already rendered?}
+    C -->|Yes| P[Cached pressure]
+    C -->|No| T[Trial continuous stream through requested block]
+    H --> T
+    T -->|Success| P
+    T -->|Success| S[Pending waves and directional filter tail]
+    S -->|Next trial| T
+    T -->|Failure| X[Keep previous state and history]
+    P --> W[Copy requested interval]
+```
+
+The readable window trails the latest emission. Keep earlier unrendered blocks for the maximum accepted two-second flight plus the combined tails of path, air and microphone filters. Discard a whole prefix only when its last possible contribution precedes the window. Restart from rest after such a gap. Within a block, preserve the original sample partition and reception orientation. Reject expired or future intervals.
+
+The observation timeline assumes fixed calibration and a deterministic solver with a declared upper bound on path kernel length. The default covers the reference crossover and its backward difference. A longer replacement must set its bound before recording. Geometry traversal and validation of returned paths occur at read time. A failed trial publishes no partial pressure or pending waves. Solver-internal side effects remain the solver's responsibility.
