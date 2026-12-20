@@ -1,39 +1,43 @@
-"""Discrete work available to one isolated two-body friction event."""
+"""Measured coverage for one isolated two-body friction event."""
 import math
 
 import numpy as np
 
 from ..core.constants import SR
-from ..core.contact_work import impulse_work_j
 
 
-def friction_prefixes(event, source, count):
-    """Return aligned sample stops and net cumulative available joules."""
+def validate_segment(event, source, count):
+    """Check coverage without requiring rigid motion for diagnostics."""
     _require_event(event, source)
     points = event.points
     stops = _sample_stops(points, event.start_s, count)
-    _require_contiguous(points["point_count"])
-    work = impulse_work_j(points)
-    offsets = np.cumsum(points["point_count"])
-    if len(work) != offsets[-1] or len(offsets) != len(stops):
-        raise ValueError("point work does not cover clock")
-    steps = np.split(work, offsets[:-1])
-    limits = np.cumsum([_available(step) for step in steps])
-    if not np.isfinite(limits).all():
-        raise ValueError("non-finite friction work")
-    return stops, limits
+    counts = points["point_count"]
+    if counts.shape != stops.shape or np.any(counts < 0):
+        raise ValueError("invalid friction point counts")
+    _require_contiguous(counts)
+    n = int(counts.sum())
+    if n != len(points["world"]):
+        raise ValueError("friction points do not cover clock")
+    _loads(points, n)
+
+
+def _loads(points, n):
+    for key in ("force_on_body0_world_n", "torque_on_body0_contact_nm",
+                "normal_a_to_b"):
+        _vector(points[key], n)
+    if np.any(np.linalg.norm(points["normal_a_to_b"], axis=1) == 0.):
+        raise ValueError("invalid contact normal")
+
+
+def _vector(value, n):
+    if value.shape != (n, 3) or not np.isfinite(value).all():
+        raise ValueError("invalid point vector")
 
 
 def _require_contiguous(counts):
     live = np.flatnonzero(counts)
     if not len(live) or np.any(np.diff(live) != 1):
         raise ValueError("expected one contiguous contact event")
-
-
-def _available(step):
-    normal = math.fsum(step[:, 0])
-    friction = math.fsum(step[:, 1:].flat)
-    return -friction - max(0.0, normal)
 
 
 def _require_event(event, source):

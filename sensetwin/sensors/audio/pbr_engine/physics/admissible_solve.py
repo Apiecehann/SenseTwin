@@ -8,7 +8,6 @@ import numpy as np
 
 from ..core.constants import SR
 from ..core.point_binding import Binding, absolute_sample
-from .pair_prefix import measured
 from .prefix_balance import (
     Bank, Contact, Infeasible, Interaction, Modal, State, Trial,
     advance, constraints,
@@ -130,6 +129,12 @@ def _loads(step, binding, duration):
     return loads
 
 
+def held_loads(step, binding, samples):
+    """Keep measured wrench components constant over the entire span."""
+    loads = _loads(step, binding, samples / SR)
+    return {i: np.broadcast_to(w, (6, samples)) for i, w in loads.items()}
+
+
 def _measured_time(measured, duration):
     if not isclose(measured, duration, rel_tol=2 * ulp(1.)):
         raise ValueError("inconsistent measured duration")
@@ -163,7 +168,7 @@ def solve(
         if set(result.terminal) != set(dict(state.banks)):
             raise ValueError("missing terminal state")
         trial = Trial(index, step.end_s, result.banks, family.contacts)
-        return measured(trial, result, state, binding), result
+        return trial, result
 
     if np.array_equal(first, second):
         trial, result = evaluate(0.)

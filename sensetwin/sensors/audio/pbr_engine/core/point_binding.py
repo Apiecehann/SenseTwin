@@ -61,7 +61,7 @@ class BoundPoint:
     world: int
     shapes: tuple[int, int]
     bodies: tuple[int, int]
-    signed_work_j: tuple[float, float, float, float]
+    signed_work_j: tuple[float, float, float, float] | None
     owner: Lifecycle | None
     status: Literal["ignored", "context", "zero_power", "active",
                     "normal_only"]

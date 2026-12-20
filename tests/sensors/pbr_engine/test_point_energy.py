@@ -1,4 +1,4 @@
-"""Signed simultaneous contact work limits a joint modal candidate."""
+"""Measured traction stays independent of rigid contact work."""
 from dataclasses import replace
 
 import numpy as np
@@ -10,7 +10,7 @@ from sensetwin.sensors.audio.pbr_engine.core.contact_work import (
     ContactPointEvent, impulse_work_j, signed_work_j,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.friction_work import (
-    friction_prefixes,
+    validate_segment,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
     ModalEnergyError, audit_bank,
@@ -65,22 +65,11 @@ def test_small_sliding_and_rolling_survive_reversal():
     np.testing.assert_array_equal(impulse_work_j(p)[0], expected)
 
 
-def test_signed_simultaneous_work_and_normal_return():
-    event = _event()
-    assert friction_prefixes(event, _source(), 4800)[1][0] == 1.
-    event.points["torque_on_body0_contact_nm"][0, 2] = 5.
-    event.points["post_relative_angular_velocity_rad_s"][0, 2] = 2.
-    assert friction_prefixes(event, _source(), 4800)[1][0] == .5
-    event.points["force_on_body0_world_n"][1, 2] = 5.
-    event.points["relative_velocity_m_s"][1, 2] = 1.
-    assert friction_prefixes(event, _source(), 4800)[1][0] == .25
-
-
 def test_one_event_cannot_spend_another_pair():
     event = _event()
     event.points["shape0"][0] = 9
     with pytest.raises(ValueError, match="shape pair"):
-        friction_prefixes(event, _source(), 4800)
+        validate_segment(event, _source(), 4800)
 
 
 def test_both_banks_share_one_constraint(native_lib):
@@ -90,24 +79,14 @@ def test_both_banks_share_one_constraint(native_lib):
     work = [audit_bank(renderer, b.bank, b.drive).max_work
             for b in plan.sources[0].banks]
     assert len(work) == 2 and min(work) > 0
-    limit = (max(work) + sum(work)) / 2
-    with pytest.raises(ModalEnergyError, match="infeasible"):
-        _prepare(renderer, _obs(_event((-limit,), (1,))))
-
-
-def test_later_work_cannot_fund_earlier_drive(native_lib):
-    renderer = _renderer(native_lib)
-    renderer.modal_state = {}
-    with pytest.raises(ModalEnergyError, match="sample 1 "):
-        _prepare(renderer, _obs(_event((0., -1.), (1, 1))))
-    assert renderer.modal_state == {}
-
-
-def test_missing_couple_motion_never_uses_scalar_power(native_lib):
-    event = _event()
+@pytest.mark.parametrize("work", [0., -1.e-20, 1.])
+def test_fixed_traction_without_diagnostic_motion(native_lib, work):
+    event = _event((work,), (1,))
     del event.points["post_relative_angular_velocity_rad_s"]
-    with pytest.raises(ValueError, match="post_relative"):
-        _prepare(_renderer(native_lib), _obs(event))
+    renderer = _renderer(native_lib)
+    plan = _prepare(renderer, _obs(event))
+    assert plan.sources[0].scale == 1.
+    assert any(np.any(bank.drive) for bank in plan.sources[0].banks)
 
 
 def test_swapping_bodies_preserves_work():
@@ -118,12 +97,12 @@ def test_swapping_bodies_preserves_work():
     for name in ("normal_a_to_b", "force_on_body0_world_n",
                  "relative_velocity_m_s", "post_relative_velocity_m_s"):
         p[name] *= -1
-    assert friction_prefixes(event, _source(), 4800)[1][0] == 1.
+    validate_segment(event, _source(), 4800)
 
 
 def test_recontact_cannot_spend_prior_work():
     with pytest.raises(ValueError, match="contiguous"):
-        friction_prefixes(_event(counts=(1, 0, 1)), _source(), 4800)
+        validate_segment(_event(counts=(1, 0, 1)), _source(), 4800)
 
 
 def test_carried_state_cannot_use_rest_audit(native_lib):

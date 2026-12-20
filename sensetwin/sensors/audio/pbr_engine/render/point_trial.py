@@ -7,20 +7,19 @@ import numpy as np
 
 from ..core.constants import SR
 from ..core.point_binding import absolute_sample as _sample
-from ..physics.admissible_solve import Family, solve
+from ..physics.admissible_solve import Family, held_loads, solve
 from ..physics.modal_transfer import retain, transfer
-from ..physics.pair_prefix import Prescribed, measured
 from ..physics.prefix_balance import (
-    Contact, Infeasible, State, Trial, advance, assess,
+    State, Trial, advance, assess,
 )
 from .point_readout import _verify  # noqa: F401
 from .point_motion import Motion, readout
 from .modal_energy_native import _resistance
 from .point_wrench import (
-    face_change, original_rows, paired_projection, projection,
+    original_rows, paired_projection, projection,
 )
 from .rigid.pulse import _native_modes
-from .native_port import limits_for, evaluate, unrestricted
+from .native_port import evaluate
 from .shared_work import BankInput, Measurement
 
 
@@ -68,14 +67,6 @@ class _Candidate:
     @property
     def terminal(self):
         return self.result.terminal
-
-
-@dataclass(frozen=True)
-class _Fixed(_Candidate, Prescribed):
-    """Native response to the original constant loads only."""
-
-    face_changes: tuple
-    reduced: frozenset
 
 
 def _inventory(scenes):
@@ -198,27 +189,24 @@ def _friction(point, data, originals, scenes, members, ports):
                       scenes[point.world], members, ports)
 
 
-def _family(projections, samples, family):
-    if family is not None:
-        if not isinstance(family, Family) or family.sample_rate != SR:
-            raise ValueError("expected a 48 kHz point-load family")
-        return family
-    events = dict.fromkeys(p.event for p in projections.values())
-    contacts = tuple((event, Contact(0.)) for event in events)
-    constant = (1.,) * samples
-    return Family(constant, constant, SR, contacts)
-
-
 def _check(state, binding, step, projections, measure, samples, family):
-    if projections:
-        model = _family(projections, samples, family)
-        solution = solve(state, binding, step.substep_index, model, measure)
-        return (*solution, model.contacts)
+    index = step.substep_index
     if family is not None:
+        _require_family(projections, family)
+        fraction, final, result = solve(state, binding, index, family, measure)
+        trial = Trial(index, step.end_s, result.banks, family.contacts)
+        return fraction, final, result, trial
+    loads = held_loads(step, binding, samples) if projections else {}
+    result = measure(loads)
+    trial = Trial(index, step.end_s, result.banks, (), prescribed=True)
+    return 0., advance(state, binding, trial), result, trial
+
+
+def _require_family(projections, family):
+    if not projections:
         raise ValueError("load family without current points")
-    result = measure({})
-    trial = Trial(step.substep_index, step.end_s, result.banks, ())
-    return 0., advance(state, binding, trial), result, ()
+    if not isinstance(family, Family) or family.sample_rate != SR:
+        raise ValueError("expected a 48 kHz point-load family")
 
 
 def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
@@ -240,36 +228,15 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     projections = _projections(
         binding, step, rows, scenes, members, normals, data)
 
-    limits = unrestricted(batch, banks, family)
-    cached, changes = {}, ()
-
     def measure(loads):
-        nonlocal changes
-        value = _Candidate(*evaluate(
-            batch, banks, samples, projections, loads, limits, cached))
-        if family is None:
-            changes = tuple(
-                face_change(f, projections, loads, initial, value.terminal)
-                for f in step.faces)
-            gains = value.result.transmission or {}
-            reduced = frozenset(k for k, pair in gains.items()
-                                if min(pair) < 1.)
-            return _Fixed(value.result, value.drives, changes, reduced)
-        return value
+        return _Candidate(*evaluate(
+            batch, banks, samples, projections, loads, fixed=family is None))
 
-    args = state, binding, step, projections, measure, samples, family
-    try:
-        fraction, final, selected, claims = _check(*args)
-    except Infeasible:
-        if limits is None or not (limits := limits_for(
-                state, binding, step, changes)):
-            raise
-        fraction, final, selected, claims = _check(*args)
+    fraction, final, selected, trial = _check(
+        state, binding, step, projections, measure, samples, family)
     audio, pressure, pending, geometry, weighted = readout(
         batch, basis, span, selected.drives, initial, selected.result,
         scenes, previous)
-    trial = Trial(index, step.end_s, selected.banks, claims)
-    trial = measured(trial, selected, state, binding)
     return Verified(span, final, selected.result, selected.drives, basis,
                     audio, pressure, fraction, geometry, state, trial,
                     pending, weighted=weighted)

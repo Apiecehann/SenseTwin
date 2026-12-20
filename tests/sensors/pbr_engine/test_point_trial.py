@@ -17,9 +17,6 @@ from sensetwin.sensors.audio.automatic_contact_points import POINT_VECTORS
 from sensetwin.sensors.audio.newton_contact import GroupFrame
 from sensetwin.sensors.audio.pbr_engine.physics.graph.spec import AssemblySpec
 from sensetwin.sensors.audio.pbr_engine.physics.group import compile_group_plan
-from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
-    Infeasible,
-)
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.point_trial import (
     Scene, _sample, _span, fixed_step,
@@ -209,15 +206,15 @@ def test_angular_virtual_work(native_lib, scene):
         np.testing.assert_allclose(couple.audio[key], audio, atol=1e-15)
 
 
-def test_mapping_clock_and_work_rejections(native_lib, scene):
+def test_mapping_clock_and_work_independence(native_lib, scene):
     with pytest.raises(ValueError, match="mapping"):
         _run(native_lib, replace(scene, shape_members={}), _data())
     with pytest.raises(ValueError, match="timestamp"):
         _run(native_lib, scene, _data(), (replace(_row(), sample_time_s=0.),))
     data = _data()
     data["relative_velocity_m_s"][:] *= -2
-    with pytest.raises(Infeasible):
-        _run(native_lib, scene, data)
+    assert _run(native_lib, scene, data).state == (
+        _run(native_lib, scene, _data()).state)
 
 
 def test_bank_collision_and_basis_rejection(native_lib, scene):

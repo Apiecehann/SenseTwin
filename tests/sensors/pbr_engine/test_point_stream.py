@@ -20,9 +20,6 @@ from sensetwin.sensors.audio.automatic_contact_registry import (
 )
 from sensetwin.sensors.audio.automatic_contact_solve import seal
 from sensetwin.sensors.audio.newton_contact import GroupFrame
-from sensetwin.sensors.audio.pbr_engine.physics.prefix_balance import (
-    Infeasible,
-)
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from sensetwin.sensors.audio.pbr_engine.render.point_trial import Scene
 from tests.sensors.audio.test_point_transport import (
@@ -34,14 +31,14 @@ from test_point_readout import _mics
 from test_point_trial import POINT_VECTORS, _bind, _data, _plan, _row, scene
 
 
-def _applied(fail=False):
+def _applied(reverse=False):
     batches = _captures_with_points()
     for batch in batches[:3]:
         data = batch.contact_points
         data["force_on_body0_world_n"][:] = [-1., 0., -1.]
         data["relative_velocity_m_s"][:] = [2., 0., 2.]
         data["post_relative_velocity_m_s"][:] = [2., 0., 2.]
-    if fail:
+    if reverse:
         data["relative_velocity_m_s"][-1] *= -3
     return _apply((*batches[:3], _silent(batches[-1])))
 
@@ -62,7 +59,7 @@ def _compare(left, right):
         np.testing.assert_array_equal(values, right.measurement.terminal[key])
 
 
-def test_grouping_quiet_and_retry(native_lib, monkeypatch):
+def test_grouping_quiet_and_reversed_motion(native_lib, monkeypatch):
     first, second = _applied()
     batch = NativeBatch(native_lib)
     scenes = _scenes(monkeypatch, first)
@@ -72,11 +69,9 @@ def test_grouping_quiet_and_retry(native_lib, monkeypatch):
     assert len(whole) == 24
     assert whole[-1].verified.span.stop == 1920
     split = render_point_interval(batch, first, scenes)
-    _, bad = _applied(True)
-    message = r"capture 2 substep 5 .*\(0, 1\).*exceeds work.*tolerance"
-    with pytest.raises(Infeasible, match=message):
-        render_point_interval(batch, bad, scenes, previous=split[-1])
-    retry = render_point_interval(batch, second, scenes, previous=split[-1])
+    _, changed = _applied(True)
+    retry = render_point_interval(batch, changed, scenes,
+                                  previous=split[-1])
     for a, b in zip(whole, split + retry, strict=True):
         _compare(a.verified, b.verified)
     assert not retry[-1].verified.drives
@@ -136,7 +131,7 @@ def test_mixed_joint_and_normal_evidence(native_lib, scene):
     sources, = step.verified.drives.values()
     assert np.any(sources[0, (0, 1)].friction)
     assert not np.any(sources[0, (0, 2)].friction)
-    assert step.residuals()
+    assert not step.residuals()
     assert quiet.verified.opening == step.verified.state
 
 
@@ -149,7 +144,7 @@ def test_missing_geometry(native_lib, scene):
                               _observation(scene, data), {0: scene})
 
 
-def test_late_confirmation_retry_has_no_drive(native_lib, monkeypatch):
+def test_late_confirmation_has_no_drive(native_lib, monkeypatch):
     first, second = _applied()
     batch = NativeBatch(native_lib)
     scenes = _scenes(monkeypatch, first)
@@ -162,10 +157,8 @@ def test_late_confirmation_retry_has_no_drive(native_lib, monkeypatch):
     contact = SimpleNamespace(impulse_ns=increment.impulse_ns)
     event = SimpleNamespace(confirmation=info, contact=contact)
     options = dict(previous=prior, confirmations={2: (event,)})
-    _, invalid = _applied(True)
-    with pytest.raises(Infeasible):
-        render_point_interval(batch, invalid, scenes, **options)
-    retry = render_point_interval(batch, second, scenes, **options)
+    _, reversed_obs = _applied(True)
+    retry = render_point_interval(batch, reversed_obs, scenes, **options)
     plain = render_point_interval(batch, second, scenes, previous=prior)
     link, = retry[0].normals.capture.classifications
     assert link.identities == (increment.identity,)

@@ -5,9 +5,10 @@ from dataclasses import dataclass, field
 from math import fsum, inf, isfinite
 from typing import NamedTuple
 
+from ..core.contact_work import impulse_work_j
 from ..core.point_binding import Binding, Step
-from .geometry_tolerance import tolerances
-from .pair_prefix import carry
+from .geometry_tolerance import tolerances, validate_faces
+from .pair_prefix import participants, unique, verified
 
 Interaction = tuple[int, tuple[int, int]]
 Bank = tuple[int, str]  # world and physical bank identity
@@ -23,7 +24,6 @@ class State:
     time_s: float
     banks: tuple[tuple[Bank, float], ...]
     compression: tuple[tuple[Interaction, float], ...] = ()
-    unallocated: tuple[tuple[Interaction, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,8 +48,7 @@ class Trial:
     end_s: float
     banks: tuple[tuple[Bank, Modal], ...]
     contacts: tuple[tuple[Interaction, Contact], ...]
-    _reference: tuple = field(default=(), init=False, repr=False,
-                              compare=False)
+    prescribed: bool = field(default=False, kw_only=True)
 
 
 class Infeasible(ValueError):
@@ -78,11 +77,8 @@ class Check(NamedTuple):
     positive: tuple[float, ...] = ()
     strict: bool = True
     local_j: float = 0.
-    additions: tuple[float, ...] | None = None
 
     def evaluate(self):
-        if self.additions is not None and max(self.additions) <= 0:
-            return 0., 0.
         terms = self.signed + tuple(max(0., x) for x in self.positive)
         return fsum(terms), self.local_j if self.strict else _tolerance(terms)
 
@@ -90,9 +86,11 @@ class Check(NamedTuple):
 def constraints(state, binding, trial):
     """Keep bank contributions separate for piecewise quadratic search."""
     step = _current(state, binding, trial)
-    coupled = _verified(binding, step)
-    work = _rigid(step)
-    contacts = _unique(trial.contacts)
+    coupled = verified(binding, step)
+    if trial.prescribed:
+        return _prescribed(state, binding, step, trial, coupled)
+    work = _rigid(step, binding)
+    contacts = unique(trial.contacts)
     if work.keys() != contacts.keys():
         raise ValueError("expected one claim per current interaction")
     sources = {event: {} for event in work}
@@ -102,9 +100,19 @@ def constraints(state, binding, trial):
     _events(state, contacts, work, sources, coupled, checks, limits)
     storage = tuple((key, c.compression_j) for key, c in contacts.items()
                     if c.compression_j)
-    remaining = carry(_unique(state.unallocated), state, binding, trial,
-                      coupled, checks)
-    return State(step.end_s, banks, storage, remaining), checks
+    return State(step.end_s, banks, storage), checks
+
+
+def _prescribed(state, binding, step, trial, coupled):
+    if trial.contacts or state.compression:
+        raise ValueError("prescribed loads cannot replace internal claims")
+    validate_faces(binding, coupled, step.faces)
+    unique(tuple((p.ordinal, p) for p in step.points))
+    sources = {event: {} for event in participants(step)}
+    banks = _modal(state, trial, sources, {}, {})
+    if not all(sources.values()):
+        raise ValueError("missing prescribed source")
+    return State(step.end_s, banks), {}
 
 
 def _current(state, binding, trial):
@@ -125,61 +133,6 @@ def _completed(binding, trial):
     return step
 
 
-def _verified(binding, step):
-    if not step.coupled_solves:
-        return {}
-    points = _participants(step)
-    claims = _unique(tuple((c.interaction, c) for c in step.coupled_solves))
-    for key, claim in claims.items():
-        _scope(binding, step, claim)
-        _coverage(points[key], claim)
-    return claims
-
-
-def _participants(step):
-    points = defaultdict(list)
-    for point in step.points:
-        if point.participates:
-            points[point.interaction].append(point)
-    return points
-
-
-def _scope(binding, step, claim):
-    clock = (step.substep_index, step.start_s, step.end_s)
-    if clock != (claim.substep_index, claim.start_s, claim.end_s):
-        raise ValueError("stale coupled solve")
-    capture = binding.sample_index, binding.capture_sequence
-    if capture != (claim.sample_index, claim.capture_sequence):
-        raise ValueError("wrong coupled capture")
-    _identity(claim.solve_id)
-
-
-def _identity(solve_id):
-    if not isinstance(solve_id, str) or not solve_id.strip():
-        raise ValueError("missing coupled solve identity")
-
-
-def _coverage(points, claim):
-    if not points or tuple(points) != claim.points:
-        raise ValueError("incomplete coupled solve")
-    _owners(points, claim.interaction[0])
-
-
-def _owners(points, world):
-    if len({p.owner for p in points}) != 1:
-        raise ValueError("ambiguous coupled owners")
-    owner = points[0].owner
-    if owner is not None and owner.world != world:
-        raise ValueError("wrong coupled owner world")
-
-
-def _unique(items):
-    result = dict(items)
-    if len(result) != len(items):
-        raise ValueError("duplicate claim")
-    return result
-
-
 def _energy(value):
     if not 0 <= value < inf:
         raise ValueError("invalid energy")
@@ -192,25 +145,28 @@ def _signed(value):
     return value
 
 
-def _rigid(step: Step):
+def _rigid(step: Step, binding):
     work = defaultdict(list)
-    points = _unique(tuple((p.ordinal, p) for p in step.points))
+    points = unique(tuple((p.ordinal, p) for p in step.points))
     for point in points.values():
         if point.participates:
-            work[point.interaction].append(_point_work(point))
+            work[point.interaction].append(_point_work(point, binding))
     return dict(work)
 
 
-def _point_work(point):
-    normal, *friction = map(_signed, point.signed_work_j)
+def _point_work(point, binding):
+    values = point.signed_work_j
+    if values is None:
+        values = impulse_work_j(binding.contact_points())[point.ordinal]
+    normal, *friction = map(_signed, values)
     if point.status == "normal_only":
         friction = [max(0., value) for value in friction]
     return Work(normal, fsum(friction))
 
 
 def _modal(state, trial, work, coupled, checks):
-    opening = _unique(state.banks)
-    banks = _unique(trial.banks)
+    opening = unique(state.banks)
+    banks = unique(trial.banks)
     if opening.keys() != banks.keys():
         raise ValueError("incomplete bank coverage")
     for key, modal in banks.items():
@@ -221,6 +177,8 @@ def _modal(state, trial, work, coupled, checks):
 
 
 def _withdrawals(key, opening, modal, coupled, checks):
+    if not coupled:
+        return
     items = sorted(modal.sources)
     if any(event in coupled for event, _ in items):
         draws = tuple(-fsum(w) for _, w in items)
@@ -229,7 +187,7 @@ def _withdrawals(key, opening, modal, coupled, checks):
 
 def _attribute(key, modal, work):
     terms = []
-    for event, source in _unique(modal.sources).items():
+    for event, source in unique(modal.sources).items():
         if event not in work or event[0] != key[0]:
             raise ValueError("unbound modal source")
         work[event][key] = source
@@ -247,7 +205,7 @@ def _balance(opening, modal, terms):
 
 
 def _events(state, contacts, work, sources, coupled, checks, limits):
-    opening = _unique(state.compression)
+    opening = unique(state.compression)
     if not opening.keys() <= contacts.keys():
         raise ValueError("unreleased contact storage at separation")
     for event, contact in contacts.items():

@@ -7,33 +7,58 @@ import numpy as np
 from ..core.contact_work import impulse_work_j
 
 
-def tolerances(binding, coupled, faces):
-    """Return the change in available sliding loss, by verified solve."""
-    result = {}
+def validate_faces(binding, coupled, faces):
+    """Validate measured geometry without reading rigid body work."""
+    for _, face, solve in _faces(coupled, faces):
+        _geometry(binding.contact_points(), face, solve)
+
+
+def _faces(coupled, faces):
+    seen = set()
     for face in faces:
         key = face.solve.interaction
-        if key in result:
+        if key in seen:
             raise ValueError("duplicate face evidence")
-        result[key] = _tolerance(binding.contact_points(), face,
-                                 coupled.get(key))
-    return result
+        seen.add(key)
+        yield key, face, coupled.get(key)
+
+
+def _geometry(data, face, verified):
+    if verified != face.solve:
+        raise ValueError("unmatched face evidence")
+    _coverage(face.solve.points)
+    rows = _rows(data, face.solve)
+    return rows, _normal(rows, face)
+
+
+def tolerances(binding, coupled, faces):
+    """Return the change in available sliding loss, by verified solve."""
+    return {key: _tolerance(binding.contact_points(), face, solve)
+            for key, face, solve in _faces(coupled, faces)}
 
 
 def _tolerance(data, face, verified):
-    if verified != face.solve:
-        raise ValueError("unmatched face evidence")
-    points = face.solve.points
-    _coverage(points)
-    rows = _rows(data, face.solve)
+    rows, normal = _geometry(data, face, verified)
+    indices = [p.ordinal for p in face.solve.points]
+    for key in ("torque_on_body0_contact_nm", "relative_velocity_m_s",
+                "relative_angular_velocity_rad_s",
+                "post_relative_velocity_m_s",
+                "post_relative_angular_velocity_rad_s"):
+        rows[key] = data[key][indices].astype(float)
     actual = impulse_work_j(rows)
-    if not np.array_equal(actual, [p.signed_work_j for p in points]):
-        raise ValueError("inconsistent measured work")
-    normal = _normal(rows, face)
-    nominal = impulse_work_j(dict(rows, normal_a_to_b=normal))
+    for point, value in zip(face.solve.points, actual, strict=True):
+        _check_work(point.signed_work_j, value)
+    full = dict(rows, normal_a_to_b=normal)
+    nominal = impulse_work_j(full)
     # The cross products in impulse_work_j keep small tangents intact.
     # Sliding changes by P.T @ (n n.T - m m.T) @ V for unit n and m.
     # Roll and spin stay charged in their original frame.
     return _difference(actual, nominal)
+
+
+def _check_work(expected, actual):
+    if expected is not None and not np.array_equal(expected, actual):
+        raise ValueError("inconsistent measured work")
 
 
 def _difference(actual, nominal):
@@ -70,11 +95,7 @@ def _select(data, indices, step):
         raise ValueError("wrong face substep")
     rows = dict(point_count=np.array([len(indices)]),
                 duration_s=data["duration_s"][[step]])
-    for key in ("normal_a_to_b", "force_on_body0_world_n",
-                "torque_on_body0_contact_nm", "relative_velocity_m_s",
-                "relative_angular_velocity_rad_s",
-                "post_relative_velocity_m_s",
-                "post_relative_angular_velocity_rad_s"):
+    for key in ("normal_a_to_b", "force_on_body0_world_n"):
         rows[key] = data[key][indices].astype(float)
     return rows
 

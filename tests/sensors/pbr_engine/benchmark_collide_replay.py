@@ -166,7 +166,7 @@ def _measure(batch, banks, drives, count):
     if hasattr(shared_work.Measurement, "motion"):
         from sensetwin.sensors.audio.pbr_engine.render import native_port
 
-        return native_port.measure_port(batch, banks, drives, count, {})
+        return native_port.measure_port(batch, banks, drives, count)
     return shared_work.measure_shared(
         batch, banks, drives, samples=count, sample_rate=48000)
 

@@ -31,7 +31,6 @@ class Measurement(NamedTuple):
     banks: tuple[tuple[Bank, Modal], ...]
     terminal: dict[Bank, np.ndarray]
     motion: dict | None = None
-    transmission: dict | None = None
 
 
 def _count(value):
@@ -103,10 +102,16 @@ def _prepare(key, bank, drives, samples, rate):
                     rows, terminal)
 
 
-def _balance(rows, opening):
-    energy, total, radiation, loss, residual = rows[:5]
+def _check_energies(rows):
     if np.any(rows[[0, 2, 3]] < 0):
         raise ValueError("negative bank energy")
+    if np.any(np.diff(rows[2:4]) < 0):
+        raise ValueError("decreasing cumulative radiation or loss")
+
+
+def _balance(rows, opening):
+    _check_energies(rows)
+    energy, total, radiation, loss, residual = rows[:5]
     scale = np.maximum(opening, np.abs(rows[5:]).max(axis=0, initial=0.))
     scale = np.maximum(scale, rows[[0, 2, 3]].max(axis=0))
     attributed = rows[5:].sum(axis=0)
