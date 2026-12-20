@@ -141,7 +141,7 @@ def export(directory, recording, summary):
         peak_pa=peak,
         rms_pa=np.sqrt(np.mean(pressure**2)),
         samples=len(samples),
-        pressure_and_feature_replay_exact=True,
+        strict_audio_verified=True,
     )
     (directory / "diagnostic.json").write_text(
         json.dumps(summary, indent=2), encoding="utf8"

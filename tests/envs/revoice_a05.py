@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 
 from sensetwin.envs.sim2real_bench.empirical_a05 import nylon
+from sensetwin.envs.sim2real_bench.strict_microphone import Stream, microphone
 from sensetwin.envs.sim2real_bench.strict_recording import (
-    CausalMel, Recording, WIDTH, require,
+    Recording, WIDTH, require,
 )
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     Shaft, restore, shaft_rate,
@@ -49,18 +50,22 @@ def solve(data, tips, model):
     )
     nuts = trajectory(model, shaft)
     recorder = model.recorder(data["tip_m"])
-    mel = CausalMel(64, 16)
-    pressure, features, rows = [], [], []
+    mic = microphone()
+    stream = Stream(mic, 64, 16)
+    pressure, features, rows, adc = [], [], [], []
     for start in range(0, len(tips), WIDTH):
         span = slice(start, start + WIDTH)
         block = recorder.render(start, nuts[span], tips[span])
         pressure.append(block.pressure_pa)
-        features.append(mel.push(block.pressure_pa[:, 0]))
+        codes, patch = stream.push(block.pressure_pa)
+        adc.append(codes)
+        features.append(patch)
         rows.append(balance(block))
     payload, digest = recorder.finish(len(tips), shaft=shaft)
     return Recording(
         payload, digest, model.reference, model.tension_n_rad,
         np.stack(pressure), np.stack(features),
+        np.stack(adc), mic, mic.fingerprint(stream.mel.patch.shape),
     ), np.array(rows)
 
 

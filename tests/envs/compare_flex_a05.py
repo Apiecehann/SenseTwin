@@ -69,7 +69,7 @@ def compare(source, output):
         max_button_overlap_m=info["max_button_overlap_m"],
         source_digest=info["digest"], digest=digest,
         samples=after.size, reference=reference,
-        pressure_and_feature_replay_exact=True,
+        strict_audio_verified=True,
         same_nut_tip_shaft_arrays=True,
         wav_gain_per_pa=gain, peak_fs=np.abs(after).max(),
         active_rms_dbfs=20 * np.log10(active_rms(after)),

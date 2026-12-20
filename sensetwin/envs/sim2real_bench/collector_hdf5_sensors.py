@@ -47,7 +47,8 @@ def write_sensors(
         pose,
         compress=False,
     )
-    _write_audio(root, capture, audio_mel, timing, pose)
+    if capture.contract.get("strict_features", True):
+        _write_audio(root, capture, audio_mel, timing, pose)
 
 
 def _channel(mel):

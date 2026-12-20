@@ -6,18 +6,29 @@ from importlib import import_module
 import numpy as np
 
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
-from sensetwin.sensors.audio.online_pbr import CausalMel, SR
+from sensetwin.sensors.audio.online_pbr import SR
 
-from .strict_recording import Recording, WIDTH, require
+from .strict_microphone import Stream, microphone
+from .strict_recording import (
+    OUTPUTS, Recording, WIDTH, close, require, selection,
+)
 
 
-def configure(task, factory, *, verify=False, persist=True):
+def configure(
+    task, factory, *, verify=False, persist=True, outputs=OUTPUTS,
+    microphone_model="empirical_reference", microphone_overrides=None,
+    microphone_seed=0,
+):
     """Return an independent task with a per-attempt calibration factory."""
     require(callable(factory), "provide a settled calibration factory")
     configured = copy(task)
     configured.strict_calibration = factory
     configured.verify_strict_audio = verify
     configured.persist_strict_audio = persist
+    configured.strict_microphone = microphone(
+        microphone_model, microphone_overrides, microphone_seed,
+    )
+    configured.strict_outputs = selection(outputs)
     return configured
 
 
@@ -62,7 +73,7 @@ def _sensor(env):
     sensor = env.scene[audio_entity_name("mic")]
     cfg = sensor.cfg
     require(cfg.sample_rate == SR, "expected 48 kHz Bench receiver")
-    require(cfg.bind == "world" and np.allclose(cfg.pos, MIC),
+    require(cfg.bind == "world" and np.array_equal(cfg.pos, MIC),
             "calibrate the fixed Bench listener")
     return sensor
 
@@ -90,10 +101,10 @@ def start(env, ctx, task):
     if factory is None:
         return False
     bind, owner = _binding(env, ctx, task)
-    receiver = Receiver(env, _sensor(env))
+    receiver = Receiver(env, _sensor(env), task.strict_microphone)
     receiver.verify = getattr(task, "verify_strict_audio", False)
     receiver.drive = bind(owner, factory(ctx), receiver.append)
-    receiver.sensor.publish_pressure_features(receiver.mel.patch)
+    receiver.sensor.publish_pressure_features(receiver.stream.mel.patch)
     env._preview_audio = ctx.strict_receiver = receiver
     return True
 
@@ -110,7 +121,7 @@ def finish_attempt(ctx, frames, success, metrics):
         return None
     recording = finish(ctx, frames)
     if recording is not None and ctx.strict_receiver.verify:
-        metrics["pressure_and_feature_replay_exact"] = True
+        metrics["strict_audio_verified"] = True
     return recording
 
 
@@ -122,7 +133,7 @@ def finish(ctx, frames):
 
 def save(recording, path, task=None):
     if recording is not None and getattr(task, "persist_strict_audio", True):
-        recording.save(path)
+        recording.save(path, getattr(task, "strict_outputs", OUTPUTS))
 
 
 class Receiver:
@@ -133,7 +144,9 @@ class Receiver:
     archive = None
     evidence = None
 
-    def __init__(self, env, sensor):
+    def __init__(self, env, sensor, mic):
+        self.microphone = mic
+        self.adc = []
         self.sensor = sensor
         self.step = env.sim.get_physics_step_count()
         self.received = 0
@@ -141,7 +154,7 @@ class Receiver:
         self.pressure = []
         self.observed = []
         cfg = sensor.cfg
-        self.mel = CausalMel(cfg.n_mels, cfg.n_frames)
+        self.stream = Stream(mic, cfg.n_mels, cfg.n_frames)
 
     def capture_runtime(self, env, batch, forces):
         env._append_work(forces)
@@ -163,7 +176,7 @@ class Receiver:
         require(self.received == expected, "missing receiver intervals")
         pressure = np.vstack(self.blocks)
         require(np.isfinite(pressure).all(), "nonfinite pressure")
-        patch = self.mel.push(pressure[:, 0])
+        codes, patch = self.stream.push(pressure)
         require(np.isfinite(patch).all(), "nonfinite features")
         self.sensor.publish_pressure_features(patch)
         self.step = step
@@ -173,8 +186,9 @@ class Receiver:
         require(observed.shape == patch.shape, "microphone shape mismatch")
         require(np.isfinite(observed).all(), "nonfinite microphone read")
         if self.verify:
-            require(np.array_equal(patch, observed),
+            require(close(patch, observed),
                     "microphone disagreement")
+        self.adc.append(codes)
         self.observed.append(observed.copy())
         self.pressure.append(pressure)
         self.blocks.clear()
@@ -190,10 +204,12 @@ class Receiver:
         payload, digest = self.drive.finish(frames * WIDTH)
         model = self.drive.calibration
         require(model.reference.strip(), "missing calibration reference")
+        identity = self.microphone.fingerprint(self.stream.mel.patch.shape)
         recording = Recording(
             payload, digest, model.reference,
             getattr(model, "tension_n_rad", None),
             np.stack(self.pressure), np.stack(self.observed),
+            np.stack(self.adc), self.microphone, identity,
             getattr(self.drive, "kind", "strings"),
         )
         if self.verify:

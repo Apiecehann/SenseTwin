@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -88,8 +89,22 @@ def options():
         "--no-save-strict-audio", action="store_true",
         help="Omit the strict NPZ without changing validation or HDF5",
     )
+    from sensetwin.envs.sim2real_bench.strict_recording import OUTPUTS
+
+    ap.add_argument("--strict-outputs", choices=sorted(OUTPUTS), nargs="*",
+                    help="Select NPZ outputs and HDF5 feature inclusion")
+    ap.add_argument("--microphone-model")
+    ap.add_argument("--microphone-overrides", type=json.loads)
+    ap.add_argument("--microphone-seed", type=int)
     args = ap.parse_args()
-    requested = args.verify_strict_audio or args.no_save_strict_audio
+    return _checked(ap, args)
+
+
+def _checked(ap, args):
+    settings = (args.strict_outputs, args.microphone_model,
+                args.microphone_overrides, args.microphone_seed)
+    requested = any((args.verify_strict_audio, args.no_save_strict_audio,
+                     any(value is not None for value in settings)))
     if requested and args.strict_audio is None:
         ap.error("strict audio options require --strict-audio")
     return args
@@ -125,6 +140,7 @@ def collect(task, args):
 
 def resolve(args):
     from sensetwin.envs.sim2real_bench.strict_audio import selected
+    from sensetwin.envs.sim2real_bench.strict_recording import OUTPUTS
 
     tasks = all_tasks()
     if args.task_id not in tasks:
@@ -132,7 +148,14 @@ def resolve(args):
         sys.exit(2)
     return selected(
         tasks[args.task_id], args.strict_audio,
-        verify=args.verify_strict_audio, persist=not args.no_save_strict_audio,
+        verify=args.verify_strict_audio,
+        persist=not args.no_save_strict_audio,
+        outputs=value_or_default(args.strict_outputs, OUTPUTS),
+        microphone_model=value_or_default(
+            args.microphone_model, "empirical_reference",
+        ),
+        microphone_overrides=args.microphone_overrides,
+        microphone_seed=value_or_default(args.microphone_seed, 0),
     )
 
 

@@ -4,7 +4,7 @@
 
 ## Strict audio in scripted attempts
 
-The collector and preview check microphone coverage at each completed control step. A controller failure before the first advance still produces the original failure metrics. Each retry starts a fresh receiver after settling.
+The collector and preview check microphone coverage at each completed control step. A controller failure before the first advance still produces the original failure metrics. Each retry starts a fresh receiver after settling. The [strict audio path](audio_events.md#strict-scripted-runs) sends fixed receiver pressure to the audio sensor module for digitization. Online observations and training share the causal features derived from its full-scale samples.
 
 ```mermaid
 flowchart LR
@@ -16,8 +16,8 @@ flowchart LR
     D -->|Mismatch| E
     D -->|Match| B[Accept microphone evidence]
     V -->|No| B
-    B -->|Persistence enabled| P[Save strict recording]
-    B -->|Dataset enabled| H[Write observed features]
+    B -->|Persistence enabled| P[Save selected outputs and physical evidence]
+    B -->|Dataset and features enabled| H[Write observed ADC features]
     C -->|No| E[Reject recording]
 ```
 

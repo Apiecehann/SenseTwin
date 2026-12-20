@@ -245,7 +245,7 @@ def audio(path, recording, target):
     return dict(
         digest=recording.digest, reference=recording.reference,
         samples=len(samples), peak_pa=float(peak),
-        wav_gain_per_pa=float(gain), pressure_and_feature_replay_exact=True,
+        wav_gain_per_pa=float(gain), strict_audio_verified=True,
         target_hz=target,
         strokes=[measure(signal, pair, target) for pair in pairs],
     )

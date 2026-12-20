@@ -33,7 +33,13 @@ def record_success(
     impulses = impulse_payload(result["events"], impacts)
     recording = checked_recording(task, result)
     if recording is not None:
-        capture.contract = dict(capture.contract, strict_receiver=True)
+        from .strict_recording import OUTPUTS
+
+        outputs = getattr(task, "strict_outputs", OUTPUTS)
+        capture.contract = dict(
+            capture.contract, strict_receiver=True,
+            strict_features="features" in outputs,
+        )
         audio = recording.patches
     else:
         audio = _legacy_audio(task, result, impulses)

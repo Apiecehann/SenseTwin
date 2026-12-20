@@ -141,24 +141,33 @@ flowchart LR
     Bind -->|Missing| Abort
     Bind -->|Available| Drive[Substep measurements]
     Drive --> Pressure[Receiver pressure]
-    Pressure --> Patch[Current microphone features]
+    Pressure --> ADC[Omnidirectional microphone and signed ADC]
+    ADC -->|Full-scale samples| Patch[Causal microphone features]
+    Pressure --> Complete
+    ADC --> Complete
     Patch --> Read[Read back each control interval]
     Drive --> Evidence[Lossless model and inputs]
     Read --> Complete[Complete successful attempt]
     Evidence --> Complete
     Complete -->|Production| Accepted[Accepted evidence]
     Complete -->|Deep validation| Replay[Fresh in-memory replay]
-    Replay --> Check{Exact pressure and feature match}
+    Replay --> Check{Identity, timing and signal checks pass?}
     Check -->|Mismatch| Abort
     Check -->|Match| Accepted
     Accepted -->|Persistence enabled| Archive[Strict recording]
-    Accepted -->|Dataset enabled| Dataset
+    Accepted -->|Dataset and features enabled| Dataset
 ```
 
-Production checks calibration, physical constraints, timing, finite values and receiver coverage during capture. Use `--verify-strict-audio` to reconstruct the pressure and causal features in memory and report exact agreement before accepting the recording. Use `--no-save-strict-audio` independently to omit only the strict NPZ file. The corresponding `strict_audio.configure` options are `verify=True` and `persist=False`. Saving alone makes no replay claim.
+Production checks calibration, physical constraints, timing, finite values and receiver coverage during capture. Use `--verify-strict-audio` to reconstruct physical pressure in memory and verify the microphone and features from the captured pressure before accepting the recording. Use `--no-save-strict-audio` independently to omit only the strict NPZ file. The corresponding `strict_audio.configure` options are `verify=True` and `persist=False`. Saving alone makes no replay claim.
 
 Calibration must bind successfully before the first microphone publication. A successful strict collection requires a replayable recording even when the HDF5 writer is disabled. Fill replay accepts a transfer only in the control interval where its solver step ended.
 
-The capture covers the actual completed control intervals, including headless runs. The strict recording contains raw pressure, observed patches and the original model evidence. Verify it with `strict_recording.replay` before use. Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
+The capture covers the actual completed control intervals, including headless runs. Every stored strict NPZ retains the original physical evidence. Version 2 adds four selectable outputs. Use `--strict-outputs pa adc features config` (all by default) or pass a subset as `outputs` to `strict_audio.configure`. An empty selection suppresses the archive. Omitting features also removes the microphone observation from HDF5. In-memory verification always has all four outputs.
+
+The default microphone is `empirical_reference`. Set `--microphone-model`, `--microphone-overrides` (JSON object) and `--microphone-seed` to change the device, its settings and the repeatable noise sequence. The Python options are `microphone_model`, `microphone_overrides` and `microphone_seed`. The strict adapters provide mixed pressure without arrival directions, so directional devices are rejected. The configuration records the resolved device, noise seed and feature dimensions.
+
+Only a complete version 2 archive supports `strict_recording.replay`. Partial exports and older direct-pressure features lack evidence for the full comparison. Physical replay tolerates floating-point roundoff. The digitizer uses the captured pressure to avoid turning a small solver difference at a quantization threshold into a different code. ADC codes, configuration identity and sample clocks must match exactly. Causal features allow floating-point roundoff.
+
+Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
 
 A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. A03 binds verified solver points and requires independent losses for the measured fill work. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.

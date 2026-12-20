@@ -139,7 +139,7 @@ def test_independent_options(bench, tmp_path, monkeypatch, verify, persist):
     assert report["success"]
     assert calls == ([1600] if verify else [])
     assert (tmp_path / "strict_audio.npz").exists() == persist
-    key = "pressure_and_feature_replay_exact"
+    key = "strict_audio_verified"
     assert report["metrics"].get(key, False) is verify
 
 

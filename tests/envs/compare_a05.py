@@ -85,7 +85,7 @@ def compare(output, pressure, recording, info, rows):
         max_button_overlap_m=info["max_button_overlap_m"],
         source_digest=info["digest"], digest=recording.digest,
         samples=len(signal), reference=recording.reference,
-        pressure_and_feature_replay_exact=True,
+        strict_audio_verified=True,
         stroke_samples=starts.tolist(),
         windows="100 ms Hann at stroke start and 200 ms later",
         v1=describe(pressure, starts), v2=describe(signal, starts),

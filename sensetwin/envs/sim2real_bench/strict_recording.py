@@ -5,12 +5,26 @@ from io import BytesIO
 
 import numpy as np
 
-from sensetwin.sensors.audio.online_pbr import CausalMel, SR
+from sensetwin.sensors.audio.online_pbr import SR
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import restore
 
 from .collector_audio_scene import MIC
+from .strict_microphone import Microphone, Stream, decode
 
 WIDTH = SR // 30
+OUTPUTS = frozenset(("pa", "adc", "features", "config"))
+
+
+def selection(outputs):
+    selected = frozenset(outputs)
+    require(selected <= OUTPUTS, "unknown strict audio output")
+    return selected
+
+
+def close(actual, expected):
+    require(actual.shape == expected.shape, "replay shape mismatch")
+    require(np.isfinite(actual).all(), "nonfinite replay")
+    return np.allclose(actual, expected, rtol=1e-6, atol=1e-10)
 
 
 def require(ok, message):
@@ -26,6 +40,9 @@ class Recording:
     tension_n_rad: float | None
     pressure: np.ndarray
     patches: np.ndarray
+    adc: np.ndarray
+    microphone: Microphone
+    fingerprint: str
     kind: str = "strings"
 
     def blocks(self, samples):
@@ -57,29 +74,58 @@ class Recording:
     def verify(self):
         require(self.reference.strip(), "missing calibration reference")
         frames, bins, history = self.patches.shape
+        require(min(frames, bins, history) > 0, "empty recording")
+        identity = self.microphone.fingerprint((bins, history))
+        require(identity == self.fingerprint,
+                "microphone identity mismatch")
+        require(self.adc.shape == (frames, WIDTH), "incomplete ADC")
+        require(self.adc.dtype == np.int32, "invalid ADC codes")
         require(self.pressure.shape[:2] == (frames, WIDTH),
                 "incomplete pressure")
         blocks = self.blocks(frames * WIDTH)
-        mel = CausalMel(bins, history)
+        stream = Stream(self.microphone, bins, history)
         for i, pressure in zip(range(frames), blocks, strict=True):
-            require(np.array_equal(pressure, self.pressure[i]),
+            require(close(pressure, self.pressure[i]),
                     "pressure replay mismatch")
-            patch = mel.push(pressure[:, 0])
-            require(np.array_equal(patch, self.patches[i]),
+            codes, patch = stream.push(self.pressure[i])
+            require(np.array_equal(codes, self.adc[i]),
+                    "ADC replay mismatch")
+            require(close(patch, self.patches[i]),
                     "feature replay mismatch")
         return self
 
-    def save(self, path):
+    def save(self, path, outputs=OUTPUTS):
+        selected = selection(outputs)
+        if not selected:
+            return
         stream = BytesIO()
         np.savez(
             stream, model=np.frombuffer(self.payload, dtype=np.uint8),
             digest=self.digest, reference=self.reference,
-            kind=self.kind, pressure_pa=self.pressure,
-            **self.shaft(),
-            observed=self.patches, receiver_m=MIC, sample_rate=SR,
+            kind=self.kind, strict_version=2, frames=len(self.patches),
+            receiver_m=MIC, sample_rate=SR,
+            **self.shaft(), **self.signals(selected),
         )
         with path.open("xb") as output:
             output.write(stream.getbuffer())
+
+    def signals(self, selected):
+        fields = {}
+        if "pa" in selected:
+            fields["pressure_pa"] = self.pressure
+        if "adc" in selected:
+            fields["adc_codes"] = self.adc
+        return fields | self.observations(selected)
+
+    def observations(self, selected):
+        fields = {}
+        if "features" in selected:
+            fields["observed"] = self.patches
+        if "config" in selected:
+            shape = self.patches.shape[1:]
+            fields["microphone_json"] = self.microphone.encode(shape)
+            fields["microphone_digest"] = self.fingerprint
+        return fields
 
     def shaft(self):
         if self.kind == "strings":
@@ -90,15 +136,32 @@ class Recording:
 def replay(path):
     """Restore the original drive and compare every raw receiver sample."""
     with np.load(path, allow_pickle=False) as data:
+        require(data.get("strict_version", np.array(0)).item() == 2,
+                "expected version 2 strict ADC archive")
+        _complete(data)
         require(np.array_equal(data["receiver_m"], MIC), "receiver moved")
         require(data["sample_rate"].item() == SR, "wrong sample rate")
+        patches = data["observed"]
+        config = data["microphone_json"].item()
         recording = Recording(
             data["model"].tobytes(), data["digest"].item(),
             data["reference"].item(), _shaft(data),
-            data["pressure_pa"], data["observed"],
-            str(data.get("kind", "strings")),
+            data["pressure_pa"], patches,
+            data["adc_codes"], decode(config, patches.shape[1:]),
+            data["microphone_digest"].item(), data["kind"].item(),
         )
+        require(len(recording.patches) == data["frames"].item(),
+                "frame count mismatch")
     return recording.verify()
+
+
+def _complete(data):
+    needed = {
+        "model", "digest", "reference", "kind", "frames", "sample_rate",
+        "receiver_m", "pressure_pa", "observed", "adc_codes",
+        "microphone_json", "microphone_digest",
+    }
+    require(needed <= set(data.files), "incomplete strict ADC archive")
 
 
 def _shaft(data):
