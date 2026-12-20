@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError, replace
 from io import StringIO
 import json
-from pathlib import Path
 from statistics import median
 from time import perf_counter
 
@@ -25,6 +24,8 @@ from sensetwin.learning.visualization.replay_audio import (
     save_observation_artifact,
 )
 from sensetwin.learning.visualization.observation_writer import _audio_blocks
+from sensetwin.sensors.audio.microphone_models import resolve_microphone
+from sensetwin.sensors.audio.pbr_engine.core.microphone import MicrophoneSpec
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
 )
@@ -37,10 +38,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.group.frames import (
 from sensetwin.sensors.audio.pbr_engine.physics.group.model import (
     GroupObject, ObjectPose,
 )
-
-_REAL_ARTIFACT = (Path(__file__).resolve().parents[3] / "outputs" /
-                  "sonic_collide_uniform_pbr_upright_v3" / "audio" /
-                  "audio_observation.npz")
 
 
 def _objects():
@@ -177,17 +174,32 @@ def test_streamed_frames_restore_changed_member_spec_per_record():
     assert actual[2].objects[0].spec is actual[0].objects[0].spec
 
 
-@pytest.mark.skipif(not _REAL_ARTIFACT.exists(),
-                    reason="Sonic Collide v3 artifact is not available")
-def test_real_artifact_late_frame_window_matches_generic_restore():
+def test_late_frame_window_matches_generic_restore(tmp_path):
+    objects = _objects()
+    frames = tuple(_frame(index, objects) for index in range(191))
+    model = resolve_microphone("empirical_reference", {"gain_db": 7.5})
+    mic = MicrophoneSpec("probe", model=model)
+    source = CausalSceneObservation(
+        mechanism_kind="group_impact", duration_s=19.0, n_samples=19 * 48000,
+        seed=7, microphones=(mic,), microphone_seed=41,
+        group_objects=objects, group_object_frames=frames)
+    path = tmp_path / "late_frames.npz"
+    save_observation_artifact(
+        source, path, stream_records=iter(_stream_records(source)),
+        audio_blocks=iter(_audio_blocks(source)))
     first, last = 12 * 48000, 18 * 48000
-    with open_observation_artifact(_REAL_ARTIFACT) as generic:
+    with open_observation_artifact(path) as generic:
         rows = generic._stream._next("frame", first, last)
         selected = sorted({0, len(rows) // 2, len(rows) - 1})
         expected = {index: _restore(rows[index], generic._arrays)
                     for index in selected}
-    with open_observation_artifact(_REAL_ARTIFACT) as reader:
+    with open_observation_artifact(path) as reader:
+        assert reader.scene.microphones == (mic,)
+        assert reader.scene.microphone_seed == 41
         actual = reader.stream_frames(first, last)
+        following = reader.stream_frames(last, 19 * 48000)
+    assert following == frames[180:190]
+    assert actual == frames[120:180]
     assert len(actual) == len(rows) > 0
     for index in selected:
         assert actual[index] == expected[index]

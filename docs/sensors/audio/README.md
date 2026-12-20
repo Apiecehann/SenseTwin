@@ -427,7 +427,7 @@ A quiet interval before excitation contributes silence. Missing evidence, unsupp
 
 ### Standalone acquisition
 
-`microphone_models.py` resolves the [sensor library](../README.md#target-microphone-configuration) into immutable settings for each declared channel. The caller retains channel identity and placement. Select `empirical_reference` explicitly for an uncalibrated omnidirectional receiver with a flat response. Unknown models and invalid overrides fail before sampling.
+`microphone_models.py` resolves the [sensor library](../README.md#target-microphone-configuration) into [immutable core settings](pbr_engine/core/README.md#microphone-settings) for each declared channel. The caller retains channel identity and placement. Select `empirical_reference` explicitly for an uncalibrated omnidirectional receiver with a flat response. Unknown models and invalid overrides fail before sampling.
 
 ```mermaid
 flowchart LR

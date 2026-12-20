@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from ...microphone_models import MicrophoneModel, resolve_microphone
+from .microphone_model import MicrophoneModel, REFERENCE
 
 Point = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
@@ -34,7 +34,7 @@ class MicrophoneSpec:
     id: str
     pose: MicrophonePose = field(default_factory=MicrophonePose)
     parent_id: str = ""
-    model: MicrophoneModel = resolve_microphone("empirical_reference")
+    model: MicrophoneModel = REFERENCE
 
     def __post_init__(self) -> None:
         _name(self.id, "microphone id")

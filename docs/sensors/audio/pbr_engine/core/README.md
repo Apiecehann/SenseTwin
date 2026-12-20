@@ -2,6 +2,17 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
+## Microphone settings
+
+Core owns the immutable acquisition model and its empirical reference in `microphone_model.py`. The [audio tier](../../README.md#standalone-acquisition) selects a model and applies channel overrides before capture.
+
+```mermaid
+flowchart LR
+    Reference[Core reference model] --> Resolution[Audio channel resolution]
+    Resolution --> Spec[Core microphone specification]
+    Replay[Archived channel settings] --> Spec
+```
+
 ## Point ownership
 
 The observation carries ordered multi-source bindings on the session clock separately from the single-segment point event. An empty binding sequence indicates absent evidence. A measured silent increment retains its full clock even without projected sources. The model retains one immutable copy of the [producer evidence](../../README.md#point-ownership-adapter) per increment. A point keeps its measured orientation and signed work even when ignored. A world and unordered shape pair identify the physical interaction independently of source lifecycle and modal bank selection. The caller supplies only the current funding interval so replay context and decay cannot earn work twice.

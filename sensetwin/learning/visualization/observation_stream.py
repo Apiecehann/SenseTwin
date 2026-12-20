@@ -135,15 +135,16 @@ class OrderedStreamReader:
         rows = map(json.loads, self._lines[kind])
         while (row := self.pending[kind] or next(rows, None)) is not None:
             self.pending[kind] = None
-            if self._retain(kind, row, last, buffered):
+            if self._retain(kind, row, first, last):
                 break
         return tuple(row for row in buffered if _sample(row) < last)
 
-    def _retain(self, kind, row, last, buffered):
+    def _retain(self, kind, row, first, last):
         if row["kind"] != kind:
             return False
         if _sample(row["value"]) < last:
-            buffered.append(row["value"])
+            self.buffers[kind].append(row["value"])
+            self._drop_before(kind, first)
             return False
         self.pending[kind] = row
         return True

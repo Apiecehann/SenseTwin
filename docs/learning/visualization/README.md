@@ -29,7 +29,7 @@ flowchart LR
 
 ## Observation windows
 
-The reader owns one forward cursor per record kind for the lifetime of the archive. Each cursor advances independently so alternating between kinds never requires decompressing an earlier part of the recording again. Only overlapping records and the neighbors needed to bracket a window stay buffered.
+The reader owns one forward cursor per record kind for the lifetime of the archive. Each cursor advances independently so alternating between kinds never requires decompressing an earlier part of the recording again. On first access and forward jumps the cursor discards records before the requested start as it scans. The requested interval includes pre-roll and excludes the stop sample. Only overlapping records and the neighbors needed to bracket a window stay buffered.
 
 ```mermaid
 flowchart LR
