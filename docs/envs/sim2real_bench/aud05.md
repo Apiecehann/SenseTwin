@@ -43,19 +43,25 @@ The provider supplies the actual installed strings at settled preload, measured 
 
 ## Empirical preview
 
-Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` for an uncalibrated preview. The provider estimates the opening tension from the episode's nominal string law and settled encoder. It approximates the soundbox with a dry bridge mode, a closed rectangular cavity and a baffled disk radiating axially over the distance to the Bench microphone. These assumptions omit the soundhole resonance, room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
+Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` for an uncalibrated preview. The nylon substitute preserves the episode's nominal pitch curve by scaling tension and shaft sensitivity with linear density. The scorer still uses the installed string law. The compliant blade drives a dissipative string and a damped wooden top. Soundhole air inertia and the top share cavity pressure. A single equivalent disk radiates their combined volume flow toward the Bench microphone. This approximation omits room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
 
 ```mermaid
 flowchart LR
     Episode[Nominal string and settled shaft] --> Estimate[Empirical instrument]
     Geometry[Body and listener geometry] --> Estimate
     Estimate --> Drive[Existing substep string drive]
+    Drive <--> Top[Damped top modes]
+    Top <--> Air[Cavity] <--> Hole[Soundhole air]
+    Top --> Disk[Equivalent radiator]
+    Hole --> Disk
     Drive --> Archive[Evidence marked empirical]
 ```
 
 The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
 
 ### Partial-turn diagnostic
+
+Run `python -m tests.envs.revoice_a05 SOURCE OUTPUT` to render the original empirical diagnostic with the nylon substitute. The original blade samples and shaft angles drive a new solve from rest. Preserve the original motion score and overlap as provenance. Only the listening copy receives a constant gain.
 
 Run `python -m tests.envs.diagnostic_a05 OUTPUT` in the GPU benchmark environment to exercise the empirical provider on seed 42 without claiming a successful tuning episode. The isolated diagnostic narrows the approach to clear the neighboring button, assigns empirical grip contact properties and limits wrist travel to avoid driving the hand into the instrument. A turn requires contact on both pads. The normal scoring rule still evaluates the motion. The separate diagnostic recording is unsuitable for training as a tuning success.
 

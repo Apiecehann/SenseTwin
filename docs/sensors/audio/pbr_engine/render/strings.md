@@ -1,5 +1,7 @@
 # String sessions
 
+The archive preserves any transverse strain rate loss alongside the mechanical model. Legacy string records without that contribution replay with zero additional resistance.
+
 `string_session.py` advances the [string and bridge model](../physics/assembly_graph.md#time-domain-string-and-bridge-model) and observes its [exterior load](../physics/radiation.md#coupled-exterior-load) through the fixed receiver filters in `exterior_field.py`.
 
 ```mermaid

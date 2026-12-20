@@ -79,6 +79,8 @@ def _field(data, prefix, field):
 
 
 def _record(data, prefix, cls):
+    if cls is String:
+        data.setdefault(prefix + "relaxation_s", np.array(0.0))
     return cls(**{f.name: _field(data, prefix, f) for f in fields(cls)})
 
 

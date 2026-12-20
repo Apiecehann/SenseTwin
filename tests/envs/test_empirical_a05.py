@@ -10,7 +10,7 @@ from sensetwin.envs.sim2real_bench.aud05_sensing import (
     SCALE,
     TENSION_PER_RAD,
 )
-from sensetwin.envs.sim2real_bench.empirical_a05 import instrument
+from sensetwin.envs.sim2real_bench.empirical_a05 import RATIO, instrument
 
 
 def model(angle):
@@ -25,7 +25,7 @@ def test_opening_tension():
     initial = 440 * 2 ** (20 / 1200)
     expected = (2 * SCALE * initial) ** 2 * LINE_DENSITY
     assert data.driven().preload_n == pytest.approx(
-        expected + 0.2 * TENSION_PER_RAD
+        (expected + 0.2 * TENSION_PER_RAD) * RATIO
     )
     assert "empirical" in data.reference
     assert data.cavities[0].state is not model(0).cavities[0].state
@@ -43,6 +43,24 @@ def test_contact():
     assert sum(i.pick_work_j for i in block.intervals) > 0
     assert block.pressure_pa.any()
     assert block.closing.radiated_j > 0
+    from tests.envs.revoice_a05 import balance
+    from tests.envs.compare_a05 import energy
+    energy(np.array([balance(rest), balance(block)]))
+
+
+def test_transverse_loss_rises_with_mode_order():
+    from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import Mesh
+
+    data = model(0)
+    mesh = Mesh(data.body, data.strings)
+    nodes = mesh.nodes[0][:, 1, :mesh.ndof]
+    phase = np.arange(1, len(nodes) + 1) * np.pi / data.driven().spans
+    first = np.sin(phase) @ nodes
+    fifth = np.sin(5 * phase) @ nodes
+    low = first @ mesh.resistance @ first
+    high = fifth @ mesh.resistance @ fifth
+    assert high > 20 * low > 0
+    assert np.linalg.eigvalsh(mesh.resistance).min() > -1e-12
 
 
 def test_selector_is_opt_in():

@@ -58,6 +58,7 @@ class Bridge:
         n, m = mesh.ndof, mesh.modes
         inertia = 2 * mesh.mass / dt
         matrix = np.diag(inertia + mesh.drag) + dt / 2 * mesh.k[:n, :n]
+        matrix += mesh.resistance
         midpoint = self.q.copy()
         midpoint[n:] = (tuning + self.q[n:]) / 2
         rhs = inertia * self.v - mesh.k[:n] @ midpoint
@@ -123,7 +124,8 @@ class Bridge:
         step = Interval(
             force, effort, body, force @ (tip - self.tip),
             effort @ (tuning - self.q[n:]),
-            dt_s * mesh.drag @ (speed * speed), sliding, work,
+            dt_s * mesh.drag @ (speed * speed)
+            + dt_s * speed @ mesh.resistance @ speed, sliding, work,
         )
         self.q = q
         self.v = 2 * speed - self.v

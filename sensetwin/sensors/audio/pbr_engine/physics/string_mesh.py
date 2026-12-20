@@ -28,12 +28,14 @@ class String:
     decay_per_s: float  # amplitude decay
     spans: int
     bridge: np.ndarray  # local xyz rows per mass-normalized body mode
+    relaxation_s: float = 0.0
 
     def check(self, modes):
         props = (self.length_m, self.kg_per_m, self.preload_n,
                  self.axial_rigidity_n, self.bending_nm2)
         require((array(props, (5,)) > 0).all(), "missing string properties")
         require(0 <= self.decay_per_s < np.inf, "invalid loss")
+        require(0 <= self.relaxation_s < np.inf, "invalid relaxation")
         require(type(self.spans) is int and self.spans >= 2, "bad mesh")
         trace = array(self.bridge, (3, modes))
         require(trace.any(), "missing bridge participation")
@@ -61,6 +63,7 @@ class Mesh:
         size = n + len(strings)
         self.mass = np.ones(n)
         self.drag = np.zeros(n)
+        self.resistance = np.zeros((n, n))
         self.drag[:m] = 2 * loss
         self.k = np.zeros((size, size))
         self.k[:m, :m] = np.diag(omega**2)
@@ -90,6 +93,9 @@ class Mesh:
         nodes[1:-1, :, segment] = np.eye(width).reshape(-1, 3, width)
         self.nodes.append(nodes[1:-1])
         diff = np.diff(nodes, axis=0)
+        lateral = diff[:, 1:, :self.ndof].reshape(-1, self.ndof)
+        loss = s.relaxation_s * s.preload_n / h
+        self.resistance += loss * (lateral.T @ lateral)
         bend = np.diff(diff[:, 1:], axis=0).reshape(-1, size)
         self.k += s.bending_nm2 / h**3 * (bend.T @ bend)
         weights = [s.axial_rigidity_n, s.preload_n, s.preload_n]

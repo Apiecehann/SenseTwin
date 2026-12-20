@@ -94,10 +94,13 @@ flowchart LR
   Tip <-->|force and motion| Node[Interior material node]
   Peg[Prescribed axial take-up] -->|work| Strings[Prestressed stiff strings]
   Node <--> Strings
+  Strings -->|Optional strain rate loss| Heat[Internal dissipation]
   Strings <-->|bridge displacement and reaction| Body[Shared structural modes]
   Body <-->|inward speed and force| Inside[Interior pressure]
   Body <-->|outward speed and force| Outside[Exterior radiation]
 ```
+
+An optional stiffness-proportional loss acts on relative span velocities, including the moving bridge. The prescribed nut is excluded from this loss by applying it only to transverse motion. The implicit solve and reported heat use the same positive semidefinite resistance, so shorter wavelengths decay faster without a separate receiver filter.
 
 Use a common local frame per string with axial motion first. The nut moves away from the bridge for positive take-up. Both end nodes are massless and freely rotating. Interior lumped masses support axial motion and two transverse polarizations. Each span adds half the squared transverse slope to the axial strain. The static bridge preload is balanced by the support. Tuning work includes that preload. This small-strain approximation couples axial and transverse motion through stretching, alongside linear bending and viscous losses. See [Bilbao et al. on coupled string motion](https://www.pure.ed.ac.uk/ws/portalfiles/portal/296060635/Bilbao2022ENOC2022PianoString.pdf). Torsion is outside this model without rotational inertia and torque coupling evidence.
 
