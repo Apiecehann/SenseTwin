@@ -11,14 +11,13 @@ import numpy as np
 from scipy.io import wavfile
 
 from sensetwin.envs.sim2real_bench.aud05_sensing import endpoint, node_frame
-from sensetwin.envs.sim2real_bench.aud05_strings import Drive
 from sensetwin.envs.sim2real_bench.empirical_a05 import instrument
 from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
 from sensetwin.envs.sim2real_bench.sim26_tasks_audio import (
     task_aud_05_bimanual_ukulele_tuning,
 )
-from sensetwin.envs.sim2real_bench.strict_audio import configure
-from sensetwin.envs.sim2real_bench.strict_recording import require
+from sensetwin.envs.sim2real_bench.strict_audio import Receiver, configure
+from sensetwin.envs.sim2real_bench.strict_recording import WIDTH, require
 
 from .compare_a05 import SR, energy
 from .compare_flex_a05 import windows
@@ -133,6 +132,7 @@ class Trace:
         def before_brake(c, time):
             self.append(clutch=c.clutched, parked=c.gear_parked)
             brake(c, time)
+            self.sample_step(c, frame, time)
 
         ctx.on_contact_substep = before_brake
         self.solver = ctx.sim.physics_manager._solver
@@ -151,25 +151,28 @@ class Trace:
         for name, item in items.items():
             self.columns[name].append(item)
 
+    def sample_step(self, ctx, frame, time):
+        self.append(**pose(ctx, *endpoint(ctx, frame), time))
+        self.append(
+            pad_n=loads(ctx, "peg"), pick_pad_n=loads(ctx, "pick"),
+            phase=ctx.phase,
+        )
+        for pair, depth in contacts(self.solver, self.names):
+            self.depths[pair] = max(self.depths[pair], depth)
+
     def monitor(self):
-        advance = Drive.advance
+        append = Receiver.append
 
-        def capture(drive, ctx, time):
-
-            block = advance(drive, ctx, time)
-            self.append(**pose(ctx, drive.tip, drive.angles[-1], time))
-            self.append(
-                pad_n=loads(ctx, "peg"), pick_pad_n=loads(ctx, "pick"),
-                phase=ctx.phase, energy_j=balance(block),
-            )
-            for pair, depth in contacts(self.solver, self.names):
-                self.depths[pair] = max(self.depths[pair], depth)
-            return block
+        def capture(receiver, block):
+            require(len(block.intervals) == WIDTH, "incomplete frame")
+            append(receiver, block)
+            self.append(energy_j=balance(block))
 
         return capture
 
     def save(self, path, frames):
         trace = {k: np.asarray(v) for k, v in self.columns.items()}
+        require(len(trace["energy_j"]) == frames, "missing frame energy")
         np.savez(path, **self.metadata, **trace)
         np.testing.assert_allclose(
             trace["time_s"], np.arange(8 * frames + 1) / 240, atol=1e-9,
@@ -270,7 +273,7 @@ def run(directory, seed):
     task = configure(
         task_aud_05_bimanual_ukulele_tuning(), trace.start, verify=True,
     )
-    with patch.object(Drive, "advance", trace.monitor()):
+    with patch.object(Receiver, "append", trace.monitor()):
         report = run_benchmark_task(
             task, seed=seed, headless=True, out_dir=directory
         )

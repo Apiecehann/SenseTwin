@@ -9,6 +9,8 @@ flowchart LR
     Expert -->|Physics steps| Trace[Link poses, joints, shaft and tip]
     Expert -->|Solver gaps and pad loads| Grip[Overlap and contact persistence]
     Expert --> Receiver[Strict empirical receiver]
+    Receiver -->|One rendered block per control frame| Balance[Work and energy balance]
+    Balance --> Report
     Receiver --> Replay[In-memory pressure, ADC and feature checks]
     Receiver --> Copy[Single gain listening copy] --> Pitch[Decay pitch per stroke]
     Gate --> Report[Validation report]
@@ -18,6 +20,8 @@ flowchart LR
 ```
 
 The pose archive starts at the settled boundary and uses world positions in metres with XYZW quaternions. Interval evidence refers to the ending boundary. Pad persistence uses direct simultaneous monitor readings above 0.01 N on both pads at each physics step, independently of the control interval peaks. Evaluate the tuner during clutch engagement and the mounted pick throughout the episode. For each engagement report the signed shaft change, both-pad unloading time before the next engagement or episode end and peak reverse travel from the disengagement angle over that same interval. Report non-pad overlap separately for each tool. Solver overlap describes collision proxies and excludes unreported contact pairs. Inspect the deepest pair names to distinguish the tuner from surrounding geometry.
+
+Each control frame covers eight physics steps. The audit records clutch and parking state before braking and measures poses, pad loads and solver gaps after braking at every step. It checks shaft and tip boundaries against the archived trajectory. Energy rows cover complete control frames, summing all sample intervals and using the closing state of the published block.
 
 Listening and pitch analysis use the original receiver pressure before digitization. The WAV uses the v3 listening gain unless that would clip. The [pitch measurement](aud05_pitch.md) starts from each geometric node exit delayed by the receiver propagation time. The encoder score and receiver estimates answer separate questions. A failed episode can produce a separate diagnostic replay for investigation.
 
