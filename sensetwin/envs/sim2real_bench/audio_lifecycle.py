@@ -11,7 +11,10 @@ from .audio_work import append_work
 class ContactAudioLifecycle:
     """Own optional contact sampling across batched episode resets."""
 
+    _rigid_report = None
+
     def _reset_automatic_contacts(self) -> None:
+        self._rigid_report = None
         self._preview_audio = None
         runtime = getattr(self, "_automatic_contact_runtime", None)
         if runtime is not None:
@@ -71,6 +74,10 @@ class ContactAudioLifecycle:
             return
         dt = self.cfg.sim.dt / self.cfg.sim.physics.num_substeps
         append_work(observer, self._episodes, forces.arrays, dt)
+        report = getattr(self, '_rigid_report', None)
+        if report is not None:
+            points = getattr(forces, 'contact_points', None)
+            self._rigid_report = report.capture(points, report.samples)
 
     def prepare_automatic_contacts(self) -> None:
         """Anchor exact substep clocks before physics advances."""
@@ -104,6 +111,10 @@ class ContactAudioLifecycle:
             self._contact_audio_observer = None
 
     def enable_contact_audio(self) -> None:
+        from sensetwin.sensors.audio.rigid_work import begin
+
+        task = getattr(self, 'task', None)
+        self._rigid_report = begin(getattr(task, 'rigid_work', 'off'))
         observer = getattr(self, "_contact_audio_observer", None)
         if observer is None:
             observer = ContactAudioObserver(

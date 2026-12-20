@@ -146,7 +146,8 @@ class LiveEvidence:
 
     def __init__(self, env, preview):
         self.header = _header(env, preview)
-        self.cursor = BenchBinding(self.header)
+        level = getattr(env.task, 'rigid_work', 'off')
+        self.cursor = BenchBinding(self.header, level)
         self.samples = []
         self.pending = None
 
@@ -247,9 +248,7 @@ class AudioArchive(LiveEvidence):
     def finish(self):
         if self.pending is not None or not self.index:
             raise RuntimeError("incomplete A04 capture")
-        header = dict(self.header, frames=self.index,
-                      zero_response_failure=self.cursor.failure,
-                      rigid_diagnostic=self.cursor.diagnostic())
+        header = dict(self.header, frames=self.index)
         self.file.writestr("manifest.json", json.dumps(header, default=sorted))
 
 

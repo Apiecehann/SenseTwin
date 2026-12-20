@@ -22,9 +22,9 @@ FFT = 1024
 HOP = 200
 
 
-def _renderer():
+def _renderer(level='off'):
     from .strict_session import StrictRenderer
-    return StrictRenderer(contact_renderer().native_batch)
+    return StrictRenderer(contact_renderer().native_batch, level)
 
 
 def contact_renderer(*, mode_limit=None):
@@ -148,8 +148,9 @@ class OnlinePBR(FeatureIntervals):
             cfg=cfg, manifest={"policy": cfg.runtime_policy()})
         shapes = ((s.cfg.n_mels, s.cfg.n_frames) for s in sensors)
         models = tuple(measurement_model(s.cfg) for s in sensors)
-        selected = _renderer() if renderer is None else renderer
-        super().__init__(reader, shapes, selected, models=models, seed=seed)
+        if renderer is None:
+            renderer = _renderer(getattr(cfg, "rigid_work", "off"))
+        super().__init__(reader, shapes, renderer, models=models, seed=seed)
 
     def publish_initial(self):
         """Publish empty history at reset before any interval exists."""

@@ -6,6 +6,7 @@ from math import fsum
 
 import numpy as np
 
+from . import rigid_work
 from .audio_entry import require_omni
 from .automatic_contact_point_scene import render_measured_interval
 from .pbr_engine.core.constants import SR
@@ -17,6 +18,7 @@ class StrictRenderer:
     """Share only the NativeBatch between independent episode sessions."""
 
     batch: object
+    rigid_work: str = 'off'
 
 
 def acquisition_input(source, pressure):
@@ -43,7 +45,7 @@ def _configure(source, models):
 
 def session_renderer(renderer):
     if isinstance(renderer, StrictRenderer):
-        return PointHistory(renderer.batch)
+        return PointHistory(renderer.batch, renderer.rigid_work)
     return renderer
 
 
@@ -55,7 +57,8 @@ class PointHistory:
     energy = None
     models = ()
 
-    def __init__(self, batch):
+    def __init__(self, batch, level='off'):
+        self.report = rigid_work.begin(level)
         self.batch = batch
 
     def render(self, window, position, channels):
@@ -73,8 +76,13 @@ class PointHistory:
         self.acquisition_pa = _signal(
             obs, self.models, steps, keys, pressure, position)
         self.energy = _energy(self.energy, steps, position)
+        self._record(obs)
         self.previous = steps[-1]
         return pressure
+
+    def _record(self, obs):
+        if self.report is not None:
+            self.report = self.report.advance(obs.point_bindings)
 
 
 def _indices(obs, models):

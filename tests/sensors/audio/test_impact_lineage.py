@@ -54,7 +54,7 @@ def test_gap_recontact_suffix_and_restitution():
     assert [i.impulse_ns for i in a.increments] == [1., 1.]
     assert not b.increments
     assert c.increments[0].onset_s == d.increments[0].onset_s == 1.5
-    assert d.increments[0].point.signed_work_j[0] == 1.
+    assert d.increments[0].point.signed_work_j is None
     assert d.increments[0].point.status == "normal_only"
     next_step = cursor.advance(_capture(6)).steps[0]
     assert all(i.onset_s == 1.5 for i in next_step.increments)

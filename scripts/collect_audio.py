@@ -50,7 +50,8 @@ def _pbr_audio_artifacts(
     rendered = setup.paths.audio / "rendered.wav"
     video = setup.paths.root / "video_pbr.mp4"
     render = render_observation_file(
-        observation, rendered, automatic_path=automatic, world=0)
+        observation, rendered, automatic_path=automatic, world=0,
+        rigid_work=getattr(setup.args, 'rigid_work', 'off'))
     subprocess.run(_mux_command(silent_video, rendered, video), check=True)
     return {
         "strategy": "pbr",

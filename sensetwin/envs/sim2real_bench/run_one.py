@@ -86,6 +86,8 @@ def options():
 
 
 def _audio_options(ap):
+    from sensetwin.sensors.audio.rigid_work import add_option
+    add_option(ap)
     ap.add_argument(
         "--strict-audio", metavar="MODULE:FACTORY",
         help="Require measured audio from a local calibration factory",
@@ -166,12 +168,13 @@ def resolve(args):
     if args.task_id not in tasks:
         print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks)}")
         sys.exit(2)
+    task = copy(tasks[args.task_id])
+    task.rigid_work = args.rigid_work
     if args.verify_a04_preview:
-        task = copy(tasks[args.task_id])
         task.verify_a04_preview = True
         return task
     return selected(
-        tasks[args.task_id], args.strict_audio,
+        task, args.strict_audio,
         verify=args.verify_strict_audio,
         persist=not args.no_save_strict_audio,
         outputs=value_or_default(args.strict_outputs, OUTPUTS),

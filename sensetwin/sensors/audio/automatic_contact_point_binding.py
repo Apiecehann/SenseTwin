@@ -9,7 +9,6 @@ import numpy as np
 from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
 from .automatic_contact_solve import loaded_points, with_solves
-from .pbr_engine.core.contact_work import impulse_work_j
 from .pbr_engine.core.point_binding import (
     Binding, BoundPoint, Column, Lifecycle, OriginalRow, PairClaim, Step,
 )
@@ -103,8 +102,7 @@ def bind_increment(batch, rows, *, sample_index, start_s, substeps,
                       for row in originals)
     if owners.keys() - set(keys):
         raise ValueError("missing point for occupied shape pair")
-    work = impulse_work_j(data)
-    points = tuple(_point(data, i, key, work, owners, funding)
+    points = tuple(_point(data, i, key, owners, funding)
                    for i, key in enumerate(keys))
     clock = tuple(_clock(counts, edges, points))
     columns = tuple(_freeze(k, v) for k, v in data.items())
@@ -274,14 +272,13 @@ def _reserve(keys, life, owners):
     owners.update(dict.fromkeys(keys, life))
 
 
-def _point(data, i, key, work, owners, funding):
+def _point(data, i, key, owners, funding):
     step, world, _ = key
     shapes = int(data["shape0"][i]), int(data["shape1"][i])
     bodies = int(data["body0"][i]), int(data["body1"][i])
     owner = owners.get(key)
     status = _status(owner, step in funding)
-    return BoundPoint(i, world, shapes, bodies, tuple(map(float, work[i])),
-                      owner, status)
+    return BoundPoint(i, world, shapes, bodies, None, owner, status)
 
 
 def _status(owner, current):

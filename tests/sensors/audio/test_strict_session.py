@@ -54,9 +54,10 @@ def _read(client, row):
     return wave, tuple(s._data.mel_patch for s in client.sensors)
 
 
-def test_transaction(tmp_path, monkeypatch):
+@pytest.mark.parametrize('level', ['off', 'summary', 'trace'])
+def test_transaction(tmp_path, monkeypatch, level):
     monkeypatch.setattr(strict, "render_measured_interval", _solver)
-    renderer = strict.StrictRenderer(object())
+    renderer = strict.StrictRenderer(object(), level)
     rows = [_control(row) for row in _captures(3)]
     files = _archive(tmp_path, rows)
     sensors = Sensor(), Sensor()
@@ -64,6 +65,9 @@ def test_transaction(tmp_path, monkeypatch):
     results = [_read(client, rows[0])]
     _reject(client, rows[1])
     results.extend(_read(client, row) for row in rows[1:])
+    report = client.session.renderer.report
+    if level == 'trace':
+        assert len(report.result()['substeps']) == 18
     replay = replay_features(*files, SHAPES, renderer=renderer)
     _equal(results, replay)
     reset = OnlinePBR(Observer(), sensors, 0, renderer)
@@ -72,12 +76,14 @@ def test_transaction(tmp_path, monkeypatch):
 
 def _reject(client, row):
     sensors = client.sensors
+    report = client.session.renderer.report
     opening = client.session.renderer.previous
     saved = tuple(s._data.mel_patch for s in sensors)
     sensors[1].fail = True
     with pytest.raises(RuntimeError, match="publication failed"):
         client.advance(row)
     sensors[1].fail = False
+    assert client.session.renderer.report is report
     assert client.session.renderer.previous is opening
     assert client.session.position == 480
     assert client.index == 0

@@ -70,17 +70,22 @@ def _native(monkeypatch):
     return batch
 
 
-def test_live_and_replay_default_to_point_history(tmp_path, monkeypatch):
+@pytest.mark.parametrize("level", ["off", "summary", "trace"])
+def test_live_and_replay_point_history(tmp_path, monkeypatch, level):
     batch = _native(monkeypatch)
     rows = [_control(row) for row in _captures(2)]
     files = _archive(tmp_path, rows)
+    monkeypatch.setattr(Observer.contacts, "rigid_work", level)
     client = online_pbr.OnlinePBR(Observer(), (Sensor(), Sensor()), 0)
     assert client.session.renderer.batch is batch
     live = [_read(client, row) for row in rows]
     _equal(live, replay_features(*files, SHAPES))
     path = tmp_path / "audio.wav"
     report = render_observation_file(
-        files[0], path, automatic_path=files[1])
+        files[0], path, automatic_path=files[1], rigid_work=level)
+    expected = client.session.renderer.report
+    audit = report["render_metadata"].get("rigid_diagnostic")
+    assert audit == (expected.result() if expected else None)
     assert report["energy_audit"]["modal_input_work_j"] is None
     rate, pcm = wavfile.read(path)
     assert rate == 48000

@@ -69,7 +69,10 @@ def _check_pending(env, session, tail, patch, cursor):
 
 def _exercise(scene, monkeypatch, fault):
     env, *_ = scene
+    from sensetwin.sensors.audio.rigid_work import begin
+
     preview = env._preview_audio
+    preview.evidence.cursor.report = begin('trace')
     _interval(*scene)
     env.drain_contact_audio()
     assert len(env.drain_contact_work()) == 1
@@ -83,7 +86,10 @@ def _exercise(scene, monkeypatch, fault):
         with pytest.raises(RuntimeError, match="injected"):
             _interval(*scene)
     _check_pending(env, session, tail, patch, cursor)
+    assert len(cursor.diagnostic()['substeps']) == cursor.steps
     _retry(env)
+    report = preview.evidence.cursor.diagnostic()
+    assert len(report['substeps']) == 2 * cursor.steps
     assert preview.evidence.index == 2
     assert preview.evidence.pending is None
     assert not preview.evidence.samples

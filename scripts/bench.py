@@ -99,6 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--tactile-diff-gain", type=float, default=2.0, help="Contrast gain for tactile diff images")
     ap.add_argument("--out-dir", type=Path, default=None, help="Output directory")
+    from sensetwin.sensors.audio.rigid_work import add_option
+    add_option(ap)
+    _render_options(ap)
+    return ap
+
+
+def _render_options(ap):
     ap.add_argument(
         "--width",
         type=int,
@@ -150,7 +157,6 @@ def build_parser() -> argparse.ArgumentParser:
             "(default: the task duration)"
         ),
     )
-    return ap
 
 
 def _run_sonic(args: argparse.Namespace) -> int:
@@ -204,64 +210,81 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.suite == "sonic":
         return _run_sonic(args)
-
     if args.list:
         return _print_manip_table()
-    if not args.mode or not args.task_id:
+    return _manipulation(ap, args)
+
+
+def _manipulation(ap, args):
+    from copy import copy
+
+    if not all((args.mode, args.task_id)):
         ap.print_help()
         return 2
-
     tasks = _load_manip_tasks()
-    try:
-        task = tasks[args.task_id]
-    except KeyError:
-        print(f"Unknown task_id {args.task_id!r}. Run `--list` to inspect all {len(tasks)} tasks.", file=sys.stderr)
+    if args.task_id not in tasks:
+        print(f"Unknown task_id {args.task_id!r}. Run `--list` to inspect "
+              f"all {len(tasks)} tasks.", file=sys.stderr)
         return 2
-    tt = args.tactile_type or ("gelsight" if getattr(task, "robot_mode", "") == "aloha_bimanual" else "xense")
+    task = copy(tasks[args.task_id])
+    task.rigid_work = args.rigid_work
+    return _dispatch(task, args)
 
-    if args.mode == "collect":
-        from sensetwin.envs.sim2real_bench.collector import collect_benchmark_dataset
 
-        v_list = [int(x.strip()) for x in args.variants.split(",") if x.strip()] if args.variants else None
-        cam_prof = "lab_real2sim" if args.camera_profile == "auto" else args.camera_profile
-        summary = collect_benchmark_dataset(
-            task,
-            num_episodes=args.episodes,
-            base_seed=1000 if args.seed is None else args.seed,
-            headless=args.headless,
-            out_dir=args.out_dir,
-            max_attempts_per_ep=args.max_attempts,
-            variant_ids=v_list,
-            tactile_type=tt,
-            tactile_repr=args.tactile_repr,
-            tactile_diff_gain=args.tactile_diff_gain,
-            state_mode=args.state_mode,
-            camera_profile=cam_prof,
-            camera_width=320 if args.width is None else args.width,
-            camera_height=240 if args.height is None else args.height,
-        )
-        cnt_key = "passed_episodes" if args.headless else "saved_episodes"
-        return 0 if summary.get(cnt_key, 0) >= args.episodes else 1
+def _dispatch(task, args):
+    run = _collect if args.mode == "collect" else _preview
+    return run(task, args, _tactile(task, args))
 
+
+def _tactile(task, args):
+    dual = getattr(task, "robot_mode", "") == "aloha_bimanual"
+    return args.tactile_type or ("gelsight" if dual else "xense")
+
+
+def _variants(text):
+    if text:
+        return [int(x.strip()) for x in text.split(",") if x.strip()]
+
+
+def _collect(task, args, tactile):
+    from sensetwin.envs.sim2real_bench.collector import (
+        collect_benchmark_dataset,
+    )
+    profile = args.camera_profile
+    summary = collect_benchmark_dataset(
+        task, num_episodes=args.episodes,
+        base_seed=_default(args.seed, 1000),
+        headless=args.headless, out_dir=args.out_dir,
+        max_attempts_per_ep=args.max_attempts,
+        variant_ids=_variants(args.variants), tactile_type=tactile,
+        tactile_repr=args.tactile_repr,
+        tactile_diff_gain=args.tactile_diff_gain,
+        state_mode=args.state_mode,
+        camera_profile="lab_real2sim" if profile == "auto" else profile,
+        camera_width=_default(args.width, 320),
+        camera_height=_default(args.height, 240),
+    )
+    key = "passed_episodes" if args.headless else "saved_episodes"
+    return int(summary.get(key, 0) < args.episodes)
+
+
+def _default(value, default):
+    return default if value is None else value
+
+
+def _preview(task, args, tactile):
     from sensetwin.envs.sim2real_bench.harness import run_benchmark_task
 
     rep = run_benchmark_task(
-        task,
-        out_dir=args.out_dir,
-        headless=args.headless,
-        variant_id=args.variant,
-        seed=args.seed,
-        tactile_type=tt,
+        task, out_dir=args.out_dir, headless=args.headless,
+        variant_id=args.variant, seed=args.seed, tactile_type=tactile,
         camera_profile=args.camera_profile,
-        width=640 if args.width is None else args.width,
-        height=480 if args.height is None else args.height,
-        spp=args.spp,
-        samples_per_iteration=args.samples_per_iteration,
-        render_mode=args.render_mode,
-        denoise=args.denoise,
+        width=_default(args.width, 640), height=_default(args.height, 480),
+        spp=args.spp, samples_per_iteration=args.samples_per_iteration,
+        render_mode=args.render_mode, denoise=args.denoise,
         max_steps=args.max_steps,
     )
-    return 0 if rep["success"] else 1
+    return int(not rep["success"])
 
 
 if __name__ == "__main__":

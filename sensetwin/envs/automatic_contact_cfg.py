@@ -34,6 +34,7 @@ class AutomaticContactCfg:
     summary_capacity: int = 4096
     impact_run_capacity: int = 4096
     capture_substeps: bool = False
+    rigid_work: str = 'off'
     substep_force_capacity: int = 262144
     impact_closing_speed_m_s: float = 0.05
     impact_normal_impulse_ns: float = 0.01

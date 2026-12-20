@@ -56,14 +56,15 @@ def _renderer(path):
         pbr_engine.PBRAcousticLibrary(), Path(path))
 
 
-def _select_renderer(automatic, library):
+def _select_renderer(automatic, library, level='off'):
     from sensetwin.sensors.audio.strict_session import StrictRenderer
 
     if automatic is None:
         return _renderer(_native_path(library))
     if library is None:
-        return None
-    return StrictRenderer(_renderer(library).native_batch)
+        from sensetwin.sensors.audio.online_pbr import _renderer as strict
+        return strict(level)
+    return StrictRenderer(_renderer(library).native_batch, level)
 
 
 def _native_path(explicit):
@@ -135,7 +136,7 @@ def render_replay_audio(recording, observation_reader, out, *, renderer,
 
 
 def render_observation_file(observation_path, out, *, automatic_path=None,
-                            sdt_library=None, world=0):
+                            sdt_library=None, world=0, rigid_work='off'):
     artifact = Path(observation_path)
     if not artifact.is_file():
         raise FileNotFoundError(f"missing audio observation: {artifact}")
@@ -143,7 +144,7 @@ def render_observation_file(observation_path, out, *, automatic_path=None,
         selected_world = reader.world if world is None else world
         metadata = _render_observation(
             reader, out,
-            renderer=_select_renderer(automatic_path, sdt_library),
+            renderer=_select_renderer(automatic_path, sdt_library, rigid_work),
             automatic=automatic_path, world=selected_world,
             duration=reader.scene.duration_s)
     metadata.update({
@@ -155,7 +156,9 @@ def render_observation_file(observation_path, out, *, automatic_path=None,
 
 
 def parse_args(argv: Sequence[str] | None = None):
+    from sensetwin.sensors.audio.rigid_work import add_option
     parser = argparse.ArgumentParser(description=__doc__)
+    add_option(parser)
     for name in ("recording", "task-config", "out"):
         parser.add_argument(f"--{name}", required=True)
     for name in ("observation", "automatic-contacts", "sdt-library"):
@@ -196,7 +199,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open_observation_artifact(artifact) as reader:
             metadata = render_replay_audio(
                 recording, reader, args.out,
-                renderer=_select_renderer(automatic_path, args.sdt_library),
+                renderer=_select_renderer(
+                    automatic_path, args.sdt_library, args.rigid_work),
                 automatic=automatic_path, world=args.world)
     except (OSError, ValueError, RecordingError) as exc:
         print(f"[replay-audio] {exc}", file=sys.stderr)

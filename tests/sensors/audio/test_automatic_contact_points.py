@@ -51,8 +51,7 @@ def test_measured_empty_interval_differs_from_missing():
     with pytest.raises(ValueError, match="recapture"):
         _validate(replace(batch, contact_points=None))
     del batch.contact_points["relative_velocity_m_s"]
-    with pytest.raises(ValueError, match="relative_velocity_m_s"):
-        _validate(batch)
+    _validate(batch)
 
 
 @pytest.mark.parametrize("field,value", [

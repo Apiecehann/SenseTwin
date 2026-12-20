@@ -55,6 +55,7 @@ def execute_preview(
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and returns its outcome buffers."""
     from . import audio_archive
+    from .audio_binding import write_report
     with stage("reset"):
         env.reset(seed=int(seed or 0), env_ids=[0])
         ctx = prepare_script(env, headless)
@@ -109,6 +110,7 @@ def execute_preview(
         state.finish(output, task, ctx.custom_events)
     _save_automatic_contacts(env, output)
     audio_archive.export(archive, output, state)
+    write_report(env, output / 'rigid_work.json')
     return {
         "success": bool(success),
         "metrics": metrics,

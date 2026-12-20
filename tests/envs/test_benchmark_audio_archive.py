@@ -60,12 +60,12 @@ def test_record_and_export(tmp_path, monkeypatch):
     assert info["points"] > 0
     audit = info["rigid_diagnostic"]
     assert audit == archive.cursor.diagnostic()
-    assert not audit["modal_energy_certified"]
-    assert audit["first_unverified"]["substep"] == 2
-    assert audit["accepted_substeps"] == 6
-    assert audit["verified_points"] == 0 < audit["participating_points"]
-    assert audit["signed_work_j"]["slide"] == pytest.approx(-.1)
-    assert info["zero_response_failure"] is archive.cursor.failure is None
+    assert audit is None
+    _, traced = replay(tmp_path / ARCHIVE, 3, rigid_work="trace")
+    report = traced["rigid_diagnostic"]
+    assert len(report["substeps"]) == 12
+    total = sum(p["friction_j"] for p in report["pairs"])
+    assert total == pytest.approx(-.1)
     assert info["pressure_max_abs_error"] == info["mel_max_abs_error"] == 0
     assert not audio[:1600].any()
     assert audio[1600:3200].any() and audio[3200] > 0
@@ -86,7 +86,7 @@ def _batches(tmp_path, monkeypatch):
     with ZipFile(tmp_path / ARCHIVE) as archive:
         batches = [decode(archive.read(f"{i}.npz"), header, i)
                    for i in range(3)]
-    return BenchBinding(header), batches
+    return BenchBinding(header, "trace"), batches
 
 
 def test_signed_binding_retains_zero_and_immutable_raw(tmp_path, monkeypatch):
@@ -102,14 +102,14 @@ def test_signed_binding_retains_zero_and_immutable_raw(tmp_path, monkeypatch):
     assert point.shapes in row.shape_pairs
     assert not hasattr(row, "port_a")
     assert point.owner.source_id == "pair"
-    assert point.signed_work_j == pytest.approx((0., -.1, 0., 0.))
+    assert point.signed_work_j is None
     name = "post_relative_velocity_m_s"
     batches[1].contact_points[name].fill(0)
     saved = active.contact_points()[name]
     assert saved.any() and not saved.flags.writeable
 
 
-def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
+def test_positive_work_uses_post_motion(tmp_path, monkeypatch):
     from sensetwin.sensors.audio.automatic_contact_solve import seal
 
     cursor, batches = _batches(tmp_path, monkeypatch)
@@ -123,16 +123,11 @@ def test_first_infeasible_step_uses_post_motion(tmp_path, monkeypatch):
     data["post_relative_velocity_m_s"] *= -3
     seal(data)
     active = cursor.bind(batches[1])
-    assert active.clock[2].points[0].signed_work_j[1] == pytest.approx(.1)
-    failure = cursor.failure
-    assert failure["sample_index"] == 1
-    assert failure["pairs"][0]["signed_j"] == pytest.approx(.1)
-    assert failure["pairs"][0]["opening_j"] == 0
-    assert cursor.accepted == 6
-    assert failure["substep"] == 2
-    assert failure["end_s"] == active.clock[2].end_s
+    trace = cursor.diagnostic()["substeps"]
+    assert trace[6]["pairs"][0]["net_j"] == pytest.approx(.1)
+    assert trace[6]["end_s"] == active.clock[2].end_s
     cursor.bind(batches[2])
-    assert cursor.failure is failure
+    assert len(cursor.diagnostic()["substeps"]) == 12
 
 
 def test_binding_rejects_ambiguous_task_pair(tmp_path, monkeypatch):
@@ -170,7 +165,7 @@ def test_reject_legacy_and_missing_points(tmp_path, monkeypatch):
     del fields["point.post_relative_velocity_m_s"]
     payload = BytesIO()
     np.savez(payload, **fields)
-    with pytest.raises(ValueError, match="recapture"):
+    with pytest.raises(ValueError, match="inconsistent solve"):
         decode(payload.getvalue(), header, 1)
 
 
@@ -271,12 +266,12 @@ def test_proximity_with_verified_load(tmp_path, monkeypatch, torque):
     assert len(step.points) == 2
     if torque:
         assert not step.coupled_solves
-        assert cursor.incomplete["sample_index"] == 1
+        assert cursor.index == 2
         return
     solve, = step.coupled_solves
     assert solve.points == step.points[:1]
     assert not step.points[1].participates
-    assert cursor.accepted == 8
+    assert cursor.index == 2
 
 
 def _same_pair(batch, data):
@@ -285,12 +280,3 @@ def _same_pair(batch, data):
     first = batch.arrays["world"] == 0
     for name in batch.arrays:
         batch.arrays[name] = batch.arrays[name][first]
-
-
-def test_replay_requires_same_diagnostic(tmp_path, monkeypatch):
-    from sensetwin.envs.sim2real_bench.audio_replay import _verify_diagnostic
-
-    cursor, _ = _batches(tmp_path, monkeypatch)
-    meta = SimpleNamespace(rigid_diagnostic={})
-    with pytest.raises(ValueError, match="rigid diagnostic mismatch"):
-        _verify_diagnostic(meta, cursor)

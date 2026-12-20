@@ -11,13 +11,17 @@ from .automatic_contact_solve import validate_solve
 CLOCK_IDS = ("sample_index", "sequence", "substep_index", "point_count")
 CLOCK_SECONDS = ("substep_time_s", "duration_s")
 POINT_IDS = ("world", "shape0", "shape1", "body0", "body1")
-POINT_VECTORS = (
+LOAD_VECTORS = (
     "point_world_m", "normal_a_to_b", "force_on_body0_world_n",
-    "torque_on_body0_contact_nm", "relative_velocity_m_s",
+    "torque_on_body0_contact_nm",
+)
+FIELDS = CLOCK_IDS + CLOCK_SECONDS + POINT_IDS + LOAD_VECTORS
+MOTION = (
+    "relative_velocity_m_s",
     "relative_angular_velocity_rad_s", "post_relative_velocity_m_s",
     "post_relative_angular_velocity_rad_s",
 )
-FIELDS = CLOCK_IDS + CLOCK_SECONDS + POINT_IDS + POINT_VECTORS
+POINT_VECTORS = LOAD_VECTORS + MOTION
 
 
 def validate_increment(batch, *, sample_index, start_s, substeps):
@@ -28,7 +32,8 @@ def validate_increment(batch, *, sample_index, start_s, substeps):
     _clock(data, batch, start_s, substeps)
     count = int(data["point_count"].sum(dtype=np.int64))
     _columns(data, POINT_IDS, (count,), (np.int32,))
-    _columns(data, POINT_VECTORS, (count, 3), (np.float32, np.float64))
+    vectors = data.keys() & set(POINT_VECTORS)
+    _columns(data, vectors, (count, 3), (np.float32, np.float64))
     _geometry(data)
     from .automatic_contact_pose_track import validate_track
     validate_track(batch, data, substeps)

@@ -76,6 +76,8 @@ def _measured_metrics(renderer, result):
 
     if isinstance(renderer, PointHistory):
         _point_metrics(renderer.energy, result)
+        if renderer.report is not None:
+            result['rigid_diagnostic'] = renderer.report.result()
 
 
 def _point_metrics(energy, result):

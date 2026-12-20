@@ -67,10 +67,10 @@ def test_signed_work_keeps_world_orientation_multiplicity_and_source():
     assert a.bodies == (11, 10)
     assert a.owner == b.owner == c.owner == result.rows[1]
     assert d.owner == result.rows[0]
-    assert [p.signed_work_j[1] for p in (a, b, c, d)] == [-2, 1, 4, -5]
+    assert all(p.signed_work_j is None for p in (a, b, c, d))
     assert ignored.status == "ignored"
     assert ignored.owner is None
-    assert ignored.signed_work_j[1] == 7
+    assert ignored.signed_work_j is None
 
 
 def test_context_and_gap_do_not_fund_recontact():

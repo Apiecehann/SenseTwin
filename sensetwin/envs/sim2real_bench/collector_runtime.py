@@ -102,6 +102,8 @@ def _record_successful_attempt(
     index: int, driver_dir: Path, out_dir: Path, tactile_type: str,
 ) -> None:
     from .collector_record import checked_recording
+    from .audio_binding import write_report
+    write_report(env, driver_dir / f'ep_{index:04d}_rigid_work.json')
 
     strict_audio.save(
         checked_recording(task, result),

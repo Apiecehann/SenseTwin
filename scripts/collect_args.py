@@ -169,6 +169,8 @@ def _add_task_arguments(parser: argparse.ArgumentParser) -> None:
         default=1,
         help="Target number of recorded episodes.",
     )
+    from sensetwin.sensors.audio.rigid_work import add_option
+    add_option(parser)
     parser.add_argument(
         "--max-steps",
         type=int,

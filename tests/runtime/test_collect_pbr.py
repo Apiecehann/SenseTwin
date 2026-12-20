@@ -168,7 +168,8 @@ def test_pbr_export_uses_sidecars_and_muxes_without_worldsonus(
     setup = _export_setup(tmp_path)
     calls = []
 
-    def render(observation, out, *, automatic_path, world):
+    def render(observation, out, *, automatic_path, world, rigid_work):
+        assert rigid_work == 'off'
         calls.append((observation, automatic_path, world))
         out.write_bytes(b"wav")
         return {"sample_rate": 48000, "channels": 2}

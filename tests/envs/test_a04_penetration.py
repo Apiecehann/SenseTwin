@@ -104,6 +104,7 @@ def _episode(env, task, patch):
     ctx = run.prepare_script(env, False)
     controller = task.controller_factory(ctx)
     env.settle(8, render=bool(getattr(ctx, "tabletop_ready", False)))
+    env.task.rigid_work = 'summary'
     run._enable_audio(env, False)
     roles = _roles(env)
     history = _watch(env, patch, roles)
@@ -127,8 +128,7 @@ def _episode(env, task, patch):
     print("scripted outcome", result)
     print("rigid evidence", cursor.diagnostic())
     _audit(np.vstack(history), roles, cursor.steps, phases)
-    assert cursor.unverified_loads == 0
-    assert cursor.failure is None, cursor.failure
+    assert cursor.diagnostic()['available']
     assert not failed
     assert result[0]
 
