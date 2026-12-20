@@ -1,18 +1,10 @@
 """One contact's identity, kind and force history before a body model sees it.
 
-A contact is an interval on a pair of ports and a force history. The ports
-name the two objects and the faces they meet on; the direction says which way
-the force pushes the ported body, so a face port's scalar drive becomes a
-signed one. A contact that presses on a declared port must state that
-direction, because the port's own normal is the surface it sits on, not the
-force crossing it.
+Ports identify the contacting faces. The force direction determines the
+signed drive independently of the face normal.
 
-A record also states which kind of contact it is. A strike is one impulse and
-no force history; a hold is a force history and no impulse; a measurement is
-a load with no port identity at all. The kind is declared, never inferred from
-a force or a duration, so no threshold can reclassify a sustained contact as a
-transient one. A strike owns the hold records that follow it, so the two roles
-travel as two records instead of one ambiguous packet.
+The declared kind separates a strike's optional measured impulse from its
+subsequent holds. Each hold carries its own force history.
 
 A telemetry contact names no port: the measured history is all it knows, and
 the historical body model resolves the two ends itself. That is why the port
@@ -72,9 +64,10 @@ class ContactRecord:
                  collision_id: str | None = None) -> ContactRecord:
         """A strike from an optional (impulse, duration, peak) summary."""
         fields = dict(time_s=time_s, holds=holds, collision_id=collision_id)
-        if summary:
-            fields.update(impulse_ns=summary[0], duration_s=summary[1],
-                          peak_force_n=summary[2])
+        values = _summary_values(summary)
+        if values:
+            fields.update(impulse_ns=values[0], duration_s=values[1],
+                          peak_force_n=values[2])
         return cls(**fields)
 
     @classmethod
@@ -168,6 +161,13 @@ def _check_normal(normal) -> None:
         raise ContactRecordError("Contact normal must be a unit vector")
 
 
+def _summary_values(summary):
+    values = () if summary is None else _numbers(summary, "summary")
+    if len(values) not in (0, 3):
+        raise ContactRecordError("Expected three measured load values")
+    return values
+
+
 def _check_summary(impulse_ns, duration_s, peak_force_n) -> None:
     values = (impulse_ns, duration_s, peak_force_n)
     missing = sum(value is None for value in values)
@@ -209,17 +209,17 @@ def _interval(entry, index: int) -> LoadInterval:
     return LoadInterval(*values)
 
 
+def _hold_time(index, entry):
+    if not isinstance(entry, ContactRecord):
+        raise ContactRecordError(f"Hold {index} must be a contact record")
+    if not entry.is_sustained:
+        raise ContactRecordError(f"Hold {index} must be a hold record")
+    return entry.time_s
+
+
 def _holds(entries) -> tuple[ContactRecord, ...]:
-    """The hold records a strike owns, in time order."""
     checked = tuple(entries)
-    for index, entry in enumerate(checked):
-        if not isinstance(entry, ContactRecord):
-            raise ContactRecordError(
-                f"Hold {index} must be a contact record"
-            )
-        if entry.kind != "hold":
-            raise ContactRecordError(f"Hold {index} must be a hold record")
-    times = [entry.time_s for entry in checked]
+    times = [_hold_time(i, item) for i, item in enumerate(checked)]
     if times != sorted(times):
         raise ContactRecordError("Contact holds must be in time order")
     return checked
@@ -244,6 +244,8 @@ def _check_strike(record: ContactRecord) -> None:
 def _check_hold(record: ContactRecord) -> None:
     if not record.intervals:
         raise ContactRecordError("A hold needs a force history")
+    if any(span.duration_s <= 0.0 for span in record.intervals):
+        raise ContactRecordError("A hold span must have a positive length")
     _check_hold_payload(record)
 
 
@@ -252,8 +254,6 @@ def _check_hold_payload(record: ContactRecord) -> None:
         raise ContactRecordError("A hold states a span, not an impulse")
     if record.holds:
         raise ContactRecordError("A hold owns no further holds")
-    if any(span.duration_s <= 0.0 for span in record.intervals):
-        raise ContactRecordError("A hold span must have a positive length")
 
 
 def _check_measurement(record: ContactRecord) -> None:
