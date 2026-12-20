@@ -7,7 +7,13 @@ import pytest
 
 from sensetwin.envs.sim2real_bench.aud03_adapter import FillDrive
 from sensetwin.envs.sim2real_bench.aud03_adapter import replay_fill
-from sensetwin.envs.sim2real_bench.empirical_a03 import factory, impact
+from sensetwin.envs.sim2real_bench.empirical_a03 import (
+    Impact, TIN, factory, impact,
+)
+from sensetwin.sensors.audio.pbr_engine.core.constants import (
+    AIR_IMPEDANCE, SR,
+)
+from sensetwin.sensors.audio.pbr_engine.render.tin_shell import TinStream
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH
 from tests.envs.test_a03_evidence import extract, inventory, summary
 
@@ -52,3 +58,38 @@ def test_empirical_replay():
     np.testing.assert_array_equal(actual, blocks[0].pressure_pa)
     delay = len(model.paths[0].taps) - 1
     assert np.flatnonzero(actual)[0] == WIDTH // 2 + delay
+
+
+def test_shell_loading_and_size():
+    _, sand = TIN.modes(True)
+    hz, beads = TIN.modes(False)
+    wide = replace(TIN, radius=TIN.radius * 1.1)
+    assert wide.bending_hz() < TIN.bending_hz()
+    assert np.all(sand < beads)
+    assert 150 < hz[0] < 500
+
+
+def _overlap(width):
+    model = factory(None)
+    source = TinStream(model.references, model.target, 31, TIN)
+    sand, bead = map(_drive, extract(summary()))
+    groups = {120: [Impact("a", bead), Impact("b", bead)],
+              125: [Impact("c", replace(sand, work_j=2e-6))]}
+    first, events = source.render(width, groups)
+    tail, more = source.render(SR - width, {})
+    assert not more
+    return np.r_[first, tail], events
+
+
+def test_overlap_budget_and_decay():
+    x, events = _overlap(WIDTH)
+    assert {e.process for e in events} == {"bead", "grain"}
+    assert not np.any(x[:120])
+    assert np.any(x[WIDTH:2 * WIDTH])
+    assert not np.any(x[SR // 2:])
+    energy = (x @ x) * 4 * np.pi / (SR * AIR_IMPEDANCE)
+    budget = sum(e.radiated_j for e in events)
+    assert energy == pytest.approx(budget, rel=1e-12, abs=0)
+    np.testing.assert_array_equal(_overlap(126)[0], x)
+    power = abs(np.fft.rfft(x)) ** 2
+    assert power[4000:].sum() < .04 * power.sum()

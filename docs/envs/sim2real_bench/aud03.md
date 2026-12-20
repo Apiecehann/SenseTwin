@@ -53,11 +53,13 @@ flowchart LR
     Solve[Verified fill to shell points] --> Loss[Closing impact estimate]
     Solve --> Evidence[Empirical replay]
     Mass[Fill and shell masses] --> Loss
-    Loss --> Events[Particle source]
+    Loss --> Events[Resolved strikes and grain showers]
     Priors[Assumed grain size, yield and pulse statistics] --> Events
-    Events --> Air[Delayed attenuated direct path]
+    Events --> Shell[Loaded tin modes]
+    Tin[Mass, geometry and steel estimate] --> Shell
+    Shell --> Air[Delayed attenuated direct path]
     Air --> Mic[Bench pressure and features]
     Evidence --> Loss
 ```
 
-For each closing contact the preview budgets at most the normal midpoint work, net dissipative wrench work and loss of relative normal kinetic energy in a two-body translation model. This approximation ignores rotational inertia and simultaneous constraint coupling. It suppresses slow support contacts and omits slip and rolling radiation. The path uses the farthest distance in the source region to avoid early arrivals. Pulse spectra, acoustic yield and transmission remain assumptions. Real recordings and independently measured dissipation are needed to test the predictions.
+For each closing contact the preview budgets at most the normal midpoint work, net dissipative wrench work and loss of relative normal kinetic energy in a two-body translation model. This approximation ignores rotational inertia and simultaneous constraint coupling. It suppresses slow support contacts and omits slip and rolling radiation. The path uses the farthest distance in the source region to avoid early arrivals. The preview supplies the [empirical tin renderer](../../sensors/audio/pbr_engine/render/tin_shell.md) with shell dimensions, a steel sheet estimate, fill mass and impact statistics. Acoustic yield, damping and transmission remain assumptions. Earlier direct pulse archives retain their original replay model. Real recordings and independently measured dissipation are needed to test the predictions.

@@ -10,14 +10,21 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
     Drive, Mark, Reference, require,
 )
 
+from sensetwin.sensors.audio.pbr_engine.render.tin_shell import (
+    Tin, TinStream,
+)
+
 from .aud03_acoustics import Calibration, Mixer, Response
-from .aud03_fill import FILLS, LOAD
+from .aud03_fill import FILLS, FLOOR, HEIGHT, LID, LOAD, RADIUS
 from .strict_recording import MIC, SR, WIDTH
 
 
-VERSION = "empirical:a03:normal:v1"
+LEGACY = "empirical:a03:normal:v1"
+VERSION = "empirical:a03:tin:v2"
 GRAIN = .00025
 SHELL_KG = .060
+TIN = Tin(RADIUS, HEIGHT, HEIGHT - FLOOR - LID, SHELL_KG, LOAD,
+          density=7850., young=200e9, poisson=.3)
 MIN_SPEED = .03
 MAX_SPEED = 5.
 
@@ -44,10 +51,10 @@ def factory(ctx):
         VERSION, center, coverage, MIC, SR,
         (0.,) * delay + (.25 / distance,),
     )
-    grain = _priors("grain", GRAIN, 2e-6, 1e-5,
-                    (Mark(4800, 48), Mark(7100, 36)))
+    grain = _priors("grain", GRAIN, 2e-7, 2e-5,
+                    (Mark(SR / 6, 6), Mark(SR / 5, 5)))
     bead = _priors("bead", FILLS[2].radius, .002, 5e-5,
-                   (Mark(1900, 288), Mark(3150, 192)))
+                   (Mark(SR / 13, 13), Mark(SR / 9, 9)))
     return Empirical(VERSION, "bench-a03", 103, GRAIN,
                      (*grain, *bead), (response,), None)
 
@@ -95,6 +102,14 @@ def impact(point, model, groups, radius):
 
 
 class ImpactMixer(Mixer):
+    def __init__(self, model, calibration):
+        super().__init__(model, calibration)
+        if calibration.reference == VERSION:
+            self.channels[0].source = TinStream(
+                calibration.references, calibration.target,
+                [calibration.seed, 0], TIN,
+            )
+
     def admit(self, point, measured):
         require(measured is None, "unexpected empirical measurement")
         require(self.stop < point.end_sample <= self.stop + WIDTH,

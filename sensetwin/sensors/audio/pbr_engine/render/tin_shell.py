@@ -1,0 +1,115 @@
+"""Empirical sealed tin resonances for a work-bounded particle stream."""
+
+from dataclasses import dataclass
+from math import pi, sqrt
+
+import numpy as np
+from scipy.signal import fftconvolve
+
+from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
+from .particle_stream import Event, ParticleStream, require
+
+
+@dataclass(frozen=True)
+class Tin:
+    radius: float
+    height: float
+    air_length: float
+    mass: float
+    fill_mass: float
+    density: float
+    young: float
+    poisson: float
+
+    def bending_hz(self):
+        area = 2 * pi * self.radius * (self.height + self.radius)
+        gauge = self.mass / (area * self.density)
+        modulus = self.young / (1 - self.poisson ** 2)
+        bending = gauge * sqrt(modulus / (12 * self.density))
+        return bending / (2 * pi * self.radius ** 2)
+
+    def modes(self, grain):
+        # Inextensional ring, split by the seam, plus lid and axial air.
+        base = self.bending_hz()
+        n = np.arange(2., 8.)
+        ring = base * n * (n ** 2 - 1) / np.sqrt(n ** 2 + 1)
+        lid = 10.22 * base
+        axial = C_AIR / (2 * self.air_length)
+        load = self.fill_mass / self.mass
+        hz = np.r_[ring, ring[:3] * 1.028, lid, axial]
+        hz /= sqrt(1 + load * (.12 + .2 * grain))
+        # Hand grip and distributed grain loading shorten the free decay.
+        decay = .027 / (1 + load * (1.4 + 7 * grain))
+        tau = decay / (1 + (hz / 2300) ** 1.4)
+        return hz, tau
+
+
+def _response(tin, grain, rng):
+    hz, tau = tin.modes(grain)
+    time = np.arange(int(8 * SR * max(tau))) / SR
+    gains = rng.normal(size=len(hz))
+    # Radial radiation weakens below the first efficient shell partial.
+    gains *= hz / np.hypot(hz, 520)
+    gains /= 1 + (hz / (1850 + 1450 * grain)) ** 2
+    gains[-2:] *= (1.35, .72)
+    waves = np.sin(2 * pi * hz[:, None] * time)
+    waves *= np.exp(-time / tau[:, None])
+    return np.sum(waves * gains[:, None], axis=0)
+
+
+def _contact(mark, grain, rng):
+    # One tapered tap or a cloud of unresolved delayed taps.
+    width = mark.samples
+    tap = np.sin(pi * (np.arange(width) + .5) / width)
+    if not grain:
+        return tap
+    t = np.arange(round(.047 * SR)) / SR
+    cloud = rng.normal(size=len(t)) * np.exp(-t / .014)
+    cloud *= rng.random(len(t)) < .11
+    cloud[0] = 1.
+    return np.convolve(tap, cloud)
+
+
+def _add(tail, pulse, joules):
+    # Solve ||tail + a*pulse||² - ||tail||² = pressure budget.
+    budget = joules * SR * AIR_IMPEDANCE / (4 * pi)
+    pulse /= np.linalg.norm(pulse)
+    cross = tail @ pulse
+    gain = budget / (np.hypot(cross, sqrt(budget)) + abs(cross))
+    tail += np.copysign(gain, cross) * pulse
+
+
+class TinStream(ParticleStream):
+    """Use the particle admission checks with a shared ringing pressure."""
+
+    def __init__(self, references, target, seed, tin):
+        super().__init__(references, target, seed)
+        self.tin = tin
+        self.pending = np.zeros(0)
+
+    def _schedule(self, item, sample, events):
+        name, spec, work = item
+        grain = name == "grain"
+        require(grain or name == "bead", "unknown tin excitation")
+        count = self.rng.poisson(spec.events_per_j * work) if grain else 1
+        for _ in range(count):
+            mark = self.rng.choice(spec.marks)
+            emitted = spec.efficiency * work / count
+            events.append(Event(sample, name, mark.hz, emitted))
+            response = _response(self.tin, grain, self.rng)
+            force = _contact(mark, grain, self.rng)
+            pulse = fftconvolve(response, force)
+            self._queue(sample - self.cursor, pulse, emitted)
+
+    def _queue(self, offset, pulse, emitted):
+        stop = offset + len(pulse)
+        if stop > len(self.pending):
+            self.pending = np.pad(self.pending, (0, stop - len(self.pending)))
+        _add(self.pending[offset:stop], pulse, emitted)
+
+    def _mix(self, samples):
+        block = np.zeros(samples)
+        part = self.pending[:samples]
+        block[:len(part)] = part
+        self.pending = self.pending[samples:].copy()
+        return block
