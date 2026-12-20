@@ -58,7 +58,11 @@ flowchart LR
     BENCH["benchmark apply evidence"] --> FINAL
     FINAL --> VALIDATE["fixed structure check<br/>post-apply finite excitation"]
     VALIDATE --> RENDER["bounded streaming render"]
-    RENDER --> PCM["atomic PCM16 publication"]
+    RENDER --> TEMP["temporary PCM16"]
+    TEMP --> REPORT
+    TEMP --> CHECK{"archive exhausted and coverage complete?"}
+    CHECK -->|yes| PCM["atomic PCM16 publication"]
+    CHECK -->|no| DROP["discard temporary file"]
     RENDER --> REPORT["additive replay metrics"]
     FINAL --> TEL["fresh temporary telemetry root<br/>automatic renders only"]
     click FINAL href="#streaming-finalization-contract"
@@ -67,6 +71,8 @@ flowchart LR
 ## Streaming finalization contract
 
 Every consumer uses `finalize_observation_render`. Finalization checks scene structure before applying contacts. Event-only replay requires excitation in the first window. Automatic replay accepts quiet lead-ins and fully silent recordings when measured evidence covers the observation. Missing evidence or nonfinite applied inputs prevent publication.
+
+Automatic WAV replay validates each batch during rendering and checks the total duration before publication. The report accumulates channel and global levels from the encoded samples as they are written. The gate spans render boundaries and excludes the final partial block from gated levels only.
 
 Automatic finalization binds the actual contacts archive SHA-256 and its declared policy/code identities. Each invocation receives a distinct temporary telemetry root, removed after success or failure, so repeated renders can publish to the same output path without reusing diagnostic records. Contact cores and render tails cannot exceed the observation duration. The endpoint batch at `t=T` remains available to complete the last half-open core, but a new core starting at `T` is skipped.
 

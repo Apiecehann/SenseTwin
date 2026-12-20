@@ -44,12 +44,14 @@ def _check_scene(reader, observation):
         raise ValueError("automatic contacts belong to another observation")
 
 
-def applied_intervals(reader, observation, sinks):
+def applied_intervals(reader, observation, sinks, batches=None):
     """Apply each measured control interval once, in archive order."""
     _check_scene(reader, observation)
     clock = ContactIntervals(reader, *sinks)
     scene = partial(_scene, observation)
-    for batch in reader.iter_batches():
+    if batches is None:
+        batches = reader.iter_batches()
+    for batch in batches:
         yield clock.apply(batch, scene)
     _require_complete(clock, observation)
 

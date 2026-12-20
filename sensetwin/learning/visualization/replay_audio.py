@@ -18,7 +18,7 @@ from .render_driver import finalize_observation_render
 from .replay_observation import save_observation_artifact
 from .audio_report import (
     energy_audit as _energy_audit, event_metrics as _event_metrics,
-    wav_metrics as _wav_metrics,
+    WavMetrics, wav_metrics as _wav_metrics,
 )
 
 EXIT_USAGE = 3
@@ -91,8 +91,10 @@ def _write_wav(path, audio):
 def _render_observation(observation_reader, out, *, renderer, automatic=None,
                         world=0, duration=None):
     scene = observation_reader.scene
+    wav = WavMetrics(max(1, len(scene.microphones)), SAMPLE_RATE)
     result = finalize_observation_render(
-        observation_reader, out, renderer=renderer, automatic=automatic)
+        observation_reader, out, renderer=renderer, automatic=automatic,
+        on_pcm=wav.add)
     metrics = result.metrics
     metadata = {**metrics, **result}
     summary = metadata.get("modal_energy_summary")
@@ -101,7 +103,7 @@ def _render_observation(observation_reader, out, *, renderer, automatic=None,
     events = _event_summary(result)
     return {"sample_rate": SAMPLE_RATE,
             "channels": result.channels, "duration": duration,
-            "peak": metrics["peak"], "wav": _wav_metrics(out),
+            "peak": metrics["peak"], "wav": wav.report(),
             "events_summary": events,
             "energy_audit": _energy_audit(scene, metadata),
             "events": result.event_count,

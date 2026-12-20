@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from dataclasses import replace
+from fractions import Fraction
 import math
 from zipfile import ZipFile
 
@@ -54,12 +55,28 @@ class AutomaticContactReader:
 
     def validate_for_replay(self, n_samples, sample_rate):
         """Check the complete measured capture before rendering any window."""
+        self.require_replay_evidence()
+        duration = math.fsum(b.duration_s for b in self.iter_batches())
+        _validate_duration(duration, n_samples, sample_rate)
+
+    def require_replay_evidence(self):
         if "point_stream" not in self.manifest:
             raise ValueError("missing point_stream, recapture required")
         if not self.cfg.capture_substeps:
             raise ValueError("missing measured substeps, recapture required")
-        duration = math.fsum(b.duration_s for b in self.iter_batches())
-        _validate_duration(duration, n_samples, sample_rate)
+
+    def replay_batches(self, n_samples, sample_rate):
+        """Consume fully before committing any derived product."""
+        self.require_replay_evidence()
+        return self._verified_batches(n_samples, sample_rate)
+
+    def _verified_batches(self, n_samples, sample_rate):
+        # Preserve the preflight fsum rounding without retaining durations.
+        duration = Fraction()
+        for batch in self.iter_batches():
+            duration += Fraction(float(batch.duration_s))
+            yield batch
+        _validate_duration(float(duration), n_samples, sample_rate)
 
     def iter_batches(self):
         """Reopen and scan ZIP/NPY members in order with bounded memory."""

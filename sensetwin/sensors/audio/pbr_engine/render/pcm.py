@@ -25,6 +25,7 @@ class OrderedPCMWriter:
         self._temporary = None
         self._wave = None
         self._published = False
+        self.on_pcm = None
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -48,6 +49,11 @@ class OrderedPCMWriter:
         pcm = np.rint(clipped * 32767.0).astype("<i2")
         self._wave.writeframes(pcm.tobytes())
         self.sample_count += pcm.shape[0]
+        self._record_peak(pcm)
+        if self.on_pcm is not None:
+            self.on_pcm(pcm)
+
+    def _record_peak(self, pcm):
         if pcm.size:
             self.peak = max(self.peak, float(np.max(np.abs(
                 pcm.astype(np.float32)))) / 32768.0)

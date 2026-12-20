@@ -1,5 +1,17 @@
 # Pressure rendering
 
+## Encoded audio
+
+The ordered writer can supply each encoded window to [replay reporting](../../../../learning/visualization/README.md#streaming-finalization-contract) during the temporary write.
+
+```mermaid
+flowchart LR
+    E[Encoded PCM16] --> W[Temporary WAV]
+    E --> M[Optional level measurements]
+    W --> C[Commit after validation]
+    M -->|failure| D[Discard temporary WAV]
+```
+
 ## Joint CPU publication
 
 `publication.py` advances a fixed set of independent physical owners on one 48 kHz clock. `publication_sources.py` translates model results to signed receiver pressure and keeps the original per-owner energy evidence. The producer must use stable physical names across models for every emitting body and work supply, including contacts represented by different measurement systems. Receivers must describe the same poses in the declared order across all calibrations. Identity and calibration provenance cannot be inferred from waveforms.

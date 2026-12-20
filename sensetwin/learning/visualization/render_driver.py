@@ -40,8 +40,8 @@ def _session_renderer(renderer, reader):
     return session_renderer(_render_factory(renderer))
 
 
-def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
-                         ) -> RenderManifest:
+def run_streaming_render(apply_manifest, pcm_path, *, renderer=None,
+                         on_pcm=None) -> RenderManifest:
     """Consume bounded applied windows and atomically publish ordered PCM."""
     manifest = apply_manifest
     input_hash, apply_hash, reader = _open_render(manifest)
@@ -55,6 +55,7 @@ def run_streaming_render(apply_manifest, pcm_path, *, renderer=None
     session.contact_event_count = 0
     session.push_onset_count = 0
     with session.begin() as writer:
+        writer.on_pcm = on_pcm
         last = _consume_windows(session, writer, manifest, reader)
         _check_length(session, _value(manifest, "n_samples"))
         _flush_tail(session, writer, last, _value(manifest, "n_samples"))
@@ -87,11 +88,12 @@ def _point_metrics(energy, result):
 
 
 def finalize_observation_render(observation, pcm_path, *, renderer=None,
-                                automatic=None, apply_manifest=None):
+                                automatic=None, apply_manifest=None,
+                                on_pcm=None):
     """Render one duration-bounded observation with isolated telemetry."""
     if apply_manifest is not None:
         return _finalize_applied(
-            observation, pcm_path, apply_manifest, renderer)
+            observation, pcm_path, apply_manifest, renderer, on_pcm)
     context = _observation_context(observation)
     with context as opened:
         validate_observation_structure(opened.scene)
@@ -100,13 +102,14 @@ def finalize_observation_render(observation, pcm_path, *, renderer=None,
         manifest = _finalization_manifest(opened, automatic)
         with _telemetry_context(manifest) as bounded:
             return run_streaming_render(
-                bounded, pcm_path, renderer=renderer)
+                bounded, pcm_path, renderer=renderer, on_pcm=on_pcm)
 
 
-def _finalize_applied(observation, pcm_path, manifest, renderer):
+def _finalize_applied(observation, pcm_path, manifest, renderer, on_pcm):
     with _observation_context(observation) as opened:
         validate_observation_structure(opened.scene)
-    return run_streaming_render(manifest, pcm_path, renderer=renderer)
+    return run_streaming_render(
+        manifest, pcm_path, renderer=renderer, on_pcm=on_pcm)
 
 
 def _open_render(manifest):
@@ -116,8 +119,9 @@ def _open_render(manifest):
     reader = None
     if _value(manifest, "path"):
         reader = open_automatic_contacts(_value(manifest, "contacts_path"))
-        reader.validate_for_replay(
-            _value(manifest, "n_samples"), _value(manifest, "sample_rate"))
+        if not hasattr(reader, "replay_batches"):
+            reader.validate_for_replay(
+                _value(manifest, "n_samples"), _value(manifest, "sample_rate"))
     return input_hash, apply_hash, reader
 
 
@@ -127,7 +131,14 @@ def _hashes(manifest):
     input_hash = _file_hash(Path(_value(manifest, "contacts_path")))
     if input_hash != _value(manifest, "input_hash"):
         raise ValueError("automatic contact input hash mismatch")
-    return input_hash, _file_hash(Path(_value(manifest, "path")))
+    return input_hash, _apply_hash(manifest, input_hash)
+
+
+def _apply_hash(manifest, input_hash):
+    path = Path(_value(manifest, "path"))
+    if path == Path(_value(manifest, "contacts_path")):
+        return input_hash
+    return _file_hash(path)
 
 
 def _consume_windows(session, writer, manifest, reader):
@@ -242,10 +253,18 @@ def _iter_applied(reader, manifest, sinks):
     with open_observation_artifact(
             _value(manifest, "observation_path"), **window) as observation:
         if hasattr(reader, "iter_batches"):
-            yield from applied_intervals(reader, observation, sinks)
+            yield from applied_intervals(
+                reader, observation, sinks, _replay_batches(reader, manifest))
             return
         transformer = StreamingApplyTransformer(observation, reader, *sinks)
         yield from transformer.iter_windows()
+
+
+def _replay_batches(reader, manifest):
+    if not hasattr(reader, "replay_batches"):
+        return reader.iter_batches()
+    return reader.replay_batches(
+        _value(manifest, "n_samples"), _value(manifest, "sample_rate"))
 
 
 def _sinks(manifest):

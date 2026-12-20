@@ -16,48 +16,73 @@ def dbfs(value):
     return float(20.0 * np.log10(value)) if value > 0.0 else None
 
 
-def _channel_metrics(values):
-    peak = float(np.max(np.abs(values), initial=0.0))
-    rms = float(np.sqrt(np.mean(values * values))) if values.size else 0.0
-    return {"peak": peak, "peak_dbfs": dbfs(peak),
+def _levels(peak, energy, count):
+    rms = float(np.sqrt(energy / max(count, 1)))
+    return {"peak": float(peak), "peak_dbfs": dbfs(peak),
             "rms": rms, "rms_dbfs": dbfs(rms)}
 
 
-def _gated_metrics(values, sample_rate):
-    width = int(round(GATE_WINDOW_S * sample_rate))
-    count = values.shape[0] // width
-    if not count:
+class WavMetrics:
+    """Measure encoded frames across arbitrary writer boundaries."""
+
+    def __init__(self, channels, rate):
+        self.channels = channels
+        self.rate = rate
+        self.width = max(1, round(GATE_WINDOW_S * rate))
+        self.pending = np.empty((0, channels))
+        self.energy = np.zeros(channels)
+        self.peaks = np.zeros(channels)
+        self.frames = self.active = 0
+        self.gated_energy = 0.0
+
+    def add(self, pcm):
+        values = pcm.astype(np.float64) / 32768.0
+        self.frames += len(values)
+        peaks = np.max(np.abs(values), axis=0, initial=0.0)
+        self.peaks = np.maximum(self.peaks, peaks)
+        squares = values * values
+        self.energy += squares.sum(axis=0)
+        if self.pending.size:
+            squares = np.concatenate((self.pending, squares))
+        stop = len(squares) // self.width * self.width
+        self.pending = squares[stop:].copy()
+        blocks = squares[:stop].reshape(-1, self.width, self.channels)
+        rms = np.sqrt(blocks.mean(axis=(1, 2)))
+        gated = rms[rms > 10.0 ** (GATE_DBFS / 20.0)]
+        self.active += gated.size
+        self.gated_energy += float(np.sum(gated * gated))
+
+    def _gate(self):
+        rms = float(np.sqrt(self.gated_energy / max(1, self.active)))
+        frames = self.active * self.width
         return {"window_s": GATE_WINDOW_S, "gate_dbfs": GATE_DBFS,
-                "rms": 0.0, "rms_dbfs": None, "duration_s": 0.0,
-                "fraction": 0.0, "window_count": 0}
-    blocks = values[:count * width].reshape(count, width, values.shape[1])
-    rms = np.sqrt(np.mean(blocks * blocks, axis=(1, 2)))
-    gate = 10.0 ** (GATE_DBFS / 20.0)
-    gated = rms[rms > gate]
-    total = float(np.sqrt(np.mean(gated * gated))) if gated.size else 0.0
-    duration = float(gated.size * width / sample_rate)
-    length = values.shape[0] / sample_rate
-    return {"window_s": GATE_WINDOW_S, "gate_dbfs": GATE_DBFS,
-            "rms": total, "rms_dbfs": dbfs(total),
-            "duration_s": duration, "fraction": duration / length,
-            "window_count": int(gated.size)}
+                "rms": rms, "rms_dbfs": dbfs(rms),
+                "duration_s": frames / self.rate,
+                "fraction": frames / max(1, self.frames),
+                "window_count": self.active}
+
+    def report(self):
+        rows = [{"channel": i,
+                 **_levels(self.peaks[i], self.energy[i], self.frames)}
+                for i in range(self.channels)]
+        full = _levels(self.peaks.max(), self.energy.sum(),
+                       self.frames * self.channels)
+        return {"sample_rate": self.rate, "channels": self.channels,
+                "sample_count": self.frames,
+                "duration_s": self.frames / self.rate,
+                "peak": full["peak"], "peak_dbfs": full["peak_dbfs"],
+                "full_rms": full["rms"], "full_rms_dbfs": full["rms_dbfs"],
+                "channel_metrics": rows, "gated": self._gate()}
 
 
 def wav_metrics(path):
     with wave.open(str(path), "rb") as source:
-        rate, channels, count = (source.getframerate(), source.getnchannels(),
-                                 source.getnframes())
-        pcm = np.frombuffer(source.readframes(count), dtype="<i2")
-    values = pcm.astype(np.float64).reshape(-1, channels) / 32768.0
-    rows = [{"channel": index, **_channel_metrics(values[:, index])}
-            for index in range(channels)]
-    full = _channel_metrics(values.reshape(-1))
-    return {"sample_rate": rate, "channels": channels,
-            "sample_count": int(values.shape[0]),
-            "duration_s": values.shape[0] / rate,
-            "peak": full["peak"], "peak_dbfs": full["peak_dbfs"],
-            "full_rms": full["rms"], "full_rms_dbfs": full["rms_dbfs"],
-            "channel_metrics": rows, "gated": _gated_metrics(values, rate)}
+        channels = source.getnchannels()
+        metrics = WavMetrics(channels, source.getframerate())
+        while block := source.readframes(16384):
+            pcm = np.frombuffer(block, dtype="<i2")
+            metrics.add(pcm.reshape(-1, channels))
+    return metrics.report()
 
 
 def event_metrics(events, duration):
