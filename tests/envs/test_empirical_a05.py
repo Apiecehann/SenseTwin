@@ -10,13 +10,20 @@ from sensetwin.envs.sim2real_bench.aud05_sensing import (
     SCALE,
     TENSION_PER_RAD,
 )
-from sensetwin.envs.sim2real_bench.empirical_a05 import RATIO, instrument
+from sensetwin.envs.sim2real_bench.empirical_a05 import (
+    RATIO,
+    instrument,
+    nylon,
+)
+
+from tests.envs.pitch_a05 import fundamental
 
 
-def model(angle):
+def model(angle, cents=20, zero=0):
     position = NS(torch=np.array([[angle]]))
     ukulele = NS(data=NS(joint_pos=position))
-    ctx = NS(scene={"ukulele": ukulele}, target_hz=440, initial_cents=20)
+    ctx = NS(scene={"ukulele": ukulele}, target_hz=440, initial_cents=cents,
+             shaft_zero=zero)
     return instrument(ctx)
 
 
@@ -24,14 +31,40 @@ def test_opening_tension():
     data = model(0.2)
     initial = 440 * 2 ** (20 / 1200)
     expected = (2 * SCALE * initial) ** 2 * LINE_DENSITY
-    assert data.driven().preload_n == pytest.approx(
-        (expected + 0.2 * TENSION_PER_RAD) * RATIO
-    )
+    old = nylon(expected + 0.2 * TENSION_PER_RAD, progressive=True)
+    assert "v3" in old.reference
+    assert old.pick == data.pick
+    assert old.tension_n_rad == data.tension_n_rad == TENSION_PER_RAD * RATIO
+    preload = data.driven().preload_n
+    assert 0 < preload - old.driven().preload_n < 0.15
+    assert preload == pytest.approx(model(1.2, zero=1).driven().preload_n)
     assert "empirical" in data.reference
-    assert "v3" in data.reference
+    assert "v4" in data.reference
     assert data.pick.progressive_m > 0
     assert data.pick.damping_s_m > 0
     assert data.cavities[0].state is not model(0).cavities[0].state
+
+
+@pytest.mark.parametrize("cents", [-23, 0, 23])
+def test_stationary_free_decay(cents):
+    data = model(0, cents)
+    start = np.array([0, -0.002, 0.00065])
+    recorder = data.recorder(start)
+    sweep = np.linspace(start, start + [0, 0.004, 0], 801)[1:]
+    tips = np.vstack([sweep, np.tile(sweep[-1], (11200, 1))])
+    block = recorder.render(0, np.zeros((len(tips), 1)), tips)
+    hz = fundamental(block.pressure_pa.ravel(), 48000, 800 / 48000)
+    assert abs(1200 * np.log2(hz / 440) - cents) < 0.1
+
+
+def test_frequency_refinement():
+    t = np.arange(12000) / 48000
+    signal = np.exp(-5 * t) * np.sin(2 * np.pi * 441.37 * t)
+    assert fundamental(signal, 48000, 0) == pytest.approx(441.37, abs=0.001)
+    with pytest.raises(ValueError, match="fundamental"):
+        fundamental(signal * 0, 48000, 0)
+    with pytest.raises(ValueError, match="230 ms"):
+        fundamental(signal, 48000, 0.05)
 
 
 def test_contact():

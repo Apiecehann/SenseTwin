@@ -1,0 +1,23 @@
+# A05 empirical pitch
+
+The [empirical preview](aud05.md#empirical-preview) estimates opening prestress once per episode. The task evaluates shaft motion independently.
+
+```mermaid
+flowchart LR
+    Opening[Settled nominal pitch] --> Inverse[Discrete string dispersion]
+    Loads[Top, cavity and radiation] --> Compliance[Bridge compliance]
+    Inverse --> Preload[Opening preload]
+    Compliance --> Preload
+    Preload --> Model[Progressive pick and coupled string]
+    Motion[Blade and relative shaft motion] --> Model
+    Model --> Pressure[Receiver WAV] --> Estimate[Free decay pitch]
+    Motion --> Score[Nominal motion score]
+```
+
+The v3 nylon string sounds about 2.9 cents flat at nominal 440 Hz in a stationary pluck. In v4 the fixed-end calculation accounts for midpoint time integration, the spatial difference operator and bending. A compliant bridge changes effective speaking length by approximately tension times transverse compliance. The dominant bridge polarization contributes most to receiver pressure. Its in-phase compliance adjusts prestress to first order. The approximation uses continuous cavity modes and neglects string loading of the top during this estimate. The subsequent time-domain solve includes the full coupling.
+
+The original shaft sensitivity applies throughout the episode. Changes in compliance during tuning, simultaneous polarizations and ongoing shaft motion can leave a residual pitch error. This estimate targets the benchmark's 388–460 Hz range. It supplies no calibration for a physical instrument. Archived runs retain their own model and preload.
+
+## Listening check
+
+Run `python -m tests.envs.pitch_a05 listening.wav 2.59 4.02` with the actual receiver release times in seconds. Use the last exit from each contact plus propagation delay. The estimate refines the strongest Hann-windowed spectral peak between 370 and 480 Hz over 30–230 ms after each release. The window must contain free decay at a steady shaft position. A weak signal, body resonance or overlapping stroke can bias the result. Report cents relative to A440 separately from nominal score.
