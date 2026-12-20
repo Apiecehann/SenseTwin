@@ -20,3 +20,24 @@ A release replaces the grasp and transport phases. Only solved specimen–suppor
 Run `python -m scripts.impact_capture Tap outputs/pbr_acoustic_preview/empirical/tap` or `python -m scripts.impact_capture Bounce outputs/pbr_acoustic_preview/empirical/bounce` with the CUDA Newton backend. Each trial starts in a fresh process. Tap concatenates three independent releases. Bounce uses one release. Each solver substep advances separately for pair force sampling.
 
 Run `python -m scripts.impact_listening outputs/pbr_acoustic_preview/empirical/tap outputs/pbr_acoustic_preview/empirical/bounce` to replay the saved captures. The renderer rejects missing strikes, discontinuities and inconsistent vertical momentum. It excludes resting contacts and slow settling. Each pulse receives a small empirical fraction of the lesser of vertical energy loss and compressive work. The audio engine supplies plate frequencies and mode shapes. The mounted plate approximation assumes wood for the supported board and stone for the heavy slab. The mixed waveform also undergoes an energy check before per-clip listening gain. Use the accompanying metrics for absolute level comparisons.
+
+## Tap force comparison
+
+Run `python -m scripts.impact_tap_v2 outputs/pbr_acoustic_preview/empirical/tap` to write the sibling `tap_v2` WAV and metrics. The comparison reuses the original archive and strike selection. It preserves rebound timing and uses a single playback gain to match the original clip's ungated K-weighted level, subject to peak headroom.
+
+```mermaid
+flowchart LR
+    Archive[Validated Tap releases] --> Load[Resolved pair load]
+    Load --> Block[Opposing striker end faces]
+    Load --> Flex[Forced wood plate response bounded by modal work]
+    Archive --> Motion[Board vertical acceleration]
+    Block --> Mix[Signed volume acceleration]
+    Flex --> Mix
+    Motion --> Mix
+    Mix --> Limit[Joint impact energy ceiling]
+    Limit --> Clip[Listening comparison]
+```
+
+The flexural path estimates net work from the generalized force and modal velocity. Its radiation ceiling applies the original empirical impact efficiency to that work alone. The measured rigid motion paths use the face radiation estimates directly before the shared ceiling.
+
+The empirical overhead model treats the board top as a baffled radiator and the cylinder as two opposing faces separated by an acoustic transit delay. This approximates cancellation at long wavelengths and ignores shielding by the contact patch. The aluminum-like cylinder accelerates opposite the board load. Its estimated axial resonance exceeds the solver bandwidth. The model omits unresolved ringing. The wood plate uses the original modal approximation and mounting loss, with spatially averaged loading across the flat striker face. Net rigid board motion includes the fixture response. The model approximates flexure independently of that motion and does not resolve individual rail reactions. Each event uses measured motion up to the next strike or the end of its response window. Component energies describe isolated contributions before interference. The coherent sum shares a single energy ceiling across all paths. This comparison cannot establish alloy identity or calibrated loudness.
