@@ -7,6 +7,7 @@ import numpy as np
 from .native_descriptors import (
     DoublePtr, Int32Ptr, PbrMovingDistanceJob, PbrSharedWorkJob,
 )
+from .native_string_job import PbrStringJob
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
 PBR_JOB_ABI_VERSION = 2
@@ -16,7 +17,7 @@ class PbrJobKind(IntEnum):
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
-    MOVING_DISTANCE, SHARED_WORK, KIND_COUNT = 12, 13, 14
+    MOVING_DISTANCE, SHARED_WORK, STRING, KIND_COUNT = 12, 13, 14, 15
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -27,7 +28,8 @@ class PbrStatus(IntEnum):
 _MODE_FIELDS = [("modes", DoublePtr), ("n_modes", C.c_int32),
                 ("quad", DoublePtr)]
 _STATE_FIELDS = [("initial_q", DoublePtr), ("initial_v", DoublePtr)]
-_LISTENER_FIELDS = [("listener_real", DoublePtr), ("listener_imag", DoublePtr),
+_LISTENER_FIELDS = [("listener_real", DoublePtr),
+                    ("listener_imag", DoublePtr),
                     ("listener_stride", C.c_int32)]
 _ENERGY_OUTPUTS = [
     ("out_energy", DoublePtr), ("out_input_work", DoublePtr),
@@ -140,12 +142,12 @@ class PbrJobData(C.Union):
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
-         "moving_distance", "shared_work"),
+         "moving_distance", "shared_work", "string"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
-         PbrMovingDistanceJob, PbrSharedWorkJob),
+         PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob),
     ))
 
 class PbrJob(C.Structure):
@@ -159,7 +161,8 @@ class PbrBatchOptions(C.Structure):
 _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
-    "fluid lugre forced_sparse_summary moving_distance shared_work").split()))
+    "fluid lugre forced_sparse_summary moving_distance shared_work "
+    "string").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"
@@ -182,7 +185,8 @@ def _assign_fields(payload, fields):
     owners = []
     for name, value in fields.items():
         if not hasattr(payload, name):
-            raise ValueError(f"Unknown {type(payload).__name__} field: {name}")
+            kind = type(payload).__name__
+            raise ValueError(f"Unknown {kind} field: {name}")
         converted, kept = _field_value(value, getattr(payload, name))
         setattr(payload, name, converted)
         owners.extend(kept)

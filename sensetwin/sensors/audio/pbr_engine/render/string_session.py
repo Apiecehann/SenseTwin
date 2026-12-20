@@ -11,6 +11,7 @@ from ..physics.exterior_fit import ExteriorState
 from ..physics.string_bridge import Bridge, Interval, Load
 from ..physics.string_mesh import array, require
 from .exterior_field import ExteriorField
+from . import native_string
 
 
 @dataclass(frozen=True)
@@ -62,12 +63,19 @@ class _State:
     def run(self, nuts, tips):
         opening = self.balance()
         start = self.sample
+        result = native_string.run(self, nuts, tips)
+        if result is None:
+            result = self._reference(nuts, tips)
+        pressure, steps = result
+        return StringBlock(start, pressure, steps, opening,
+                           self.balance(), self.bridge.tension_n)
+
+    def _reference(self, nuts, tips):
         results = [self.step(nut, tip)
                    for nut, tip in zip(nuts, tips, strict=True)]
         pressure, steps = zip(*results)
         require(np.isfinite(pressure).all(), "nonfinite receiver field")
-        return StringBlock(start, np.stack(pressure), steps, opening,
-                           self.balance(), self.bridge.tension_n)
+        return np.stack(pressure), steps
 
 
 def _initial(body, strings, pick, tip, data, sources, trace, paths, loads):

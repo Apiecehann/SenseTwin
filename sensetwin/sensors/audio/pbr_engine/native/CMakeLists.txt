@@ -37,6 +37,7 @@ set(PBR_KERNEL_SOURCES
   modal_bank.cpp
   job_dispatch.cpp
   job_execute.cpp
+  string_solver.cpp
   job_alias.cpp
   job_layout.cpp
   job_layout_descriptors.cpp

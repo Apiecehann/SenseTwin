@@ -14,7 +14,11 @@ flowchart LR
   Verify -->|Rebuild from sample zero| Record
   Record[Recorded positions] --> Trial
   Checkpoint[Detached checkpoint] --> Trial
-  Trial --> Bridge[Bridge and pick]
+  Trial --> Backend{Supported model and native job available?}
+  Backend -->|Yes| Job[One transactional job per trajectory]
+  Backend -->|No| Ref[Python reference]
+  Job --> Bridge[Bridge and pick]
+  Ref --> Bridge
   Bridge <--> Cavity[Optional cavity loads]
   Bridge <--> Load[Exterior reaction]
   Data[Fixed exterior calibration] --> Load
@@ -31,6 +35,12 @@ Supply absolute nut and unloaded pick positions at the end of each consecutive 4
 Use a dry body and traceable separated losses. Match outward velocity rows, impedance and pressure columns in physical port order. Supply the shortest air path for each receiver and port in the same fixed geometry. The transfer already includes propagation phase. A real finite impulse response with zero static gain starts at the first whole sample on or after flight. Fit the remaining phase and amplitude against the supplied samples. Reject excessive complex residual at any calibration frequency. Accuracy is assessed only on that grid. Validate the bandwidth and sampling against the intended motion and geometry. Broadband transients outside the fit band remain uncalibrated.
 
 Each pressure column is one receiver in pascals. The field is a readout of energy already debited at the load. Applying another direct flight path or charging a second radiation loss would double count the exterior. The session operates on supplied SI trajectories independently of task extraction and archive persistence.
+
+## Coupled block execution
+
+The native path in `native_string.py` handles a single string with one cavity and one exterior port feeding a single receiver. It condenses the cavity coupling into body coordinates and factors the constant midpoint system once per block. The native solver advances all coupled coordinates in double precision in time order. The batch scheduler can run independent trajectories concurrently. Receiver filtering uses the accepted outward speeds and preserves pending arrivals across blocks.
+
+The session checks the configured native library for string support before submitting a trajectory. An explicit library selection must load successfully. A missing default library, an older job set or a different topology selects the Python reference. The reference also handles models beyond the fixed workspace of 96 dynamic mechanical coordinates, 256 cavity modes, 512 exterior poles or one second of propagation delay. A failed solve publishes no partial state. Both paths retain the same time step, iteration limit and convergence threshold. Matrix factorization and reduction order can change floating-point rounding between backends. Keep the same backend for exact replay.
 
 ## Episode evidence
 

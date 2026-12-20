@@ -24,7 +24,7 @@ The caller assigns each physical supply and radiator to one solve for the entire
 
 Advance every owner through quiet intervals to release stored motion and pending arrivals. The common processing delay is 64 samples in addition to physical flight. Replay starts from a private checkpoint. This detached reference copies state and retains ownership history for the session. It assumes fixed geometry and independent systems with no mechanical feedback between owners.
 
-[String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field.
+[String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field. The render module owns block preparation and publication for both the Python solver and the native string job.
 
 The standalone [robot vibration solve](../physics/robot.md) supplies signed surface velocities for exterior field evaluation. The observation slot remains silent and has no automatic dispatch.
 
