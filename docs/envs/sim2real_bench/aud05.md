@@ -4,7 +4,8 @@ The tuning task drives the passive A-string tuner and evaluates the expert from 
 
 ```mermaid
 flowchart LR
-    Robot[Two arms] --> Pick[Mounted blade]
+    Robot[Two arms] -->|Left palm weld| Pick[Mounted blade]
+    Robot -->|Left jaw clearance| Grip[Pick handle]
     Robot -->|Both pads loaded| Clutch[Clutch and brake] --> Shaft[Worm shaft]
     Shaft -->|Every physics step| Clutch
     Shaft --> Pitch[Nominal pitch]
@@ -14,6 +15,8 @@ flowchart LR
     Crossing --> Score[Released pitch, travel and framing]
     Pitch --> Score
 ```
+
+The palm weld carries the pick throughout the episode. The left jaws leave room for the pads and transient motion around the solid handle. Only the tuner requires bilateral pad load.
 
 The modeled soprano has four posts and one installed A string. The fixture starts the button angled to leave wrist travel in the required direction. The encoder references this opening pose for the sampled preload. The motion controller uses the existing nominal tension law for feedback and scoring. A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
 

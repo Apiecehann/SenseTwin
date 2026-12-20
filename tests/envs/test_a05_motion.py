@@ -31,6 +31,7 @@ def test_sequence():
     c = SimpleNamespace(device="cpu", wrist_angle=0.44)
     w = sequence(c, None, None, turn).wps
     assert len(w) == 13
+    assert {step.left_grip for step in w} == {0.0116}
     assert all(w[i].on_enter is turn for i in (5, 7, 9))
     assert w[10].name == "pluck_4"
     assert w[-1].name == "retract"

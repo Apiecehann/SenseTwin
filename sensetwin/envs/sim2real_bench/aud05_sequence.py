@@ -51,7 +51,7 @@ def sequence(ctx, pick_neutral, disengage, couple):
             name,
             pick_pos,
             pick_neutral,
-            0.009,
+            0.0116,
             tuner_pos,
             tuner_rot,
             tuner_gap,
