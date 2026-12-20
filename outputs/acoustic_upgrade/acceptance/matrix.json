@@ -1,0 +1,4414 @@
+{
+  "official": [
+    {
+      "task_id": "SenseTwin-Bulb-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.bulb.cfg:BulbCfg",
+      "assets": {
+        "spawned_entities": [
+          "bulb",
+          "light",
+          "robot",
+          "socket",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.bulb.env:BulbEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Bulb-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-ClothFold-v0",
+      "suite": "General",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.daily_manipulation.cloth:ClothCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.daily_manipulation.cloth:ClothEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ClothFold-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-CubePlate-Play-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.cube_plate.cfg:CubePlatePlayCfg",
+      "assets": {
+        "spawned_entities": [
+          "cube",
+          "light",
+          "plate",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply matching cube and plate models with edge conditions"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.cube_plate.env:CubePlateEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply matching cube and plate models with edge conditions"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-CubePlate-Play-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-CubePlate-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.cube_plate.cfg:CubePlateCfg",
+      "assets": {
+        "spawned_entities": [
+          "cube",
+          "light",
+          "plate",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply matching cube and plate models with edge conditions"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.cube_plate.env:CubePlateEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply matching cube and plate models with edge conditions"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-CubePlate-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-DrawerCycle-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.drawer.cfg:DrawerCfg",
+      "assets": {
+        "spawned_entities": [
+          "drawer",
+          "fixture",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.drawer.env:DrawerEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-DrawerCycle-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-EggCarton-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.eggs.cfg:EggCartonCfg",
+      "assets": {
+        "spawned_entities": [
+          "carton",
+          "egg_0",
+          "egg_1",
+          "egg_2",
+          "light",
+          "robot",
+          "staging",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.eggs.env:EggCartonEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-EggCarton-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-HangMug-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.daily_manipulation.rigid_cfg:MugCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.daily_manipulation.rigid_env:DailyEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "mug.usda missing specimen collision surface",
+        "hook.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-HangMug-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-HingeDoor-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_hinge.cfg:HingeCfg",
+      "assets": {
+        "spawned_entities": [
+          "fixture",
+          "hinge",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_hinge.env:HingeEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-HingeDoor-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-IkeaTable-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.ikea.cfg:IkeaTableCfg",
+      "assets": {
+        "spawned_entities": [
+          "leg_0",
+          "leg_1",
+          "leg_2",
+          "leg_3",
+          "light",
+          "robot",
+          "table",
+          "tabletop"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.ikea.env:IkeaTableEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-IkeaTable-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-Play-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.move_cup.cfg_task:MoveCupPlayCfg",
+      "assets": {
+        "spawned_entities": [
+          "cup_blue",
+          "cup_green",
+          "cup_yellow",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.move_cup.env:MoveCupEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-Play-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-Tactile-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.move_cup.cfg_task:MoveCupTactileCfg",
+      "assets": {
+        "spawned_entities": [
+          "cup_blue",
+          "cup_green",
+          "cup_yellow",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.move_cup.env:MoveCupEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-Tactile-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-MoveCup-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.move_cup.cfg_task:MoveCupCfg",
+      "assets": {
+        "spawned_entities": [
+          "cup_blue",
+          "cup_green",
+          "cup_yellow",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.move_cup.env:MoveCupEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-MoveCup-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-ObstaclePickPlace-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.daily_manipulation.rigid_cfg:PickPlaceCfg",
+      "assets": {
+        "spawned_entities": [
+          "barrier",
+          "distractor",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "declare cuboid acoustic materials and bind all colliders"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.daily_manipulation.rigid_env:DailyEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; declare cuboid acoustic materials and bind all colliders"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ObstaclePickPlace-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-PegInsert-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.peg.cfg:PegCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "peg",
+          "robot",
+          "socket",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.peg.env:PegEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-PegInsert-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-PushBlock-v0",
+      "suite": "General",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.push.cfg:PushCfg",
+      "assets": {
+        "spawned_entities": [
+          "block",
+          "goal",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.push.env:PushEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-PushBlock-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-SliceFruit-v0",
+      "suite": "General",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.fruit.cfg:SliceFruitCfg",
+      "assets": {
+        "spawned_entities": [
+          "board",
+          "knife",
+          "light",
+          "piece_0",
+          "piece_1",
+          "piece_2",
+          "piece_3",
+          "piece_4",
+          "piece_5",
+          "piece_6",
+          "piece_7",
+          "rail_0l",
+          "rail_0r",
+          "rail_1l",
+          "rail_1r",
+          "rest_0",
+          "rest_1",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.fruit.env:SliceFruitEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-SliceFruit-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-SpringButton-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.button.cfg:ButtonCfg",
+      "assets": {
+        "spawned_entities": [
+          "button",
+          "fixture",
+          "light",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.button.env:ButtonEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-SpringButton-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-ThreadCycle-v0",
+      "suite": "General",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.thread.cfg:ThreadCycleCfg",
+      "assets": {
+        "spawned_entities": [
+          "leg_0",
+          "light",
+          "robot",
+          "table",
+          "tabletop"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply a rigid specimen USD with acoustic geometry",
+          "supply a rigid support USD with acoustic geometry"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.thread.env:ThreadCycleEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply a rigid specimen USD with acoustic geometry; supply a rigid support USD with acoustic geometry"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-ThreadCycle-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Bounce-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_motion.cfg:BounceCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "need curved traction model and acoustic materials"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_motion.env:MotionEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; need curved traction model and acoustic materials"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Bounce-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Collide-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_motion.collide:CollideCfg",
+      "assets": {
+        "spawned_entities": [
+          "camera_scene",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [
+          "left",
+          "right"
+        ],
+        "observed": [
+          "left",
+          "right"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_motion.collide:CollideEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "ready for simulation"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Collide-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "pre_construction",
+      "gpu_episode_required": true,
+      "historical_risk": "Substep 66 work rejection and density mismatch (coverage.md)"
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Fill-v0",
+      "suite": "Sonic",
+      "primary_check": "Fluid",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:FillCfg",
+      "assets": {
+        "spawned_entities": [
+          "funnel_0",
+          "funnel_1",
+          "funnel_2",
+          "funnel_3",
+          "funnel_4",
+          "funnel_5",
+          "funnel_6",
+          "funnel_7",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Volume transport, entrainment and power budget"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Fill-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-GranularPour-v0",
+      "suite": "Sonic",
+      "primary_check": "Particles",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:GranularPourCfg",
+      "assets": {
+        "spawned_entities": [
+          "bead_00",
+          "bead_01",
+          "bead_02",
+          "bead_03",
+          "bead_04",
+          "bead_05",
+          "bead_06",
+          "bead_07",
+          "bead_08",
+          "bead_09",
+          "bead_10",
+          "bead_11",
+          "bead_12",
+          "bead_13",
+          "bead_14",
+          "bead_15",
+          "bead_16",
+          "bead_17",
+          "bead_18",
+          "bead_19",
+          "bead_20",
+          "bead_21",
+          "bead_22",
+          "bead_23",
+          "bead_24",
+          "bead_25",
+          "bead_26",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Wall impulses, fill properties and measured losses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-GranularPour-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Latch-v0",
+      "suite": "Sonic",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:LatchCfg",
+      "assets": {
+        "spawned_entities": [
+          "clamp",
+          "light",
+          "robot",
+          "specimen",
+          "stop",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Coupled load paths, port work and separation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Latch-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Peel-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:PeelCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Peel-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Place-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_physical.place:PlaceCfg",
+      "assets": {
+        "spawned_entities": [
+          "camera_scene",
+          "cube",
+          "light",
+          "plate",
+          "robot",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply matching cube and plate models with edge conditions"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_physical.place:PlaceEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply matching cube and plate models with edge conditions"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Place-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Pour-v0",
+      "suite": "Sonic",
+      "primary_check": "Fluid",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:PourCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Volume transport, entrainment and power budget"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Pour-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Roll-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_motion.cfg:RollCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "need curved traction model and acoustic materials"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_motion.env:MotionEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; need curved traction model and acoustic materials"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Roll-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-RollRamp-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_motion.cfg:RollRampCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "need curved traction model and acoustic materials"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_motion.env:MotionEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; need curved traction model and acoustic materials"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-RollRamp-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Scrape-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_physical.cfg:ScrapeCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "ridge_0",
+          "ridge_1",
+          "ridge_10",
+          "ridge_2",
+          "ridge_3",
+          "ridge_4",
+          "ridge_5",
+          "ridge_6",
+          "ridge_7",
+          "ridge_8",
+          "ridge_9",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "declare cuboid acoustic materials and bind all colliders"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_physical.env:AudioPhysicalEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; declare cuboid acoustic materials and bind all colliders"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Scrape-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Shake-v0",
+      "suite": "Sonic",
+      "primary_check": "Particles",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:ShakeCfg",
+      "assets": {
+        "spawned_entities": [
+          "bead_00",
+          "bead_01",
+          "bead_02",
+          "bead_03",
+          "bead_04",
+          "bead_05",
+          "bead_06",
+          "bead_07",
+          "bead_08",
+          "bead_09",
+          "bead_10",
+          "bead_11",
+          "bead_12",
+          "bead_13",
+          "bead_14",
+          "bead_15",
+          "bead_16",
+          "bead_17",
+          "bead_18",
+          "bead_19",
+          "bead_20",
+          "bead_21",
+          "bead_22",
+          "bead_23",
+          "bead_24",
+          "bead_25",
+          "bead_26",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Wall impulses, fill properties and measured losses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Shake-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetCrumple-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SheetCrumpleCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetCrumple-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetDrag-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SheetDragCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetDrag-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetFold-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SheetFoldCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetFold-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SheetRub-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SheetRubCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "sheet_clamp_left",
+          "sheet_clamp_right",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SheetRub-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Slide-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_physical.cfg:SlideCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "declare cuboid acoustic materials and bind all colliders"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": "tests/sensors/audio/test_rigid_cuboids.py",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_physical.env:AudioPhysicalEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; declare cuboid acoustic materials and bind all colliders"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Slide-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Slosh-v0",
+      "suite": "Sonic",
+      "primary_check": "Fluid",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:SloshCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses"
+        ],
+        "required": "Volume transport, entrainment and power budget"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses",
+        "audio_cup.usda missing specimen collision surface",
+        "audio_basin.usda missing support collision surface"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Slosh-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftCompress-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SoftCompressCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftCompress-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftStretch-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SoftStretchCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftStretch-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-SoftTwist-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:SoftTwistCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-SoftTwist-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Spin-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_motion.cfg:SpinCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "declare cuboid acoustic materials and bind all colliders"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_motion.env:MotionEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; declare cuboid acoustic materials and bind all colliders"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Spin-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Stir-v0",
+      "suite": "Sonic",
+      "primary_check": "Fluid",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_contents.cfg:StirCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "declare cuboid acoustic materials and bind all colliders"
+        ],
+        "required": "Volume transport, entrainment and power budget"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_contents.env:ContentsEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; declare cuboid acoustic materials and bind all colliders"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Stir-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Tap-v0",
+      "suite": "Sonic",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_physical.tap:TapCfg",
+      "assets": {
+        "spawned_entities": [
+          "camera_scene",
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table",
+          "tap_fixture"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "supply acoustic models for the striker and fixture rails"
+        ],
+        "required": "Measured contact loads, losses and material response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_physical.tap:TapEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; supply acoustic models for the striker and fixture rails"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Tap-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Tear-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:TearCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Tear-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "SenseTwin-Sonic-Wipe-v0",
+      "suite": "Sonic",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.audio_soft.cfg:WipeCfg",
+      "assets": {
+        "spawned_entities": [
+          "light",
+          "robot",
+          "specimen",
+          "support",
+          "table"
+        ]
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "generic PBR declarations",
+        "blockers": [
+          "declare observed PBR microphones with poses",
+          "deformation needs measured local traction and slip history"
+        ],
+        "required": "Local traction, slip, strain and dissipation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.audio_soft.env:SoftEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "measured PBR requires: declare observed PBR microphones with poses; deformation needs measured local traction and slip history"
+      ],
+      "test": "tests.sensors.audio.test_generic_pbr_startup::test_generic_startup[SenseTwin-Sonic-Wipe-v0]",
+      "entry": "collector_pbr",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_01_stack_blocks_three",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_3d_single",
+        "contact_pairs": [
+          [
+            "mid_base",
+            [
+              "BlockMid"
+            ],
+            [
+              "BlockBase"
+            ]
+          ],
+          [
+            "top_mid",
+            [
+              "BlockTop"
+            ],
+            [
+              "BlockMid"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "wood_solid_1"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Work at both block interfaces"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['mid_base', 'top_mid'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_01_stack_blocks_three]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_02_hang_mug",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d02_hang",
+        "contact_pairs": [
+          [
+            "tree",
+            [
+              "CeramicMug"
+            ],
+            [
+              "MugRack"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Ceramic mug and rack impact response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['tree'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_02_hang_mug]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_03_roofed_bookshelf",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d03_bookshelf",
+        "contact_pairs": [],
+        "synthesis_hint": "scrape",
+        "material_hint": "wood_solid_1"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Book and shelf sliding loads"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "[] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_03_roofed_bookshelf]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_04_cabinet_door_place",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d04_cabinet",
+        "contact_pairs": [],
+        "synthesis_hint": "impact",
+        "material_hint": "wood_solid_1"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Cabinet hinge work and placement impacts"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "[] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_04_cabinet_door_place]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_05_tulip_vase",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d05_flower_vase",
+        "contact_pairs": [
+          [
+            "left_stem",
+            [
+              "/left_pad/left_pad1",
+              "/left_pad/left_pad2"
+            ],
+            [
+              "/TamanRose/Collision/StemCut",
+              "/TamanRose/Collision/StemFork",
+              "/TamanRose/Collision/StemShaft",
+              "/TamanRose/Collision/StemPedicelHigh",
+              "/TamanRose/Collision/StemPedicelMid",
+              "/TamanRose/Collision/StemPedicelLow",
+              "/TamanRose/Collision/StemExtension0",
+              "/TamanRose/Collision/StemExtension1",
+              "/TamanRose/Collision/StemExtension2"
+            ]
+          ],
+          [
+            "right_stem",
+            [
+              "/right_pad/right_pad1",
+              "/right_pad/right_pad2"
+            ],
+            [
+              "/TamanRose/Collision/StemCut",
+              "/TamanRose/Collision/StemFork",
+              "/TamanRose/Collision/StemShaft",
+              "/TamanRose/Collision/StemPedicelHigh",
+              "/TamanRose/Collision/StemPedicelMid",
+              "/TamanRose/Collision/StemPedicelLow",
+              "/TamanRose/Collision/StemExtension0",
+              "/TamanRose/Collision/StemExtension1",
+              "/TamanRose/Collision/StemExtension2"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Stem grip and vase contact losses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['left_stem', 'right_stem'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_05_tulip_vase]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_06_bimanual_pen_capping",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d06_pen_capping",
+        "contact_pairs": [
+          [
+            "mate_red",
+            [
+              "PenBody_red"
+            ],
+            [
+              "PenCap_red"
+            ]
+          ],
+          [
+            "mate_blue",
+            [
+              "PenBody_blue"
+            ],
+            [
+              "PenCap_blue"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Mating work for both pen caps"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['mate_red', 'mate_blue'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_06_bimanual_pen_capping]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_07_bimanual_fold_glasses",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d07_fold_glasses",
+        "contact_pairs": [
+          [
+            "velvet_contact",
+            [
+              "/Glasses/"
+            ],
+            [
+              "GlassesCase"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Hinge torque and case damping"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['velvet_contact'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_07_bimanual_fold_glasses]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "3d_08_bimanual_hang_frame",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.d08_hang_frame",
+        "contact_pairs": [
+          [
+            "frame_pegs",
+            [
+              "GlasslessWoodFrame"
+            ],
+            [
+              "PinePegBoard"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "wood_hard_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Frame and peg support response"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['frame_pegs'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[3d_08_bimanual_hang_frame]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "aud_01_blind_pouring",
+      "suite": "Sim",
+      "primary_check": "Fluid",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_audio",
+        "contact_pairs": [
+          [
+            "left_handle",
+            [
+              "/left_pad/"
+            ],
+            [
+              "/PourKettle/Collision/col_handle"
+            ]
+          ],
+          [
+            "right_handle",
+            [
+              "/right_pad/"
+            ],
+            [
+              "/PourKettle/Collision/col_handle"
+            ]
+          ]
+        ],
+        "synthesis_hint": "fluid",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Missing liquid calibration"
+        ],
+        "required": "Wall and surface dissipation, crossings and entrainment from the CPU liquid initialized with seed 42"
+      },
+      "cpu_fixture": "tests/envs/test_a01_adapter.py",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['kettle', 'microphone', 'mug']",
+        "['left_handle', 'right_handle'] supply LiquidCalibration with losses and entrainment"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_01_blind_pouring]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "aud_02_pill_counting",
+      "suite": "Sim",
+      "primary_check": "Particles",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_audio",
+        "contact_pairs": [
+          [
+            "impact_0",
+            [
+              "CapsulePill_0"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "impact_1",
+            [
+              "CapsulePill_1"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "impact_2",
+            [
+              "CapsulePill_2"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "impact_3",
+            [
+              "CapsulePill_3"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "impact_4",
+            [
+              "CapsulePill_4"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "impact_5",
+            [
+              "CapsulePill_5"
+            ],
+            [
+              "SteelCup"
+            ]
+          ],
+          [
+            "left_jar",
+            [
+              "/left_pad/"
+            ],
+            [
+              "/PillBottle/Collision/wall_"
+            ]
+          ],
+          [
+            "right_jar",
+            [
+              "/right_pad/"
+            ],
+            [
+              "/PillBottle/Collision/wall_"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "metal_2"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Resolve each of six capsule impacts and steel cup radiation"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['microphone', 'pill_0', 'pill_1', 'pill_2', 'pill_3', 'pill_4', 'pill_5', 'pill_bottle', 'steel_cup']",
+        "['impact_0', 'impact_1', 'impact_2', 'impact_3', 'impact_4', 'impact_5', 'left_jar', 'right_jar'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_02_pill_counting]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "aud_03_shake_classify_canister",
+      "suite": "Sim",
+      "primary_check": "Particles",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_audio",
+        "contact_pairs": [],
+        "synthesis_hint": "granular",
+        "material_hint": "metal_3"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Missing fill calibration"
+        ],
+        "required": "Verified solver points, independent sand and bead losses and measured shell response"
+      },
+      "cpu_fixture": "tests/envs/test_a03_evidence.py",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['beads_0', 'beads_1', 'beads_2', 'beads_3', 'beads_4', 'marker_0', 'marker_1', 'marker_2', 'microphone', 'sand_0', 'sand_1', 'sand_10', 'sand_11', 'sand_12', 'sand_13', 'sand_14', 'sand_15', 'sand_16', 'sand_17', 'sand_18', 'sand_19', 'sand_2', 'sand_20', 'sand_21', 'sand_22', 'sand_23', 'sand_24', 'sand_25', 'sand_26', 'sand_3', 'sand_4', 'sand_5', 'sand_6', 'sand_7', 'sand_8', 'sand_9', 'tin_0', 'tin_1', 'tin_2']",
+        "[] supply independent losses, grain and bead calibration and measured receiver paths"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_03_shake_classify_canister]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "aud_04_spatula_scrape",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_audio",
+        "contact_pairs": [
+          [
+            "blade_plate",
+            [
+              "ThinSteelSpatula"
+            ],
+            [
+              "Aud04SourcePlate"
+            ]
+          ],
+          [
+            "patty_target",
+            [
+              "BeechThinPatty"
+            ],
+            [
+              "Aud04TargetPlate"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Quarantined"
+        ],
+        "required": "Blade slip work and plate passivity"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['microphone', 'patty', 'riser_pad', 'source_plate', 'spatula', 'spatula_rack', 'target_plate']",
+        "['blade_plate', 'patty_target'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_04_spatula_scrape]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "aud_05_bimanual_ukulele_tuning",
+      "suite": "Sim",
+      "primary_check": "Instrument",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_audio",
+        "contact_pairs": [
+          [
+            "pick_left",
+            [
+              "aloha_left_finger_grip_pad_col"
+            ],
+            [
+              "/SoftGripPick/Collision/col_grip"
+            ]
+          ],
+          [
+            "pick_right",
+            [
+              "aloha_right_finger_grip_pad_col"
+            ],
+            [
+              "/SoftGripPick/Collision/col_grip"
+            ]
+          ],
+          [
+            "peg_left",
+            [
+              "aloha_left_finger_grip_pad_col"
+            ],
+            [
+              "/SingleStringUkulele/Button/Collision/grip_faces"
+            ]
+          ],
+          [
+            "peg_right",
+            [
+              "aloha_right_finger_grip_pad_col"
+            ],
+            [
+              "/SingleStringUkulele/Button/Collision/grip_faces"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "wood_hard_1"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Missing instrument"
+        ],
+        "required": "Settled strings, shaft tension, blade, body and cavity losses and exterior response"
+      },
+      "cpu_fixture": "tests/envs/test_benchmark_strict_audio.py",
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['microphone', 'neck_rest', 'plectrum', 'ukulele']",
+        "['pick_left', 'pick_right', 'peg_left', 'peg_right'] Supply A05 Instrument measurements for the settled string bank, tension per shaft radian, blade, dry body, cavity, separate losses and exterior response at the installed receiver."
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[aud_05_bimanual_ukulele_tuning]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "omni_01_power_drill_screw",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_omni",
+        "contact_pairs": [
+          [
+            "drill_block",
+            [
+              "BoschGoDriver"
+            ],
+            [
+              "SlopedScrewPillar"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "metal_1"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Loaded driver power and screw work"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['drill', 'holster', 'jack', 'microphone', 'screw', 'screw_block']",
+        "['drill_block'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_01_power_drill_screw]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "omni_02_board_slot_insertion",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_omni",
+        "contact_pairs": [
+          [
+            "ram_slot",
+            [
+              "Ddr4HeatsinkModule"
+            ],
+            [
+              "DimmSlotBoard"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "plastic_hard_2"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Module insertion forces and latch release"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['cradle', 'jack', 'latch_l', 'latch_r', 'microphone', 'ram', 'slot_board']",
+        "['ram_slot'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_02_board_slot_insertion]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "omni_03_snap_lock_lunchbox",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_omni",
+        "contact_pairs": [
+          [
+            "finger_lid",
+            [
+              "LockLunchboxLid"
+            ],
+            [
+              "/Robot/"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "plastic_hard_3"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Wing and lid snap energy"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['box_body', 'box_lid', 'jack', 'microphone', 'wing_front', 'wing_right']",
+        "['finger_lid'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_03_snap_lock_lunchbox]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "omni_04_bimanual_stapler",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_omni",
+        "contact_pairs": [
+          [
+            "head_card",
+            [
+              "EffortlessStaplerHead"
+            ],
+            [
+              "TargetCardstock"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "metal_2"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Head, pin and cardstock penetration work"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['card', 'card_stand', 'jack', 'microphone', 'output_tray', 'staple_pin', 'stapler_base', 'stapler_head']",
+        "['head_card'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_04_bimanual_stapler]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "omni_05_bimanual_slot_battery",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_tasks_omni",
+        "contact_pairs": [
+          [
+            "cell_tester",
+            [
+              "MatteCylinderBattery"
+            ],
+            [
+              "BatteryTesterUnit"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "plastic_hard_1"
+      },
+      "defaults": {
+        "receivers": [
+          "mic"
+        ],
+        "observed": [
+          "mic"
+        ],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "Source binding"
+        ],
+        "required": "Cell, spring and terminal contact losses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['battery', 'jack', 'microphone', 'neg_spring', 'test_btn', 'tester', 'vblock']",
+        "['cell_tester'] unsupported scene: supply attested solver points, loaded ports, materials, support response and verified work. A04 diagnostics cannot establish acoustic passivity"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[omni_05_bimanual_slot_battery]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_01_fragile_chip",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "target_support",
+            [
+              "TargetPlate/Collision/Floor"
+            ],
+            [
+              "ChipShardN",
+              "ChipShardC",
+              "ChipShardP"
+            ]
+          ],
+          [
+            "housing_plate",
+            [
+              "/XenseHousingCollider",
+              "/GelSightHousingCollider"
+            ],
+            [
+              "/SourcePlate/",
+              "/TargetPlate/"
+            ]
+          ],
+          [
+            "pad_l_chip",
+            [
+              "/left_pad/left_pad1",
+              "/left_pad/left_pad2"
+            ],
+            [
+              "ChipShardN",
+              "ChipShardC",
+              "ChipShardP"
+            ]
+          ],
+          [
+            "pad_r_chip",
+            [
+              "/right_pad/right_pad1",
+              "/right_pad/right_pad2"
+            ],
+            [
+              "ChipShardN",
+              "ChipShardC",
+              "ChipShardP"
+            ]
+          ],
+          [
+            "housing_chip",
+            [
+              "/XenseHousingCollider",
+              "/GelSightHousingCollider"
+            ],
+            [
+              "ChipShardN",
+              "ChipShardC",
+              "ChipShardP"
+            ]
+          ],
+          [
+            "table_chip",
+            [
+              "/Table",
+              "/SourcePlate/",
+              "/TargetPlate/"
+            ],
+            [
+              "ChipShardN",
+              "ChipShardC",
+              "ChipShardP"
+            ]
+          ],
+          [
+            "pad_table",
+            [
+              "/left_pad/left_pad1",
+              "/left_pad/left_pad2",
+              "/right_pad/right_pad1",
+              "/right_pad/right_pad2"
+            ],
+            [
+              "/Table",
+              "/SourcePlate/",
+              "/TargetPlate/"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Chip shard and plate impulses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['target_support', 'housing_plate', 'pad_l_chip', 'pad_r_chip', 'housing_chip', 'table_chip', 'pad_table'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_01_fragile_chip]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_02_automotive_connector",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "plug_table",
+            [
+              "SSI320"
+            ],
+            [
+              "/Table"
+            ]
+          ],
+          [
+            "plug_receptacle",
+            [
+              "SSI320"
+            ],
+            [
+              "C13TargetBezel",
+              "C13TargetInsert",
+              "GWC105"
+            ]
+          ],
+          [
+            "blade_deck",
+            [
+              "SSI320/Collision/Blade"
+            ],
+            [
+              "C13TargetInsert"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Blade and receptacle insertion work"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['plug_table', 'plug_receptacle', 'blade_deck'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_02_automotive_connector]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_03_tilt_whiteboard_wipe",
+      "suite": "Sim",
+      "primary_check": "Deformation",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "left_grip",
+            [
+              "/left_pad/"
+            ],
+            [
+              "FeltEraser"
+            ]
+          ],
+          [
+            "right_grip",
+            [
+              "/right_pad/"
+            ],
+            [
+              "FeltEraser"
+            ]
+          ],
+          [
+            "eraser_table",
+            [
+              "FeltEraser"
+            ],
+            [
+              "/Table"
+            ]
+          ],
+          [
+            "wipe",
+            [
+              "FeltEraser"
+            ],
+            [
+              "TiltedWhiteboard"
+            ]
+          ],
+          [
+            "zone_0",
+            [
+              "FeltEraser"
+            ],
+            [
+              "TiltedWhiteboard/Collision/zone_0"
+            ]
+          ],
+          [
+            "zone_1",
+            [
+              "FeltEraser"
+            ],
+            [
+              "TiltedWhiteboard/Collision/zone_1"
+            ]
+          ],
+          [
+            "zone_2",
+            [
+              "FeltEraser"
+            ],
+            [
+              "TiltedWhiteboard/Collision/zone_2"
+            ]
+          ],
+          [
+            "zone_3",
+            [
+              "FeltEraser"
+            ],
+            [
+              "TiltedWhiteboard/Collision/zone_3"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Distributed felt traction across wipe zones"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['left_grip', 'right_grip', 'eraser_table', 'wipe', 'zone_0', 'zone_1', 'zone_2', 'zone_3'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_03_tilt_whiteboard_wipe]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_04_lightbulb_screw",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "left_bulb",
+            [
+              "/left_pad/"
+            ],
+            [
+              "E27Lightbulb"
+            ]
+          ],
+          [
+            "right_bulb",
+            [
+              "/right_pad/"
+            ],
+            [
+              "E27Lightbulb"
+            ]
+          ],
+          [
+            "socket_load",
+            [
+              "MarkfrostSocket"
+            ],
+            [
+              "E27Lightbulb"
+            ]
+          ],
+          [
+            "gate_load",
+            [
+              "MarkfrostSocket/Collision/IndexGate"
+            ],
+            [
+              "E27Lightbulb/Collision/IndexLug"
+            ]
+          ],
+          [
+            "ramp_load",
+            [
+              "MarkfrostSocket/Collision/Helix"
+            ],
+            [
+              "E27Lightbulb/Collision/IndexLug"
+            ]
+          ],
+          [
+            "housing_socket",
+            [
+              "XenseHousingCollider"
+            ],
+            [
+              "MarkfrostSocket"
+            ]
+          ],
+          [
+            "stop_load",
+            [
+              "MarkfrostSocket/Collision/ContactStop"
+            ],
+            [
+              "E27Lightbulb"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "ceramic_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Lug, ramp and stop loads"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['left_bulb', 'right_bulb', 'socket_load', 'gate_load', 'ramp_load', 'housing_socket', 'stop_load'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_04_lightbulb_screw]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_05_card_swipe",
+      "suite": "Sim",
+      "primary_check": "Contact",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.tac_05_card_swipe",
+        "contact_pairs": [
+          [
+            "left_card",
+            [
+              "/left_pad/"
+            ],
+            [
+              "WhitePVC"
+            ]
+          ],
+          [
+            "right_card",
+            [
+              "/right_pad/"
+            ],
+            [
+              "WhitePVC"
+            ]
+          ],
+          [
+            "housing_reader",
+            [
+              "XenseHousingCollider",
+              "/left_pad/",
+              "/right_pad/"
+            ],
+            [
+              "RuizheyitongReader"
+            ]
+          ],
+          [
+            "card_head",
+            [
+              "WhitePVC"
+            ],
+            [
+              "RuizheyitongReader/Collision/ReadHead"
+            ]
+          ],
+          [
+            "card_reader",
+            [
+              "WhitePVC"
+            ],
+            [
+              "RuizheyitongReader"
+            ]
+          ],
+          [
+            "card_stand",
+            [
+              "WhitePVC"
+            ],
+            [
+              "CardStand"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "plastic_hard_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Card slip across the read head"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['left_card', 'right_card', 'housing_reader', 'card_head', 'card_reader', 'card_stand'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_05_card_swipe]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_06_bimanual_zipper",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "jaw_load",
+            [
+              "_finger_grip_pad_col"
+            ],
+            [
+              "/CanvasPouch/",
+              "/ZipperSlider/"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "plastic_hard_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Slider and pouch coupling beyond jaw load"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['jaw_load'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_06_bimanual_zipper]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_07_bimanual_damped_box",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.sim26_registry",
+        "contact_pairs": [
+          [
+            "lid_support",
+            [
+              "GiftBoxLid"
+            ],
+            [
+              "/Table"
+            ]
+          ],
+          [
+            "base_support",
+            [
+              "GiftBoxTray"
+            ],
+            [
+              "/Table"
+            ]
+          ]
+        ],
+        "synthesis_hint": "impact",
+        "material_hint": "cardboard"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Lid damping beyond tray and table support"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['lid_support', 'base_support'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_07_bimanual_damped_box]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    },
+    {
+      "task_id": "tac_08_bimanual_bottle_cap",
+      "suite": "Sim",
+      "primary_check": "Assembly",
+      "check_source": "docs/sensors/audio/pbr_engine/coverage.md",
+      "configuration": "sensetwin.envs.sim2real_bench.benchmark_config:BenchmarkEnvCfg",
+      "assets": {
+        "builder_module": "sensetwin.envs.sim2real_bench.tac_08_bimanual_bottle_cap",
+        "contact_pairs": [
+          [
+            "right_grasp",
+            [
+              "_finger_grip_pad_col"
+            ],
+            [
+              "/WhiteClosure/"
+            ]
+          ],
+          [
+            "cap_table",
+            [
+              "/WhiteClosure/"
+            ],
+            [
+              "/Table"
+            ]
+          ]
+        ],
+        "synthesis_hint": "scrape",
+        "material_hint": "plastic_hard_2"
+      },
+      "defaults": {
+        "receivers": [],
+        "observed": [],
+        "automatic_capture": false,
+        "substeps": false,
+        "shape_members": {},
+        "body_members": {}
+      },
+      "default_status": "blocked",
+      "missing": [
+        "no observed microphone",
+        "no automatic contact stream",
+        "no substep capture",
+        "no shared acoustic member in shape and body maps"
+      ],
+      "startup": {
+        "source": "Sim-26 strict startup",
+        "blockers": [
+          "No observed mic"
+        ],
+        "required": "Closure torque and thread losses"
+      },
+      "cpu_fixture": null,
+      "physical_acceptance": "unverified",
+      "episode": "untested",
+      "env": "sensetwin.envs.sim2real_bench.benchmark_env:BenchmarkEnv",
+      "gym_registered": true,
+      "register_all_returned": true,
+      "diagnostics": [
+        "['right_grasp', 'cap_table'] declare one observed Bench mic"
+      ],
+      "test": "tests.envs.test_sim26_strict_startup::test_strict_setup[tac_08_bimanual_bottle_cap]",
+      "entry": "strict_no_measurements",
+      "entry_status": "rejected",
+      "gpu_episode_required": true
+    }
+  ],
+  "compatibility_only": [
+    "3d_01_buzz_wire",
+    "3d_03_tulip_vase",
+    "3d_04_transparent_cup_carrier",
+    "3d_05_elevated_stack_blocks",
+    "3d_06_book_bookshelf",
+    "3d_07_bimanual_wrench_handover",
+    "aud_02_weight_matched_shake",
+    "aud_03_active_tap_crack",
+    "aud_04_ratchet_click_dial",
+    "aud_05_velcro_scrape",
+    "aud_06_bimanual_zipper",
+    "aud_07_bimanual_snap_latch",
+    "omni_01_scarlett_xlr",
+    "omni_02_bimanual_clear_pour",
+    "omni_03_elevated_console_dock",
+    "omni_04_bimanual_air_shake_sort",
+    "omni_05_power_drill_screw",
+    "omni_06_fragile_chip",
+    "tac_01_bimanual_cable_sliding",
+    "tac_02_hdmi_insertion",
+    "tac_03_paper_cup_lift",
+    "tac_04_bimanual_cucumber_peel",
+    "tac_05_pencil_sharpener",
+    "tac_06_credit_card_pos",
+    "tac_07_bimanual_bottle_cap"
+  ],
+  "passed_by_suite": {
+    "tests.sensors.audio.test_acoustic_inventory": 1,
+    "tests.sensors.audio.test_generic_pbr_startup": 53,
+    "tests.envs.test_sim26_strict_startup": 26,
+    "tests.envs.test_a01_adapter": 8,
+    "tests.envs.test_a03_evidence": 6,
+    "tests.envs.test_benchmark_strict_audio": 17,
+    "tests.sensors.audio.test_rigid_cuboids": 6,
+    "tests.sensors.audio.test_observation_stream_format": 20,
+    "tests.sensors.audio.test_replay_intervals": 16,
+    "tests.sensors.audio.test_run_task_audio_microphones": 6,
+    "tests.sensors.audio.test_online_acquisition": 7,
+    "tests.sensors.test_microphone_acquisition": 26,
+    "tests.envs.test_strict_microphone": 23
+  },
+  "test_start": "ddee7442",
+  "registry_snapshot": "0f6a0cac"
+}
