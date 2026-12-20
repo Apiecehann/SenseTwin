@@ -33,7 +33,10 @@ The string drive samples the mounted blade and shaft after each scene update. It
 ```mermaid
 flowchart LR
     Setup[Calibration and settled boundary] --> Recorder
-    Pose[Substep pose and shaft] --> Knots[Sample-aligned linear interpolation]
+    Pose[Substep pose and shaft] -->|Immediate consumer| Knots[Linear interpolation per physics interval]
+    Pose -->|Strict microphone only| Buffer[Eight device snapshots]
+    Buffer -->|One frame readback| Knots
+    Previous[Last committed endpoint] --> Knots
     Knots --> Recorder[Coupled string recorder]
     Recorder -->|Completed intervals| Pressure[Receiver pressure and work]
     Recorder -->|At episode end| Evidence[Raw endpoints, model and digest]
@@ -45,6 +48,8 @@ flowchart LR
 ```
 
 Use the task copy returned by `aud05_strings.configure_strings` with the normal scripted collector. Supply a calibration provider for each settled episode, a live block consumer and an archive consumer. Direct integrations can call `bind_strings` once after settling and before stepping. The prior brake callback runs at its original physics time. Consumers receive only completed [string blocks](../../sensors/audio/pbr_engine/render/strings.md) before the next physics step. A failed solve or consumer aborts the run. At assessment the archive consumer receives the episode context, payload, digest and expected sample count. A run that diverges before assessment has no completed archive.
+
+The strict microphone first consumes pressure at the 30 Hz observation deadline. After each brake update the drive copies the current blade pose and shaft angle on the simulation device. Each adjacent pair, starting with the settled or previous frame endpoint, drives 200 samples at 48 kHz. One recorder call covers all eight 240 Hz intervals. A failed solve retains the snapshots. A failed microphone publication retains the solved pressure and the previous microphone state for retry at the same deadline. Complete the retry before stepping again.
 
 Strict replay requires the enclosing calibration reference and measured tension per shaft radian to match the [archived drive](../../sensors/audio/pbr_engine/render/strings.md#episode-evidence) exactly. Older captures without shaft evidence cannot establish this relationship. Keep an independent copy of the digest to detect replacement of the entire recording.
 

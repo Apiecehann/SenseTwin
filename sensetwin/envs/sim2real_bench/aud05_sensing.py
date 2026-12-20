@@ -27,6 +27,10 @@ TENSION_PER_RAD = 4.6e9 * math.pi * 0.00043**2 / 0.402 * 0.0036 / 14.0
 def blade(c):
     root = obj_pos(c, "plectrum")
     quat = obj_quat_xyzw(c, "plectrum")
+    return blade_at(root, quat)
+
+
+def blade_at(root, quat):
     tip = root + quat_rotate_vec(quat, (0, 0.017, 0.003)) - ORIGIN
     tip[:2] *= -1  # instrument coordinates after the half-turn on the table
 

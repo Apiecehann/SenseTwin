@@ -1,6 +1,6 @@
 """Bind measured Bench audio after settle and publish per control step."""
 
-from copy import copy
+from copy import copy, deepcopy
 from importlib import import_module
 
 import numpy as np
@@ -92,8 +92,8 @@ def _binding(env, ctx, task):
         from .aud01_adapter import bind_liquid
         return bind_liquid, ctx
     _require_source(ctx)
-    from .aud05_strings import bind_strings
-    return bind_strings, ctx
+    from .aud05_strings import bind_frame
+    return bind_frame, ctx
 
 
 def start(env, ctx, task):
@@ -173,13 +173,33 @@ class Receiver:
         step = env.sim.get_physics_step_count()
         require(step == self.step + env.cfg.decimation, "physics clock gap")
         expected = (len(self.observed) + 1) * WIDTH
+        flush = getattr(self.drive, "flush", None)
+        if flush is not None and self.received < expected:
+            flush(self.append)
         require(self.received == expected, "missing receiver intervals")
         pressure = np.vstack(self.blocks)
         require(np.isfinite(pressure).all(), "nonfinite pressure")
-        codes, patch = self.stream.push(pressure)
+        trial = deepcopy(self.stream)
+        codes, patch = trial.push(pressure)
         require(np.isfinite(patch).all(), "nonfinite features")
         self.sensor.publish_pressure_features(patch)
+        observed = self._observe(env, step, patch)
+        self.stream = trial
         self.step = step
+        self.adc.append(codes)
+        self.observed.append(observed.copy())
+        self.pressure.append(pressure)
+        self.blocks.clear()
+
+    def _observe(self, env, step, patch):
+        previous = self.step
+        self.step = step
+        try:
+            return self._check_patch(env, patch)
+        finally:
+            self.step = previous
+
+    def _check_patch(self, env, patch):
         from sensetwin.envs.audio_sensed import audio_source_sensed
         sensed = audio_source_sensed(env, "mic", {})
         observed = sensed["values"][0, ..., 0]
@@ -188,10 +208,7 @@ class Receiver:
         if self.verify:
             require(close(patch, observed),
                     "microphone disagreement")
-        self.adc.append(codes)
-        self.observed.append(observed.copy())
-        self.pressure.append(pressure)
-        self.blocks.clear()
+        return observed
 
     def read(self, env, sensor):
         require(sensor is self.sensor, "unregistered microphone")
