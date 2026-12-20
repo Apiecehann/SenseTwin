@@ -93,14 +93,19 @@ flowchart LR
 ```mermaid
 flowchart LR
     H[Retained emissions] --> Q[Current interval]
-    P[New emissions] --> Q
+    N[Accepted native trajectory or verified replay] --> P[New emissions]
+    P --> Q
     Q --> W[Visit each receiver and its emissions in order]
-    W --> A[One reusable packet buffer per receiver]
+    W -->|Same fixed omnidirectional receiver| C[Read prepared arrival samples]
+    C --> S
+    W -->|Other geometry or unresolved packet| A[One reusable packet buffer per receiver]
     A --> L[Share receiver transforms within each accelerated surface]
     L --> S[Sum in emission order per receiver]
     S --> F[Validate all channels before publication]
     W --> T[Retain packets with pending waves]
 ```
+
+For short emissions from large surfaces, a fixed omnidirectional receiver can reuse a bounded pressure timeline computed from the full source track. Its trailing boundary includes silent nodes. Each interval checks the receiver again before reading the timeline. The original emission remains available for changes in geometry and retries. A frozen aperture can share its projection across emissions with identical modal coordinates.
 
 `point_wrench.py` uses the opening component placement for a tracked trial. The closing placement contributes to propagation and continuity.
 

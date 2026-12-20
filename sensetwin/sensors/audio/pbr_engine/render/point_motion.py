@@ -10,7 +10,7 @@ from ..core.polar import FirstOrder
 from ..core.acoustic_frame import AcousticFrame
 from ..physics.point_flight import DirectionalSum, emission, receive
 from .coordinates import group_quaternions
-from ..physics.posed_track import pose_at, validate_pose_track
+from ..physics.posed_track import constant_pose, pose_at, validate_pose_track
 from .listener import _specs
 from .point_readout import (
     _compare, _finite, _retarded, playback, readout as stationary,
@@ -118,6 +118,17 @@ def _channels(size):
 
 
 def _packet(batch, key, compiled, span, drives, initial, result, tracks):
+    if getattr(result, "motion", None) is not None:
+        motion = result.motion[key]
+    else:
+        motion = _replay(batch, key, compiled, span, drives, initial, result)
+    locations = {tuple(v[0]) for k, v in tracks.receivers.items()
+                 if k not in tracks.orientations and constant_pose(v)}
+    return emission(span.start, compiled, motion, tracks.sources,
+                    locations=locations)
+
+
+def _replay(batch, key, compiled, span, drives, initial, result):
     bank = compiled.bank
     size = len(bank.mass_kg)
     jobs = playback(bank, key, span, drives.get(key, {}), initial[key],
@@ -128,7 +139,7 @@ def _packet(batch, key, compiled, span, drives, initial, result, tracks):
     motion = np.array([_retarded(jobs[key, i, 0])
                        + 1j * _retarded(jobs[key, i, 1])
                        for i in range(size)])
-    return emission(span.start, compiled, motion, tracks.sources)
+    return motion
 
 
 def _moving(batch, basis, span, drives, initial, result, scenes, previous):
@@ -173,12 +184,35 @@ def _channel(packets, start, positions, polar):
     pressure = np.zeros(len(positions) - 1)
     values = np.empty_like(pressure)
     pending = []
+    location = _location(positions, polar)
     for packet in packets:
-        values.fill(0.)
-        if receive(packet, start, positions, values, polar):
-            pending.append(packet)
-        pressure += values
+        timeline = packet.timelines.get(location)
+        if timeline is not None:
+            _apply(packet, timeline, start, pressure, pending)
+            continue
+        _add(packet, start, positions, values, polar, pending, pressure)
     return pressure, tuple(pending)
+
+
+def _location(positions, polar):
+    if polar is None and constant_pose(positions):
+        return tuple(positions[0])
+    return None
+
+
+def _add(packet, start, positions, values, polar, pending, pressure):
+    values.fill(0.)
+    if receive(packet, start, positions, values, polar):
+        pending.append(packet)
+    pressure += values
+
+
+def _apply(packet, samples, start, pressure, pending):
+    offset = start - packet.start
+    wave = samples[offset:offset + len(pressure)]
+    pressure[:len(wave)] += wave
+    if offset + len(pressure) < len(samples):
+        pending.append(packet)
 
 
 def _history(previous, world, receivers):

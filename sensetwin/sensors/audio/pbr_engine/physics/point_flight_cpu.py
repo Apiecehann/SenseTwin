@@ -109,6 +109,16 @@ def _sinc(dt: _D, phase: _D):
 
 
 @wp.func
+def _velocity(mode: wp.vec4d, state: wp.vec2d, dt: _D):
+    phase = mode[2] * dt
+    b = _sinc(dt, phase)
+    a = wp.cos(phase) + mode[1] * b
+    decay = wp.exp(-mode[1] * dt)
+    return (state[0] * (decay * a)
+            + state[1] * (decay * (mode[0] * b)))
+
+
+@wp.func
 def _mix(modes: _Modes, states: _States, gains: _Track,
          node: int, sample: _D):
     index = int(sample)
@@ -117,14 +127,7 @@ def _mix(modes: _Modes, states: _States, gains: _Track,
     for i in range(modes.shape[0]):
         if gains[i, node] == _D(0.0) and modes[i][3] > _D(0.0):
             continue
-        mode = modes[i]
-        phase = mode[2] * dt
-        b = _sinc(dt, phase)
-        a = wp.cos(phase) + mode[1] * b
-        decay = wp.exp(-mode[1] * dt)
-        state = states[i, index]
-        velocity = (state[0] * (decay * a)
-                    + state[1] * (decay * (mode[0] * b)))
+        velocity = _velocity(modes[i], states[i, index], dt)
         pressure += gains[i, node] * velocity
     return pressure
 

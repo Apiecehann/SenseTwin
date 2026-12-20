@@ -1,9 +1,12 @@
 """Receive accepted modal emissions at the current microphone position."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from threading import Lock
+from types import MappingProxyType
 
 import numpy as np
 
+from ..core.cache import ByteLRU
 from ..core.constants import C_AIR, LOG_RT60_AMPLITUDE_RATIO, SR
 from .aperture_pose import PosedAperture
 from .point_arrivals import _advance, _leaves, _real, _silent
@@ -21,6 +24,7 @@ class Emission:
     omega: np.ndarray
     gamma: np.ndarray
     surfaces: tuple
+    timelines: dict = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -36,14 +40,51 @@ def _freeze(values):
     return result
 
 
-def emission(start, compiled, motion, poses):
+def emission(start, compiled, motion, poses, *, locations=None):
     source = compiled.radiation_source
     omega = 2 * np.pi * source.frequencies
     gamma = LOG_RT60_AMPLITUDE_RATIO / compiled.bank.rt60_s
     surfaces = tuple(nodes for i in range(len(source.apertures))
-                     for nodes in _combined(_nodes(source, i, poses)))
-    return Emission(start, _freeze(motion), _freeze(omega),
-                    _freeze(gamma), surfaces)
+                     for nodes in _surface(source, i, poses, locations))
+    packet = Emission(start, _freeze(motion), _freeze(omega),
+                      _freeze(gamma), surfaces)
+    if locations and _accelerated(packet):
+        from .point_flight_fixed import prepare
+
+        waves = {r: prepare(packet, r) for r in locations}
+        return replace(packet, timelines=MappingProxyType(waves))
+    return packet
+
+
+_surfaces = ByteLRU()
+_lock = Lock()
+
+
+def _surface(source, i, poses, locations):
+    aperture = source.apertures[i]
+    if aperture is None or locations is None:
+        return tuple(_combined(_nodes(source, i, poses)))
+    key = (id(aperture), _key(source.frequencies),
+           _key(source.blocks[i]), _key(source.scale))
+    with _lock:
+        entry = _surfaces.get(key)
+    if entry is None:
+        nodes = tuple(_combined(_nodes(source, i, poses)))
+        with _lock:
+            data = tuple((n, _radius(n.points)) for n in nodes)
+            _surfaces.put(key, (aperture, data))
+        return nodes
+    pose = poses[source.component_keys[i].id]
+    return tuple(_repose(item, radius, pose) for item, radius in entry[1])
+
+
+def _key(values):
+    return values.shape, values.dtype, values.tobytes()
+
+
+def _repose(item, radius, pose):
+    _subsonic(radius, pose)
+    return replace(item, pose=pose)
 
 
 def _combined(leaves):
@@ -76,13 +117,16 @@ def _nodes(source, i, poses):
     for surface, _, rows in _leaves(aperture, None, values, block):
         gains = (rows.T @ surface.modes) * surface.weights
         scale = values * source.scale * surface.prefactor
-        _subsonic(surface.points, pose)
+        _subsonic(_radius(surface.points), pose)
         yield _Nodes(_freeze(surface.points),
                      _freeze(_real(gains * scale[:, None])), pose)
 
 
-def _subsonic(points, pose):
-    radius = np.max(np.linalg.norm(points, axis=1), initial=0.)
+def _radius(points):
+    return np.max(np.linalg.norm(points, axis=1), initial=0.)
+
+
+def _subsonic(radius, pose):
     step = np.linalg.norm(np.diff(pose[:, :3], axis=0), axis=1)
     a, b = pose[:-1, 3:], pose[1:, 3:]
     chord = np.minimum(np.linalg.norm(a - b, axis=1),
