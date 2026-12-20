@@ -96,6 +96,17 @@ def rewrite(data):
     return payload, sha256(payload).hexdigest()
 
 
+def test_legacy_linear_pick(archive):
+    with np.load(BytesIO(archive[0]), allow_pickle=False) as raw:
+        data = dict(raw)
+    del data["pick.progressive_m"], data["pick.damping_s_m"]
+    legacy, nuts, tips = restore(*rewrite(data), 3)
+    current, _, _ = restore(*archive, 3)
+    assert legacy.render(0, nuts, tips).closing == current.render(
+        0, nuts, tips
+    ).closing
+
+
 @pytest.mark.parametrize("key", [
     "string.0.bridge", "cavity.0.coordinates", "loss.0.reference",
     "exterior.pressure_transfer", "tip_m", "takeup_m", "tips_m",

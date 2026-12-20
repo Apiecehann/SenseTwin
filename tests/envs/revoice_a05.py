@@ -39,6 +39,10 @@ def balance(block):
 
 def render(data, tips):
     model = nylon(data["string.0.preload_n"].item())
+    return solve(data, tips, model)
+
+
+def solve(data, tips, model):
     shaft = Shaft(
         model.reference, model.tension_n_rad, data["shaft.angles_rad"],
         data["shaft.stride"].item(),

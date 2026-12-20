@@ -28,6 +28,9 @@ def test_opening_tension():
         (expected + 0.2 * TENSION_PER_RAD) * RATIO
     )
     assert "empirical" in data.reference
+    assert "v3" in data.reference
+    assert data.pick.progressive_m > 0
+    assert data.pick.damping_s_m > 0
     assert data.cavities[0].state is not model(0).cavities[0].state
 
 

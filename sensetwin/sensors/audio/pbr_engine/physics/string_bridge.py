@@ -72,8 +72,7 @@ class Bridge:
         stress = self.mesh.correction(old, self.mesh.slopes(q))
         start = self.node @ self.q - self.tip
         end = self.node @ q - tip
-        force, loss = self.pick.reaction(start, end, dt)
-        return q, stress, force, loss
+        return q, stress, *self.pick.resolve(start, end, dt)
 
     def _solve(self, dt, tuning, tip, loads):
         n = self.mesh.ndof
@@ -82,7 +81,7 @@ class Bridge:
         speed = np.linalg.solve(matrix, rhs)
         for _ in range(40):
             trial = self._trial(dt, tuning, tip, speed, old)
-            _, stress, force, _ = trial
+            _, stress, force, _, _ = trial
             contact = self.node[:, :n].T @ force
             updated = np.linalg.solve(matrix, rhs + contact - stress[:n])
             if np.max(np.abs(updated - speed)) < 1e-12:
@@ -114,7 +113,7 @@ class Bridge:
         tip = array(tip_m, (3,))
         ports = self._ports(dt_s)
         speed, trial = self._solve(dt_s, tuning, tip, ports)
-        q, stress, force, sliding = trial
+        q, stress, force, sliding, heat = trial
         require((mesh.tension(mesh.slopes(q)) > 0).all(), "slack string")
         n = mesh.ndof
         effort = mesh.k[n:] @ ((self.q + q) / 2)
@@ -125,7 +124,7 @@ class Bridge:
             force, effort, body, force @ (tip - self.tip),
             effort @ (tuning - self.q[n:]),
             dt_s * mesh.drag @ (speed * speed)
-            + dt_s * speed @ mesh.resistance @ speed, sliding, work,
+            + dt_s * speed @ mesh.resistance @ speed + heat, sliding, work,
         )
         self.q = q
         self.v = 2 * speed - self.v

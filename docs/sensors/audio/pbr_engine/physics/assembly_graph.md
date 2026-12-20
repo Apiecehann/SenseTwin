@@ -91,6 +91,8 @@ The [physics module](README.md) provides a nonlinear solver for individual steps
 ```mermaid
 flowchart LR
   Handle[Prescribed pick trajectory] -->|work| Tip[Compliant rounded tip]
+  Tip --> Spring[Linear or progressive flexure storage]
+  Tip --> Heat[Normal damping and tangential slip losses]
   Tip <-->|force and motion| Node[Interior material node]
   Peg[Prescribed axial take-up] -->|work| Strings[Prestressed stiff strings]
   Node <--> Strings
@@ -105,6 +107,8 @@ An optional stiffness-proportional loss acts on relative span velocities, includ
 Use a common local frame per string with axial motion first. The nut moves away from the bridge for positive take-up. Both end nodes are massless and freely rotating. Interior lumped masses support axial motion and two transverse polarizations. Each span adds half the squared transverse slope to the axial strain. The static bridge preload is balanced by the support. Tuning work includes that preload. This small-strain approximation couples axial and transverse motion through stretching, alongside linear bending and viscous losses. See [Bilbao et al. on coupled string motion](https://www.pure.ed.ac.uk/ws/portalfiles/portal/296060635/Bilbao2022ENOC2022PianoString.pdf). Torsion is outside this model without rotational inertia and torque coupling evidence.
 
 Prescribe the unloaded tip centre relative to one undeformed interior node. Use the combined contact radius and effective normal stiffness from pick compliance. The one-sided spring represents flexure, with regularized sliding friction along the contact tangent. This reduces [plectrum bending and sliding](https://dafx10.iem.at/papers/PerngSmithRossing_DAFx10_P93.pdf) to one localized contact. Resolve the pass around the node with small steps. Long sweeps along the string and sharp edge snagging require a distributed model. Separation removes the force without adding a release impulse. Start separated and supply continuous positions at every step.
+
+Progressive flexure starts with zero stiffness and increases stiffness linearly to the specified value over a shallow entry region. Deeper compression retains that stiffness. Optional normal damping scales with elastic load and closing speed, with unloading limited to prevent attraction. Normal heat contributes to mechanical damping. Sliding uses the resulting compressive load.
 
 An implicit midpoint solve uses discrete potential differences for stretching and contact. Apply the same port map to mean velocity and its transpose to reaction force. Opposite traces represent the two sides of an opening. Interval boundary work balances changes in mechanical storage including pick flexure, mechanical and sliding loss, and signed work delivered to each acoustic state. Check mesh and time convergence in the intended band. Reject slack strings and unresolved steps. Refine the timestep when the nonlinear iteration fails.
 

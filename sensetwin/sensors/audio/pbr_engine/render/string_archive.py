@@ -107,6 +107,8 @@ def _session(data):
     require(_integer(data, "sample_rate") == SR, "wrong string clock")
     body = _record(data, "body.", Body)
     strings = _records(data, "string.", String)
+    data.setdefault("pick.progressive_m", np.array(0.0))
+    data.setdefault("pick.damping_s_m", np.array(0.0))
     pick = _record(data, "pick.", Pick)
     exterior = _record(data, "exterior.", Exterior)
     sources = _records(data, "loss.", LossSource)

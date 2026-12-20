@@ -50,6 +50,7 @@ flowchart LR
     Episode[Nominal string and settled shaft] --> Estimate[Empirical instrument]
     Geometry[Body and listener geometry] --> Estimate
     Estimate --> Drive[Existing substep string drive]
+    Drive <--> Flex[Progressive blade flexure with normal damping]
     Drive <--> Top[Damped top modes]
     Top <--> Air[Cavity] <--> Hole[Soundhole air]
     Top --> Disk[Equivalent radiator]
@@ -62,6 +63,8 @@ The empirical label travels with the archived model. Replay verifies numerical c
 ### Partial-turn diagnostic
 
 Run `python -m tests.envs.revoice_a05 SOURCE OUTPUT` to render the original empirical diagnostic with the nylon substitute. The original blade samples and shaft angles drive a new solve from rest. Preserve the original motion score and overlap as provenance. Only the listening copy receives a constant gain.
+
+Run `python -m tests.envs.flex_a05 SOURCE OUTPUT` on the nylon v2 diagnostic to compare empirical v3 blade flexure at the original listening gain. Both versions use identical tip and nut endpoints. Compare contact sound separately from free decay. The unmeasured progressive contact softens entry while normal damping dissipates motion during contact.
 
 Run `python -m tests.envs.diagnostic_a05 OUTPUT` in the GPU benchmark environment to exercise the empirical provider on seed 42 without claiming a successful tuning episode. The isolated diagnostic narrows the approach to clear the neighboring button, assigns empirical grip contact properties and limits wrist travel to avoid driving the hand into the instrument. A turn requires contact on both pads. The normal scoring rule still evaluates the motion. The separate diagnostic recording is unsuitable for training as a tuning success.
 

@@ -1,6 +1,7 @@
 """Uncalibrated A05 preview with a nylon A string."""
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -17,6 +18,7 @@ from .aud05_strings import Body, Instrument, Load, LossSource, Pick, String
 from .collector_audio_scene import MIC
 
 REFERENCE = "empirical A05 v2, uncalibrated nylon and vented wooden top"
+FLEX = "empirical A05 v3, uncalibrated nylon and progressive pick"
 RADIUS = 0.00033
 AREA = math.pi * RADIUS**2
 NYLON = 1140 * AREA
@@ -48,7 +50,7 @@ def _air():
     return Load(CavityState(modes), -ports), trace
 
 
-def nylon(nominal_preload):
+def nylon(nominal_preload, *, progressive=False):
     """Scale tension with line mass to retain nominal pitch."""
     center = ORIGIN + [0, 0.16, TOP]
     paths = np.array([[np.linalg.norm(center - MIC)]])
@@ -60,15 +62,19 @@ def nylon(nominal_preload):
         2 * math.pi * np.array([365, 638, 970, 0]),
         np.array([115., 170., 235., 105.]),
     )
+    reference = FLEX if progressive else REFERENCE
+    pick = Pick(0, 9, 0.001 + RADIUS, 360.0, 0.14, 0.05)
+    if progressive:
+        pick = replace(pick, progressive_m=40e-6, damping_s_m=1.0)
     return Instrument(
-        REFERENCE,
+        reference,
         TENSION_PER_RAD * RATIO,
         body,
         (_string(nominal_preload * RATIO),),
-        Pick(0, 9, 0.001 + RADIUS, 360.0, 0.14, 0.05),
+        pick,
         (cavity,),
         disk,
-        (LossSource("structural", REFERENCE, False),),
+        (LossSource("structural", reference, False),),
         trace,
         paths,
     )
@@ -79,4 +85,4 @@ def instrument(ctx):
     angle = ctx.scene["ukulele"].data.joint_pos.torch[0, 0].item()
     initial = ctx.target_hz * 2 ** (ctx.initial_cents / 1200)
     tension = (2 * SCALE * initial) ** 2 * LINE_DENSITY
-    return nylon(tension + angle * TENSION_PER_RAD)
+    return nylon(tension + angle * TENSION_PER_RAD, progressive=True)
