@@ -118,7 +118,7 @@ def test_cli_passes_explicit_zero_dimensions(monkeypatch, entry, mode):
         raise ValueError("invalid grid")
 
     argv = ["task", "--width", "0", "--height", "0"]
-    tasks = {"task": object()}
+    tasks = {"task": SimpleNamespace()}
     if entry == "bench":
         monkeypatch.setattr(bench, "_load_manip_tasks", lambda: tasks)
         monkeypatch.setattr(collector, "collect_benchmark_dataset", check)
@@ -142,7 +142,8 @@ def test_run_one_headless_reports_pass_count(monkeypatch, passed, exit_code):
 
     argv = ["run_one", "task", "--episodes", "2", "--headless"]
     monkeypatch.setattr(sys, "argv", argv)
-    monkeypatch.setattr(run_one, "all_tasks", lambda: {"task": object()})
+    tasks = {"task": SimpleNamespace()}
+    monkeypatch.setattr(run_one, "all_tasks", lambda: tasks)
     summary = dict(passed_episodes=passed, saved_episodes=0)
     monkeypatch.setattr(
         run_one, "collect_benchmark_dataset", lambda *a, **kw: summary,

@@ -72,14 +72,14 @@ def test_pressure_is_read_only_and_tails_survive():
     assert sum(x.radiated_j for x in other.evidence["arm"]) > 0
 
 
-def test_no_borrowing_and_rng_rollback():
+def test_invalid_reaction_and_rng_rollback():
     s = Session([_particles(1), _chain(1)], ["a"])
     records = _records(400, True)
     reference = s.replay(0, 400, records, [1])
-    invalid = replace(HIT, point=replace(HIT.point, signed_work_j=(0.,)*4))
+    invalid = replace(HIT, point=replace(HIT.point, world=1))
     bad = _records(400, True)
     bad["arm"][-1] = ((invalid,), ())
-    with pytest.raises(ValueError, match="unfunded"):
+    with pytest.raises(ValueError, match="wrong world"):
         s.render(0, 400, bad, [1])
     assert s.position == 0
     actual = s.render(0, 400, records, [1])

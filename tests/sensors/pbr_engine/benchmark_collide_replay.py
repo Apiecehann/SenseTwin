@@ -1,7 +1,7 @@
 """Time recorded Collide replay and a matched CPU readout workload.
 
 Run with the repository on PYTHONPATH. Pass the saved pbr/audio directory
-and an existing --scratch directory. Use --expect-guard only on 30a796f6.
+and an existing --scratch directory.
 The independent readout test drives the first 66 recorded poses with seeded
 forces, retaining propagation history. Its timing excludes measurement.
 Scene setup uses the production CUDA radiation backend. Replay wall time
@@ -24,8 +24,8 @@ from sensetwin.learning.visualization.replay_audio import (
 )
 from sensetwin.sensors.audio import automatic_contact_point_stream as stream
 from sensetwin.sensors.audio.acquisition import Acquisition
-from sensetwin.sensors.audio.pbr_engine.physics import prefix_balance
 from sensetwin.sensors.audio.pbr_engine.render import point_trial, shared_work
+from sensetwin.sensors.audio.pbr_engine.render.native_port import measure_port
 from sensetwin.sensors.audio.strict_session import PointHistory
 
 
@@ -99,7 +99,7 @@ class Replay:
             self.acquisition = Acquisition(models, seed=0)
         self.adc.add(self.acquisition.process(signal).samples)
 
-    def run(self, audio, out, expect_guard):
+    def run(self, audio, out):
         render = PointHistory.render
 
         def delivery(history, window, position, channels):
@@ -114,39 +114,23 @@ class Replay:
             patch.object(PointHistory, "render", delivery),
         ):
             start = perf_counter()
-            status = _render(audio, out, expect_guard)
+            render_observation_file(
+                audio / "audio_observation.npz", out,
+                automatic_path=audio / "automatic_contacts.npz")
             elapsed = perf_counter() - start
-        self.check(expect_guard)
-        return dict(status=status, wall_s=elapsed, steps=self.steps,
+        self.check()
+        return dict(status="complete", wall_s=elapsed, steps=self.steps,
                     samples=self.samples, accepted_core_s=self.core_s,
                     readout_s=self.readout_s, pressure=self.pressure.report(),
                     terminal=self.terminal.report(), adc=self.adc.report())
 
-    def check(self, guard):
-        steps, adc = (PREFIX, 0) if guard else (600, 9600)
+    def check(self):
+        steps, adc = 600, 9600
         expected = steps, 8 * steps, 16 * steps, adc
         actual = (self.steps, self.samples,
                   self.pressure.values, self.adc.values)
         if actual != expected:
             raise ValueError(f"observed {actual}, expected {expected}")
-
-
-def _expected_failure(exc, expect_guard):
-    if expect_guard and "capture 0 substep 66 " in str(exc):
-        return str(exc)
-    raise exc
-
-
-def _render(audio, out, expect_guard):
-    try:
-        render_observation_file(
-            audio / "audio_observation.npz", out,
-            automatic_path=audio / "automatic_contacts.npz")
-    except prefix_balance.Infeasible as exc:
-        return _expected_failure(exc, expect_guard)
-    if expect_guard:
-        raise AssertionError("expected prefix rejection")
-    return "complete"
 
 
 def _bank(item, initial):
@@ -162,22 +146,13 @@ def _drive(rng, key, size, count):
     return {(key[0], "benchmark"): shared_work.Drive(*forces)}
 
 
-def _measure(batch, banks, drives, count):
-    if hasattr(shared_work.Measurement, "motion"):
-        from sensetwin.sensors.audio.pbr_engine.render import native_port
-
-        return native_port.measure_port(batch, banks, drives, count)
-    return shared_work.measure_shared(
-        batch, banks, drives, samples=count, sample_rate=48000)
-
-
 def _inputs(rng, frame, initial):
     batch, basis, span, scenes = frame
     count = span.stop - span.start
     banks = {k: _bank(v, initial[k]) for k, v in basis.items()}
     drives = {k: _drive(rng, k, len(v.modes), count)
               for k, v in banks.items()}
-    result = _measure(batch, banks, drives, count)
+    result = measure_port(batch, banks, drives, count)
     return batch, basis, span, drives, initial, result, scenes
 
 
@@ -207,12 +182,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio", type=Path)
     parser.add_argument("--scratch", required=True, type=Path)
-    parser.add_argument("--expect-guard", action="store_true")
     args = parser.parse_args()
     replay = Replay()
     with TemporaryDirectory(dir=args.scratch) as folder:
         out = Path(folder) / "replay.wav"
-        result = replay.run(args.audio, out, args.expect_guard)
+        result = replay.run(args.audio, out)
     print(json.dumps(dict(replay=result, matched=matched(replay.frames))))
 
 

@@ -192,7 +192,7 @@ def test_newton_point_overflow_blocks_publication(scene, tmp_path):
 @pytest.mark.parametrize("field", [
     "post_relative_velocity_m_s", "post_relative_angular_velocity_rad_s",
 ])
-def test_missing_endpoint_rejected(scene, field):
+def test_removing_endpoint_breaks_checksum(scene, field):
     from sensetwin.sensors.audio.automatic_contact_point_io import PointCursor
 
     manager, runtime = scene
@@ -200,7 +200,7 @@ def test_missing_endpoint_rejected(scene, field):
     runtime.capture(manager, DT, DT)
     batch = runtime.live_batch()
     del batch.contact_points[field]
-    with pytest.raises(ValueError, match=field):
+    with pytest.raises(ValueError, match="inconsistent solve evidence"):
         PointCursor().accept(batch)
 
 

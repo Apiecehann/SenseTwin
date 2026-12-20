@@ -26,7 +26,7 @@ SIZES = {
     "PbrForcedCheckpointsJob": 104, "PbrForcedSparseSummaryJob": 104,
     "PbrFluidJob": 184, "PbrSharedWorkJob": 64,
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
-    "PbrStringJob": 48,
+    "PbrStringJob": 48, "PbrPortWorkJob": 80,
     "PbrJob": 200, "PbrBatchOptions": 8,
 }
 

@@ -37,6 +37,7 @@ set(PBR_KERNEL_SOURCES
   modal_energy.cpp
   moving_distance.cpp
   moving_pose.cpp
+  port_work.cpp
   principled_kernel.cpp
   principled_pulse_internal.cpp
   contact_pulse.cpp

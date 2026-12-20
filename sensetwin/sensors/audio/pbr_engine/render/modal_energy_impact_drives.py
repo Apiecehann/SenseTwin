@@ -107,10 +107,17 @@ def _global_forcing_rows(indexed_items, n_samples: int, records=None) -> list:
         valid = _valid_events(records, prepared_index)
         for onset, entry in _prepared_forcing_entries(
                 prepared_index, prepared, n_samples, valid):
-            groups.setdefault(onset, []).append(entry)
+            key = _forcing_key(records, onset, entry)
+            groups.setdefault(key, []).append(entry)
     rows = [_forcing_row(entries) for entries in groups.values()]
     rows.sort(key=lambda row: row[1])
     return rows
+
+
+def _forcing_key(records, onset, entry):
+    if records is None:
+        return onset
+    return onset, _entry_pool(records, entry[:2])
 
 
 def _valid_events(records, index):

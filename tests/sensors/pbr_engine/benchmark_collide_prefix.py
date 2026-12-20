@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 from time import perf_counter
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -16,7 +17,7 @@ from sensetwin.envs.sensed import read_sensed
 from sensetwin.runtime.profiling import LoopProfile
 from sensetwin.runtime.trial_reset import reset_trial
 from sensetwin.sensors.audio import automatic_contact_point_stream as stream
-from sensetwin.sensors.audio.pbr_engine.physics import prefix_balance
+from sensetwin.sensors.audio.pbr_engine import physics
 from sensetwin.sensors.audio.pbr_engine.render import point_trial
 
 
@@ -53,7 +54,9 @@ def snapshot(env):
 
 
 class Trace:
-    def __init__(self):
+    def __init__(self, reference):
+        self.reference = reference
+        self.previous = None
         self.step = stream.advance_point
         self.render = point_trial.readout
         self.durations = []
@@ -84,7 +87,17 @@ class Trace:
         start = perf_counter()
         result = self.render(*args)
         self.readouts.append(perf_counter() - start)
+        if self.reference is not None:
+            self.compare(result[1], args[:-1])
         return result
+
+    def compare(self, current, args):
+        with patch.object(physics, "point_flight_cpu", self.reference,
+                          create=True):
+            _, old, pending, geometry, _ = self.render(*args, self.previous)
+        self.previous = SimpleNamespace(pending=pending, geometry=geometry)
+        if pressure_bytes(old) != pressure_bytes(current):
+            raise AssertionError("pressure differs")
 
     def report(self):
         print("launch", self.gpu_calls, self.gpu_seconds)
@@ -94,24 +107,12 @@ class Trace:
                 print(len(samples), sum(samples), np.percentile(samples, 95))
 
 
-def check_rejection(exc, off):
-    if off or "capture 0 substep 66 " not in str(exc):
-        raise exc
-    print("guard", exc)
+def pressure_bytes(rows):
+    return {k: np.asarray(v).tobytes() for k, v in rows.items()}
 
 
-def execute(env, specs, off):
-    try:
-        read_sensed(env, specs, return_deformed=False)
-    except prefix_balance.Infeasible as exc:
-        check_rejection(exc, off)
-        return
-    if not off:
-        raise AssertionError("expected the recorded guard")
-
-
-def measure(env, action, specs, off):
-    trace = Trace()
+def measure(env, action, specs, off, reference):
+    trace = Trace(reference)
     torch.cuda.synchronize()
     with (
         patch.object(wp, "launch", trace.timed_launch),
@@ -122,49 +123,21 @@ def measure(env, action, specs, off):
                               device=env.device)
         env.step(action)
         profile.interval("physics")
-        execute(env, specs, off)
+        read_sensed(env, specs, return_deformed=False)
         profile.interval("sense")
         torch.cuda.synchronize()
         profile.interval("drain")
     print("elapsed", profile.summary())
     print("closing", snapshot(env))
     trace.report()
-    expected = 0 if off else 66
-    if len(trace.durations) != expected:
-        raise AssertionError("unexpected accepted prefix count")
+    count = env.cfg.decimation * env.cfg.sim.physics.num_substeps
+    expected = 0 if off else count
+    actual = len(trace.durations), len(trace.readouts)
+    if actual != (expected, expected):
+        raise AssertionError(f"expected {expected} steps, got {actual}")
 
 
-def retry(live, batch, module):
-    from sensetwin.sensors.audio.pbr_engine import physics
-    trace = Trace()
-    with (
-        patch.object(physics, "point_flight_cpu", module),
-        patch.object(stream, "advance_point", trace.advance),
-        patch.object(point_trial, "readout", trace.readout),
-    ):
-        try:
-            live.advance(batch)
-        except prefix_balance.Infeasible as exc:
-            check_rejection(exc, False)
-        else:
-            raise AssertionError("expected the recorded guard")
-    trace.report()
-    if len(trace.durations) != 66:
-        raise AssertionError("unexpected retry prefix count")
-    return trace.output.digest()
-
-
-def compare(env, reference):
-    from sensetwin.sensors.audio.pbr_engine.physics import point_flight_cpu
-    runtime = env._automatic_contact_runtime
-    batch = runtime.live_batch()
-    old = retry(runtime.live_audio, batch, reference)
-    current = retry(runtime.live_audio, batch, point_flight_cpu)
-    if old != current:
-        raise AssertionError("accepted pressure differs")
-
-
-def run(args, env, options):
+def run(args, env, options, reference):
     specs = _sensor_specs(env, args)
     print("sensors", list(specs))
     controller = _controller(args)
@@ -174,7 +147,7 @@ def run(args, env, options):
     action = controller.act(env)
     print("opening", snapshot(env), digest(action))
     read_sensed(env, specs, return_deformed=False)
-    measure(env, action, specs, options.off)
+    measure(env, action, specs, options.off, reference)
 
 
 def main(reference=None):
@@ -185,9 +158,7 @@ def main(reference=None):
     options = parser.parse_args()
     args, env = configure(options)
     try:
-        run(args, env, options)
-        if reference is not None:
-            compare(env, reference)
+        run(args, env, options, reference)
     finally:
         env.close()
 

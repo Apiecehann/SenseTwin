@@ -16,7 +16,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation import SurfaceAperture
 from sensetwin.sensors.audio.pbr_engine.render.listener import (
     active_listener, build_listener_track, listener_gain_track,
 )
-from sensetwin.sensors.audio.pbr_engine.render.rigid import mixin, readout
+from sensetwin.sensors.audio.pbr_engine.render.rigid import readout
 
 
 N = 48_000
@@ -81,7 +81,7 @@ def _assert_parity(bank, listener):
     token = active_listener.set(listener)
     try:
         expected = listener_gain_track(bank, N)[:, START:START + TAIL]
-        actual = mixin._listener_readout(bank, START, START + TAIL)
+        actual = readout._listener_readout(bank, START, START + TAIL)
     finally:
         active_listener.reset(token)
     assert actual.shape == (2, TAIL)
