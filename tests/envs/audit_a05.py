@@ -70,6 +70,22 @@ def contacts(solver, names):
         yield tuple(names[index] for index in pair), float(-gap)
 
 
+def loads(ctx, tool):
+    return [
+        ctx.pair_monitors[tool + "_" + jaw].read().item()
+        for jaw in ("left", "right")
+    ]
+
+
+def pick_summary(forces):
+    return dict(
+        bilateral_steps=int((forces.min(axis=1) > 0.01).sum()),
+        total_steps=len(forces),
+        minimum_loads_n=forces.min(axis=0).tolist(),
+        peak_loads_n=forces.max(axis=0).tolist(),
+    )
+
+
 def grip_summary(forces, clutch):
     loaded = np.min(forces, axis=1) > 0.01
     lost = clutch & ~loaded
@@ -84,6 +100,26 @@ def grip_summary(forces, clutch):
     )
 
 
+def turns(trace):
+    q = trace["shaft_rad"]
+    edges = np.diff(trace["clutch"].astype(int), prepend=0, append=0)
+    starts = np.flatnonzero(edges > 0)
+    stops = np.flatnonzero(edges < 0)
+    after = np.append(starts[1:], len(q) - 1)
+    for a, b, c in zip(starts, stops, after):
+        delta = q[b] - q[a]
+        drift = np.sign(delta) * (q[b:c + 1] - q[b])
+        released = trace["pad_n"][b:c].max(axis=1) <= 0.01
+        yield dict(
+            start_s=a / 240, stop_s=b / 240,
+            travel_deg=np.degrees(delta),
+            min_pad_n=float(trace["pad_n"][a:b].min()),
+            released_s=released.sum() / 240,
+            peak_backslip_deg=np.degrees(-drift.min()),
+            net_drift_deg=np.degrees(q[c] - q[b]),
+        )
+
+
 class Trace:
     def __init__(self):
         self.metadata = {}
@@ -95,7 +131,7 @@ class Trace:
         brake = ctx.on_contact_substep
 
         def before_brake(c, time):
-            self.append(clutch=c.clutched)
+            self.append(clutch=c.clutched, parked=c.gear_parked)
             brake(c, time)
 
         ctx.on_contact_substep = before_brake
@@ -122,13 +158,9 @@ class Trace:
 
             block = advance(drive, ctx, time)
             self.append(**pose(ctx, drive.tip, drive.angles[-1], time))
-            loads = [
-                ctx.pair_monitors["peg_" + jaw].read().item()
-                for jaw in ("left", "right")
-            ]
             self.append(
-                pad_n=loads, phase=ctx.phase,
-                energy_j=balance(block),
+                pad_n=loads(ctx, "peg"), pick_pad_n=loads(ctx, "pick"),
+                phase=ctx.phase, energy_j=balance(block),
             )
             for pair, depth in contacts(self.solver, self.names):
                 self.depths[pair] = max(self.depths[pair], depth)
@@ -150,7 +182,9 @@ class Trace:
         return dict(
             shaft_zero_rad=float(self.metadata["shaft_zero"]),
             settled_shaft_rad=float(trace["shaft_rad"][0]),
-            pair_overlap_m=overlaps,
+            pair_overlap_m=overlaps, turns=list(turns(trace)),
+            pick_grip=pick_summary(trace["pick_pad_n"]),
+            **nonpad(overlaps),
             max_button_overlap_m=maximum(overlaps, "/Button/"),
             max_instrument_overlap_m=maximum(
                 overlaps, "/SingleStringUkulele/"
@@ -164,6 +198,17 @@ class Trace:
             **grip_summary(trace["pad_n"], trace["clutch"]),
             **energy(trace["energy_j"]),
         )
+
+
+def nonpad(overlaps):
+    others = {
+        k: v for k, v in overlaps.items() if "finger_grip_pad" not in k
+    }
+    return dict(
+        max_pick_overlap_m=maximum(overlaps, "/SoftGripPick/"),
+        max_pick_nonpad_m=maximum(others, "/SoftGripPick/", "/Robot"),
+        max_button_nonpad_m=maximum(others, "/Button/", "/Robot"),
+    )
 
 
 def maximum(overlaps, *parts):
@@ -214,7 +259,8 @@ def alignment(path, payload):
         np.testing.assert_array_equal(
             poses["tip_m"][1:], data["tips_m"][199::200]
         )
-        for key in ("left", "right", "ukulele", "pick", "pad_n"):
+        keys = ("left", "right", "ukulele", "pick", "pad_n", "pick_pad_n")
+        for key in keys:
             require(np.isfinite(poses[key]).all(), "invalid " + key)
 
 
