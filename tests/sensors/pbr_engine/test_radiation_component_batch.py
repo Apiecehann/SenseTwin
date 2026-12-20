@@ -186,11 +186,30 @@ def _moved_frame(frame, index):
     return replace(frame, time_s=frame.time_s + 0.01 * index, objects=objects)
 
 
+def _capture_pressure(monkeypatch, renderer):
+    from sensetwin.sensors.audio.pbr_engine.render.listener import (
+        active_listener,
+    )
+
+    channels = {}
+    finalize = renderer._finalize_pressure
+
+    def capture(pressure, obs):
+        listener = active_listener.get()
+        if listener is not None:
+            channels[listener.spec.id] = pressure.copy()
+        return finalize(pressure, obs)
+
+    monkeypatch.setattr(renderer, "_finalize_pressure", capture)
+    return channels
+
+
 @pytest.mark.gpu
 @pytest.mark.serial
 def test_current_window_keeps_pcm_and_constant_submission_count(
         monkeypatch, tmp_path):
     from fixtures import make_renderer
+    from audio_metrics import playback
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         pytest.skip("CUDA is unavailable")
@@ -204,9 +223,16 @@ def test_current_window_keeps_pcm_and_constant_submission_count(
 
     monkeypatch.setattr(radiation_batch, "execute_window", capture)
     radiation_batch_cache.clear_cache()
-    audio, _ = make_renderer().render_stream_window(observation)
-    assert audio.shape == (2, 48000)
+    renderer = make_renderer()
+    channels = _capture_pressure(monkeypatch, renderer)
+    pressure, _ = renderer.render_stream_window(observation)
+    assert pressure.shape == (2, 48000)
     assert calls == [2]
+    raw = np.stack([channels[mic.id] for mic in observation.microphones])
+    assert pressure.dtype == np.float32
+    np.testing.assert_array_equal(pressure, raw.astype(np.float32))
+    # Historical playback applied gain before rounding to float32.
+    audio = playback(raw).astype(np.float32)
     digest = hashlib.sha256(np.ascontiguousarray(audio, "<f8").tobytes())
     assert digest.hexdigest() == (
         "6d4910b9a85a5065a4008b26ce3510e22e2cb7b202eed2c80a83b83b33117db4")

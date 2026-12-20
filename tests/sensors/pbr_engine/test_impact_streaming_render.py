@@ -146,7 +146,8 @@ def test_session_metrics_make_impact_acceptance_applicable(
     renderer = _renderer_with_stream(native_lib)
     session = RenderSession(
         renderer, tmp_path / "ledger.wav", channels=1)
-    pcm = session.render_window(_measured_observation(), 0)
+    observation = _measured_observation()
+    pcm = session.render_window(observation, 0)
     session.metrics.add(pcm, 0, session.checksum(),
                         energy=renderer._stream_energy)
     report = session.metrics.as_dict()
@@ -161,7 +162,12 @@ def test_session_metrics_make_impact_acceptance_applicable(
         "impact_radiation_state": "applicable"}
     summary = impact_summary(report)
     assert summary["owners"] == 1
-    assert summary["event_energy_j"] == pytest.approx(.001)
+    # The measured impulse sets recoil independently of authored work.
+    impulse = observation.events[0].contact.impulse_ns
+    inverse_mass = sum(1 / obj.mass_kg for obj in observation.group_objects)
+    recoil = 0.5 * impulse**2 * inverse_mass
+    assert summary["event_energy_j"] == pytest.approx(recoil)
+    assert row["impact_cap_j"] == pytest.approx(recoil)
     manifest = build_manifest(session, "input", "apply", "policy", "code",
                               1, 0)
     assert manifest.metrics["impact_direct"] == report["impact_direct"]
