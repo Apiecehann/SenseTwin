@@ -19,26 +19,36 @@ def check_body(body, dt):
         raise ValueError("Invalid orientation")
 
 
-def impact(segment, dt, mass, start):
+def loads(handle, count):
+    if handle is None:
+        return np.zeros(count)
+    return np.asarray(handle, dtype=float)
+
+
+def impact(segment, dt, mass, start, handle=None):
     first, last = segment[0], segment[-1]
     force = segment[:-1, -1]
     impulse = dt * force.sum()
     duration = len(force) * dt
     dv = last[9] - first[9] + duration * 9.81
-    if not np.isclose(impulse, mass * dv, rtol=.025, atol=.0001):
+    external = loads(handle, len(force))
+    total = impulse + dt * external.sum()
+    if not np.isclose(total, mass * dv, rtol=.025, atol=.0001):
         raise ValueError("Inconsistent vertical momentum")
     loss = mass * (0.5 * (first[9]**2 - last[9]**2)
                    + 9.81 * (first[2] - last[2]))
     compression = dt * np.dot(force, np.maximum(
         segment[:-1, 22] - segment[:-1, 9], 0))
-    budget = min(loss, compression)
+    work = np.dot(external, np.diff(segment[:, 2]))
+    budget = min(loss + work, compression)
     if budget <= 0:
         raise ValueError("Non-dissipative impact")
     return dict(
         start_s=start, contact_s=duration, impulse_ns=impulse,
         approach_m_s=first[22] - first[9], peak_n=force.max(),
         compression_j=compression, vertical_loss_j=loss,
-        budget_j=budget, offset_m=(first[:2] - first[13:15]).tolist(),
+        handle_work_j=work, budget_j=budget,
+        offset_m=(first[:2] - first[13:15]).tolist(),
     )
 
 
@@ -47,8 +57,9 @@ def strikes(source):
     mass = source["masses"][0]
     if not np.isclose(dt, 1 / 6000) or not 0 < mass < 1:
         raise ValueError("Unexpected solver clock or specimen mass")
+    handles = source.get("handle_n", [None] * len(source["trials"]))
     for index, trace in enumerate(source["trials"]):
-        yield from events(trace.astype(float), index, mass, dt)
+        yield from events(trace.astype(float), index, mass, dt, handles[index])
 
 
 def moving_contacts(trace):
@@ -62,10 +73,13 @@ def moving_contacts(trace):
     return zip(starts[moving], ends[moving])
 
 
-def events(trace, index, mass, dt):
+def events(trace, index, mass, dt, handle=None):
     check_trial(trace, dt)
+    forces = loads(handle, len(trace))
     for a, b in moving_contacts(trace):
         if b == len(trace):
             raise ValueError("Incomplete contact")
         start = (index * len(trace) + a) * dt
-        yield impact(trace[a:b + 1], dt, mass, start), trace[a:b, -1]
+        external = forces[a:b]
+        row = impact(trace[a:b + 1], dt, mass, start, external)
+        yield row, trace[a:b, -1]

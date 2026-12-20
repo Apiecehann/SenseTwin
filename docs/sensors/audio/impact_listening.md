@@ -41,3 +41,20 @@ flowchart LR
 The flexural path estimates net work from the generalized force and modal velocity. Its radiation ceiling applies the original empirical impact efficiency to that work alone. The measured rigid motion paths use the face radiation estimates directly before the shared ceiling.
 
 The empirical overhead model treats the board top as a baffled radiator and the cylinder as two opposing faces separated by an acoustic transit delay. This approximates cancellation at long wavelengths and ignores shielding by the contact patch. The aluminum-like cylinder accelerates opposite the board load. Its estimated axial resonance exceeds the solver bandwidth. The model omits unresolved ringing. The wood plate uses the original modal approximation and mounting loss, with spatially averaged loading across the flat striker face. Net rigid board motion includes the fixture response. The model approximates flexure independently of that motion and does not resolve individual rail reactions. Each event uses measured motion up to the next strike or the end of its response window. Component energies describe isolated contributions before interference. The coherent sum shares a single energy ceiling across all paths. This comparison cannot establish alloy identity or calibrated loudness.
+
+## Guided Tap comparison
+
+Run `python -m scripts.impact_tap_v3 outputs/pbr_acoustic_preview/empirical/tap --capture` for one guided stroke in the same registered scene. Omit the flag to replay from the sibling `tap_v3` archive.
+
+```mermaid
+flowchart LR
+    Guide[Bounded vertical handle force] --> Scene[Newton Tap]
+    Scene --> Evidence[Motion and pair force]
+    Guide --> Work[Momentum and work check]
+    Evidence --> Work
+    Work --> Plate[Original empirical wood response]
+    Free[First complete archived free drop] --> Plate
+    Plate --> WAV[Shared playback gain]
+```
+
+The handle approximates a guided metal striker with a timed downward push and spring-damped return. It acts through the center of mass and contributes mechanical work only. This diagnostic does not simulate fingers. The solver retains the registered scene's contact parameters. The striker and board densities motivate aluminum and wood as listening priors. The guided replay requires a single uninterrupted load and accounts for handle impulse and work over contact. Separation is estimated from the lowest striker point relative to the tilted board top plane. Effective restitution describes relative center velocity at load boundaries and includes guide and fixture effects.
