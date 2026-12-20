@@ -57,18 +57,6 @@ def stroke(c):
     return eligible and crosses(prev, c.previous_tip)
 
 
-def observe_pads(c):
-    if c.phase != "grip_both":
-        return
-    read_pads(c)
-
-
-def read_pads(c):
-    for side in ("left", "right"):
-        if c.pair_forces.get("peg_" + side, 0.0) > 0.01:
-            c.pad_seen.add(side)
-
-
 def gripper(name):
     return "gripper" in name or "finger" in name
 
@@ -131,9 +119,7 @@ def framing(ctx, uk):
     def update():
         for name, entity, shells in framed:
             poses = (
-                entity.data.body_link_pose_w.torch[
-                    0, [i for i, _ in shells]
-                ]
+                entity.data.body_link_pose_w.torch[0, [i for i, _ in shells]]
                 .cpu()
                 .numpy()
             )
@@ -152,13 +138,13 @@ def track(ctx, uk, initial_tension, disengage):
     def sense(c):
         update()
         measured = uk.data.joint_pos.torch
-        observe_pads(c)
+        travel = float(measured[0, 0]) - c.shaft_zero
         if c.phase.startswith(("grip", "ready", "pluck", "turn")):
             uk.set_joint_position_target(measured.clone())
         c.bearing_hz = math.sqrt(
             max(
                 0.0,
-                initial_tension + float(measured[0, 0]) * TENSION_PER_RAD,
+                initial_tension + travel * TENSION_PER_RAD,
             )
             / LINE_DENSITY
         ) / (2 * SCALE)

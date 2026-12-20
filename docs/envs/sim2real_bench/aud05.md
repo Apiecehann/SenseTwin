@@ -5,17 +5,21 @@ The tuning task drives the passive A-string tuner and evaluates the expert from 
 ```mermaid
 flowchart LR
     Robot[Two arms] --> Pick[Mounted blade]
-    Robot --> Clutch[Clutch and brake] --> Shaft[Worm shaft]
+    Robot -->|Both pads loaded| Clutch[Clutch and brake] --> Shaft[Worm shaft]
     Shaft -->|Every physics step| Clutch
     Shaft --> Pitch[Nominal pitch]
     Pick -->|Control interval| Crossing[Soundhole crossing]
     Pitch --> Crossing --> Expert[Pluck and turn expert]
-    Expert --> Robot
+    Expert -->|Share remaining correction across turns| Robot
     Crossing --> Score[Released pitch, travel and framing]
     Pitch --> Score
 ```
 
-The modeled soprano has four posts and one installed A string. The motion controller uses the existing nominal tension law for feedback and scoring. A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
+The modeled soprano has four posts and one installed A string. The fixture starts the button angled to leave wrist travel in the required direction. The encoder references this opening pose for the sampled preload. The motion controller uses the existing nominal tension law for feedback and scoring. A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
+
+Between four alternating pick strokes, the right hand turns the worm through the same grasp in either direction. Each turn requires current load on both pads. The expert divides the remaining correction across the remaining turns and parks the shaft at each stop. See [integrated validation](aud05_validation.md) for the contact and motion evidence.
+
+The model spaces the upper pair of idle tuners and the lower row of posts 34 mm apart to clear the rotating fingers. The active post, string path and 14:1 worm ratio stay fixed. The slimmer active button fits its rectangular grip proxy. Contact depth measures overlap against that box, including the space at its rounded corners. The idle buttons use convex hulls of their own shells.
 
 The string drive samples the mounted blade and shaft after each scene update. It projects the blade into a right-handed frame at the material node of the tapered A string, with the first axis running from nut to saddle. The measured tension change per radian and the speaking length compliance determine the effective take-up relative to the settled shaft. The shaft is a prescribed boundary. The robot receives no reaction from the string solver.
 
@@ -58,7 +62,7 @@ flowchart LR
     Drive --> Archive[Evidence marked empirical]
 ```
 
-The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
+The v4 preview corrects opening prestress for the discrete string and compliant bridge while retaining v3 blade flexure and shaft sensitivity. See the [empirical pitch check](aud05_pitch.md). The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
 
 ### Partial-turn diagnostic
 
@@ -66,7 +70,7 @@ Run `python -m tests.envs.revoice_a05 SOURCE OUTPUT` to render the original empi
 
 Run `python -m tests.envs.flex_a05 SOURCE OUTPUT` on the nylon v2 diagnostic to compare empirical v3 blade flexure at the original listening gain. Both versions use identical tip and nut endpoints. Compare contact sound separately from free decay. The unmeasured progressive contact softens entry while normal damping dissipates motion during contact.
 
-Run `python -m tests.envs.diagnostic_a05 OUTPUT` in the GPU benchmark environment to exercise the empirical provider on seed 42 without claiming a successful tuning episode. The isolated diagnostic narrows the approach to clear the neighboring button, assigns empirical grip contact properties and limits wrist travel to avoid driving the hand into the instrument. A turn requires contact on both pads. The normal scoring rule still evaluates the motion. The separate diagnostic recording is unsuitable for training as a tuning success.
+Run `python -m tests.envs.diagnostic_a05 OUTPUT` in the GPU benchmark environment to exercise the empirical provider on seed 42 with a limited wrist excursion. It uses the normal approach, bilateral grip and score. The separate diagnostic recording is unsuitable for training as a tuning success.
 
 ```mermaid
 flowchart LR

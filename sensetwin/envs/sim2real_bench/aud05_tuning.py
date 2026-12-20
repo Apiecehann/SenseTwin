@@ -62,7 +62,12 @@ def welds():
 def entities(bank):
     bank.bind()
     bind_materials(
-        {"*/aloha_*_finger_grip_pad_col*": {"mu": 0.95, "condim": 4}}
+        {
+            "*/aloha_*_finger_grip_pad_col*": {"mu": 0.95, "condim": 4},
+            "*/Button/Collision/grip_faces*": dict(
+                ke=3e6, kd=200, priority=2, mu=0.95, condim=4
+            ),
+        }
     )
     uk = ArticulationCfg(
         prim_path="{ENV_REGEX_NS}/SingleStringUkulele",

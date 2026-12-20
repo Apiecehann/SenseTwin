@@ -37,10 +37,11 @@ def controller(ctx, bank):
     f_init = ctx.target_hz * 2 ** (ctx.initial_cents / 1200.0)
     initial_tension = (2 * SCALE * f_init) ** 2 * LINE_DENSITY
     uk = ctx.scene["ukulele"]
-    uk.write_joint_state_to_sim(
-        uk.data.default_joint_pos, uk.data.default_joint_vel
-    )
-    uk.set_joint_position_target(uk.data.default_joint_pos.torch.clone())
+    # Clock the button at reset to keep the wrist clear of the E tuner.
+    ctx.shaft_zero = 0.44 if ctx.initial_cents > 0 else -0.58
+    opening = torch.full_like(uk.data.default_joint_pos.torch, ctx.shaft_zero)
+    uk.write_joint_state_to_sim(opening, uk.data.default_joint_vel.torch)
+    uk.set_joint_position_target(opening)
     ctx.bearing_hz = f_init
     ctx.gear_parked = False
     body_id = uk.find_bodies("Soundbox")[0][0]
@@ -48,9 +49,9 @@ def controller(ctx, bank):
     bank.reset()
 
     neutral = mount(ctx, bank)
-    disengage, turn, couple = gear(ctx, uk, bank, body_id, button_id)
+    disengage, couple = gear(ctx, uk, bank, body_id, button_id)
     track(ctx, uk, initial_tension, disengage)
-    return sequence(ctx, neutral, disengage, turn, couple)
+    return sequence(ctx, neutral, disengage, couple)
 
 
 def mount(ctx, bank):
@@ -61,9 +62,9 @@ def mount(ctx, bank):
         @ pick_neutral.detach().cpu().numpy().T
         @ np.diag([-1.0, -1.0, 1.0])
     )
-    base = arm.tool_pos()[
-        0
-    ].detach().cpu().numpy() - tool_rotation @ np.array([0, 0, 0.018])
+    base = arm.tool_pos()[0].detach().cpu().numpy() - tool_rotation @ np.array(
+        [0, 0, 0.018]
+    )
     q = Rotation.from_matrix(tool_rotation).as_quat()
     pick_pose = torch.tensor(
         [[*base, *q]], device=ctx.device, dtype=torch.float32
@@ -104,7 +105,7 @@ def mount(ctx, bank):
 def gear(ctx, uk, bank, body_id, button_id):
     ctx.plucks = []
     ctx.pluck_phases = set()
-    ctx.wrist_angle = 0.0
+    ctx.wrist_angle = ctx.shaft_zero
     ctx.previous_tip = None
 
     def angle():
@@ -112,7 +113,6 @@ def gear(ctx, uk, bank, body_id, button_id):
 
     ctx.clutched = False
     ctx.turn_stop = None
-    ctx.pad_seen = set()
     ctx.clutch_strokes = 0
 
     def brake(c, enable):
@@ -143,31 +143,32 @@ def gear(ctx, uk, bank, body_id, button_id):
         if c.turn_stop is None:
             return
         goal, direction = c.turn_stop
-        if direction * (goal - angle()) <= 0.006:
+        if direction * (goal - angle()) <= 0.006 or not loaded(c):
             disengage(c)
             c.turn_stop = None
 
     ctx.on_contact_substep = stop_at_pitch
 
-    def listen_and_turn(c):
-        if c.plucks:
-            turn(c, angle, disengage, brake)
+    def couple_and_turn(c):
+        if not loaded(c) or not c.plucks:
+            disengage(c)
+            return
+        tuner = c.servo.right
+        hand = tuner.robot.data.body_link_pose_w.torch[:, tuner.hand_id]
+        button = uk.data.body_link_pose_w.torch[:, button_id]
+        bank.set_enabled(
+            "peg_clutch", True, relative_poses=relative_pose(hand, button)
+        )
+        c.clutched = True
+        c.clutch_strokes += 1
+        turn(c, angle, disengage, brake)
 
-    def couple_and_turn(ctx):
-        if not ctx.clutched and len(ctx.pad_seen) == 2:
-            tuner = ctx.servo.right
-            hand = tuner.robot.data.body_link_pose_w.torch[:, tuner.hand_id]
-            button = uk.data.body_link_pose_w.torch[:, button_id]
-            bank.set_enabled(
-                "peg_clutch",
-                True,
-                relative_poses=relative_pose(hand, button),
-            )
-            ctx.clutched = True
-            ctx.clutch_strokes += 1
-        listen_and_turn(ctx)
+    return disengage, couple_and_turn
 
-    return disengage, listen_and_turn, couple_and_turn
+
+def loaded(c):
+    pads = ("peg_left", "peg_right")
+    return min(c.pair_forces.get(p, 0.0) for p in pads) > 0.01
 
 
 def turn(c, angle, disengage, brake):
@@ -176,12 +177,15 @@ def turn(c, angle, disengage, brake):
     # A pluck supplies the pitch error, and the shaft encoder measures
     # the corresponding incremental rotation at the physical tuning peg.
     goal = c.plucks[-1]["shaft_rad"] + d_tension / TENSION_PER_RAD
-    delta = goal - angle()
+    current = angle()
+    delta = goal - current
     within_band = abs(1200 * math.log2(hz / c.target_hz)) < 0.6
     if all((within_band, c.gear_parked)) or abs(delta) < 0.025:
         disengage(c)
         c.turn_stop = None
         return
     brake(c, False)
-    c.turn_stop = (goal, math.copysign(1.0, delta))
-    c.wrist_angle = float(np.clip(c.wrist_angle + 1.1 * delta, -2.42, 2.42))
+    direction = math.copysign(1.0, delta)
+    stop = current + delta / max(1, 4 - len(c.plucks))
+    c.turn_stop = (stop, direction)
+    c.wrist_angle = stop + 0.004 * direction

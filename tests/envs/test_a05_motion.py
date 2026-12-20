@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sensetwin.envs.sim2real_bench.aud05_motion import turn
+from sensetwin.envs.sim2real_bench.aud05_motion import loaded, turn
 from sensetwin.envs.sim2real_bench.aud05_sensing import (
     LINE_DENSITY,
     SCALE,
@@ -28,13 +28,10 @@ def test_crossing():
 
 
 def test_sequence():
-    c = SimpleNamespace(
-        device="cpu", target_hz=440.0, plucks=[dict(f0_hz=435.0)]
-    )
-    w = sequence(c, None, None, None, turn).wps
+    c = SimpleNamespace(device="cpu", wrist_angle=0.44)
+    w = sequence(c, None, None, turn).wps
     assert len(w) == 13
-    w[4].on_exit(c)
-    assert w[5].on_enter is turn
+    assert all(w[i].on_enter is turn for i in (5, 7, 9))
     assert w[10].name == "pluck_4"
     assert w[-1].name == "retract"
     assert tuning().check_success is check
@@ -60,7 +57,9 @@ def test_score():
         turn(c, lambda: q, stops.append, lambda *_: None)
         if i == 0:
             delta = (2 * SCALE) ** 2 * LINE_DENSITY * (440**2 - 435**2)
-            assert c.turn_stop[0] == pytest.approx(delta / TENSION_PER_RAD)
+            assert c.turn_stop[0] == pytest.approx(
+                delta / (3 * TENSION_PER_RAD)
+            )
         c.bearing_hz = 440.0
     c.phase = "retract"
     assert check(c)[0]
@@ -75,3 +74,37 @@ def test_node_frame():
     assert point[1] == pytest.approx(-0.072)
     assert 0.015 < point[0] < 0.0174
     assert np.linalg.det(basis) == pytest.approx(1)
+
+
+def test_grip_requires_current_load():
+    c = SimpleNamespace(pair_forces={}, pad_seen={"left", "right"})
+    assert not loaded(c)
+    c.pair_forces["peg_left"] = 0.05
+    assert not loaded(c)
+    c.pair_forces["peg_right"] = 0.05
+    assert loaded(c)
+    c.pair_forces["peg_left"] = 0.0
+    assert not loaded(c)
+
+
+@pytest.mark.parametrize("hz,direction", [(445, -1), (435, 1)])
+def test_staged_correction(hz, direction):
+    c = SimpleNamespace(
+        plucks=[dict(shaft_rad=0.4, f0_hz=hz)], target_hz=440, gear_parked=True
+    )
+    turn(c, lambda: 0.4, None, lambda *_: None)
+    stop, sign = c.turn_stop
+    assert sign == direction
+    assert direction * (c.wrist_angle - stop) > 0
+    delta = (2 * SCALE) ** 2 * LINE_DENSITY * (440**2 - hz**2)
+    assert stop == pytest.approx(0.4 + delta / (3 * TENSION_PER_RAD))
+
+
+def test_active_shell_fits_grip(monkeypatch):
+    from sensetwin.envs.sim2real_bench import aud05_instrument as model
+
+    monkeypatch.setattr(model, "surface", lambda *args, **kw: None)
+    pts = model.button_shell(None, "test", (0, 0, 0), None, active=True)
+    half = np.array(model.GRIP_SIZE) / 2
+    np.testing.assert_allclose(np.min(pts, axis=0), -half)
+    np.testing.assert_allclose(np.max(pts, axis=0), half)
