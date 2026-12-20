@@ -40,3 +40,30 @@ Use the task copy returned by `aud05_strings.configure_strings` with the normal 
 Strict replay requires the enclosing calibration reference and measured tension per shaft radian to match the [archived drive](../../sensors/audio/pbr_engine/render/strings.md#episode-evidence) exactly. Older captures without shaft evidence cannot establish this relationship. Keep an independent copy of the digest to detect replacement of the entire recording.
 
 The provider supplies the actual installed strings at settled preload, measured tuner sensitivity, compliant pick, dry body and bridge response, cavity coupling, separated losses and exterior transfer for the installed receiver geometry. The picked string is the tuned A. Every other supplied string is passive and shares the body. The repository has no complete measured set for this instrument. Requesting string audio without those inputs fails. Nominal expert pitch, a geometric crossing or a rendered recording cannot substitute for calibration. The drive uses a single contact node and linear interpolation between measured blade positions. It cannot resolve an excursion missed by the physics clock.
+
+## Empirical preview
+
+Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` for an uncalibrated preview. The provider estimates the opening tension from the episode's nominal string law and settled encoder. It approximates the soundbox with a dry bridge mode, a closed rectangular cavity and a baffled disk radiating axially over the distance to the Bench microphone. These assumptions omit the soundhole resonance, room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
+
+```mermaid
+flowchart LR
+    Episode[Nominal string and settled shaft] --> Estimate[Empirical instrument]
+    Geometry[Body and listener geometry] --> Estimate
+    Estimate --> Drive[Existing substep string drive]
+    Drive --> Archive[Evidence marked empirical]
+```
+
+The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
+
+### Partial-turn diagnostic
+
+Run `python -m tests.envs.diagnostic_a05 OUTPUT` in the GPU benchmark environment to exercise the empirical provider on seed 42 without claiming a successful tuning episode. The isolated diagnostic narrows the approach to clear the neighboring button, assigns empirical grip contact properties and limits wrist travel to avoid driving the hand into the instrument. A turn requires contact on both pads. The normal scoring rule still evaluates the motion. The separate diagnostic recording is unsuitable for training as a tuning success.
+
+```mermaid
+flowchart LR
+    Probe[Limited wrist and grip settings] --> Scene[Headless A05]
+    Scene --> Score[Original task score]
+    Scene --> Drive[Empirical substep recorder]
+    Drive --> Replay[Pressure and feature comparison]
+    Replay --> Diagnostic[Separate diagnostic archive and listening copy]
+```
