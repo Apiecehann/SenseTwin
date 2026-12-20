@@ -21,16 +21,20 @@ flowchart LR
     E[Sim-26 entry] --> B
     S -->|solved substeps via simulation adapter| A[Audio sensors]
     S -->|scene state| B
-    A -->|validated point increments| K[Core contact work]
-    K -->|signed contributions| P
+    A -->|validated loads and source identity| K[Core contact evidence]
+    K -->|prescribed loads and model inputs| P
+    K -.->|committed evidence| J[Optional rigid work report]
+    R -.->|diagnostic level| J
+    B -.->|diagnostic level| J
+    click J href="sensors/audio/"
     A -->|lossless increments| H[Evidence archive]
     H -->|revalidate for replay| A
     B -->|pair strikes and mechanism work| P
     R[Runtime] -->|capture and reset| B
     R -->|configure| A
     A -->|ordered evidence| T[Telemetry]
-    A -->|events and work| P[PBR engine]
-    P -->|pressure| A
+    A -->|events and geometry| P[PBR engine]
+    P -->|pressure after acoustic energy checks| A
     A -->|causal features and evidence| D[Recording]
     D -->|stored evidence| V[Visualization]
     R -->|same-run evidence| V

@@ -72,7 +72,7 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
-For a [continuous point interval](../../README.md#point-ownership-adapter), the renderer advances every bank in the supplied full scene even through quiet substeps. The fixed history holds measured loads constant and claims zero compression and direct air energy. Render identifies the unchanged prescribed wrench response for the [continuous pair check](../physics/README.md#continuous-pair-passivity) and carries accepted pair balances with the bank state across capture boundaries. Each verified result links the opening energy and accepted work to the bound evidence for residual inspection. Microphone pressure carries [delayed surface arrivals](../physics/listener.md#stationary-point-arrivals) across accepted substeps. This path remains separate from default playback.
+For a [continuous point interval](../../README.md#point-ownership-adapter), advance every bank through loaded and quiet substeps. Hold supplied loads constant over their measured intervals. Carry accepted bank state and [delayed arrivals](../physics/listener.md#stationary-point-arrivals) across captures. Apply the [acoustic balance](../physics/README.md#joint-event-feasibility) before publication without scaling or retrying a load against rigid work.
 
 The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
 
@@ -761,19 +761,15 @@ Incoming: `sensetwin.sensors.audio` renderer constructors and WorldSonus scripts
 
 ## Point-constrained bilateral friction
 
-A point-bound observation admits one isolated friction segment from rest, with sample-aligned physics steps and no separate impact or texture output. The producer owns the binding of the physical shape pair to that segment. Each completed, unpublished physics step receives its [physics allowance](../physics/README.md#discrete-friction-work) atomically. Every audio prefix within that step must fit the current cumulative allowance across both bodies. The timing of work within a physics step remains unknown.
+For an isolated point-bound friction segment from rest, bind each physical pair to its measured traction on sample-aligned steps. Advance both bodies with the fixed drive. Keep [generated texture constraints](../physics/README.md#discrete-friction-work) separate.
 
 ```mermaid
 flowchart LR
-    F[Unmodified bilateral drive] --> A[Native work checkpoints]
-    A --> S[Sum both banks at each boundary]
-    P[Point work prefixes] --> C{All prefixes feasible?}
-    S --> C
-    C -->|Yes| R[Freeze drive for shared readout]
-    C -->|No| X[Reject unpublished candidate]
+    F[Prescribed bilateral drive] --> A[Shared modal motion]
+    A --> C{Acoustic balance holds?}
+    C -->|Yes| R[Read accepted trajectory]
+    C -->|No| X[Keep prior state]
 ```
-
-The full fixed drive is the sole candidate. Failure leaves the prior state untouched. Missing endpoint motion, ambiguous ownership and carried vibration are unsupported. Existing observations without a point binding retain their legacy allowance path.
 
 ### Measured sphere points
 

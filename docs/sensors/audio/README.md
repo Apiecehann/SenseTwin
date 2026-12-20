@@ -19,11 +19,30 @@ flowchart LR
 
 Live and replay friction use the first audio sample of the observation window as their common origin. Measurements keep their fractional timing relative to that sample, so a measurement between ticks can first affect the next tick.
 
+### Rigid work diagnostics
+
+General collection, Sim-26 and replay select the same read-only report independently of evidence recording. The [engine](pbr_engine/README.md#load-provenance) receives identical synthesis inputs at every level.
+
+```mermaid
+flowchart LR
+    E[Timed evidence] --> S[Stage synthesis]
+    S -->|Accepted| C[Commit motion and publish pressure]
+    S -->|Failed| X[Discard staged interval]
+    E -->|Archive enabled| A[Raw archive]
+    E -.-> D[Optional signed rigid work]
+    C -.->|Commit once| D
+    D --> R[Pair totals or substep report]
+```
+
+- `off` is the production default. Skip diagnostic reductions, balance tracking and detail transfers. Shared Newton capture and work needed for generated sounds remain.
+- `summary` accumulates signed normal, friction and net rigid work by contact pair.
+- `trace` records committed substeps once, including on retry. Distinguish zero load from separation and report unknown contact status when geometry is insufficient.
+
+Report missing diagnostic evidence as unavailable. Evaluate synthesis coverage separately. Positive rigid work cannot quantify upstream error or change a drive. Upstream artifacts can affect loudness even when the acoustic balance closes.
+
 ### Solve provenance
 
-`automatic_contact_faces.py` attaches [planar support evidence](../../sim/physics.md#planar-support-evidence) only to complete four-point solves with unchanged loads and measured normals inside the certified range. The sealed increment distinguishes binary32 geometry evidence from independently witnessed collision convergence. Replay can use only the evidence recorded for the same complete solve. Missing geometry leaves the usual work constraints in force.
-
-The automatic adapter binds the [recorded solve](../../sim/README.md) to the capture clock and ordered point measurements. The optional archive extension preserves the original solver row order and verifies each increment containing a verified solve against its capture checksum. This detects inconsistent records in trusted captures and does not authenticate their origin. Earlier archives and unsupported solves retain independent point constraints.
+The automatic adapter binds the [recorded solve](../../sim/README.md) to the capture clock and ordered measurements. The archive preserves solver row order and checks verified increments against their capture checksums. Optional [planar support evidence](../../sim/physics.md#planar-support-evidence) describes the original solve without modifying loads.
 
 ```mermaid
 flowchart LR
@@ -33,15 +52,15 @@ flowchart LR
     V --> A1[Bind friction or select normal channels]
     A1 --> B[Separate unloaded proximity from solve participants]
     B -->|All participants verified in one solve, world and shape pair| S[Core coupled solve]
-    S -->|Eligible support footprint| F[Local sliding projection comparison]
-    B -->|Incomplete proof| P[Independent point constraints]
+    S --> F[Retain available geometry]
+    B -->|Incomplete proof| P[Keep individual point evidence]
 ```
 
 The binding carries the last measured solver endpoint into the next capture after validating it against the control clock. Within one substep, world and shape pair, a verified participant lets the binding set aside unsolved rows with exactly zero force and torque. Their original ordinals, measurements and lifecycle evidence remain available on every channel selection. Any unsolved participant applying a wrench prevents a coupled claim.
 
 ### Member pose evidence
 
-The optional Newton integration evidence follows the same registered body selection, solve seal and frozen clock as the opening poses. It supplies the [local translation check](pbr_engine/physics/README.md#stalled-translation). Older captures remain usable under strict accounting.
+Optional Newton integration evidence follows the same registered body selection, solve seal and frozen clock as opening poses.
 
 The automatic audio adapter selects registered bodies from the Newton frame history before spooling. Each point uses its own step's opening frame. The separate control endpoint can establish final placement only. Moving evaluation requires complete frozen evidence even for quiet members. Missing, mistimed or inconsistent tracks require recapture.
 
@@ -101,7 +120,7 @@ For detached trials, `automatic_contact_normal_ports.py` identifies bilateral in
 
 The stationary and measured point adapters accept indexed triangle meshes by capture shape, aligned with the selected element in member coordinates. The asset supplies the local vertical side and may restrict the eligible edges. The adapter discovers [mesh candidates](pbr_engine/physics/README.md#mesh-support-candidates) once per shape and prepares a member copy over the complete interval. Each compressed, unclaimed bilateral measurement on a supplied shape must match one candidate. Missing or ambiguous matches stop preparation. Existing point and area ports participate in the usual ambiguity checks. Each generated port is eligible only for measurements that established it on that shape.
 
-Coincident observations may share a geometric port. Each retains its own measured force, arm and work evidence through the same fixed step and prefix checks. Friction-owned points retain their original port references. Neither detached points nor unloaded portions of a rim contribute pressure. Summary mapping alone cannot establish a bearing range.
+Coincident observations can share a geometric port while retaining distinct forces and arms on the shared trajectory. Friction-owned points retain their original references. Detached points and unloaded rim portions contribute no pressure. Summary mapping alone cannot establish a bearing range.
 
 ```mermaid
 flowchart LR

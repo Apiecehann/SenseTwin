@@ -43,6 +43,8 @@ The console entry points in `pyproject.toml` (`sensetwin-collect`, `sensetwin-tr
 
 ## Audio renderer selection
 
+General collection and Sim-26 forward the [rigid work diagnostic level](../sensors/audio/README.md#rigid-work-diagnostics) independently of archive selection. Runtime only passes configuration. A04 replay verification is a separate [Bench option](../envs/sim2real_bench/README.md#a04-replay).
+
 Online rigid audio requires one Newton world. Automatic selection uses declared microphones and measured contacts for compatible scenes and omits audio when declarations are missing. Bench uses its [own capture entry point](../envs/sim2real_bench/README.md#contact-materials). Requesting PBR explicitly requires a supported scene.
 
 | Selection | Behavior |

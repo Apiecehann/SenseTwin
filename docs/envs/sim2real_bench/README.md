@@ -193,7 +193,7 @@ After settling, only a complete solver interval can advance the microphone. Miss
 
 ### A04 replay
 
-See the [A04 penetration diagnostic](penetration.md) for the opt-in check of blade contact and rigid passivity during transfer.
+See the [A04 penetration diagnostic](penetration.md) for the opt-in blade contact check.
 
 The pair accumulator can restart its counter on every drain. Bench checks the incoming counter and pair rows before binding new archives to the continuous solver clock. Verified solver rows retain their original sequence throughout capture and replay.
 
@@ -218,17 +218,7 @@ flowchart LR
     Archive --> Restore[Check point counts, pair identities and clocks]
     Capture --> Bind[Bind immutable points to measured task pairs]
     Restore --> Bind
-    Bind --> Proof{Verified same solve for each loaded pair?}
-    Proof -->|No| Missing[Stop prefix as unverified]
-    Proof -->|Yes| Probe[Advance rigid zero response with signed point work]
-    Probe -->|Accepted| Balance[Retain unused work for continuous loaded pairs]
-    Balance --> Probe
-    Probe -->|Infeasible| Failure[Retain first failing prefix]
-    Bind --> Totals[Whole recording signed work and proof coverage]
-    Totals --> Audit[Compare live and replay diagnostics]
-    Missing --> Audit
-    Failure --> Audit
-    Balance --> Audit
+    Bind -.->|Optional| Report[Signed rigid work report]
     Restore --> Work[Reconstruct pair work] --> Replay
     Archive --> Motion[Pre-step motion and measured contacts]
     Motion --> Detector[Fresh observer with approach history]
@@ -241,7 +231,7 @@ flowchart LR
     Montage[Silent montage] --> Video
 ```
 
-`audio_binding.py` joins each measured task pair to its solver points for one substep, including occupied intervals with zero texture power. Both capture and replay use the shared sensor binding and signed impulse work. A task claim retains its measured interval and contributing shape pairs. It supplies no acoustic port or member pose evidence. The rigid diagnostic assumes zero compression storage, radiation and modal response. Only verified simultaneous points share a balance within a world and shape pair. Separation or loss of compressive load ends the carry. Unloaded proximity rows need no solve identity because they apply no wrench and retain no balance. The [shared sensor binding](../../sensors/audio/README.md) separates unloaded proximity evidence before the diagnostic checks solve coverage. A missing proof for any applied wrench ends the verified prefix as incomplete. An energy deficit records the first failure with its opening balance and measured work. Whole-recording signed totals include subsequent points for inspection only. The archive provides no measured compression energy. This test neither establishes physical feasibility of the rendered voices nor changes their drive.
+Bench binds each measured task pair to solver points for one substep, including occupied intervals with zero texture power. The binding retains contributing shape pairs and timing. Acoustic ports and member poses require separate evidence. Capture and replay pass the selected level to [audio diagnostics](../../sensors/audio/README.md#rigid-work-diagnostics) independently of archive verification. Physical work required by the texture model remains part of synthesis.
 
 The online preview requires valid body motion and centers of mass for the observer's approach history. An explicit zero contact count advances history without reading contact buffers. Missing counts or unreadable loaded contact evidence fail the interval. The observer samples once per physics advance, while solver points cover every internal substep.
 

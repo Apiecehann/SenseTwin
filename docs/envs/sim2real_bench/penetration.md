@@ -10,6 +10,8 @@
 
 The earlier trajectory tested with the probe from `97260125` struck the disc on descent. It showed 1.478 mm of near-axial overlap, a loaded normal reversal at step 277 substep 19, and a source plate deficit of 0.410 mJ at step 299 substep 2. Withdrawal timed out at step 946.
 
+These historical deficits describe a zero-response probe. They provide no estimate of upstream error and impose no limit on prescribed acoustic loads.
+
 The slotted blade must straddle the wooden foot while the two tines pass under the recessed face. Review the measured poses as well as the contact report. A command at the gripper includes compliance and slip, so its displacement does not measure the gap at the tines. The 26 g beech disc's turned profile encloses about 5.47 cm³, implying about 4,760 kg/m³. Check its mass and construction against the specimen before treating the transfer as a physical reference.
 
 The expert uses tip feedback during descent to stay clear of the disc until the plate supports the blade. It starts force tracking at the measured touchdown height. Placement uses a slow final descent without accumulating downward position error during the approach. Withdrawal ends inside the plate so the heel clears the rim before retraction.
@@ -31,7 +33,7 @@ Run `$env:SENSETWIN_A04_PROBE='1'` followed by `.venv/Scripts/python.exe -m pyte
 flowchart LR
     Solver[Native solver distances] --> Join[Match captured solver rows per substep]
     Bench[Bench point evidence] --> Join
-    Bench --> Audit[Existing zero response audit]
+    Bench -.-> Audit[Optional signed rigid work]
     Join --> Loads[Simultaneous compressive loads]
     Join --> Geometry[Blade frame gaps and normal reversals]
     Loads --> Report[Episode report]
@@ -39,8 +41,8 @@ flowchart LR
     Audit --> Report
 ```
 
-The probe reports zero-based control step and solver substep separately from the first rigid passivity deficit. It counts simultaneous blade–patty, blade–plate and patty–plate compression on the same plate. A negative signed gap indicates overlap even if no force acts.
+The probe reports zero-based control steps and solver substeps. It counts simultaneous blade-patty, blade-plate and patty-plate compression on the same plate. A negative signed gap indicates overlap even if no force acts.
 
 The deepest gap is along the contact normal. A lateral gap can exceed blade thickness without crossing the blade. The probe flags compressed near-axial overlap deeper than the blade thickness and checks for a loaded patty-to-blade normal changing from downward to upward for the same collider pair. A reversal could follow motion around an edge, and a crossing between samples could leave no loaded contacts. Neither observation alone resolves tunnelling. The probe checks collision proxies, which omit the rendered bevels.
 
-If the controller stops early, the report covers only completed intervals. Inspect the scripted outcome and rigid evidence even when a geometry assertion fails first. The opt-in test requires a successful transfer, verified loads, rigid passivity and passing geometry checks. The default CPU tests exercise the interpretation of synthetic contacts.
+If the controller stops early, the report covers only completed intervals. Check transfer success, load evidence and geometry independently of the [optional work report](../../sensors/audio/README.md#rigid-work-diagnostics). The default CPU tests exercise synthetic contacts.

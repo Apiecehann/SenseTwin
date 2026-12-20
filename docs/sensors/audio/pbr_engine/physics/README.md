@@ -137,14 +137,14 @@ Each window submits geometry, accumulation and reduction to its calling Torch st
 
 ## Friction excitation
 
-Measured sliding, rolling and spin dissipation fund material texture and bilateral modal excitation. Use the matching motion to shape texture. Rolling and spin remain independent of sliding speed. Share the available work across responses and both bodies so that neither texture nor a second body duplicates the budget. Supply plans to [render](../render/README.md#contact-drive).
+Project measured traction directly. Only generated texture draws on mechanism dissipation. Match sliding, rolling and spin to their own motion and share each allowance across both bodies. Supply plans to [render](../render/README.md#contact-drive).
 
 ```mermaid
 flowchart LR
     W[Mechanism work] --> B[Shared energy budget]
     M[Material and motion] --> T[Texture]
     B --> T
-    B --> G[Bilateral modes]
+    F[Measured traction] --> G[Bilateral modes]
     T --> R[Render]
     G --> R
 ```
@@ -482,161 +482,27 @@ Incoming: render compiles plans from an observation, including measured preload 
 
 Under frozen mass, geometry and contact Jacobians, pairing every impulse with the same endpoint mean velocity partitions the kinetic energy change among simultaneous loads. External loads also receive a share. The contact share alone need not equal the full change. With changing frames or unobserved intermediate trajectories this formula gives no exact kinetic energy guarantee.
 
-```mermaid
-flowchart LR
-    P[Core signed point work] --> S[Sum simultaneous friction channels]
-    P --> N[Net normal return]
-    N --> C[Debit returns without spending compression]
-    S --> C
-    C --> R[Render prefix constraint]
-```
-
-The isolated friction event has no initial stored energy or external funding. Returned work reduces its remaining allowance. An unexplained deficit fails the event.
+Use signed rigid work for [optional reports](../../README.md#rigid-work-diagnostics). A model that synthesizes excitation from friction still requires its own dissipation evidence. Enforce that allowance on the generated component alone.
 
 ## Joint event feasibility
 
-The independent CPU reference in `prefix_balance.py` tests a fixed drive at each completed physical substep. The caller supplies bound evidence and the corresponding interval differences from a shared modal trajectory, including silent decay for every bank. The caller keeps the last accepted state for retry. Work comparisons allow FP64 cancellation error relative to the largest contributing term in each individual balance. An isolated positive debit always fails without funding.
-
 ```mermaid
 flowchart LR
-    P[Core bound points] --> E[World and unordered shape pair]
-    T[Shared trajectory per bank] --> B[Storage change plus radiation and loss]
-    T --> W[Signed source work]
-    W --> B
-    W --> E
-    A[Direct air and closing contact storage] --> E
-    S[Previous clock and storage] --> B
-    S --> E
-    B --> C[Accept together or reject]
-    E --> C
-    C -->|accepted| S
+    P[Prescribed loads] -->|Unit gain| T[Shared vibration trajectory]
+    I[Generated excitation and coupling] <--> T
+    I --> M[Check mechanism constraints]
+    T --> W[Signed work per load]
+    T --> B[Storage, radiation and dissipation]
+    W & B & M --> V{All checks pass?}
+    V -->|Yes| A[Commit together]
+    V -->|No| X[Retain opening state]
 ```
 
-Within an interaction, sum signed rigid work, signed modal work across both bodies and any robot or shared group, contact storage change and separate direct-air energy. Their sum must be nonpositive over the applicable interval. Outside the continuous case below the remainder dissipates immediately. A bank counts its own modal radiation once in its balance against signed source work. A negative source contribution represents work returned along that same physical port.
+Apply valid external forces and couples unchanged. Rigid work of any sign leaves their projection and solve unchanged. A force at an offset contributes its moment once. For each load sum generalized force times displacement increment, including conjugate torques and angular increments, on the same trajectory as every simultaneous load. One load can withdraw energy while another supplies it.
 
-For uncoupled normal and friction mechanisms, enforce the same inequality separately. Compression can enter normal storage or pay for impact once. Restitution draws on that storage or returned normal modal work. Sliding, rolling and spin share signed friction work. No additional impulse allowance enters either balance. The caller supplies physical closing normal storage for every current interaction and must release it by separation. A gap cannot pass contact storage into a recontact. Bank storage persists through gaps. Bound active and zero-power points participate alongside [eligible normal-only points](../core/README.md#incremental-normal-evidence). For a normal-only point each positive friction component remains a debit. Its unclaimed dissipation cannot fund a drive. The caller selects the current funding interval and supplies one aggregate per interaction per bank, including both ports when they share a bank.
+At every time prefix, initial storage plus cumulative signed external excitation work equals current storage plus cumulative dissipation and outward radiation within numerical tolerance. Internal exchanges cancel across the system boundary. Include contact, structural and air storage where modeled. Count radiated energy once. Storage stays nonnegative, losses accumulate monotonically and an unforced system cannot gain total stored energy.
 
-### Continuous pair passivity
-
-```mermaid
-flowchart TD
-    S[Completed physics substep] --> C{Verified compressive pair without explicit storage?}
-    C -->|No| D[Clear pair balance and apply ordinary checks]
-    C -->|Yes| B[Previous unallocated balance for this world and unordered shape pair]
-    B --> J[Subtract signed rigid work, signed modal work and direct sound]
-    J --> U{Prior balance, normal unloading and original prescribed response?}
-    U -->|Yes| N[Charge normal modal work to prefix and retain friction cap]
-    U -->|No| P[Require current funding for new output and retain both caps]
-    N & P --> V{Nonnegative prefix and all bank and output checks pass?}
-    V -->|Yes| A[Commit together for the next substep]
-    V -->|No| R[Retry from unchanged opening]
-```
-
-At each loaded prefix the unallocated remainder bounds possible unloading. It includes unresolved dissipation and makes no prediction about recoverable compression. A gap, lost attestation or zero compressive force ends continuity even if the same shape pair reappears. Silent bank decay and delayed pressure continue independently. A modal return reduces the bank and offsets the pair debit exactly once. Neither bank radiation nor numerical allowances enter the remainder as credits.
-
-Normal unloading requires strictly positive signed rigid normal work summed over all verified points of the pair in this substep. Friction enters the signed joint balance independently, so even a large sliding loss leaves the normal unloading test unchanged. During unloading the prefix pays for the normal structural response measured by render under the unchanged constant wrench. This exception requires the original measured trajectory and excludes extra drives, shaped alternatives and direct air. The friction cap always applies. Proposed additions still require contemporary joint funding and the mechanism caps below. A failed candidate leaves both balances unchanged.
-
-#### Passive port transmission
-
-```mermaid
-flowchart LR
-    A[Sealed loaded pair] --> B[Full projected response]
-    B -->|Insufficient funding| C[Reduce failing mechanism across both ports]
-    C --> D[Integrate shared motion from original opening]
-    B -->|Funded| E[Verify signed prefix]
-    D --> E
-```
-
-For a compressive pair bound to the capture checksum, a reciprocal transmission between zero and one multiplies both the generalized force and the conjugate displacement seen by the measured wrench. Rigid force, impulse and work stay fixed. The native solve seeks the largest locally funded transmission for each failing mechanism with the other drives held fixed. Work is quadratic because displacement is affine in the held load. All points and both sides of the pair share the same mechanism coefficient. Any reduced pair loses the prescribed unloading exception. New output requires current joint funding and separate signed mechanism funding. The final shared trajectory must pass every original bank and prefix check.
-
-#### Stalled translation
-
-```mermaid
-flowchart LR
-    E[Sealed Newton endpoints] --> M[Verify fixed support and free center motion at every point]
-    M --> R[Reproduce FP32 position update]
-    R --> T[Bound unresolved positive translation work]
-    J[Raw midpoint prefix shortfall] --> C{No added output and within local bound?}
-    T --> C
-    C -->|Yes| Z[Accept with zero remainder]
-    C -->|No| F[Reject]
-```
-
-Only separating translation of a centered dynamic free root under compression qualifies. A support must be world geometry or a fixed or kinematic root with unchanged pose and zero twist at both endpoints. Both free center velocities must predict displacements strictly inside the unchanged coordinate's directional rounding cell over one solver step and agree with the point twists.
-
-Only positive normal work from those coordinates contributes to the bound. Tangential motion, rotation, other axes and free couples retain their measured charges. This local bound diagnoses resolution loss and cannot establish whether the solver also injected energy. Raw work remains available for audit. No allowance funds an increase in modal energy, direct air, storage or a later prefix.
-
-### Verified coupled contact
-
-Only a matching [producer attestation](../core/README.md#coupled-solve-evidence) permits a rigid return in one mechanism to draw on the simultaneous net contact loss. A stale, incomplete or duplicate attestation fails the step. Without one the independent constraints remain in force. Each mechanism retains its signed rigid work, including positive returns. The joint inequality still charges every return. No unused allowance funds extra excitation.
-
-```mermaid
-flowchart LR
-    R[Signed rigid inputs by mechanism] --> J[Net interaction balance]
-    R --> L[Own available work including opening compression for normal]
-    L --> P[Nonnegative output cap per mechanism]
-    M[Shared structural solve] -->|Signed modal work| J
-    M --> F{Verified compressive pair without storage, original prescribed response and no direct air?}
-    F -->|Yes| T[Signed bank sum per pair and mechanism]
-    T --> P
-    F -->|No| G[Positive work per bank and mechanism]
-    G --> P
-    A[Direct air and closing compression] --> P
-    A --> J
-    J & P --> V[Require all balances]
-```
-
-Each cap is the positive part of opening contact storage minus the corresponding signed rigid work. Modal output, direct air and closing contact storage spend that cap together, subject to the [normal unloading exception](#continuous-pair-passivity). Friction has no contact storage here. A rigid friction return allows zero positive friction output unless the local geometric test below certifies a modal residual.
-
-Under the same prescribed traction one bank can do work on another in the same substep. Only the net output of that mechanism spends its cap. The joint balance counts each signed contribution once. The transfer creates no additional credit for another mechanism, pair or later step. Proposed drives still pay for each positive bank contribution separately.
-
-These output caps are conservative sufficient conditions. For a bank serving a coupled interaction, opposite signed contributions within each physical interaction exchange work directly. The sum of net withdrawals across interactions must fit the bank's opening energy. This additional safeguard excludes transfers that would rely on another interaction replenishing that bank within the step. The coupled joint inequality, withdrawal limit and unqualified output caps reject any positive residual after accurate summation. The existing relative cancellation allowance still applies to the measured modal identity and independent checks.
-
-#### Local face uncertainty
-
-```mermaid
-flowchart LR
-    F[Independent face and support uncertainty] --> V[Verify full coupled pair and step]
-    W[Captured impulse and midpoint motion] --> V
-    V --> D[Compare signed sliding work in both frames]
-    D --> M[Check friction modal sum]
-    V --> P[Unchanged prescribed full wrench]
-    P --> T[Compare sliding drive work on the same modal displacement]
-    T --> M
-    W --> J[Strict joint and storage checks]
-    J --> A[Require all checks]
-    M --> A
-```
-
-For a verified plane, `geometry_tolerance.py` compares unit normal distance with the producer’s certified bound. Reprojecting the same world impulse and midpoint motion changes the sliding assignment by the opposite of the normal assignment change. A point with zero measured sliding work cannot add tolerance. Sum the signed differences across the manifold before testing whether the nominal frame would cover the modal residual. A measured friction return consumes that difference first. The tolerance applies only to positive friction modal work on that interaction and step. Direct air receives no tolerance. Missing evidence leaves the strict checks in place. Invalid or stale evidence fails verification.
-
-For a prescribed constant full wrench, the face direction also affects how much of the modal response is attributed to sliding. Multiply the change in projected sliding force by the measured modal displacement over the interval. Constant force makes this equivalent to summing the work over all samples. Sum signed changes across both sides and all points before taking the positive part. Free couples stay fixed. This comparison bounds the attribution error against the measured friction budget. Use the larger of this bound and the rigid comparison alone so the same direction error cannot grant two allowances.
-
-The diagnostic reports the original residual and the local tolerance separately in joules. The solver retains the measured loads, work, storage and trajectory. No tolerance enters the joint balance or carries forward.
-
-
-### Bounded substep solve
-
-The solver accepts capture endpoints rounded by session clock rebasing when both resolve to the declared span on the [absolute sample grid](../core/README.md#point-ownership). It checks measured substep duration independently to preserve impulse.
-
-For a point with normal ownership alone, the admissible family preserves only the measured compressive normal impulse. The imposed load excludes transverse force and free couple. The same envelope and joint balance cover both kinds of point.
-
-The optional CPU reference in `admissible_solve.py` searches a caller-declared convex family of force histories for one completed substep. The contact model must permit redistribution within the step under frozen geometry and fixed contact storage and direct-air claims. Two nonnegative unit-mean piecewise constant envelopes share the same time support and boundary loads. Interpolating them and applying the common envelope to each measured mean point wrench preserves force and torque impulse, direction and load ratios. A mean load alone cannot establish this model.
-
-```mermaid
-flowchart LR
-    P[Measured point wrenches and admissible family] --> F[Trial histories]
-    F --> M[Pure shared modal measurement]
-    Q[Fixed opening state and linear operator] --> M
-    M --> C[Joint and mechanism work residuals]
-    C --> R[Quadratic roots and interval interiors]
-    R --> F
-    M --> A[Verify joint advance]
-    A -->|pass| S[Accepted state and terminal motion]
-    A -->|exhausted| X[Fail with opening state intact]
-```
-
-The evaluator must project every trial through the same linear ports and restart every bank from the same displacement and velocity. Modal displacement is then affine in the interpolation fraction, so signed source work is quadratic. Three measurements determine each signed contribution. For positive output caps, partition the search at each bank contribution's sign changes before reconstructing the residual on each interval. Testing boundaries and interiors covers disconnected regions and isolated tangencies in exact arithmetic. Only measured candidates can pass. Ill-conditioned roots may fail closed at finite precision. This reference does not choose a family for live rendering.
+Check internal contact laws, generated excitation allowances, string and bridge coupling, material losses and direct radiation independently. An external load cannot hide an internal violation. If no feasible internal state exists, reject the interval atomically. Microphone gain cannot repair the balance. The guarantee covers acoustic response to the supplied excitation and makes no claim about conservation in the upstream simulation.
 
 ## Detached room propagation
 

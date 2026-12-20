@@ -145,7 +145,17 @@ Set `PBR_NATIVE_LIB` to test a specific library. Parity uses `rtol=1e-9`, two-ca
 
 The 91-scene release gate is an external audit requiring `SENSETWIN_SONIC_BENCH_ROOT` and release manifests that are not part of this checkout. `scripts/audit_acoustic_geometry.py` owns its geometry portion and exits `2` without the release root rather than silently passing.
 
+## Prescribed load regression
+
+Replay Collide frame 450, substeps 9 through 28, for the right finger and specimen. Recompute approximately +5.847 microjoules of net rigid work from the fixed evidence. If rendering context is missing, use a companion window for pressure. Compare with an independent unit-gain trajectory across zero rigid work, energy withdrawal, opposing loads, moments, chunk boundaries and free decay. Corrupt storage, loss and generated excitation separately and require rejection without partial publication, including under simultaneous external loading.
+
+Cross all three [diagnostic levels](../README.md#rigid-work-diagnostics) with recording enabled and disabled. Compare pressure, ADC, state and enabled features within precision-specific tolerances. Include A04, robot reactions, patch pressure and generated friction. Verify a full 6 kHz seed 42 capture against replay of its own evidence. A fresh run can drift from the fixed example.
+
+Repeat warmed measurements with matching device, RTX and physics settings. Compare full simulation, incremental audio and fixed-window timings, solve count, synchronizations, transfers and peak memory. Confirm disabled diagnostics skip dedicated work. Judge repeatable regressions against baseline variability on common completed intervals.
+
 ## Collide first interval
+
+The measurements below predate prescribed-load accounting. Their rigid-work rejection is historical.
 
 The [live benchmark](../../../../tests/sensors/pbr_engine/benchmark_collide_prefix.py) measures a single seeded control attempt after reset. Report accepted substep timings separately from elapsed time through rejection. An incomplete interval publishes no stereo observation. The camera comparison changes the configured views, keeping the Lab scene, robot and physics clock fixed.
 

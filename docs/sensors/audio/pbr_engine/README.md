@@ -231,15 +231,30 @@ The [render session contract](render/README.md#streaming-render-session) owns wi
 
 Automatic mode supports rigid point/area auto mapping only; line/ring auto mapping, dynamic robot reaction and soft/VBD contacts are unsupported. Event-time poses are sampled snapshots, not continuous time-varying modes. Exact duplicate manual declarations win with a diagnostic and conflicts are errors. Telemetry holds and preloads are replaced. Each preload window is atomic: all active contacts must share complete consecutive control captures, and a gap or active-set change rejects the whole window. The [automatic contact model](physics/contact_groups.md#automatic-production-contact-model) is authoritative for production evidence. The approved [modal-ledger render boundary](render/README.md#automatic-pairwise-modal-energy-ledger) replaces shared pressure-budget accounting only for automatic pairwise audio; its native SI drive integration and streaming ledger use the [current verification layers](regression.md#verification-layers). [Regression.md](regression.md) records current gates and remaining physical-validation limits.
 
+## Load provenance
+
+Live captures, recordings and manual measurements use the same [core contract](core/README.md#coupled-solve-evidence). Determine each component's origin from the evidence or require an explicit declaration when ambiguous. Work signs cannot establish origin.
+
+| Input | Prescribed component | Acoustic model responsibility |
+|---|---|---|
+| Point or impact | Force, free couple or measured pulse | Reconstruct impulse-only evidence causally with conserved impulse when supported. Constrain generated Hertz pulses separately. |
+| Distributed contact | Supplied pressures or resultant | Justify an inferred distribution and preserve the resultant. Count equivalent representations once. |
+| Friction | Measured traction and moments | Limit generated sliding, rolling and spin texture separately. |
+| Robot | External reactions | Enforce motor and structural coupling laws. |
+| Soft contact and vented gaps | Supplied loads | Account for internal compression, air exchange and direct radiation under their own laws. |
+
+Static preload establishes the operating state. Geometry locates the load. Only designated dynamic excitation drives vibration. [Physics](physics/README.md#joint-event-feasibility) governs internal constraints and [render](render/README.md#shared-modal-work) evaluates the common trajectory. [Rigid work reports](../README.md#rigid-work-diagnostics) have no control path to either.
+
 ## Native execution architecture
 
-The fixed point interval job accepts projected constant loads across all participating banks. Its transactional output includes selected port participation, signed work histories, terminal states and modal motion for tracked readout.
+Python prepares validated drives, stages publication and handles optional reports. C++ integrates the shared trajectory and returns signed modal work, energy histories and terminal motion. Warp retains batched transfers without an extra synchronization per substep.
 
 ```mermaid
 flowchart LR
-    R[Fixed point renderer] -->|Banks, drives and pair limits| N[Native batch]
-    N -->|Shared trajectory and motion| R
-    R -->|Selected work| V[Physics prefix verification]
+    R[Fixed point renderer] -->|Banks and prescribed drives| N[Native batch]
+    N -->|Common motion and work| V[Acoustic balance]
+    V -->|Valid| C[Commit state and pressure]
+    V -->|Invalid| X[Keep last checkpoint]
 ```
 
 The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, and modal-energy/summary/checkpoint work. Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
