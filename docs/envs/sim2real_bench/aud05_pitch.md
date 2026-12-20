@@ -21,3 +21,20 @@ The original shaft sensitivity applies throughout the episode. Changes in compli
 ## Listening check
 
 Run `python -m tests.envs.pitch_a05 listening.wav 2.59 4.02` with the actual receiver release times in seconds. Use the last exit from each contact plus propagation delay. The estimate refines the strongest Hann-windowed spectral peak between 370 and 480 Hz over 30–230 ms after each release. The window must contain free decay at a steady shaft position. A weak signal, body resonance or overlapping stroke can bias the result. Report cents relative to A440 separately from nominal score.
+
+## Prescribed semitone comparison
+
+Run `python -m tests.envs.a05_interval` from the repository root with the accepted v4 seed 42 capture in `outputs/pbr_acoustic_preview/empirical/a05_tuned/final/seed42`. The `outputs/pbr_acoustic_preview/empirical/a05_interval` directory receives a full receiver WAV, a short comparison (original first) and metrics. This acoustic experiment makes no claim about robot reach, grip, speed or tuning success.
+
+```mermaid
+flowchart LR
+    Archive[Seed 42] -->|Pick motion and acoustic model| Solve[Coupled solve from rest]
+    Archive -->|Relative shaft timing| Turns[Prescribed tightening]
+    Target[Target and opening interval] --> Turns
+    Target -->|Compensated opening preload| Solve
+    Turns -->|Original gearing| Solve
+    Solve -->|Receiver pressure| Compare[Matched gain comparison]
+    Archive -->|Original pressure| Compare
+```
+
+Opening one semitone flat keeps the full excursion within the preload estimate's range. A sharp opening of the same size would exceed 460 Hz. Scaling and reversing the relative shaft excursion between the first and last plucks preserves the timing of all three turns. This assumes an actuator capable of the larger travel. Only the short comparison edits the gaps between plucks.
