@@ -8,11 +8,15 @@ flowchart LR
     P --> K[Estimate particle kinetic energy drop]
     K --> B[Select strongest admissible impact]
     F --> B
-    B --> S[Particle pulse stream]
+    B --> S[Empirical pour stream]
+    P --> N[Net cup volume through completed intervals]
+    N --> S
     S --> D[Delayed geometric spreading]
     D --> R[Bench microphone and replay]
 ```
 
-Select `sensetwin.envs.sim2real_bench.empirical_a01:factory` with the [strict audio runner](audio_events.md). The archive identifies empirical estimates pending calibration. An interval without an admissible impact supplies no new excitation. Endpoint kinetic energy loss is an upper budget for the preview, since fluid interactions can also change particle energy. Only a fraction of the strongest resolved floor projection contributes. Side contacts, free surface events, entrainment and changing cavity modes are omitted.
+Select `sensetwin.envs.sim2real_bench.empirical_a01:factory` with the [strict audio runner](audio_events.md). The archive identifies empirical estimates pending calibration. An interval without an admissible impact supplies no new excitation. Endpoint kinetic energy loss is an upper budget for the preview, since fluid interactions can also change particle energy. Only a fraction of the strongest resolved floor projection contributes.
+
+The second empirical version passes completed work and accumulated cup volume to the [pour renderer](../../sensors/audio/pbr_engine/render/pour.md). Fill assumes an initially empty cup and a cylindrical approximation to its inner profile. The bubble population is inferred from impact work without direct measurements of entrainment. Earlier and measured archives retain their original particle stream.
 
 Pulse marks, yield and propagation are assumptions. Delay uses the far edge of the source region to avoid early arrivals. Use independently measured transfers and receiver calibration for physical validation.

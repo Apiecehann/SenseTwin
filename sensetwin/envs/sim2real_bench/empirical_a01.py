@@ -9,6 +9,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_calibration import (
     Mark, Reference,
 )
 from sensetwin.sensors.audio.pbr_engine.render.particle_sources import Drive
+from sensetwin.sensors.audio.pbr_engine.render.pour_stream import PRIOR
 
 from .aud01_adapter import LiquidCalibration
 from .aud01_archive import Model
@@ -16,12 +17,11 @@ from .aud01_boundary import SPACING
 from .aud01_windows import Batch, Measurement
 from .collector_audio_scene import MIC
 
-PRIOR = "empirical-a01-floor-v1-pending-calibration"
 SUPPORT = .04
 
 
 def _reference(speed, hz):
-    # One expected pulse per 10 nJ of admitted work, 1 ppm yield.
+    # One packet per resolved interval, 1 ppm nominal acoustic yield.
     drive = Drive("wall", 1e-8, speed, 0.)
     return Reference(PRIOR, drive, 1e-14, (Mark(hz, 384),))
 
@@ -31,7 +31,7 @@ def factory(ctx):
     distance = np.linalg.norm(center - MIC)
     delay = ceil((distance + SUPPORT) * SR / C_AIR)
     response = (0.,) * delay + (float(1 / distance),)
-    refs = (_reference(.01, 920.), _reference(4., 2350.))
+    refs = (_reference(.01, 600.), _reference(4., 1500.))
     model = Model(
         "aud_01_blind_pouring", PRIOR, "empirical-free-field", MIC,
         tuple(center.tolist()), SUPPORT, response, refs, 42,

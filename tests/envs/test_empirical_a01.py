@@ -7,12 +7,13 @@ import pytest
 import warp as wp
 
 from sensetwin.envs.sim2real_bench.aud01_adapter import (
-    bind_liquid, replay_liquid,
+    Renderer, bind_liquid, replay_liquid,
 )
 from sensetwin.envs.sim2real_bench.aud01_archive import unpack
 from sensetwin.envs.sim2real_bench.aud01_liquid import Liquid
 from sensetwin.envs.sim2real_bench.aud01_windows import transfer
 from sensetwin.envs.sim2real_bench.empirical_a01 import factory, measure
+from sensetwin.sensors.audio.pbr_engine.render.particle_sources import Wall
 from tests.envs.test_a01_liquid import CUP, POSE
 
 
@@ -71,3 +72,36 @@ def test_energy_gain(frame):
 def test_no_load(frame):
     frame.corrections_cm.numpy()[:, 0] = 0.
     assert not measure(frame).rows
+
+
+def _pour():
+    ctx = SimpleNamespace(continuum_water=SimpleNamespace(cup=CUP))
+    return Renderer(factory(ctx).model).stream
+
+
+def _wall(i):
+    return Wall(str(i), (0., 0., 1.), (0., 0., 1e-6), (0., 0., -1.), 1e-6)
+
+
+def test_clocked_work_yields_distributed_onsets_and_smooth_pressure():
+    stream = _pour()
+    groups = {i * 67: [_wall(i)] for i in range(100)}
+    full, events = stream.render(14400, groups)
+    assert len({event.sample % 67 for event in events}) > 30
+    assert 0 < stream.emitted < stream.work
+    assert not stream.tails
+    assert np.max(abs(np.diff(full))) < .5 * np.max(abs(full))
+    split = _pour()
+    chunks = [
+        split.render(i, g)[0]
+        for i, g in [(1, {0: groups.pop(0)}), (14399, groups)]
+    ]
+    np.testing.assert_array_equal(full, np.concatenate(chunks))
+
+
+def test_fill_shortens_column_after_interval():
+    stream = _pour()
+    _, low = stream.render(67, {0: [_wall(0)]})
+    stream.column_m -= .007
+    _, high = stream.render(67, {67: [_wall(1)]})
+    assert high[0].hz > low[0].hz

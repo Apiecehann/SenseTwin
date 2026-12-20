@@ -17,10 +17,26 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_sources import (
 from sensetwin.sensors.audio.pbr_engine.render.particle_stream import (
     ParticleStream,
 )
+from sensetwin.sensors.audio.pbr_engine.render.pour_stream import (
+    PRIOR, PourStream,
+)
 
 from .aud01_archive import Model, pack, unpack
 from .aud01_windows import Batch, capture, transfer
 from .collector_audio_scene import MIC
+
+
+def _stream(model):
+    args = model.references, model.target, model.seed
+    if model.validation == PRIOR:
+        return PourStream(*args, column_m=_column(0.))
+    return ParticleStream(*args)
+
+
+def _column(volume_ml):
+    # Interior height plus open-end correction, with a residual headspace.
+    depth = volume_ml * 1e-6 / (np.pi * .031 ** 2)
+    return max(.02, .110 - depth) + .61 * .029
 
 
 @dataclass(frozen=True)
@@ -78,9 +94,8 @@ class Renderer:
         self.model = model
         self.taps = _response(model)
         self.memory = np.zeros(len(self.taps) - 1)
-        self.stream = ParticleStream(
-            model.references, model.target, model.seed,
-        )
+        self.stream = _stream(model)
+        self.volume_ml = 0.
         self.pending = ()
         self.index = 0
         self.time = 0.
@@ -102,6 +117,9 @@ class Renderer:
         require(len(ids) == len(current), "duplicate particle work")
         # Transfers become available at completion of the solver interval.
         pressure, _ = self.stream.render(count, {start: self.pending})
+        if isinstance(self.stream, PourStream):
+            self.volume_ml += window["net_cup_m3_s"] * window["dt"] * 1e6
+            self.stream.column_m = _column(max(0., self.volume_ml))
         self.pending = current
         self.index += 1
         audio, self.memory = lfilter(
