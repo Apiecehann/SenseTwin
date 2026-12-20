@@ -52,6 +52,9 @@ def _direct_overlap_clusters(prepared_items, n_samples, records=None):
 
 def _direct_pool(prepared_items, entry):
     index, event = entry
+    compiled = prepared_items[index].impact.contacts[event]
+    if getattr(compiled, "measured_load", None) is not None:
+        return "prescribed", index, event
     data = prepared_items[index].plan.events[event]
     contact = getattr(data, "contact", data)
     identity = getattr(contact, "collision_id", None)
@@ -155,10 +158,7 @@ def _event_overlaps(prepared, event, start, stop):
 def _event_end(prepared, event, n_samples):
     onset = _event_onset(prepared, event)
     source_end = _direct_source_end(prepared, event, onset)
-    driven = _driven_info(prepared, event)
-    if driven is None:
-        return min(n_samples, source_end)
-    return min(n_samples, max(source_end, _driven_end(driven, onset)))
+    return min(n_samples, source_end)
 
 
 def _direct_source_end(prepared, event, onset):
@@ -169,33 +169,6 @@ def _direct_source_end(prepared, event, onset):
     if transient is not None:
         source_end = max(source_end, onset + transient.events[event].samples)
     return source_end
-
-
-def _driven_end(driven, onset):
-    contact, bank, remaining = driven
-    start = onset + 48 + round(contact.law.tau_c_s * SR)
-    size = math.ceil(max(remaining, 0.0) * SR)
-    tail = math.ceil(SR * float(np.max(bank.rt60_s)))
-    return start + size + tail
-
-
-def _driven_info(prepared, event):
-    from .rigid.mixin import _residual_drive
-    from .rigid.receiver import _receiver
-    contact = prepared.impact.contacts[event]
-    if (not contact.measured_load or prepared.radiation is None
-            or prepared.radiation[0].punch_mass_kg > 0.0):
-        return None
-    radiation = _radiation_event(prepared, event)
-    bank = _receiver(prepared.radiation[0], event)
-    residual, remaining = _residual_drive(bank, contact, radiation.force)
-    if residual is None:
-        return None
-    return contact, bank, remaining
-
-
-def _has_driven_load(prepared, event):
-    return _driven_info(prepared, event) is not None
 
 
 def _radiation_event(prepared, event_index):
@@ -209,9 +182,15 @@ def _radiating_events(prepared, valid=None):
     if not prepared.direct:
         return ()
     if getattr(prepared, "direct_transient", None) is not None:
-        return tuple(range(len(prepared.direct_transient.events)))
+        return _transient_indices(prepared.direct_transient, valid)
     return tuple(event.event_index for event in prepared.radiation[1]
                  if _is_radiating(prepared, event, valid))
+
+
+def _transient_indices(transient, valid):
+    if valid is not None:
+        return tuple(valid)
+    return tuple(range(len(transient.events)))
 
 
 def _is_radiating(prepared, event, valid):
@@ -220,7 +199,7 @@ def _is_radiating(prepared, event, valid):
         return False
     if getattr(prepared, "direct_transient", None) is not None:
         return index < len(prepared.direct_transient.events)
-    return bool(len(event.sources) or _has_driven_load(prepared, index))
+    return bool(event.sources)
 
 
 def _shifted_event(event, base, stop):

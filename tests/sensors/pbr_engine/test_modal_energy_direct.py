@@ -89,10 +89,7 @@ def test_driven_event_span_includes_longer_ordinary_source():
     contact.measured_load = (1.0, 0.001, 1.0)
     contact.law = SimpleNamespace(tau_c_s=0.0)
     item.radiation[1][0].force = np.ones(1)
-    bank = SimpleNamespace(rt60_s=np.array([0.2]))
-    with patch.object(direct, "_driven_info",
-                      return_value=(contact, bank, 0.001)):
-        spans = direct._direct_event_spans((item,), 100000)
+    spans = direct._direct_event_spans((item,), 100000)
     assert spans[0][1] == 20000
 
 

@@ -18,9 +18,6 @@ from .modal_energy_impact_drives import (
 )
 from .modal_energy_objects import OwnerMap, _segment_drive
 
-_apply_modal_cap = transient_audit._apply_modal_cap
-_modal_cap_factors = transient_audit._modal_cap_factors
-_group_cap_factor = transient_audit._group_cap_factor
 _positive_cluster_work = transient_audit._positive_cluster_work
 _modal_cluster_work = transient_audit._modal_cluster_work
 _event_checkpoints = transient_audit.event_checkpoints
@@ -53,18 +50,13 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
         record.work = work
     direct = _direct_audits_many(
         renderer, prepared_items, n_samples, owners, records)
-    factors = _modal_cap_factors(groups, records, direct, n_samples)
-    if any(factor < 1.0 for factor in factors):
-        _apply_modal_cap(renderer, groups, records, work, totals, owners,
-                         factors)
-        direct = _direct_audits_many(
-            renderer, prepared_items, n_samples, owners, records)
+    from .impact_work import generated_clusters
+    clusters = generated_clusters(groups, records, direct, n_samples)
     result = _metadata(totals, {})
     result["impact_direct"] = transient_audit.transient_ledger(
         prepared_items, direct, totals, owners)
     for _start, _entries, owner, audit, _energy in direct:
         _accumulate(totals, owners.stable_label(owner.split("|")), audit)
-    clusters = _require_physical_clusters(records, direct, n_samples)
     result["impact_clusters"] = clusters
     result["modal_energy"] = _metadata(totals, {})["modal_energy"]
     result["impact_diagnostics"] = transient_audit.impact_diagnostics(records)

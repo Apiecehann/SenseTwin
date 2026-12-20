@@ -5,28 +5,23 @@ import numpy as np
 
 from ..core.constants import SR
 from ..physics.angular_friction import excitation, surface, tangent
-from .friction_geometry import tangential_force
 from .statistical_friction_texture import source_seed, texture_window
 
 
-def modal_source(plan, source):
+def angular_sources(plan, source):
     if source.rolling_power_w is None:
-        return source
-    angular = source.rolling_power_w + source.spin_power_w
-    if not np.any(angular):
-        return source
-    return _driven_source(plan, source, angular)
-
-
-def _driven_source(plan, source, angular):
+        return
     objects = [m for item in plan.groups for m in item.group.members]
-    contact = surface(objects, source)
-    force = tangential_force(source).copy()
-    force[source.power_w <= angular] = 0.0
+    yield from _textures(objects, source)
+
+
+def _textures(objects, source):
     for kind in ("rolling", "spin"):
-        force += _modal_texture(contact, source, kind)
-    return replace(source, tangential_force_world_n=force,
-                   signed_traction_n=None)
+        power = getattr(source, kind + "_power_w")
+        if np.any(power):
+            force = _modal_texture(surface(objects, source), source, kind)
+            yield replace(source, tangential_force_world_n=force,
+                          signed_traction_n=None), power
 
 
 def _modal_texture(contact, source, kind):

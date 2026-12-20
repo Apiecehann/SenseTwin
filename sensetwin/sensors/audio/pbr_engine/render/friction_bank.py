@@ -15,7 +15,7 @@ from ..physics.posed_radiation import PosedRadiationSource
 from .friction_geometry import (
     component_pose_tracks, contact_position, frozen_traction_force,
 )
-from .friction_motion import modal_source
+from .friction_motion import angular_sources
 from .friction_owners import source_world
 from .friction_source_plan import FrictionRenderError, source_plan
 from .friction_windows import prepare_bank_window
@@ -43,23 +43,29 @@ class FrictionSourcePlan:
     start: int
     owner: str
     scale: float = 1.0
+    generated: tuple = ()
+    prescribed: bool = False
 
 
 def prepare_bank_source(obs, source, plans, component_cache, build_cache,
                         start):
     """Compile and route one active source without renderer/listener state."""
     plan = source_plan(obs, source, plans, component_cache=build_cache)
-    source = modal_source(plan, source)
     routes = _routes(plan, source)
     world = source_world(obs, source)
-    banks = tuple(
-        replace(_bank_plan(plan, source, route, members, component_cache,
-                           start), world=world)
-        for route, members in routes)
-    return FrictionSourcePlan(
-        source, banks, contact_position(source),
-        np.asarray(source.power_w, dtype=np.float64), start,
-        f"{source.member_a}|{source.member_b}", scale=1.0)
+    def component(channel, power):
+        banks = tuple(
+            replace(_bank_plan(plan, channel, route, members,
+                               component_cache, start), world=world)
+            for route, members in routes)
+        return FrictionSourcePlan(
+            channel, banks, contact_position(channel), power, start,
+            f"{source.member_a}|{source.member_b}")
+
+    textures = tuple(component(row, power) for row, power in
+                     angular_sources(plan, source))
+    return replace(component(source, source.power_w),
+                   generated=textures, prescribed=True)
 
 
 def _routes(plan, source) -> tuple:

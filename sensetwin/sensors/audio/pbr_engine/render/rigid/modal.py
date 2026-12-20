@@ -47,10 +47,21 @@ def _render_event(bank, event, index, params):
         return
     at, pulse, impulse = prepared
     if params["include_direct"]:
+        event = _direct_event(event, params, impulse)
         _accumulate_direct(
             params["out"], event, pulse, at, params["air"],
             params["transmission"])
     _render_modal_event(bank, event, index, at, pulse, impulse, params)
+
+
+def _direct_event(event, params, impulse):
+    """Use the recoil of the moving mass for the transmission model."""
+    from dataclasses import replace
+
+    if getattr(event, "measured_load", None) is None:
+        return event
+    mass = _event_mass(event, params["moving_mass"])
+    return replace(event, energy_j=impulse**2 / (2 * mass))
 
 
 def _event_pulse(event, params):
@@ -59,6 +70,18 @@ def _event_pulse(event, params):
     at = int(round(event.time_s * SR))
     if at < 0 or at >= len(params["out"]):
         return None
+    return _pulse_at(event, params, at)
+
+
+def _pulse_at(event, params, at):
+    measured = getattr(event, "measured_load", None)
+    if measured is not None:
+        from ...physics.loaded.kernels import _reconstruct_residual_pulse
+        return at, _reconstruct_residual_pulse(*measured, SR), measured[0]
+    return _hertz(event, params, at)
+
+
+def _hertz(event, params, at):
     mass = _event_mass(event, params["moving_mass"])
     speed = _event_speed(event, mass)
     tau = event.tau_c_s or _hertz_tau(event, params, speed)
@@ -69,7 +92,9 @@ def _event_pulse(event, params):
 
 
 def _event_in_clip(event, clip_end):
-    return 0.0 <= event.time_s < clip_end and event.energy_j > 0.0
+    measured = getattr(event, "measured_load", None)
+    active = measured[0] if measured is not None else event.energy_j
+    return 0.0 <= event.time_s < clip_end and active > 0.
 
 
 def _event_speed(event, mass):
@@ -122,6 +147,8 @@ def _pickup_row(pickups, index, rows):
 
 
 def _bounded_impulse(bank, row, impulse, event):
+    if getattr(event, "measured_load", None) is not None:
+        return impulse
     total = float(np.sum(row ** 2 / bank.mass_kg))
     if total <= 0.0:
         return 0.0
@@ -152,9 +179,9 @@ def _accumulate_modes(bank, row, impulse, at, pulse, params):
         response = _readout_response(
             gain, track, index, at, size, velocity, accel, pulse_norm)
         contribution = impulse * pickup / mass * response
-        track = params["seating"]
-        if track is not None:
-            contribution *= track[at:at + size]
+        seating = params["seating"]
+        if seating is not None:
+            contribution *= seating[at:at + size]
         out[at:at + size] += contribution
 
 

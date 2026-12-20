@@ -58,7 +58,9 @@ def _stage_contact_inputs(self, state):
     state.landing_events = []
     state.rail = state.obs.scene_bodies.get("guide_left", {}) or state.obs.scene_bodies.get("guide_right", {})
     for ev in state.obs.events:
-        if 0 <= ev.time_s < min(state.obs.duration_s, state.obs.n_samples/SR) and ev.energy_j > 0:
+        end = min(state.obs.duration_s, state.obs.n_samples / SR)
+        if 0 <= ev.time_s < end and (
+                ev.measured_load is not None or ev.energy_j > 0):
             # Older observations expose radius without azimuth.
             dx = ev.rel_dx_m if ev.rel_dx_m or ev.rel_dy_m else ev.rel_r_xy_m
             dy = ev.rel_dy_m
@@ -144,7 +146,15 @@ def _stage_bank_calibration(self, state):
 def _render_two_banks(self, state):
     """The remaining fallback: one native call with both banks."""
     decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
-    state.audio, state._, state._, state.pulses, state.derivatives = self._principled_native(state.plan, state.n, decay)
+    from .enclosure import prescribed_enclosure
+    from .prepared import _prepare_impact
+
+    if prescribed_enclosure(state.plan):
+        prepared = _prepare_impact(self, state, state.plan, decay)
+        state.audio = prepared.render(self)
+        return
+    native = self._principled_native(state.plan, state.n, decay)
+    state.audio, state._, state._, state.pulses, state.derivatives = native
     self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
 
 

@@ -79,9 +79,10 @@ def test_reversal_posture_and_remote_radiation():
 
 def test_active_passive_joint_work_and_rollback():
     state = robot()
-    bad = replace(HIT, other_j=Work(.01, 0.))
-    with pytest.raises(Infeasible):
-        state.advance(DT, [bad], [motor()])
+    point = replace(HIT.point, signed_work_j=(1., 0., 0., 0.))
+    reaction = replace(HIT, point=point, other_j=Work(.01, 0.))
+    expected = robot().advance(DT, [HIT])
+    assert robot().advance(DT, [reaction]).pairs_j == expected.pairs_j
     with pytest.raises(Infeasible):
         state.advance(DT, [HIT], [replace(motor(), available_j=0.)])
     assert state.stored_j == 0.

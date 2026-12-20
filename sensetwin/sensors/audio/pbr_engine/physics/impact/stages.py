@@ -40,7 +40,8 @@ def _stage_contact_fields(state):
     state.resolved = (state.pair_contact_radius_m is not None
                       or state.resolved_geometry)
     state.contacts = []
-    state.raw_events = [ev for ev in state.events if ev.energy_j != 0]
+    state.raw_events = [ev for ev in state.events
+                        if ev.measured_load is not None or ev.energy_j != 0]
     state.ma = _participating_mass(state.mat_a, state.geom_a, state.geom_b)
     state.mb = _participating_mass(state.mat_b, state.geom_b, state.geom_a)
     state.reduced_mass = _reduced_mass(state, state.ma, state.mb)
@@ -82,7 +83,7 @@ def _stage_event_kinematics(state):
 def _merge_events(state):
     for state.ev in state.raw_events:
         _validate_event(state.ev)
-        if not _merge_event(state):
+        if state.ev.measured_load is not None or not _merge_event(state):
             state.events.append(state.ev)
 
 

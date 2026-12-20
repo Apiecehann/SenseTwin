@@ -35,6 +35,13 @@ class PreparedGroupRender:
 
     def render_raw_into(self, renderer, audio) -> dict:
         """Add local impact windows to one caller-owned final channel."""
+        from .rigid.enclosure import prescribed_enclosure, render_enclosure
+
+        if self.radiation and prescribed_enclosure(self.impact):
+            plan, events = self.radiation
+            render_enclosure(renderer, self, plan, events,
+                             _render_banks_into, audio)
+            return dict(self.meta)
         _render_banks_into(renderer, self, audio)
         _render_radiation(renderer, self, audio)
         return dict(self.meta)
@@ -81,15 +88,9 @@ def _render_forced_banks_into(renderer, prepared, audio, unit):
 
 
 def _forced_bank_drive(bank, prepared, extents, first, last):
-    from .modal_energy_impact_drives import _add_pulse
+    from .modal_energy_impacts import _event_drive
 
-    drive = np.zeros((len(bank.frequency_hz), max(0, last - first)))
-    for event, (start, stop) in enumerate(extents):
-        if stop > start:
-            _add_pulse(drive, 0, bank,
-                       bank.per_event_pickup_gains[event],
-                       prepared.pulses[event], start - first, stop - first)
-    return drive
+    return _event_drive(bank, prepared, dict(enumerate(extents)))
 
 
 def _pulse_extents(prepared):

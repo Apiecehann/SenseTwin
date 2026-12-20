@@ -9,78 +9,6 @@ from ..core.constants import SR
 from .modal_energy import ModalEnergyError
 
 
-def _apply_modal_cap(renderer, groups, records, work, totals, owners, factors):
-    """Reduce modal drive only; measured direct pressure remains untouched."""
-    from . import modal_energy_impacts as impacts
-
-    work.clear()
-    totals.clear()
-    specs = [_capped_group_spec(bank, segments, records, factor)
-             for (_owner, bank, segments), factor in zip(groups, factors)]
-    results = impacts.run_audits(renderer, specs)
-    for (owner, bank, segments), (audit, values) in zip(groups, results):
-        impacts._store_group_result(owner, bank, segments, records, owners,
-                                    work, totals, audit, values)
-
-
-def _capped_group_spec(bank, segments, records, factor):
-    from . import modal_energy_impacts as impacts
-
-    _bank, drive, _track, _start, points = impacts._group_spec(
-        bank, segments, records)
-    return bank, drive * math.sqrt(max(0.0, factor)), None, 0, points
-
-
-def _modal_cap_factors(groups, records, direct, n_samples):
-    """Find the largest uniform modal reduction satisfying every cluster."""
-    from . import modal_energy_impacts as impacts
-
-    clusters = impacts._physical_clusters(records, n_samples, direct)
-    debits = [{} for _cluster in clusters]
-    for row in direct:
-        impacts._debit_direct(row, clusters, debits, records)
-    by_index = _groups_by_prepared(groups)
-    factors = [1.0] * len(groups)
-    for cluster, debit in zip(clusters, debits):
-        entries = cluster[0]
-        relevant = {group for index, _event in entries
-                    for group in by_index.get(index, ())}
-        if relevant:
-            factor = _cluster_cap_factor(records, cluster, debit)
-            for group in relevant:
-                factors[group] = min(factors[group], factor)
-    return tuple(factors)
-
-
-def _groups_by_prepared(groups):
-    by_index = {}
-    for group, (_owner, _bank, segments) in enumerate(groups):
-        for index, _extents in segments:
-            by_index.setdefault(index, []).append(group)
-    return by_index
-
-
-def _cluster_cap_factor(records, cluster, debit):
-    from .modal_energy_impact_drives import _cluster_allowance
-
-    entries, start, stop, _pools = cluster
-    allowance = _cluster_allowance(records, entries)
-    remaining = allowance - math.fsum(debit.values())
-    work = _positive_cluster_work(records, entries, start, stop)
-    return max(0.0, remaining) / work if work > 0.0 else 1.0
-
-
-def _group_cap_factor(bank, segments, records, clusters, debits):
-    indices = {index for index, _extents in segments}
-    factor = 1.0
-    for cluster, debit in zip(clusters, debits):
-        entries = cluster[0]
-        if not any(index in indices for index, _event in entries):
-            continue
-        factor = min(factor, _cluster_cap_factor(records, cluster, debit))
-    return factor
-
-
 def _positive_cluster_work(records, entries, start, stop):
     owners = {owner for index, event in entries
               for owner in records[index].event_owners.get(event, ())}
@@ -158,13 +86,18 @@ def transient_ledger(prepared_items, direct_rows, modal_totals, owners):
     rows = _direct_ledger_rows(direct_rows, modal_totals, owners)
     _event_rows(prepared_items, rows, owners, modal_totals)
     for row in rows.values():
-        _require_cap(row)
+        _check_generated_row(row)
         energy = row["event_energy_j"]
         if energy > 0.0:
             row["direct_efficiency"] = row["direct_radiated_j"] / energy
             total = row["modal_radiated_j"] + row["direct_radiated_j"]
             row["impact_eta"] = total / row["impact_cap_j"]
     return rows
+
+
+def _check_generated_row(row):
+    if row["events"] and not row.get("prescribed"):
+        _require_cap(row)
 
 
 def _direct_ledger_rows(direct_rows, modal_totals, owners):
@@ -207,6 +140,8 @@ def _prepared_event_rows(prepared, rows, owners, modal_totals):
     stable = owners.stable_label(owner.split("|"))
     row = rows.setdefault(stable, _ledger_row(modal_totals, stable))
     for index, event in enumerate(transient.events):
+        row["prescribed"] = (row.get("prescribed", False)
+                             or getattr(event.source, "prescribed", False))
         energy = _event_energy(prepared, index)
         row["event_energy_j"] += energy
         row["impact_cap_j"] += energy

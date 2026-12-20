@@ -170,7 +170,8 @@ class SoftMixin:
                 mass = max(mass, 1.0e-6)
                 size = piece.get("dims_m") or (length*weight**(1/3),)*3
                 speed = math.sqrt(2*event.energy_j*weight/mass)
-                ev = replace(event,time_s=event.time_s+delay,energy_j=event.energy_j*weight,
+                ev = replace(event, time_s=event.time_s + delay,
+                             contact=None, energy_j=event.energy_j * weight,
                              v_impact_m_s=speed,tau_c_s=None)
                 fragment = BodyGeometrySpec(moving.name,"solid_block",mass,size)
                 fragment_bank = compile_body_resonator(moving,fragment)

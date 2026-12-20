@@ -111,10 +111,16 @@ def prepare_energy_sources(renderer, sources, n_samples: int,
     audits = stable
     details = {source_key(item): {**total.metadata(), "scale": item.scale}
                for item, total in fitted}
-    return tuple(item for item, _total in fitted), _metadata(audits, details)
+    from .angular_budget import shared_work
+    items = tuple(item for item, _total in fitted)
+    for key, work in shared_work(items).items():
+        details[key]["input_work_j"] = work
+    return items, _metadata(audits, details)
 
 
 def _fit_sources(renderer, sources):
+    from .angular_budget import combine
+    sources = combine(renderer, sources)
     totals = _source_audits(renderer, sources)
     return [_fit_item(item, total) for item, total in zip(sources, totals)]
 
@@ -157,14 +163,18 @@ def _first_round_specs(sources):
 
 
 def _append_source_specs(item, ordinal, specs, ordinals):
-    allowance = cumulative_allowance(item)
+    allowance = _allowance(item)
     groups = grouped_bank_drives((item,), OwnerMap((item,)))
-    if _unfunded_traction(item, groups):
+    if not item.prescribed and _unfunded_traction(item, groups):
         return True
     for group in groups.items():
         specs.append(_group_spec(group, allowance, item.start))
         ordinals.append(ordinal)
     return False
+
+
+def _allowance(item):
+    return None if item.prescribed else cumulative_allowance(item)
 
 
 def _group_source_results(results, ordinals, count):
@@ -182,6 +192,8 @@ def _source_total(item, audits):
     total = empty_audit()
     for audit in audits:
         total += audit
+    if item.prescribed:
+        return total
     return replace(total, max_work_ratio=_aggregate_work_ratio(
         total, item, audits))
 

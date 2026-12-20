@@ -18,7 +18,6 @@ import numpy as np
 
 from ..physics.bank import ModalBank
 from ..physics.group import CompiledGroupPlan
-from ..physics.group.components import object_of
 from ..physics.group.drive import bounded_pickups
 from ..physics.impact import CompiledImpactPlan
 from .assembly import group_plan, impact_plan
@@ -49,14 +48,24 @@ def render_group_plan(renderer, plan: CompiledGroupPlan, impact,
     the form the rigid stages assemble before their own final scaling.
     """
     n = int(n_samples)
-    audio, pulses, derivatives = _modal_pressure(
-        renderer, plan, impact, n, seating)
-    if direct:
-        _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
-                      seed)
-    if not gain:
-        return audio, _meta(plan)
-    return (GLOBAL_MIC_GAIN * audio).astype(np.float32), _meta(plan)
+    from .rigid.enclosure import prescribed_enclosure
+    from .group_prepared import prepare_group_render
+
+    if direct and prescribed_enclosure(impact):
+        prepared = prepare_group_render(
+            renderer, plan, impact, n, seed=seed, seating=seating)
+        audio, _ = prepared.render_raw(renderer)
+    else:
+        audio, pulses, derivatives = _modal_pressure(
+            renderer, plan, impact, n, seating)
+        if direct:
+            _radiate_once(renderer, plan, impact, audio, pulses,
+                          derivatives, seed)
+    return _readout(audio, gain), _meta(plan)
+
+
+def _readout(audio, gain):
+    return (GLOBAL_MIC_GAIN * audio).astype(np.float32) if gain else audio
 
 
 def _modal_pressure(renderer, plan, impact, n: int, seating):
@@ -110,7 +119,9 @@ def _drive_scales(plan, impact) -> dict:
         item.group.id: np.ones(len(impact.contacts))
         for item in plan.groups
     }
-    for strike in plan.routed:
+    internal = (s for s in plan.routed
+                if impact.contacts[s.event].measured_load is None)
+    for strike in internal:
         if strike.group in scales:
             scales[strike.group][strike.event] = (
                 impact.contacts[strike.event].drive_scale
@@ -148,7 +159,8 @@ def _renderable(obs) -> tuple:
     """The observation's strikes a clip of this length can drive."""
     return tuple(
         event for event in obs.events
-        if 0.0 <= event.time_s < obs.duration_s and event.energy_j != 0
+        if 0.0 <= event.time_s < obs.duration_s
+        and (event.measured_load is not None or event.energy_j != 0)
     )
 
 
@@ -181,7 +193,7 @@ def _radiate_once(renderer, plan, impact, audio, pulses, derivatives,
 
 
 def _radiation_plan(plan, impact) -> tuple[CompiledImpactPlan, tuple]:
-    """Select carried contacts and their measured-load receiver banks."""
+    """Select the contacts carried by this group."""
     rows = tuple(_carried_events(plan))
     radiation = CompiledImpactPlan(
         empty_bank(),
@@ -191,44 +203,8 @@ def _radiation_plan(plan, impact) -> tuple[CompiledImpactPlan, tuple]:
         impact.resolved_contact,
         0.0,
         _work(impact, rows),
-        _receiver_banks(plan, impact, rows),
     )
     return radiation, rows
-
-
-def _receiver_banks(plan, impact, rows) -> tuple:
-    """Each event's measured-load tail lands on its ported face's group."""
-    if not any(impact.contacts[index].measured_load for index in rows):
-        return ()
-    banks = []
-    for index in rows:
-        item = _owner(plan, plan.events[index])
-        banks.append(replace(
-            item.compiled.bank,
-            per_event_pickup_gains=item.pickups[list(rows)],
-        ))
-    return tuple(banks)
-
-
-def _owner(plan, record):
-    """The compiled group that owns a record's ported face."""
-    ref = record.port_b
-    if not ref:
-        raise ValueError(
-            "A measured-load tail needs the ported face's port, and the "
-            "record names none"
-        )
-    owner = object_of(ref)
-    return _find_owner(plan, owner, ref)
-
-
-def _find_owner(plan, owner: str, ref: str):
-    for item in plan.groups:
-        if owner in [member.id for member in item.group.members]:
-            return item
-    raise ValueError(
-        f"The ported face {ref!r} belongs to no compiled group"
-    )
 
 
 def _carried_events(plan) -> tuple[int, ...]:

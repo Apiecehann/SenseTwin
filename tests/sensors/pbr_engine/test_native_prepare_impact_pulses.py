@@ -7,9 +7,6 @@ import numpy as np
 import pytest
 
 from job_adapter import run_job
-from sensetwin.sensors.audio.pbr_engine.render.rigid.mixin import (
-    _residual_drive,
-)
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 from test_friction_render import _renderer
 from test_native_parity import SR, native_lib
@@ -100,9 +97,6 @@ def test_measured_pulse_preserves_force_evidence(native_lib):
     assert active[0] == 0
     assert len(active) == int(np.ceil(duration * SR))
     assert np.all(np.isfinite(slopes))
-    bank = SimpleNamespace(frequency_hz=np.ones(1))
-    residual, _remaining = _residual_drive(bank, contact, pulse)
-    assert residual is None
 
 
 def test_measured_pulse_stride_covers_longer_evidence(native_lib):

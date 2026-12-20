@@ -23,6 +23,7 @@ class ImpactTransientInput:
     position_m: tuple[float, float, float]
     time_s: float
     pressure: np.ndarray
+    prescribed: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,10 @@ def _event_time(value):
 def _compiled_pressure(source):
     pressure = _pressure_array(source.pressure)
     measured = _source_energy(pressure)
-    _require_source_budget(measured, source.energy_j)
+    if not math.isfinite(measured):
+        raise ValueError("Nonfinite direct radiation energy")
+    if not source.prescribed:
+        _require_source_budget(measured, source.energy_j)
     return pressure, measured
 
 

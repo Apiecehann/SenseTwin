@@ -36,21 +36,21 @@ def _power_source(power):
 
 @pytest.mark.parametrize("power", ([0.0, 10.0, 10.0],
                                   [10.0, 10.0, 0.0]))
-def test_prepare_zero_power_traction_is_unfunded(native_lib, power):
+def test_prepare_zero_power_traction_is_prescribed(native_lib, power):
     renderer = _renderer(native_lib)
     prepared = _prepare(renderer, _observation((_power_source(power),)))
     item = prepared.sources[0]
 
     assert item.start == 0
-    assert item.scale == 0.0
+    assert item.scale == 1.0
     assert np.any(item.source.power_w == 0.0)
     assert np.all(np.linalg.norm(
         item.source.tangential_force_world_n, axis=1) == 3.0)
-    assert all(not np.any(bank.drive) for bank in item.banks)
+    assert all(np.any(bank.drive) for bank in item.banks)
     audio, _meta = render_prepared_raw(renderer, prepared, False)
-    np.testing.assert_array_equal(audio, np.zeros(len(audio)))
+    assert np.any(audio)
     details = prepared.meta["source_energy"][source_key(item)]
-    assert details["scale"] == 0.0
+    assert details["scale"] == 1.0
 
 
 def test_prepare_normally_funded_source_is_unchanged(native_lib):

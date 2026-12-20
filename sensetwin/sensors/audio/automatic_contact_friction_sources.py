@@ -3,8 +3,11 @@ from copy import copy
 from dataclasses import replace
 import math
 
-from .automatic_contact_friction_motion import angular_total, motion, slip_row
+from .automatic_contact_friction_motion import (
+    angular_total, measurements, motion, slip_row,
+)
 from .pbr_engine.core.friction_motion import angular_tracks
+from .automatic_contact_substep_blocks import has_excitation
 from .automatic_contact_substep_friction import substep_source_options
 
 
@@ -15,7 +18,9 @@ def continuous_friction_sources(rows):
         groups.setdefault((row.source_id, row.segment_id), []).append(row)
     return tuple(_continuous_source(group)
                  for _, group in sorted(groups.items())
-                    if any(row.power_w > 1.0e-12 for row in group))
+                 if any(map(has_excitation, group)))
+
+
 def localize_continuous_friction_sources(sources, offset):
     """Translate absolute episode times into one local observation window."""
     if not math.isfinite(offset):
@@ -160,19 +165,6 @@ def friction_row(row, start, end, occupied, segment):
         row.material_a, row.material_b, occupied,
         row.member_a_poses_xyzw, row.member_b_poses_xyzw,
         shape_pairs=row.shape_pairs, **angular)
-
-
-def measurements(row, duration, occupied):
-    """Convert capture-integrated friction evidence to interval intensity."""
-    if not occupied:
-        return 0.0, 0.0, 0.0, (0.0, 0.0, 0.0)
-    raw, normal = row.tangential_impulse_ns, row.normal_world
-    axial = sum(value * axis for value, axis in zip(raw, normal))
-    tangent = tuple((value - axial * axis) / duration
-                    for value, axis in zip(raw, normal))
-    return (row.normal_impulse_ns / duration,
-            row.slip_speed_m_s,
-            row.friction_work_j / duration, tangent)
 
 
 def capture_rows(track, row, release):

@@ -27,5 +27,17 @@ def slip_row(row, epsilon):
 
     if not row.occupied or row.slip_speed_m_s > epsilon:
         return row
-    return replace(row, power_w=row.angular_power_w, slip_speed_m_s=0.0,
-                   tangential_force_world_n=(0.0, 0.0, 0.0))
+    return replace(row, power_w=row.angular_power_w, slip_speed_m_s=0.0)
+
+
+def measurements(row, duration, occupied):
+    """Convert capture-integrated friction evidence to interval intensity."""
+    if not occupied:
+        return 0.0, 0.0, 0.0, (0.0, 0.0, 0.0)
+    raw, normal = row.tangential_impulse_ns, row.normal_world
+    axial = sum(value * axis for value, axis in zip(raw, normal))
+    tangent = tuple((value - axial * axis) / duration
+                    for value, axis in zip(raw, normal))
+    return (row.normal_impulse_ns / duration,
+            row.slip_speed_m_s,
+            row.friction_work_j / duration, tangent)

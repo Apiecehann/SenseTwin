@@ -40,6 +40,13 @@ def _base_law(state, radius):
 
 def _work_kinematics(state):
     m, v = state.reduced_mass, state.ev.v_impact_m_s
+    if state.ev.measured_load is not None:
+        # Geometry needs a speed even for a silent, zero-impulse row.
+        return m, max(state.ev.measured_load[0] / m, 1.e-6)
+    return _generated_kinematics(state, m, v)
+
+
+def _generated_kinematics(state, m, v):
     if state.ev.energy_j is None:
         return m, v
     # Normal work includes the work of a drive between sampled frames.
@@ -212,8 +219,14 @@ def _plastic_contact(state, dynamic, law, v, m, kd, radius, hardness,
 
 
 def _scale_plastic_drive(state, recoil):
-    if state.scale_bank_pickups:
-        for bank in state.banks:
-            bank.per_event_pickup_gains[state.i] *= recoil
+    if state.ev.measured_load is not None:
         return
-    state.drive_scale *= recoil
+    if not state.scale_bank_pickups:
+        state.drive_scale *= recoil
+        return
+    _scale_banks(state, recoil)
+
+
+def _scale_banks(state, recoil):
+    for bank in state.banks:
+        bank.per_event_pickup_gains[state.i] *= recoil

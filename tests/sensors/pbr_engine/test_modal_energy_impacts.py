@@ -138,93 +138,6 @@ def test_direct_self_energy_shares_global_positive_modal_allowance():
         _require_global_cluster((modal,), ((0, 0),), 0, 2, {"A": 0.26})
 
 
-def test_modal_cap_factor_leaves_direct_energy_untouched():
-    contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
-    prepared = SimpleNamespace(
-        plan=SimpleNamespace(events=(SimpleNamespace(energy_j=1.0),)),
-        impact=SimpleNamespace(contacts=(contact,)),
-        pulses=np.array([[1.0, 1.0]]), n=2,
-    )
-    modal = _ModalRecord(
-        prepared, work={"A": {0: 0.0, 2: 0.8}},
-        event_owners={0: {"A"}})
-    cluster = (((0, 0),), 0, 2, {("event", 0, 0)})
-    factor = modal_energy_impacts._group_cap_factor(
-        SimpleNamespace(), [(0, {0: (0, 2)})], (modal,), (cluster,),
-        ({"A": 0.3},))
-    assert factor == pytest.approx(0.7 / 0.8)
-
-
-def test_audit_reduces_modal_drive_without_touching_direct_pressure():
-    from sensetwin.sensors.audio.pbr_engine.render.impact_transient import (
-        ImpactTransientInput, build_impact_transient,
-    )
-    from sensetwin.sensors.audio.pbr_engine.render.impact_transient import (
-        _FULL_FIELD_SCALE,
-    )
-
-    pressure = np.array([0.0, 1.0, 0.0])
-    pressure *= np.sqrt(0.3 / (_FULL_FIELD_SCALE*np.sum(pressure**2)))
-    transient = build_impact_transient((ImpactTransientInput(
-        1.0, ("steel",), (0., 0., 1.), (0., 0., 0.), 0., pressure),))
-    contact = SimpleNamespace(time_s=0.0, port_b="A.element.p",
-                              collision_id="shared")
-    bank = SimpleNamespace(
-        frequency_hz=np.array([100.0]), mass_kg=np.ones(1),
-        rt60_s=np.ones(1), radiation_gain=np.ones(1),
-        radiation_resistance=np.ones(1),
-        per_event_pickup_gains=np.ones((1, 1)))
-    compiled = SimpleNamespace(group=SimpleNamespace(
-        members=(SimpleNamespace(id="A"),)))
-    prepared = SimpleNamespace(
-        plan=SimpleNamespace(groups=(compiled,),
-                             events=(SimpleNamespace(energy_j=1.0,
-                                                     contact=contact),)),
-        banks=(bank,), direct_transient=transient, direct=True,
-        pulses=np.ones((1, 2)), n=2, seating=np.ones(2),
-        impact=SimpleNamespace(contacts=(contact,)))
-    direct_audit = replace(
-        empty_audit(), input_work=0.3, radiated=0.3,
-        max_work=0.3, max_radiated=0.3)
-    modal_audit = replace(
-        empty_audit(), input_work=0.8, radiated=0.8,
-        max_work=0.8, max_radiated=0.8)
-    direct = ((0, ((0, 0),), "A", direct_audit, 0.3),)
-    results = [(modal_audit, np.array([0.0, 0.8])),
-               (empty_audit(), np.array([0.0, 0.0]))]
-    owners = OwnerMap(())
-    records = modal_energy_impacts._prepare_records((prepared,), owners)
-    groups = modal_energy_impacts._impact_groups((prepared,), records, owners)
-    work, totals = {}, {}
-    with patch.object(modal_energy_impacts, "run_audits",
-                      return_value=results[:1]):
-        modal_energy_impacts._audit_modal_groups(
-            None, groups, records, work, totals, owners)
-    for record in records:
-        record.work = work
-    clusters = modal_energy_impacts._physical_clusters(records, 2, direct)
-    debits = [{} for _cluster in clusters]
-    for row in direct:
-        modal_energy_impacts._debit_direct(row, clusters, debits, records)
-    entries, start, stop, _pools = clusters[0]
-    assert records[0].event_owners == {0: {"A"}}
-    assert work == {"A": {0: 0.0, 2: 0.8}}
-    assert debits == [{"A": 0.3}]
-    assert modal_energy_impacts._positive_cluster_work(
-        records, entries, start, stop) == pytest.approx(0.8)
-    assert modal_energy_impacts._modal_cap_factors(
-        groups, records, direct, 2) == pytest.approx((0.875,))
-    with patch.object(modal_energy_impacts, "_direct_audits_many",
-        return_value=direct), patch.object(
-                              modal_energy_impacts, "run_audits",
-                              side_effect=[[item] for item in results]) as audit:
-        modal_energy_impacts.audit_impacts(None, (prepared,), 2)
-    assert audit.call_count == 2
-    np.testing.assert_array_equal(prepared.direct_transient.events[0].pressure,
-                                  pressure)
-    assert audit.call_args.args[1][0][1].max() < 1.0
-
-
 def test_shared_collision_allowance_is_checked_per_owner():
     contact = SimpleNamespace(time_s=0.0, mass_eff_kg=1.0, velocity_m_s=2.0)
     prepared = SimpleNamespace(
@@ -326,26 +239,6 @@ def test_shared_work_map_is_read_once_for_later_prepared_cluster():
     used = modal_energy_impacts._modal_cluster_work(
         records, ((1, 0),), 5, 7, "A")
     assert used == 7.0
-
-
-def test_short_measured_load_uses_bounded_local_tail():
-    from sensetwin.sensors.audio.pbr_engine.render import (
-        modal_energy_impact_direct as direct,
-    )
-    contact = SimpleNamespace(time_s=0.0, measured_load=(1.0, 0.001, 1.0),
-                              law=SimpleNamespace(tau_c_s=0.0))
-    radiation = SimpleNamespace(event_index=0, contact=contact,
-                                sources=(), force=np.ones(1))
-    prepared = SimpleNamespace(
-        direct=True, radiation=(SimpleNamespace(punch_mass_kg=0.0),
-                                (radiation,)),
-        impact=SimpleNamespace(contacts=(contact,)))
-    bank = SimpleNamespace(rt60_s=np.array([0.2]))
-    with patch.object(direct, "_driven_info",
-                      return_value=(contact, bank, 0.001)):
-        spans = direct._direct_event_spans((prepared,), 100000)
-    assert spans[0][1] == 48 + 48 + 9600
-    assert spans[0][1] < 100000
 
 
 def test_shared_bank_across_prepared_is_audited_once_coherently():

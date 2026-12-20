@@ -37,7 +37,7 @@ def bounded_pickups(pickups, masses, contacts):
 def _event_scales(pickups, masses, contacts) -> np.ndarray:
     count = len(contacts)
     scales = np.ones(count)
-    for index in range(count):
+    for index in _internal(contacts):
         scales[index] = _single_scale(pickups, masses, index,
                                       contacts[index])
     for cluster in _clusters(contacts):
@@ -45,6 +45,11 @@ def _event_scales(pickups, masses, contacts) -> np.ndarray:
                                 scales)
         scales[cluster] *= factor
     return scales
+
+
+def _internal(contacts):
+    return (i for i, c in enumerate(contacts)
+            if getattr(c, "measured_load", None) is None)
 
 
 def _mobility(pickups, masses, index: int) -> float:
@@ -70,8 +75,8 @@ def _single_scale(pickups, masses, index: int, contact) -> float:
 def _clusters(contacts):
     """The events that share one 48 kHz sample, as index lists."""
     found: dict[int, list[int]] = {}
-    for index, contact in enumerate(contacts):
-        found.setdefault(_sample(contact), []).append(index)
+    for index in _internal(contacts):
+        found.setdefault(_sample(contacts[index]), []).append(index)
     return [indices for indices in found.values() if len(indices) > 1]
 
 

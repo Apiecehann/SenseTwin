@@ -30,13 +30,22 @@ class PreparedImpact:
 
     def render_into(self, renderer, audio: np.ndarray) -> None:
         """Add this impact to a shared caller-owned final accumulator."""
-        from ...physics.loaded.receiver import held_receiver
-        from .mixin import _apply_radiation_events
-
         if self.plan.punch_mass_kg > 0.0 and active_listener.get() is not None:
             raise ValueError(
                 "Held receiver and rail-punch microphone geometry "
                 "is unsupported")
+        from .enclosure import prescribed_enclosure, render_enclosure
+
+        if prescribed_enclosure(self.plan):
+            render_enclosure(renderer, self, self.plan, self.radiation,
+                             _render_banks, audio)
+            return
+        self._render_local(renderer, audio)
+
+    def _render_local(self, renderer, audio):
+        from ...physics.loaded.receiver import held_receiver
+        from .mixin import _apply_radiation_events
+
         _render_banks(renderer, self, audio)
         if self.plan.punch_mass_kg > 0.0:
             held_receiver(audio, self.plan, self.pulses, SR)
@@ -171,6 +180,7 @@ def _banks(plan):
 
 def _validate_positions(obs) -> None:
     end = min(obs.duration_s, obs.n_samples / SR)
-    if any(0 <= event.time_s < end and event.energy_j > 0
+    if any(0 <= event.time_s < end
+           and (event.measured_load is not None or event.energy_j > 0)
            and event.position_m is None for event in obs.events):
         raise ValueError("A spatial strike needs position_m")

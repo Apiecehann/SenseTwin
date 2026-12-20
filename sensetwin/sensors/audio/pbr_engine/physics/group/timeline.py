@@ -149,7 +149,8 @@ def _renderable_events(events, duration):
 
 def _keep_event(event, duration):
     energy = _event_energy(event)
-    return 0.0 <= event.time_s < duration and energy != 0.0
+    prescribed = getattr(event, "measured_load", None) is not None
+    return 0.0 <= event.time_s < duration and (prescribed or energy != 0.)
 
 
 def _event_energy(event):

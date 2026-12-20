@@ -38,7 +38,8 @@ class RigidPulseMixin:
         from ...physics.loaded.receiver import held_receiver
         from .batch import impact_job, run
 
-        a, b = plan.body_a, plan.body_b
+        if any(c.measured_load is not None for c in plan.contacts):
+            return self._prescribed(plan, n, seating)
         rows = _contact_rows(plan)
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
         pulses = np.zeros((len(rows), stride))
@@ -51,6 +52,30 @@ class RigidPulseMixin:
             held_receiver(audio, plan, pulses, SR)
         return audio, force, df, pulses, derivatives
 
+    def _prescribed(self, plan, n, seating):
+        from ...physics.loaded.receiver import held_receiver
+        from .prepared import _banks
+
+        rows, pulses, df = self._prepare_principled_pulses(plan, n, seating)
+        audio = np.zeros(n)
+        for bank in _banks(plan):
+            audio += self._render_principled_bank_from_pulses(
+                bank, rows, pulses, n, seating)
+        if plan.punch_mass_kg > 0.0:
+            held_receiver(audio, plan, pulses, SR)
+        return self._tracks(rows, pulses, df, audio, n)
+
+    @staticmethod
+    def _tracks(rows, pulses, df, audio, n):
+        force, slope = np.zeros(n), np.zeros(n)
+        for row, pulse, derivative in zip(rows, pulses, df):
+            start = math.floor(row[0] * SR)
+            size = min(n - start, len(pulse))
+            if size > 0:
+                force[start:start + size] += pulse[:size]
+                slope[start:start + size] += derivative[:size]
+        return audio, force, slope, pulses, df
+
     def _prepare_principled_pulses(self, plan, n, seating):
         """Generate only the shared event pulse and derivative tables."""
         if seating is not None:
@@ -59,10 +84,10 @@ class RigidPulseMixin:
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
         pulses = np.zeros((len(rows), stride))
         derivatives = np.zeros_like(pulses)
-        from .batch import prepare_job, run
-
-        run(self, [prepare_job(rows, pulses, derivatives, stride, n)],
-            "Principled pulse solver failed")
+        indices = [i for i, c in enumerate(plan.contacts)
+                   if c.measured_load is None]
+        if indices:
+            _prepare_hertz(self, rows, indices, pulses, derivatives, n)
         _replace_measured_pulses(plan, pulses, derivatives)
         return rows, pulses, derivatives
 
@@ -77,6 +102,19 @@ class RigidPulseMixin:
             bank, real, imag, stride, rows, _seating_array(seating, n),
             pulses, audio, n)], "Principled additive bank failed")
         return audio
+
+
+def _prepare_hertz(renderer, rows, indices, pulses, derivatives, n):
+    from .batch import prepare_job, run
+
+    if len(indices) == len(rows):
+        job = prepare_job(rows, pulses, derivatives, pulses.shape[1], n)
+        run(renderer, [job], "Principled pulse solver failed")
+        return
+    force, slope = pulses[indices], derivatives[indices]
+    job = prepare_job(rows[indices], force, slope, pulses.shape[1], n)
+    run(renderer, [job], "Principled pulse solver failed")
+    pulses[indices], derivatives[indices] = force, slope
 
 
 def _native_bank_arrays(a, b, rows, held):
@@ -119,9 +157,9 @@ def _replace_measured_pulses(plan, pulses, derivatives):
     """Use measured force evidence instead of a refitted Hertz amplitude."""
     from ...physics.loaded.kernels import _reconstruct_residual_pulse
 
-    for index, contact in enumerate(plan.contacts):
-        if contact.measured_load is None:
-            continue
+    external = ((i, c) for i, c in enumerate(plan.contacts)
+                if c.measured_load is not None)
+    for index, contact in external:
         impulse, duration, peak = contact.measured_load
         measured = _reconstruct_residual_pulse(
             impulse, duration, peak, SR)

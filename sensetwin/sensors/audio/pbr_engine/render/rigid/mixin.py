@@ -5,7 +5,6 @@ import math
 import numpy as np
 from ...core.constants import C_AIR, SR
 from ...core.observation import CausalSceneObservation
-from ...physics.loaded.kernels import _reconstruct_residual_pulse
 from scipy.signal import butter
 from scipy.signal import sosfilt
 
@@ -13,13 +12,11 @@ from dataclasses import dataclass
 from typing import Any
 from .contact import _stage_contact_inputs, _stage_impact_plan
 from .slide import _stage_slide_fields, _stage_slide_render
-from .receiver import _receiver
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
 from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from ..listener import active_listener, register_source_position
 from ..listener_geometry import retarded_geometry
-from .readout import _listener_readout
 from .radiation import dipole_directivity
 
 @dataclass
@@ -37,20 +34,6 @@ class RigidMixin(RigidPulseMixin):
         _stage_slide_render(self, state)
 
         return _stage_contact_finalize(self, state)
-
-    @staticmethod
-    def _driven_load(audio, start, bank, event_index, contact, force):
-        """Modal velocity from the post-contact actuator impulse."""
-        from scipy.signal import fftconvolve
-
-        window = _driven_window(audio, start, bank, contact, force)
-        if window is None:
-            return
-        start, res_force, size, tail = window
-        response = _driven_response(bank, event_index, start, tail)
-        contribution = fftconvolve(res_force[:size] / SR, response)
-        count = min(len(audio) - start, len(contribution))
-        audio[start:start + count] += contribution[:count]
 
     def _radiate_contacts(self, audio, plan, pulses, derivatives, pair_seed):
         from .radiation import build_radiation_events
@@ -78,6 +61,9 @@ class RigidMixin(RigidPulseMixin):
         audio[first:stop] += pressure
 
     def _bound_enclosure_pressure(self, audio, plan):
+        from .enclosure import prescribed_enclosure
+        if prescribed_enclosure(plan):
+            raise ValueError("Enclosure needs isolated generated pressure")
         # Pressure is in Pa at one metre. The hemispherical sum includes the
         # direct pulse, bending front and all ringing modes of both bodies.
         # Credit work at each strike, so overlapping tails cannot spend a
@@ -85,81 +71,33 @@ class RigidMixin(RigidPulseMixin):
         strikes = sorted(
             (math.floor(c.time_s * SR), work, c.cutoff_hz)
             for c, work in zip(plan.contacts, plan.enclosure_work_j))
-        balance = 0.  # Sum of squared one-metre pressure samples available.
-        for i, (start, work, cutoff) in enumerate(strikes):
-            balance += work * FULL_FIELD_CREDIT_SCALE
-            end = strikes[i+1][0] if i+1 < len(strikes) else len(audio)
-            segment = audio[start:end]
-            if not len(segment):
-                continue
-            # Release at most one contact-bandwidth energy decay per sample.
-            fraction = -math.expm1(-4*math.pi*cutoff/SR)
-            demand = np.sum(segment**2)
-            if demand <= fraction*balance:
-                balance -= demand
-                continue
-            for j, pressure in enumerate(segment):
-                available = max(0., balance*fraction)
-                if pressure**2 > available:
-                    segment[j] = math.copysign(math.sqrt(available), pressure)
-                balance -= segment[j]**2
-
-def _residual_drive(bank, contact, force):
-    impulse, duration, _peak = contact.measured_load
-    residual = float(impulse) - float(np.sum(force)) / SR
-    remaining = float(duration) - float(contact.law.tau_c_s)
-    if residual <= 0.0 or remaining <= 1.0 / SR or not len(bank.frequency_hz):
-        return None, None
-    return residual, remaining
-
-def _driven_start(audio, start, contact):
-    start += 48 + round(contact.law.tau_c_s * SR)
-    return start if start < len(audio) else None
-
-def _driven_window(audio, start, bank, contact, force):
-    residual, remaining = _residual_drive(bank, contact, force)
-    if residual is None:
-        return None
-    # Native 96-sample linear-phase decimator transport delay.
-    start = _driven_start(audio, start, contact)
-    if start is None:
-        return None
-    return _drive_samples(audio, start, bank, contact, residual, remaining)
+        _bound_strikes(audio, strikes)
 
 
-def _drive_samples(audio, start, bank, contact, residual, remaining):
-    res_force = _reconstruct_residual_pulse(
-        residual, remaining, float(contact.measured_load[2]), SR)
-    size = min(len(audio) - start, len(res_force))
-    tail = min(len(audio) - start, math.ceil(SR * max(bank.rt60_s)))
-    if size <= 0 or tail <= 0:
-        return None
-    return start, res_force, size, tail
+def _bound_strikes(audio, strikes):
+    balance = 0.
+    stops = [row[0] for row in strikes[1:]] + [len(audio)]
+    for (start, work, cutoff), end in zip(strikes, stops):
+        balance += work * FULL_FIELD_CREDIT_SCALE
+        fraction = -math.expm1(-4*math.pi*cutoff/SR)
+        balance = _release(audio[start:end], fraction, balance)
 
-def _driven_response(bank, event_index, start, tail):
-    t = np.arange(tail) / SR
-    decay = np.log(1000.0) / bank.rt60_s
-    omega = 2.0 * np.pi * bank.frequency_hz
-    readout = (bank.per_event_pickup_gains[event_index]
-               * bank.radiation_gain.real / bank.mass_kg)
-    quad_read = (bank.per_event_pickup_gains[event_index]
-                 * bank.radiation_gain.imag / bank.mass_kg)
-    track = _listener_readout(bank, start, start + tail)
-    response = np.zeros(tail)
-    for index, (rate, w, gain, qg) in enumerate(
-            zip(decay, omega, readout, quad_read)):
-        real, imag = _mode_listener_gain(
-            track, bank, event_index, index, start, tail, gain, qg)
-        response += _damped_mode(t, rate, w, real, imag)
-    return response
 
-def _damped_mode(t, rate, w, real, imag):
-    env = np.exp(-rate * t)
-    cosine, sine = np.cos(w * t), np.sin(w * t)
-    ratio = rate / w
-    return env * (
-        real * (cosine - ratio * sine)
-        + imag * (-2.0 * ratio * cosine - (1.0 - ratio * ratio) * sine))
+def _release(segment, fraction, balance):
+    demand = np.sum(segment**2)
+    if demand <= fraction * balance:
+        return balance - demand
+    return _limited_release(segment, fraction, balance)
+
+
+def _limited_release(segment, fraction, balance):
+    for j, pressure in enumerate(segment):
+        available = max(0., balance*fraction)
+        if pressure**2 > available:
+            segment[j] = math.copysign(math.sqrt(available), pressure)
+        balance -= segment[j]**2
+    return balance
+
 
 def _apply_radiation_events(renderer, audio, plan, events) -> None:
     """Add prepared sources in their original contact and radiation order."""
@@ -177,10 +115,6 @@ def _render_radiation_event(renderer, audio, plan, event) -> None:
     contact = event.contact
     start = math.floor(contact.time_s * SR)
     _register_contact_listener(contact)
-    if contact.measured_load and plan.punch_mass_kg <= 0.0:
-        renderer._driven_load(
-            audio, start, _receiver(plan, event.event_index),
-            event.event_index, contact, event.force)
     for index, source in enumerate(event.sources):
         normal = getattr(event, "normal", None) if index == 0 else None
         renderer._add_radiation(audio, source, contact, start, normal)

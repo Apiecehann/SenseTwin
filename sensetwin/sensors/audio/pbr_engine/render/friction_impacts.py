@@ -67,6 +67,8 @@ def _with_direct_transient(prepared):
             _event_position(prepared, event),
             _event_time(prepared, event),
             _compiled_event_pressure(sources, event),
+            prescribed=prepared.impact.contacts[event].measured_load
+            is not None,
         ) for event in range(len(prepared.impact.contacts)))
     return replace(prepared, direct_transient=transient)
 

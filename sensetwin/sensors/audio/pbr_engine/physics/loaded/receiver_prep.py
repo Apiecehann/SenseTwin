@@ -2,7 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
-from .kernels import _reconstruct_residual_pulse, _disk_delay_kernel
+from .kernels import _disk_delay_kernel
 
 
 def _receiver_event_windows(plan, pulses, sr, total_len, bank, inv_sqrt_m):
@@ -27,16 +27,8 @@ def _receiver_event_windows(plan, pulses, sr, total_len, bank, inv_sqrt_m):
             start_s <= 0 < start_s + duration and force > 0
             for start_s, duration, force, _ in contact.load_intervals)
         port = contact_port if held_at_onset else bank.per_event_pickup_gains[i]*inv_sqrt_m
-        # Determine full local length needed by native pulse and measured residual.
-        res_begin = 48 + round(contact.law.tau_c_s * sr)
-        res_pulse = np.zeros(0, dtype=float)
-        if contact.measured_load:
-            impulse, duration, peak_f = contact.measured_load
-            extra = max(0.0, float(impulse) - float(nf.sum()) / sr)
-            width = float(duration) - float(contact.law.tau_c_s)
-            if extra > 0.0 and width > 0.0:
-                res_pulse = _reconstruct_residual_pulse(extra, width, float(peak_f), sr)
-        local_end = max(len(nf), res_begin + len(res_pulse) if len(res_pulse) else 0)
+        # Pulse preparation already replaces Hertz with the full load.
+        local_end = len(nf)
         # Clip event forcing cleanly to [0, total_len).
         g_start = max(0, start)
         g_end = min(total_len, start + local_end)
@@ -52,14 +44,6 @@ def _receiver_event_windows(plan, pulses, sr, total_len, bank, inv_sqrt_m):
                 dst_hi = dst_lo + (nf_hi - nf_lo)
                 ev_force[dst_lo:dst_hi] += nf[nf_lo:nf_hi]
                 ev_native[dst_lo:dst_hi] = nf[nf_lo:nf_hi]
-            # Place residual slow push
-            if len(res_pulse):
-                r_g0 = start + res_begin
-                r_g1 = r_g0 + len(res_pulse)
-                ov_lo = max(g_start, r_g0)
-                ov_hi = min(g_end, r_g1)
-                if ov_hi > ov_lo:
-                    ev_force[ov_lo - g_start:ov_hi - g_start] += res_pulse[ov_lo - r_g0:ov_hi - r_g0]
             raw_breaks.add(g_start)
             raw_breaks.add(g_end)
         else:

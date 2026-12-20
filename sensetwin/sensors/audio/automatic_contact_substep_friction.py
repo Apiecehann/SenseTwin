@@ -9,7 +9,7 @@ import numpy as np
 from .automatic_contact_measures import FIELDS, WORK
 from .automatic_contact_substep_schema import FIELD_ORDER
 from .automatic_contact_substep_blocks import (
-    compact_substep_rows, validate_block_size,
+    compact_substep_rows, has_excitation, validate_block_size,
 )
 
 _TIME_TOLERANCE_S = 1.0e-9
@@ -90,7 +90,7 @@ def substep_source_options(rows):
             "automatic_substep_measured"):
         return {"provenance": "automatic_measured"}
     durations = np.asarray([row.end_s - row.start_s for row in rows
-                            if row.power_w > 0.0])
+                            if has_excitation(row)])
     rate = float(1.0 / np.median(durations))
     return {"provenance": "automatic_substep_measured",
             "sample_rate_hz": rate}

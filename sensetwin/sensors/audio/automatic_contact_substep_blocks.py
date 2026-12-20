@@ -41,8 +41,12 @@ def _block_compressed(rows, block_size):
     return tuple(result)
 
 
+def has_excitation(row):
+    return row.power_w > 0. or any(row.tangential_force_world_n)
+
+
 def _inert(row):
-    return row.power_w == 0.0
+    return not has_excitation(row)
 
 
 def _compress_inert(rows):

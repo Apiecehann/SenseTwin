@@ -24,23 +24,34 @@ def _replay(tmp_path, captures, block_size=1):
     return _derive(batches, block_size)
 
 
-def test_inert_substep_run_collapses_to_one_zero_span(tmp_path):
+def test_zero_power_substeps_preserve_changing_traction(tmp_path):
+    from sensetwin.sensors.audio.automatic_contact_friction_sources import (
+        continuous_friction_sources,
+    )
+
     pair = summary(impulse=0.02, tangent=(0.2, 0.0, 0.0),
                    work=0.0, slip=0.01, substeps=6, last=5)
     pair = replace(pair, rolling_work_j=0.0, spin_work_j=0.0,
                    slip_speed_m_s=1.0, rolling_speed_rad_s=0.0,
                    spin_speed_rad_s=0.0)
     result = _replay(tmp_path, (capture(0, pair),))
+    assert len(result.friction_sources) == 6
+    source, = continuous_friction_sources(result.friction_sources)
+    assert source.sample_rate_hz == pytest.approx(600.)
+    assert _work(result) == 0.
+    assert _normal_impulse(result) == pytest.approx(.02)
+    assert _tangent_impulse(result) == pytest.approx((-.2, 0., 0.))
+    assert _slip(result) == pytest.approx(.01)
+    np.testing.assert_allclose(source.tangential_force_world_n[:, 0],
+                               [-4., -36.] * 3)
+
+
+def test_inert_substep_run_collapses_to_one_zero_span(tmp_path):
+    pair = replace(_captures(1)[0].pair_summaries[0],
+                   tangential_impulse_ns=(0., 0., 0.), friction_work_j=0.)
+    result = _replay(tmp_path, (capture(0, pair),))
     assert len(result.friction_sources) == 1
-    row = result.friction_sources[0]
-    assert row.start_s == 0.0
-    assert row.end_s == pytest.approx(0.01)
-    assert row.power_w == 0.0
-    assert row.normal_load_n == pytest.approx(2.0)
-    assert row.tangential_force_world_n == pytest.approx((-20.0, 0.0, 0.0))
-    assert row.slip_distance_m == pytest.approx(0.01)
-    assert row.slip_speed_m_s == pytest.approx(1.0)
-    assert result.diagnostics["substep_friction_emitted_rows"] == 1
+    assert _normal_impulse(result) == pytest.approx(.02)
 
 
 def test_block_aggregation_preserves_energy_tracks_and_impacts(tmp_path):

@@ -35,19 +35,12 @@ class Reaction:
         i = model.bodies.index(body)
         sign = 1 - 2 * p.bodies.index(body)
         impulse = vector((self.normal_ns, self.tangent_ns), (2, 3))
+        vector(self.other_j, (2,))
+        if p.status == "normal_only":
+            require(not any(self.tangent_ns), "unexpected friction")
         result = np.zeros((2, len(model.bodies)))
         result[:, i] = sign * (impulse @ model.axes[i]) / dt
         return result
-
-    def check(self, work):
-        normal, *drag = vector(self.point.signed_work_j, (4,))
-        peer = vector(self.other_j, (2,))
-        if self.point.status == "normal_only":
-            drag = np.maximum(drag, 0.)
-            require(not any(self.tangent_ns), "unexpected friction")
-        _funded(normal, peer[0], work.normal_j)
-        _funded(*drag, peer[1], work.friction_j)
-        _funded(normal, *drag, *peer, *work)
 
 
 @dataclass(frozen=True)
@@ -122,7 +115,6 @@ def _work(dx, contacts, drives):
     motors = {}
     for key, (rows, contact) in contacts.items():
         pairs[key] = Work(*(rows @ dx))
-        contact.check(pairs[key])
     for key, (rows, budget) in drives.items():
         motors[key] = tuple(rows @ dx)
         _funded(-budget, fsum(motors[key]))

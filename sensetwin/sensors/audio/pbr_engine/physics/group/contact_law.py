@@ -151,7 +151,9 @@ def _check_record_kind(record) -> None:
 
 def _impact_event(event, record, first, second, contact_kd):
     energy = float(getattr(event, "energy_j", 0.0))
-    speed = _event_speed(event, energy, first, second)
+    speed = (record.impulse_ns / _reduced_mass(first, second)
+             if record.measured_load is not None
+             else _event_speed(event, energy, first, second))
     kd = getattr(event, "contact_kd", None)
     return ImpactEvent(
         record.time_s, speed, second.position_m, energy,

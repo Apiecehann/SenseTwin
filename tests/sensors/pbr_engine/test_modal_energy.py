@@ -82,14 +82,14 @@ def test_checkpoint_samples_are_validated(native_lib):
                                    points)
 
 
-def test_zero_power_nonzero_traction_scales_the_source_to_zero(native_lib):
+def test_zero_power_nonzero_traction_remains_prescribed(native_lib):
     prepared = _prepare(_renderer(native_lib),
                         _observation((_source(force=3.0, power=0.0),)))
     source = prepared.sources[0]
-    assert source.scale == 0.0
-    assert np.all(source.banks[0].drive == 0.0)
+    assert source.scale == 1.0
+    assert np.any(source.banks[0].drive)
     key = source_key(prepared.sources[0])
-    assert prepared.meta["source_energy"][key]["input_work_j"] == 0.0
+    assert prepared.meta["source_energy"][key]["input_work_j"] > 0.0
     json.dumps(prepared.meta)
 
 
@@ -102,7 +102,7 @@ def test_object_ledger_reuses_audits(native_lib):
             _source("a", force=1.e6, power=1.e-6),
             _source("b", force=1.e6, power=1.e-6))))
     assert spy.call_count == 1
-    assert all(item.scale < 1.0 for item in two.sources)
+    assert all(item.scale == 1.0 for item in two.sources)
     assert all(two.meta["source_energy"][source_key(item)]["scale"] ==
                item.scale for item in two.sources)
     assert two.sources[0].scale == one.sources[0].scale
@@ -110,7 +110,7 @@ def test_object_ledger_reuses_audits(native_lib):
                       for item in two.meta["source_energy"].values())
     object_work = sum(item["input_work_j"]
                       for item in two.meta["modal_energy"].values())
-    assert object_work >= source_work * (1.0 - 1.0e-12)
+    assert object_work == pytest.approx(source_work, rel=1.e-10)
 
 
 def test_fit_scale_reduces_energy_and_ratio_together():

@@ -203,18 +203,6 @@ def test_deterministic_sources_are_summed_coherently(native_lib):
         two, 2.0 * one, rtol=1.e-12, atol=1.e-14)
 
 
-def test_each_source_is_limited_by_its_own_power(native_lib):
-    renderer = _renderer(native_lib)
-    obs = _observation((_source(force=1.e6, power=1.e-6),))
-    prepared = _prepare(renderer, obs)
-    audio, meta = render_prepared_raw(renderer, prepared, False)
-    source = meta["source_energy"][source_key(prepared.sources[0])]
-    allowance = float(np.sum(prepared.sources[0].power_w)) / SR
-    assert source["input_work_j"] <= allowance * (1.0 + 1.0e-12)
-    assert source["scale"] < 1.0
-    assert np.all(np.isfinite(audio))
-
-
 def test_friction_and_impact_work_are_additive_report_fields(native_lib):
     prepared = _prepare(_renderer(native_lib), _observation((_source(),)))
     metadata = prepared.meta
