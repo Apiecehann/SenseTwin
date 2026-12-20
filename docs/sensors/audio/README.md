@@ -312,7 +312,7 @@ flowchart LR
 
 **Listener evaluation has static and moving paths.** Static microphones use the scalar fast path. A moving microphone evaluates listener pressure at the audio sample rate through the generic native job ABI, `sdt_pbr_run_jobs`, which is the sole production native entry point. The [listener contract](pbr_engine/physics/listener.md) owns the split.
 
-**Microphones are omnidirectional and free-field.** The listener architecture adds no room reverb, occlusion or absorption. Phase-free statistical sources keep the power-versus-coherence scheduler and require physical source anchors.
+**Free-field pressure.** Measured points also support first-order directional acquisition. The listener architecture adds no room reverb, occlusion or absorption. Phase-free statistical sources keep the power-versus-coherence scheduler and require physical source anchors.
 
 **Diagnostic history.** Scalar force and speed update a separate diagnostic ring. Only measured pressure publishes the policy patch.
 
@@ -448,7 +448,7 @@ Each session retains filter tails and independent noise streams derived from the
 
 ### Integration target
 
-Automatic online audio uses the episode seed and declaration order to initialize independent channel noise streams. The feature session requires unclipped pressure in pascals. It rejects renderers that supply delivery samples or leave their output units unspecified. The point solver supplies summed pressure without arrival directions, so this path accepts only omnidirectional models. Each interval advances the acquisition filters, noise generators and feature history together. A failed publication discards the interval, and repeated reads reuse the committed pressure and features. Reset reconstructs the measurement state. The following diagram also shows the target contract for renderers with individual arrivals.
+Automatic online audio uses the episode seed and declaration order to initialize independent channel noise streams. The feature session requires unclipped pressure in pascals. It rejects renderers that supply delivery samples or leave their output units unspecified. Measured point rendering retains raw Pa and supplies a separate first-order pressure sum to acquisition for directional channels. Live and replay use the same reception geometry. Renderers exposing only summed pressure accept omnidirectional models only. Each interval advances the acquisition filters, noise generators and feature history together. A failed publication discards the interval, and repeated reads reuse the committed pressure and features. Reset reconstructs the measurement state. The point solver supplies relative polar gains only. Acquisition owns the common frequency response.
 
 ```mermaid
 flowchart LR

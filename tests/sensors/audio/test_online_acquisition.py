@@ -25,7 +25,6 @@ def test_requires_known_model(model):
 
 
 @pytest.mark.parametrize("kwargs", [
-    dict(microphone_overrides={"polar_pressure": 0.5}),
     dict(sample_rate=44100),
     dict(microphone_overrides={"bits": 0}),
 ])

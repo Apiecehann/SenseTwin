@@ -9,13 +9,13 @@ from types import SimpleNamespace
 import numpy as np
 
 from .acquisition import Acquisition
-from .audio_entry import measurement_model, require_omni
+from .audio_entry import measurement_model
 from .microphone_models import resolve_microphone
 from .automatic_contact_apply import StreamingApplyTransformer
 from .automatic_contact_stream import ContactWindow
 from .online_stage import accept_step, publish_patches, trial_step
 from .pbr_engine.physics.group.frames import GroupObjectFrame
-from .strict_session import PointHistory, feature_session
+from .strict_session import PointHistory, acquisition_input, feature_session
 
 SR = 48000
 FFT = 1024
@@ -104,12 +104,12 @@ class FeatureIntervals(IntervalCounts):
         self._pressure = None
         self.features = tuple(CausalMel(*shape) for shape in shapes)
         count = len(self.features)
-        self.session = feature_session(renderer, count)
         if models is None:
             models = (resolve_microphone("empirical_reference"),) * count
-        self.models = tuple(map(require_omni, models))
+        self.models = tuple(models)
         if len(self.models) != count:
             raise ValueError("inconsistent microphone model count")
+        self.session = feature_session(renderer, count, self.models)
         self.acquisition = Acquisition(self.models, seed=seed)
         self.digital = None
         self.intervals = ContactIntervals(reader, self, self)
@@ -121,7 +121,8 @@ class FeatureIntervals(IntervalCounts):
         if validate is not None:
             validate(applied.observation)
         pressure = render_interval(trial.session, applied)
-        trial.digital = trial.acquisition.process(pressure)
+        signal = acquisition_input(trial.session.renderer, pressure)
+        trial.digital = trial.acquisition.process(signal)
         patches = feature_patches(trial.features, trial.digital.samples)
         trial.session.position = applied.stop_sample
         trial.index = batch.sample_index

@@ -76,7 +76,7 @@ flowchart LR
     B -->|Balanced| N[Next candidate]
 ```
 
-`point_readout.py` verifies [microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion. `point_motion.py` retains accepted emissions for [moving point arrivals](../physics/listener.md#moving-point-arrivals).
+`point_readout.py` verifies [microphone pressure](physics.md#fixed-point-histories) against the accepted joint motion. `point_motion.py` retains accepted emissions for [moving point arrivals](../physics/listener.md#moving-point-arrivals). It interpolates measured microphone orientation in the acoustic frame and returns raw pressure alongside the directional sum. Missing orientation prevents directional readout.
 
 ```mermaid
 flowchart LR

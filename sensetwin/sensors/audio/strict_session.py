@@ -1,10 +1,12 @@
 """Render one complete control interval using only measured point drives."""
 
 from dataclasses import dataclass
+from operator import attrgetter
 from math import fsum
 
 import numpy as np
 
+from .audio_entry import require_omni
 from .automatic_contact_point_scene import render_measured_interval
 from .pbr_engine.core.constants import SR
 from .pbr_engine.render.session import RenderSession
@@ -17,11 +19,26 @@ class StrictRenderer:
     batch: object
 
 
-def feature_session(renderer, channels):
+def acquisition_input(source, pressure):
+    if isinstance(source, PointHistory):
+        return source.acquisition_pa
+    return pressure
+
+
+def feature_session(renderer, channels, models=()):
     source = session_renderer(renderer)
     if getattr(source, "exposes_pressure_pa", False) is not True:
         raise ValueError("renderer must supply unclipped pressure in Pa")
+    _configure(source, models)
     return RenderSession(source, ".", channels=channels)
+
+
+def _configure(source, models):
+    if isinstance(source, PointHistory):
+        source.models = models
+        return
+    for model in models:
+        require_omni(model)
 
 
 def session_renderer(renderer):
@@ -36,6 +53,7 @@ class PointHistory:
     exposes_pressure_pa = True
     previous = None
     energy = None
+    models = ()
 
     def __init__(self, batch):
         self.batch = batch
@@ -52,23 +70,53 @@ class PointHistory:
         world = obs.point_bindings[0].context.world
         keys = tuple((world, mic.id) for mic in obs.microphones)
         pressure = _pressure(steps, keys, position, window.stop_sample)
+        self.acquisition_pa = _signal(
+            obs, self.models, steps, keys, pressure, position)
         self.energy = _energy(self.energy, steps, position)
         self.previous = steps[-1]
         return pressure
 
 
-def _pressure(steps, keys, start, stop):
+def _indices(obs, models):
+    actual = tuple(m.model.polar_pressure for m in obs.microphones)
+    if actual != tuple(m.polar_pressure for m in models):
+        raise ValueError("inconsistent microphone polar response")
+    return [i for i, value in enumerate(actual) if value != 1]
+
+
+def _signal(obs, models, steps, keys, raw, start):
+    if not models:
+        return raw
+    indices = _indices(obs, models)
+    if not indices:
+        return raw
+    selected = tuple(keys[i] for i in indices)
+    signal = raw.copy()
+    signal[indices] = _pressure(
+        steps, selected, start, start + raw.shape[1], select=_weighted)
+    return signal
+
+
+def _pressure(steps, keys, start, stop, *, select=attrgetter("pressure")):
     out = np.empty((len(keys), stop - start))
     cursor = start
     for item in steps:
         step = item.verified
         end = step.span.stop
         _check_span(step.span, cursor)
-        _write(out[:, cursor - start:end - start], keys, step.pressure)
+        data = select(step)
+        _write(out[:, cursor - start:end - start], keys, data)
         cursor = end
     if cursor != stop:
         raise ValueError("incomplete point pressure")
     return out
+
+
+def _weighted(step):
+    data = getattr(step, "weighted", None)
+    if not data:
+        raise ValueError("directional microphone requires arrival directions")
+    return data
 
 
 def _check_span(span, cursor):

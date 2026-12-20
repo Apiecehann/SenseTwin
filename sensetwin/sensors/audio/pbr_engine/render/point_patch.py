@@ -148,8 +148,8 @@ def advance_point(batch, normals, index, previous, patches):
     claims = _claims(history, site, state, step)
     trial = Trial(index, step.end_s, result.banks, claims)
     final = advance(state, binding, trial)
-    audio, pressure, pending, geometry = readout(
+    audio, pressure, pending, geometry, weighted = readout(
         batch, basis, span, drives, initial, result, scenes, previous)
     return PatchResult(span, final, result, drives, basis, audio, pressure,
                        0., geometry, state, trial, pending, site, scene,
-                       history)
+                       history, weighted=weighted)

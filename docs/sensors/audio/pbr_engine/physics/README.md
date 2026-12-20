@@ -30,6 +30,19 @@ One-sentence responsibility: compile body geometry, material pairs, scene defini
 
 ```mermaid
 flowchart LR
+    A[Node at emission] --> D[Direction toward node]
+    R[Receiver at arrival] --> D
+    D --> L[Local first-order gain]
+    R --> L
+    P[Signed node pressure] --> S[Raw Pa sum]
+    P --> W[Weighted Pa sum]
+    L --> W
+```
+
+Directional channels use the general propagation solver because the accelerated accumulator exposes only summed pressure. Both sums share the same arrival times and emission history.
+
+```mermaid
+flowchart LR
     A[Accepted aperture motion] --> B[Opening and closing wavefronts]
     M[Receiver path] --> B
     B -->|Still approaching| H[Retain emission]

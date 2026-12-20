@@ -1,7 +1,7 @@
 """Detached point-load CPU trial over one absolute physics interval."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import ulp
 
 import numpy as np
@@ -47,6 +47,7 @@ class Verified:
     opening: State
     trial: Trial
     pending: dict
+    weighted: dict = field(default_factory=dict, kw_only=True)
 
     def residuals(self, binding):
         """Signed excess and tolerance in joules by owner and constraint."""
@@ -261,11 +262,11 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
 
     fraction, final, selected, claims = _check(
         state, binding, step, projections, measure, samples, family)
-    audio, pressure, pending, geometry = readout(
+    audio, pressure, pending, geometry, weighted = readout(
         batch, basis, span, selected.drives, initial, selected.result,
         scenes, previous)
     trial = Trial(index, step.end_s, selected.banks, claims)
     trial = measured(trial, selected, state, binding)
     return Verified(span, final, selected.result, selected.drives, basis,
                     audio, pressure, fraction, geometry, state, trial,
-                    pending)
+                    pending, weighted=weighted)

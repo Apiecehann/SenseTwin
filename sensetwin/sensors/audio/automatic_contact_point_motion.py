@@ -63,7 +63,12 @@ def _step(scene, world, listen, step, opening, closing):
                            scene.frame.point(y.position))
                  for spec, x, y in zip(scene.microphones, start, stop,
                                        strict=True)}
-    motion = Motion(MappingProxyType(sources), MappingProxyType(receivers))
+    rotations = {spec.id: (x.quaternion_xyzw, y.quaternion_xyzw)
+                 for spec, x, y in zip(scene.microphones, start, stop,
+                                       strict=True)
+                 if spec.model.polar_pressure != 1}
+    motion = Motion(MappingProxyType(sources), MappingProxyType(receivers),
+                    MappingProxyType(rotations))
     current = replace(scene, motion=motion)
     return _Step(opening, MappingProxyType({world: current}))
 

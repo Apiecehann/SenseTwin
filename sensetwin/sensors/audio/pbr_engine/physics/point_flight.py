@@ -120,18 +120,36 @@ def _overlap(nodes, times, receivers):
     return ~future & ~past, bool(np.any(future))
 
 
-def _pressure(packet, nodes, times, receivers, out):
+@dataclass
+class DirectionalSum:
+    response: object
+    rotations: np.ndarray
+    pressure: np.ndarray
+
+    def add(self, nodes, node, row, samples, receivers, signal):
+        position, rotation = pose_at(nodes.pose, samples, 1.)
+        source = position + _rotate(nodes.points[node], rotation)
+        offset = source - receivers[row]
+        direction = offset / np.linalg.norm(offset, axis=1)[:, None]
+        local = _rotate(direction, self.rotations[row], inverse=True)
+        gain = self.response.taps(local)[:, 0]
+        self.pressure += np.bincount(
+            row, signal * gain, minlength=len(self.pressure))
+
+
+def _pressure(packet, nodes, times, receivers, out, polar=None):
     # Preserve block boundaries and node order for reproducible sums.
     width = max(1, 16384 // len(times))
     active, pending = _overlap(nodes, times, receivers)
     for begin in range(0, len(nodes.points), width):
         indices = begin + np.flatnonzero(active[begin:begin + width])
         if len(indices):
-            pending |= _block(packet, nodes, indices, times, receivers, out)
+            pending |= _block(packet, nodes, indices, times, receivers,
+                              out, polar)
     return pending
 
 
-def _block(packet, nodes, indices, times, receivers, out):
+def _block(packet, nodes, indices, times, receivers, out, polar):
     points = nodes.points[indices]
     pose = nodes.pose
     count = packet.motion.shape[1]
@@ -146,8 +164,14 @@ def _block(packet, nodes, indices, times, receivers, out):
     pending |= bool(np.any(samples[row == len(out)] < count))
     valid = (samples >= 0) & (samples < count) & (row < len(out))
     if np.any(valid):
-        _mix(packet, nodes.gains, indices[node[valid]], row[valid],
-             samples[valid], distance[valid], out)
+        selected = indices[node[valid]]
+        receive = row[valid]
+        signal = _mix(packet, nodes.gains, selected, samples[valid],
+                      distance[valid])
+        out += np.bincount(receive, signal, minlength=len(out))
+        if polar is not None:
+            polar.add(nodes, selected, receive, samples[valid],
+                      receivers, signal)
     return pending
 
 
@@ -172,7 +196,7 @@ def _candidate_roots(points, pose, times, receivers, node, row):
     return distance[node, row], samples[node, row]
 
 
-def _mix(packet, gains, node, receive, samples, distance, out):
+def _mix(packet, gains, node, samples, distance):
     if np.any(distance <= 0):
         raise ValueError("expected nonzero microphone distance")
     index = samples.astype(int)
@@ -182,7 +206,7 @@ def _mix(packet, gains, node, receive, samples, distance, out):
         state = packet.motion[i, index]
         velocity = (state.conj() * _advance(w, g, dt)).real
         pressure += gains[i, node] * velocity
-    out += np.bincount(receive, pressure / distance, minlength=len(out))
+    return pressure / distance
 
 
 def _accelerated(packet):
@@ -207,12 +231,12 @@ def _cpu(packet, times, receivers, out):
     return pending
 
 
-def receive(packet, start, receivers, out):
+def receive(packet, start, receivers, out, polar=None):
     """Add pressure and report whether any trailing wave remains."""
     times = (np.arange(len(receivers)) + (start - packet.start)) / SR
-    if _accelerated(packet):
+    if polar is None and _accelerated(packet):
         return _cpu(packet, times, receivers, out)
     pending = False
     for nodes in packet.surfaces:
-        pending |= _pressure(packet, nodes, times, receivers, out)
+        pending |= _pressure(packet, nodes, times, receivers, out, polar)
     return pending

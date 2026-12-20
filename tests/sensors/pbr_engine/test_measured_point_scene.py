@@ -145,3 +145,21 @@ def test_opening_rotates_force_couple_and_lever(scene):
     np.testing.assert_allclose(actual[0], rotation @ offset + start[:3])
     np.testing.assert_allclose(actual[1], linear @ rotation.T, atol=1.e-11)
     np.testing.assert_allclose(actual[2], angular @ rotation.T, atol=1.e-11)
+
+
+def test_measured_directional_readout(native_lib, observations):
+    batch = NativeBatch(native_lib)
+    scene = _record(observations[0])
+    mic, *others = scene.microphones
+    directional = replace(mic, model=replace(mic.model, polar_pressure=.5))
+    measured = replace(scene, microphones=(directional, *others))
+    raw = render(batch, scene, observation_start_s=0.)
+    tracked = render(batch, measured, observation_start_s=0.)
+    key = 0, mic.id
+    for ref, trial in zip(raw, tracked, strict=True):
+        assert trial.verified.weighted.keys() == {key}
+        np.testing.assert_allclose(
+            trial.verified.pressure[key], ref.verified.pressure[key],
+            atol=1.e-12)
+    last = tracked[-1].verified
+    assert np.any(last.weighted[key] != last.pressure[key])

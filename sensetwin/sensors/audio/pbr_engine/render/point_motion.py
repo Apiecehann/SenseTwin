@@ -1,12 +1,15 @@
 """Route stationary and tracked point replay by world."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import numpy as np
 
 from ..core.constants import C_AIR, SR
-from ..physics.point_flight import emission, receive
+from ..core.polar import FirstOrder
+from ..core.acoustic_frame import AcousticFrame
+from ..physics.point_flight import DirectionalSum, emission, receive
+from .coordinates import group_quaternions
 from ..physics.posed_track import pose_at, validate_pose_track
 from .listener import _specs
 from .point_readout import (
@@ -21,10 +24,12 @@ class Motion:
     Supply component ID to xyz + xyzw and microphone ID to xyz. Each
     track has either two measured boundaries or one row per sample plus
     the closing boundary. Component poses replace compiled placements.
+    Directional microphones also supply world xyzw on the receive track.
     """
 
     sources: dict
     receivers: dict
+    orientations: dict = field(default_factory=dict)
 
 
 def _positions(track, count):
@@ -57,6 +62,25 @@ def _poses(track, count):
     return values
 
 
+def _rotations(scene, count):
+    tracks = scene.motion.orientations
+    result = {}
+    for spec in scene.microphones:
+        if spec.model.polar_pressure != 1:
+            result[spec.id] = _orientation(
+                tracks.get(spec.id), scene.frame, count)
+    return result
+
+
+def _orientation(track, frame, count):
+    if track is None:
+        raise ValueError("missing microphone orientation")
+    rotations = group_quaternions(
+        np.asarray(track, float), AcousticFrame.from_record(frame))
+    poses = np.column_stack((np.zeros((len(rotations), 3)), rotations))
+    return _poses(poses, count)
+
+
 def _tracks(scene, basis, count):
     data = scene.motion
     components = {e.id for item in basis.values()
@@ -66,8 +90,9 @@ def _tracks(scene, basis, count):
         raise ValueError("missing or unknown component track")
     if not names or data.receivers.keys() != names:
         raise ValueError("missing or unknown microphone track")
-    return Motion({k: _poses(v, count) for k, v in data.sources.items()},
-                  {k: _positions(v, count) for k, v in data.receivers.items()})
+    sources = {k: _poses(v, count) for k, v in data.sources.items()}
+    receivers = {k: _positions(v, count) for k, v in data.receivers.items()}
+    return Motion(sources, receivers, _rotations(scene, count))
 
 
 def _canonical(row):
@@ -80,7 +105,8 @@ def _canonical(row):
 def _geometry(scene, tracks, index):
     return (scene.frame, tuple(scene.microphones),
             {k: _canonical(v[index]) for k, v in tracks.sources.items()},
-            {k: tuple(v[index]) for k, v in tracks.receivers.items()})
+            {k: tuple(v[index]) for k, v in tracks.receivers.items()},
+            {k: _canonical(v[index]) for k, v in tracks.orientations.items()})
 
 
 def _channels(size):
@@ -115,27 +141,41 @@ def _moving(batch, basis, span, drives, initial, result, scenes, previous):
         _packet(batch, key, item, span, drives, initial, result, tracks)
         for key, item in basis.items() if len(item.bank.mass_kg))
     prior = _history(previous, world, tracks.receivers)
-    pressure, pending = _arrivals(prior, packets, span.start, tracks.receivers)
+    polar = _sums(world, scene, tracks, count)
+    pressure, pending = _arrivals(
+        prior, packets, span.start, tracks.receivers, polar)
+    weighted = {k: v.pressure for k, v in polar.items()}
     _finite(pressure)
-    return {}, pressure, pending, {world: _geometry(scene, tracks, -1)}
+    _finite(weighted)
+    closing = {world: _geometry(scene, tracks, -1)}
+    return {}, pressure, pending, closing, weighted
 
 
-def _arrivals(prior, packets, start, receivers):
+def _sums(world, scene, tracks, count):
+    rotations = tracks.orientations
+    return {(world, m.id): DirectionalSum(
+        FirstOrder(m.model.polar_pressure), rotations[m.id][:-1, 3:],
+        np.zeros(count))
+        for m in scene.microphones if m.id in rotations}
+
+
+def _arrivals(prior, packets, start, receivers, polar=None):
+    polar = polar or {}
     pressure, pending = {}, {}
     for mic, history in prior.items():
         positions = receivers[mic[1]]
         pressure[mic], pending[mic] = _channel(
-            history + packets, start, positions)
+            history + packets, start, positions, polar.get(mic))
     return pressure, pending
 
 
-def _channel(packets, start, positions):
+def _channel(packets, start, positions, polar):
     pressure = np.zeros(len(positions) - 1)
     values = np.empty_like(pressure)
     pending = []
     for packet in packets:
         values.fill(0.)
-        if receive(packet, start, positions, values):
+        if receive(packet, start, positions, values, polar):
             pending.append(packet)
         pressure += values
     return pressure, tuple(pending)
@@ -167,7 +207,7 @@ def _world(batch, basis, span, drives, initial, result, scenes, previous):
     prior = SimpleNamespace(pending=_subset(pending, world))
     fixed = stationary(batch, basis, span, drives, initial, result,
                        scenes, prior)
-    return *fixed, {world: opening}
+    return *fixed, {world: opening}, {}
 
 
 def _subset(data, world):
@@ -177,7 +217,7 @@ def _subset(data, world):
 def readout(batch, basis, span, drives, initial, result, scenes, previous):
     if previous is not None and previous.geometry.keys() != scenes.keys():
         raise ValueError("changed point worlds")
-    outputs = {}, {}, {}, {}
+    outputs = {}, {}, {}, {}, {}
     _collect(outputs, batch, basis, span, drives, initial, result,
              scenes, previous)
     return outputs
