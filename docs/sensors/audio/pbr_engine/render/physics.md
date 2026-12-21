@@ -551,13 +551,15 @@ f_p=\sqrt{\left(\frac{c}{4L}\right)^2+
 
 where \(L\) is the stock span and \(h_t\) the throat. A fabric loop uses \(c_s/(2\pi\sqrt{Whs})\), a thin elastomer uses \(c/(4\sqrt{dh})\), and a membrane uses \(c/(4L)\).
 
-The radiated efficiency is
+For a compliant skin the radiated efficiency before the plate share is
 
 \[
 \eta=\frac{(1-e^{-\pi\eta_{\mathrm{mat}}})(1-\phi)}{3},
 \qquad
-p=\sqrt{\frac{Z_0\eta}{4\pi}}\,\mathrm{band}(x\sqrt{P}).
+p=\sqrt{\frac{Z_0\eta f_s}{4\pi}}\,y,
 \]
+
+where \(y\) is the outgoing wave in square-root joules. Distributed textures use the same pressure conversion with their own material and geometry efficiencies.
 
 When a compliant skin backs onto a wall, split the excitation by the point-mobility share \(Z_{\mathrm{skin}}/(Z_{\mathrm{skin}}+Z_{\mathrm{wall}})\) before synthesis. The wall receives that fraction of the drive energy and the skin receives the remainder. Reference and spatial readouts share this partition. A split wooden stock divides crack energy equally between bulk bending and the fibre cascade in the absence of measured partition data. Fragment contacts send the direct transmission fraction to air once and split the remaining work between fragment and fixture.
 
@@ -607,7 +609,10 @@ An absent or invalid sheet area or gauge gives \(\eta_{\mathrm{sheet}}=0\). Larg
 flowchart LR
     P[Measured work] --> S[Accumulated deformation]
     T[Seeded arrivals and marks] --> S
-    S -->|Cardboard fold| F
+    S -->|Surface crossings or cell ruptures| F
+    P -->|Dough or wet shear| F
+    P -->|Foam flow| D[Relaxing envelope and passive bandpass]
+    D --> A
     S -->|Snaps or skin| F[Compact emitter delay line]
     P -->|Bed| F
     E[Sheet fracture] --> F
@@ -627,7 +632,11 @@ The continuous avalanche drive divides measured work between micro-snaps and an 
 
 where the first term funds snap storage and the second funds the continuous bed. Each active sample adds its own work. A Poisson arrival releases a fraction of the accumulated snap storage, with the squared lognormal mark as the integrated release rate. The remainder waits for later arrivals. Discrete fracture energies are summed at each sample before forming the square-root macro drive. Splitting coincident records of the same packet leaves that drive unchanged. For compliant rubbing the signed spatial crossings select the time and polarity of a release from accumulated work. The skin and fixture receive their shares of the same packet.
 
-Cardboard scoring uses the same spatial renewal rule for cellulose folds. Its separate strip release still follows the fracture events.
+Fabric, yarn, rope, hook-and-loop fasteners, cardboard folds and board scraping use the same signed renewal rule. The board draws from its own scrape work. Only the timing and sign of a net crossing matter, so even an unusually early crossing can spend at most the work since the last release. Separate strip releases still follow fracture events.
+
+In crisp fruit, a cell cluster releases accumulated work at a seeded rupture. Wet shear receives continuous work with seeded polarity. Their respective shares \(0.96^2 + 0.28^2 = 1\) feed different material bands on one pending wave.
+
+For dough and wet shear each draw supplies only the polarity of a packet funded by the current sample. Foam flow drives a relaxing envelope instead. Its amplitude takes a seeded polarity before entering the material bandpass. Both the envelope filter and the Butterworth bandpass have at most unit gain, so even a drive truncated at any sample cannot emit more than its input energy. The foam continues through quiet decay. Fabric, yarn, rope, fasteners, dough and wet shear radiate during active work. Cardboard folds and board scraping retain their finite tails.
 
 Each packet-driven compact filter has one delay line in square-root energy units. A fixed spectral impulse and its orthogonal delayed component span the possible release directions. For an incoming signed packet of magnitude \(a\), the preferred direction follows its polarity. When this opposes an existing component of magnitude \(b\), rotate toward the delayed component by \(\arctan(b/a)\), choosing the polarity that reinforces that component. This empirical phase choice keeps an arbitrarily small excitation from reversing a finite wave. For the resulting unit direction \(h\) and pending wave \(x\), the forward jump \(d\) satisfies \(d^2+2d\,h^\top x=a^2\). Only the head sample departs each step. Overlapping packets change the same pending wave before emission and the tail decays through silence. The squared delay-line state represents pending output before radiation efficiency, without identifying a physical elastic store.
 

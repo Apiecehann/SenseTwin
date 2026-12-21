@@ -4,11 +4,9 @@ from __future__ import annotations
 import math
 import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
-from .kernels.modes import (
-    band_filter, listener_anchor, project_source,
-)
+from .kernels.modes import listener_anchor, project_source
 from .kernels.soft import compliant_rubbing
-from .kernels.soft_deform import deforming_pressure
+from .kernels.soft_deform import deforming_pressure, renewal_wave
 from .kernels.deform import flexural_release, shell_buckling
 from .kernels.patches import patch_excitation
 from .pressure_budget import source_report
@@ -47,12 +45,13 @@ def _board_pressure(obs, wall, props):
         obs, "board", "deforming_surface")
     if len(obs.aux_power_w_48k):
         hardness = math.sqrt(scale)
-        power = np.maximum(obs.aux_power_w_48k, 0.)
+        power = np.maximum(obs.aux_power_w_48k, 0., dtype=float)
         v = power / max(obs.contact_mu * obs.mass_kg * 9.81, .001)
         exc = patch_excitation(
             v, board.surface_roughness_m, span / 2, SR, obs.seed + 1)
-        scrape = math.sqrt(AIR_IMPEDANCE * .004 / (4 * math.pi)) * band_filter(
-            exc * np.sqrt(power), (540. * hardness, 3600. * hardness), SR)
+        band = (540. * hardness, 3600. * hardness)
+        gain = math.sqrt(SR * AIR_IMPEDANCE * .004 / (4 * math.pi))
+        scrape = gain * renewal_wave(power, exc, band, SR)
         pressure += project_source(scrape, obs, "board", "support")
     return pressure
 
