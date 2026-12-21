@@ -27,9 +27,9 @@ def contact_groups(rows):
 
 
 def contact_runs(tracks, start_sample, sample_rate):
-    """Yield constant measured N/F/v runs in O(samples + boundaries)."""
+    """Yield constant measured and spectral runs in O(samples + boundaries)."""
     values = np.column_stack((tracks["N"], tracks["F"], tracks["v"],
-                              tracks["P"]))
+                              tracks["P"], tracks["cutoff"]))
     changed = np.any(values[1:] != values[:-1], axis=1)
     boundaries = np.concatenate(([0], np.flatnonzero(changed) + 1,
                                  [len(values)]))

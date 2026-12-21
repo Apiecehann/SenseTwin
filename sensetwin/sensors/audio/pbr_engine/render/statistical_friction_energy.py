@@ -41,15 +41,45 @@ def radiated_pcm_energy(values, sample_rate):
 
 
 class ListenerEnergyDiagnostic:
-    """Adjacent windows own disjoint samples, so energies simply add."""
+    """Count interference only where the same contact arrivals overlap."""
 
     def __init__(self):
         self.total_j = 0.
+        self.tail = None
 
-    def add(self, values, sample_rate):
+    def add(self, values, sample_rate, start=None, keep_from=None):
         energy = radiated_pcm_energy(values, sample_rate)
-        self.total_j += energy
-        return {"self_j": energy, "cross_j": 0., "total_j": self.total_j}
+        cross = 0.
+        if start is not None:
+            cross = self._overlap(values, sample_rate, start, keep_from)
+        self.total_j += energy + cross
+        return {"self_j": energy, "cross_j": cross, "total_j": self.total_j}
+
+    def _overlap(self, values, sample_rate, start, keep_from):
+        mixed = values.copy()
+        cross = 0.
+        if self.tail is not None:
+            previous, prior = self.tail
+            prior = prior[max(0, start - previous):]
+            count = min(len(prior), len(values))
+            mixed[:count] += prior[:count]
+            cross = _cross_energy(prior[:count], values[:count], sample_rate)
+            mixed = np.concatenate((mixed, prior[count:]))
+        self.tail = _remaining(mixed, start, keep_from)
+        return cross
+
+
+def _cross_energy(prior, current, sample_rate):
+    scale = 8. * math.pi / (AIR_IMPEDANCE * sample_rate * current.shape[1])
+    return scale * float(np.sum(prior * current))
+
+
+def _remaining(mixed, start, keep_from):
+    tail = mixed[keep_from - start:]
+    active = np.flatnonzero(np.any(tail, axis=1))
+    if len(active):
+        return keep_from, tail[:active[-1] + 1].copy()
+    return None
 
 
 @dataclass
@@ -98,7 +128,10 @@ class PairEnergy:
         self.active_windows += int(active)
         self.active_runs += int(starts_run)
         if listener is not None:
-            _add_listener_diagnostic(self, listener)
+            self.add_arrivals(listener)
+
+    def add_arrivals(self, listener):
+        _add_listener_diagnostic(self, listener)
 
     def audit(self):
         return {
@@ -145,6 +178,7 @@ class FrictionEnergyLedger:
     """One bounded scalar entry per stable physical contact lifecycle."""
     pairs: dict = field(default_factory=dict)
     _listeners: dict = field(default_factory=dict)
+    _overlapping: set = field(default_factory=set)
 
     def entry(self, pair, source_id, segment_id, plan, ports=("", "")):
         key = (source_id, segment_id, pair[0], pair[1], ports[0], ports[1])
@@ -170,10 +204,19 @@ class FrictionEnergyLedger:
     def update_plan(self, entry, plan):
         self._update_plan(entry, plan)
 
-    def listener_energy(self, key, values, sample_rate):
+    def listener_energy(self, key, values, sample_rate, start, keep_from):
         if key not in self._listeners:
             self._listeners[key] = ListenerEnergyDiagnostic()
-        return self._listeners[key].add(values, sample_rate)
+        meter = self._listeners[key]
+        result = meter.add(values, sample_rate, start, keep_from)
+        if meter.tail is not None:
+            self._overlapping.add(meter)
+        return result
+
+    def end_window(self):
+        for diagnostic in self._overlapping:
+            diagnostic.tail = None
+        self._overlapping.clear()
 
     def audit(self):
         rows = tuple(item.audit() for item in self.pairs.values())

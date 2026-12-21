@@ -1,7 +1,7 @@
 """Bounded additive statistical friction source renderer."""
 from __future__ import annotations
 
-from collections import OrderedDict, deque
+from collections import deque
 import math
 import numpy as np
 
@@ -13,20 +13,20 @@ from .listener import active_listener
 from .statistical_friction_activity import (
     activity_mask, position_track, row_tracks,
 )
-from .statistical_friction_commit import commit_pressure, validate_propagation
+from .statistical_friction_commit import (
+    PendingArrivals, commit_pressure, emissions,
+)
 from .statistical_friction_energy import (
     FrictionEnergyLedger, source_radiation, texture_efficiency,
     texture_pressure_per_sqrt_w,
 )
 from .statistical_friction_geometry import geometry_dicts, pair_geometry_audit
 from .statistical_friction_mix import (
-    contact_groups, contact_key, contact_runs, slice_tracks,
+    contact_groups, contact_runs, slice_tracks,
 )
 from .statistical_friction_plans import PairPlanCache, measured_contact_mu
 from .statistical_friction_sink import StatisticalFrictionSink
-from .statistical_friction_texture import (
-    RETARDED_CONTEXT as _CONTEXT, source_seed, texture_window,
-)
+from .statistical_friction_texture import source_seed, texture_window
 
 
 def friction_window_parameters(fmin_hz, rt60_s):
@@ -48,7 +48,7 @@ class StatisticalFrictionRenderer:
         self.seed = int(seed)
         self.energy = FrictionEnergyLedger()
         self.audits = deque(maxlen=64)
-        self._position_history = OrderedDict()
+        self._pending = PendingArrivals()
         self._last_window = None
         self._sample_origin = 0
 
@@ -57,24 +57,33 @@ class StatisticalFrictionRenderer:
         self._validate_window(window, pcm)
         self._sample_origin = int(getattr(window, "absolute_start_sample", 0))
         chunks = tuple(chunks)
+        if not all(_inside_core(chunk, window) for chunk in chunks):
+            raise ValueError("Friction chunk exceeds owned window core")
+        core = pcm[:window.stop_sample]
+        self._pending.drain(core, window.start_sample, self._sample_origin,
+                            self._listeners(), self.sample_rate, self.energy)
         for chunk in chunks:
-            if not _inside_core(chunk, window):
-                raise ValueError("Friction chunk exceeds owned window core")
-            self.render_chunk(chunk, pcm)
+            self._render_chunk(chunk, core, self._pending)
+        self.energy.end_window()
         self._last_window = int(window.chunk_index)
         return pcm
 
     def render_chunk(self, chunk, pcm):
         """Render each stable contact lifecycle in one canonical pair chunk."""
+        self._validate_pcm(pcm)
+        self._sample_origin = 0
+        return self._render_chunk(chunk, pcm, None)
+
+    def _render_chunk(self, chunk, pcm, pending):
         start, stop = _chunk_bounds(chunk, pcm)
         aggregate_pair(chunk)
         rows = tuple(row_from_contact(row) for row in chunk.rows)
         for group in contact_groups(rows).values():
             for part in statistical_groups(self.objects, tuple(group)):
-                self._render_contact(chunk, part, start, stop, pcm)
+                self._render_contact(chunk, part, start, stop, pcm, pending)
         return pcm
 
-    def _render_contact(self, chunk, rows, start, stop, pcm):
+    def _render_contact(self, chunk, rows, start, stop, pcm, pending):
         first = rows[0]
         contact = FrictionChunk(
             first.source_id, first.segment_id, chunk.chunk_index,
@@ -96,11 +105,12 @@ class StatisticalFrictionRenderer:
         if not entry.owns(start + self._sample_origin,
                           stop + self._sample_origin):
             return
-        expected, source_j, listener = self._fragments(
-            contact, evidence, tracks, key, geom_a, geom_b, start, pcm, entry)
+        expected, source_j, pressure = self._fragments(
+            contact, evidence, tracks, key, geom_a, geom_b, start, entry)
+        listener = self._receive(contact, tracks, entry, pressure, pcm,
+                                 pending)
         self._record(contact, evidence, tracks, expected, source_j,
                      listener, entry, start, stop)
-        self._remember_positions(contact, start, stop)
 
     def _plan(self, key, geom_a, geom_b, tracks):
         active = activity_mask(tracks)
@@ -110,14 +120,11 @@ class StatisticalFrictionRenderer:
         return self.cache.get_or_compile(key, geom_a, geom_b, load, mu)
 
     def _fragments(self, contact, evidence, tracks, key, geom_a, geom_b,
-                   start, pcm, entry):
-        validate_propagation(contact, start, len(tracks["P"]),
-                             self._listeners(), self.sample_rate,
-                             self._sample_origin)
+                   start, entry):
         expected = 0.0
         source_j = 0.0
         mask = activity_mask(tracks)
-        emitted = np.zeros((len(mask), pcm.shape[1]))
+        pressure = np.zeros(len(mask))
         for first, stop, absolute in contact_runs(
                 tracks, start, self.sample_rate):
             if not mask[first]:
@@ -131,18 +138,29 @@ class StatisticalFrictionRenderer:
                 self, contact, evidence, plan, tracks, absolute, first,
                 stop, amplitude)
             source_j += source_radiation(
-                values[_CONTEXT:], tracks["P"][first:stop], self.sample_rate)
-            commit_pressure(
-                emitted, first, values, _context_positions(
-                    contact, absolute - _CONTEXT,
-                    absolute + stop - first, self.sample_rate, self),
-                self._listeners(),
-                self.sample_rate, self._sample_origin + start, _CONTEXT)
+                values, tracks["P"][first:stop], self.sample_rate)
+            pressure[first:stop] = values
         self.energy.update_plan(entry, plan)
-        listener = self.energy.listener_energy(
-            _entry_key(entry), emitted, self.sample_rate)
-        pcm[start:start + len(mask)] += emitted
-        return expected, source_j, listener
+        return expected, source_j, pressure
+
+    def _receive(self, contact, tracks, entry, pressure, pcm, pending):
+        start, stop = contact.start_sample, contact.stop_sample
+        absolute = start + self._sample_origin
+        key = _entry_key(entry)
+        listeners = self._listeners()
+        if listeners:
+            positions = position_track(contact, start, stop, self.sample_rate)
+            packets = tuple(emissions(absolute, pressure, positions,
+                                      activity_mask(tracks)))
+            values, future = commit_pressure(
+                pcm[start:], absolute, packets, listeners, self.sample_rate)
+            if pending is not None:
+                pending.retain(key, absolute + len(values), future)
+        else:
+            values = pressure[:, None]
+            pcm[start:stop] += values
+        return self.energy.listener_energy(
+            key, values, self.sample_rate, absolute, absolute + len(pressure))
 
     def _record(self, contact, evidence, tracks, expected, source_j,
                  listener, entry, start, stop):
@@ -176,22 +194,8 @@ class StatisticalFrictionRenderer:
     def _listeners(self):
         return self.listeners or _listener_tuple()
 
-    def _remember_positions(self, contact, start, stop):
-        key = contact_key(contact.rows[0])
-        values = _context_positions(
-            contact, start + self._sample_origin - _CONTEXT,
-            stop + self._sample_origin, self.sample_rate, self)
-        self._position_history[key] = (
-            stop + self._sample_origin, values[-_CONTEXT:].copy())
-        self._position_history.move_to_end(key)
-        while len(self._position_history) > self.cache.max_pairs:
-            self._position_history.popitem(last=False)
-
     def _validate_window(self, window, pcm):
         self._validate_pcm(pcm)
-        expected = len(self.listeners or _listener_tuple()) or 1
-        if pcm.shape[1] != expected:
-            raise ValueError("PCM channel count does not match microphones")
         _validate_bounds(window.start_sample, window.stop_sample, len(pcm))
         origin = int(getattr(window, "absolute_start_sample", 0))
         if origin < 0:
@@ -200,16 +204,20 @@ class StatisticalFrictionRenderer:
     def _validate_pcm(self, pcm):
         if pcm.ndim != 2 or pcm.shape[1] < 1:
             raise ValueError("PCM sink must be samples by channels")
+        if pcm.shape[1] != max(1, len(self._listeners())):
+            raise ValueError("PCM channel count does not match microphones")
 
     def seek(self, sample):
         """Discard transient bookkeeping; source realization stays absolute."""
         if sample < 0:
             raise ValueError("Seek sample must be non-negative")
-        self._last_window = None
+        self.stop()
         return sample
 
     def stop(self):
         self._last_window = None
+        self.energy.end_window()
+        self._pending = PendingArrivals()
 
     @property
     def meta(self):
@@ -225,27 +233,14 @@ def _fragment_texture(renderer, contact, evidence, plan, tracks, start,
     cutoff = _texture_cutoff(plan, tracks["cutoff"][first])
     origin = renderer._sample_origin
     values = texture_window(
-        seed, start + origin - _CONTEXT, start + origin + stop - first,
-        cutoff, renderer.sample_rate, pad=_CONTEXT)
+        seed, start + origin, start + origin + stop - first,
+        cutoff, renderer.sample_rate)
     return amplitude * math.sqrt(float(tracks["P"][first])) * values
 
 
 def _texture_cutoff(plan, cutoff=0.0):
     """Spatial correlation sets the band; measured slip sets sqrt(P)."""
     return max(20.0, min(float(plan.cutoff_hz), cutoff or np.inf))
-
-
-def _context_positions(contact, start, stop, sample_rate, renderer):
-    values = position_track(contact, start, stop, sample_rate)
-    key = contact_key(contact.rows[0])
-    previous = renderer._position_history.get(key)
-    if previous is not None:
-        previous_stop, history = previous
-        core_start = start + renderer._sample_origin + _CONTEXT
-        if previous_stop == core_start:
-            count = min(_CONTEXT, len(history))
-            values[:count] = history[-count:]
-    return values
 
 
 def _geometry_key(evidence):

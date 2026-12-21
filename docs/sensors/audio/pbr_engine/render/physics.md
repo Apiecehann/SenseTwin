@@ -298,7 +298,7 @@ On the legacy/statistical pressure-budget path, the source's credited work is \(
 
 ### Material-pair pressure calibration and allowance
 
-Physics compiles one slide plan per cached canonical material pair from the pair's geometry, materials, measured friction coefficient and reference load available at first use. The plan supplies the pressure-per-square-root-work calibration and the click and structural power shares. These are pair-specific compiled outputs, not a global friction efficiency. Window-varying load, traction, slip and power remain runtime evidence: they control causal activity and modulate excitation while the cached plan and its reference-load calibration stay fixed. A cache hit therefore avoids recompilation without freezing the measured realization.
+The geometry cache retains material-pair geometry. Physics compiles the slide plan for each measured run using its friction coefficient and load. The plan supplies pressure calibration and click and structural power shares. The run's measured power modulates only its own emission.
 
 For pair \(i\), let \(c_{\mathrm{pair},i}\) be the compiled pressure calibration in \(\mathrm{Pa}/\sqrt{\mathrm{W}}\), and let \(s_{\mathrm{click},i}\) and \(s_{\mathrm{struct},i}\) be its click and structural power shares. The texture branch has pressure calibration
 
@@ -311,7 +311,7 @@ c_{\mathrm{tex},i}=c_{\mathrm{pair},i}
 
 where \(Z_0=\rho_0c_0\). The expected radiation for an active fragment with measured work \(W\) is \(\eta_{\mathrm{tex},i} W\).
 
-For one realization, integrate only the owned source samples of each fragment at one metre. Filter context contributes to the waveform and has already been counted in its own interval.
+For one realization, integrate only the owned source samples of each fragment at one metre. Filter context supplies random stations for convolution and carries no work or emission. [Receiver projection](README.md#non-periodic-statistical-texture) preserves delayed pressure after the source stops.
 
 \[
 R_{\mathrm{tex},i}=\frac{4\pi}{Z_0f_s}

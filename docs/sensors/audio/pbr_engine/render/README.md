@@ -368,7 +368,7 @@ The stream core advances each supplied bank through silent samples as well as ac
 | `friction_prepared.py`, `friction_source_plan.py` | The prepared bilateral-friction source plan shared by reference and listener work, including per-render component-build and radiation reuse, shared compiled state with channel-local cache clones, and active-span readout; automatic pairwise energy follows the separate ledger boundary. |
 | `friction_batch.py`, `forced_device.py` | Ordered native friction submission, transactional native terminal-state staging, stable mechanical bank keys, production moving-distance jobs through the shared native batch, and the existing opt-in CUDA forced-audio accelerator. The public renderer signatures are unchanged. The device boundary supports one active listener, one posed leaf-surface component per bank and zero initial modal state; independent bank streams merge in source order and commit only after finite/shape validation. Missing CUDA, dependency/initialization failures and budget refusal hard fail with backend/device/budget/reason diagnostics. Unsupported device geometry may select the transactional native path with fallback diagnostics. Stateful streaming dispatches use that native path because the device boundary does not return terminal oscillator state. |
 | `session.py`, `pcm.py`, `metrics.py` | Bounded render-session lifecycle, consecutive absolute windows, fixed modal-state continuity/checksum, ordered atomic PCM16 publication, and incremental audio/activity/energy metrics. Output is trimmed to the apply manifest's declared sample count. |
-| `statistical_friction_*.py` | Pair ledgers, activity, release, bounded material plans, texture generation, source radiation and separate listener diagnostics. |
+| `statistical_friction_*.py` | Pair ledgers, measured activity, bounded material plans, texture generation, source radiation, pending arrivals and listener diagnostics. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
@@ -482,13 +482,13 @@ The approved automatic pairwise path compiles each friction source as a frozen b
 
 ### Statistical friction energy and activity
 
-The cached material-pair slide plan supplies reference pressure calibration and branch shares. Measured power, load and motion control runtime activity. The [source calculation](physics.md#material-pair-pressure-calibration-and-allowance) gives distinct totals for captured work, expected radiation and realized one-metre emission. Only the finite work supply constrains the source. The expectation predicts an ensemble average.
+The slide plan for each measured run supplies reference pressure calibration and branch shares. Measured power, load and motion control runtime activity. The [source calculation](physics.md#material-pair-pressure-calibration-and-allowance) gives distinct totals for captured work, expected radiation and realized one-metre emission. Only the finite work supply constrains the source. The expectation predicts an ensemble average.
 
 ```mermaid
 flowchart LR
     PAIR["Material pair and reference load"] --> COMPILE["Compile slide plan"]
     COMPILE --> CAL["plan-derived pressure calibration<br/>click + structural branch shares"]
-    TRACKS["window-varying measured<br/>power · load · traction"] --> GATE["causal activity + release<br/>runtime modulation"]
+    TRACKS["window-varying measured<br/>power · load · traction"] --> GATE["Powered motion"]
     CAL --> TEXTURE["statistical texture excitation"]
     GATE --> TEXTURE
     TEXTURE --> PCM["Microphone projection"]
@@ -514,12 +514,18 @@ flowchart LR
     A[Absolute sample and source identity] --> T[Signed filtered texture]
     P[Active run power and material calibration] --> F[Source pressure]
     T --> F
-    F --> R[Retarded receiver projection]
+    F --> H[Owned pressure and emission position]
+    H --> R[Retarded receiver projection]
+    H -->|Still in flight| NEXT[Next receiver window]
+    NEXT --> R
+    MIC[Microphone position at reception] --> R
     F -.-> E[Measure owned samples once]
-    R --> M[Add signed pressure inside the fragment]
+    R --> M[Sum signed arrivals inside the output interval]
 ```
 
-Projection uses bounded context and rejects unsupported propagation delays. The current fragment's power and cutoff also apply to the regenerated context. Projection writes only the fragment's own receiver span. Abrupt starts and stops therefore need separate validation for delayed onsets and tails. This limitation applies to the statistical path. The [strict point readout](#interval-execution) carries pending arrivals explicitly.
+Filter context shapes the random field. Only active source samples emit pressure, each with its own power, cutoff and measured position. A microphone receives these samples with distance delay and inverse-distance spreading. Linear interpolation against silence outside each emission can put the first contribution in the sample containing the fractional arrival. Contributions that meet at a receiver add with their signs.
+
+For a complete buffer, arrivals can extend past the source chunk up to the clip end. Streaming writes each receiver core once and keeps pressure still in flight for subsequent cores, including those without contact evidence. Delays beyond the bounded history are rejected. A tail requires no additional source work or synthetic release.
 
 ## Sheet deformation and avalanche radiation
 

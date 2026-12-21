@@ -99,7 +99,7 @@ def test_adjacent_samples_do_not_generate_interference():
 
 def test_overdriven_source_fails_without_changing_signal(monkeypatch):
     renderer = StatisticalFrictionRenderer(OBJECTS)
-    values = np.full(96000 + 24000, 1.e6)
+    values = np.full(24000, 1.e6)
     monkeypatch.setattr(
         "sensetwin.sensors.audio.pbr_engine.render.statistical_friction."
         "texture_window", lambda *a, **k: values)
@@ -178,9 +178,8 @@ def test_disjoint_windows_count_only_owned_source_samples(monkeypatch):
     from scripts.benchmark_sonic_collide_impacts import physical_checks
 
     def texture(seed, start, stop, *args, **kwargs):
-        values = np.full(stop - start, 2.)
-        values[:96000] = 1.e6
-        return values
+        assert start >= 0
+        return np.full(stop - start, 2.)
 
     monkeypatch.setattr(statistical_friction, "texture_window", texture)
     source = StatisticalFrictionRenderer(OBJECTS)
