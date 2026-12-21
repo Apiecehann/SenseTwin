@@ -265,11 +265,13 @@ Static preload establishes the operating state. Geometry locates the load. Only 
 
 ## Native execution architecture
 
-Python prepares validated drives, stages publication and handles optional reports. C++ integrates the shared trajectory and returns signed modal work, energy histories and terminal motion. Warp retains batched transfers without an extra synchronization per substep.
+Python prepares validated observations, stages publication and handles optional reports. For [automatic reconstruction](render/README.md#interval-execution), the native job evaluates independent material paths in parallel and returns one envelope per participating point. Python projects the resulting wrench once. C++ integrates the shared trajectory and returns signed modal work, energy histories and terminal motion. Warp retains batched transfers without an extra synchronization per substep.
 
 ```mermaid
 flowchart LR
-    R[Fixed point renderer] -->|Banks and prescribed drives| N[Native batch]
+    E[Completed point evidence] --> H[Native contact reconstruction]
+    H -->|Unit-mean envelopes| R[Point renderer]
+    R -->|Banks and prescribed drives| N[Native batch]
     N -->|Common motion and work| V[Acoustic balance]
     V -->|Valid| C[Commit state and pressure]
     V -->|Invalid| X[Keep last checkpoint]
@@ -294,11 +296,13 @@ flowchart TD
         POLICY -->|"SDT and non-SDT"| REJECT["reject mixed batch"]
         POLICY -->|"pure SDT"| SERIAL["one SdtSession<br/>serial execution"]
         POLICY -->|"non-SDT"| SCHED["fixed P = 8 scheduler<br/>compiled native configuration"]
+        SCHED --> RECON["Independent point envelopes"]
         SCHED --> WAVE["K = 8 mode blocks<br/>B = min(8, remaining blocks, scratch admission)"]
         WAVE --> TASK["oneTBB native tasks<br/>independent mode blocks"]
         TASK --> PARTIAL["double block partials"]
         PARTIAL --> MERGE["merge ascending block order"]
         SERIAL --> RESULT["private result buffers"]
+        RECON --> RESULT
         MOVING --> RESULT
         MERGE --> RESULT
     end

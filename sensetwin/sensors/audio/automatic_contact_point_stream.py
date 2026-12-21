@@ -8,6 +8,7 @@ from .automatic_contact_recovery import recover
 from .newton_contact import GroupFrame
 from .pbr_engine.render.point_interval import advance_interval
 from .pbr_engine.render.point_patch import PatchResult, advance_point
+from .pbr_engine.render.point_reconstruction import reconstruction
 from .pbr_engine.render.point_trial import Verified
 
 
@@ -31,8 +32,9 @@ def render_point_interval(batch, observation, scenes, *, previous=None,
     and resampled sources never drive this path. Optional PatchSeries
     supplies a stationary replacement for the entire interval.
 
-    reconstruct(normals, index, loads) returns replacement world wrenches
-    by point ordinal, shaped (6, samples), for the current substep.
+    Override the default with reconstruct(normals, index, loads).
+    Return replacement world wrenches by point ordinal, shaped
+    (6, samples), for the current substep.
     Pass through negative keys unchanged to preserve prediction expiry.
     """
     bindings = observation.point_bindings
@@ -40,6 +42,9 @@ def render_point_interval(batch, observation, scenes, *, previous=None,
         raise ValueError("missing core point bindings")
     items, opening = _interval(bindings, scenes, previous, confirmations,
                                trajectory or _stationary)
+    if all((patches is None, reconstruct is None)):
+        seed = getattr(observation, "seed", 0)
+        reconstruct = reconstruction(batch, items, seed)
     values = _render(batch, items, opening, patches, reconstruct)
     return tuple(PointStep(current, value)
                  for (current, _), value in zip(items, values, strict=True))
