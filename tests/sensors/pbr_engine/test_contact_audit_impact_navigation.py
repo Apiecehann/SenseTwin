@@ -187,7 +187,7 @@ def test_pure_rolling_drives_the_backed_pad_shear(renderer):
     assert 0 < np.max(abs(signal)) < 1.
 
 
-def test_hollow_box_dipole_retains_unlimited_pressure(renderer):
+def _box_impact(event):
     al, steel = material("aluminum"), material("steel")
     solid = .3**3 - .298**3
     box = BodyGeometrySpec(al, "closed_hollow_box",
@@ -195,20 +195,30 @@ def test_hollow_box_dipole_retains_unlimited_pressure(renderer):
     ball = BodyGeometrySpec(
         steel, "solid_sphere", .1, (.02,)*3, is_static=True)
     plan = compile_two_body_impact_plan(
-        al, steel, box, ball, [ImpactEvent(.005, 1.3)], resolved_geometry=True)
+        al, steel, box, ball, [event], resolved_geometry=True)
     expected = RHO_AIR*3/(8*math.pi*math.sqrt(3)*C_AIR) * solid/box.mass_kg
+    return plan, expected
+
+
+@pytest.mark.parametrize("speed", [1.3, 2.6])
+def test_hollow_box_dipole_retains_unlimited_pressure(renderer, speed):
+    plan, expected = _box_impact(ImpactEvent(.005, speed))
     assert plan.contacts[0].direct_pa_per_n_s == pytest.approx(expected)
     p = impact_pressure(renderer, plan)
-    # The source model can exceed full scale. Preserve that evidence.
-    assert 1.1 < np.max(abs(p)) * GLOBAL_MIC_GAIN < np.inf
+    # The faster strike still exceeds full scale.
+    peak = np.max(abs(p)) * GLOBAL_MIC_GAIN
+    assert peak == pytest.approx(.8416 * speed / 1.3, rel=.001)
     estimate = 4 * math.pi * np.sum(p**2) / (AIR_IMPEDANCE * SR)
-    assert estimate == pytest.approx(.22442, rel=.001)
+    assert estimate == pytest.approx(.014068 * (speed / 1.3)**2, rel=.001)
     raw = impact_pressure(renderer, replace(plan, enclosure_work_j=()))
     np.testing.assert_array_equal(p, raw)
     _check_modal_overdraw(renderer, plan)
 
 
 def _check_modal_overdraw(renderer, plan):
+    from sensetwin.sensors.audio.pbr_engine.physics.contact import (
+        _restitution_from_hc_b,
+    )
     from sensetwin.sensors.audio.pbr_engine.render.rigid.enclosure import (
         audit_isolated_impact,
     )
@@ -219,9 +229,33 @@ def _check_modal_overdraw(renderer, plan):
     _, pulses, _ = renderer._prepare_principled_pulses(
         plan, len(seating), seating)
     original = pulses.copy()
+    contact, = plan.contacts
+    m, v = contact.mass_eff_kg, contact.velocity_m_s
+    assert m == pytest.approx(.06075)
+    e = _restitution_from_hc_b(contact.law.diss_hc * v)
+    impulse = pulses[0].sum() / SR
+    mu = contact.pulse_mass_kg
+    assert impulse == pytest.approx(mu * v * (1 + e), rel=2.e-6)
+    work = audit_isolated_impact(plan, pulses[0], seating)
+    outgoing = .5 * m * (v - impulse / m)**2
+    loss = .5 * mu * v**2 * (1 - e**2)
+    # Finite pulse duration lets the panel move during contact.
+    total = outgoing + work + loss
+    assert total <= .5 * m * v**2
+    assert total == pytest.approx(.5 * m * v**2, rel=.0003)
+    wrong = replace(plan.body_a, per_event_pickup_gains=(
+        2 * plan.body_a.per_event_pickup_gains))
     with pytest.raises(ModalEnergyError, match="Rigid modal work"):
-        audit_isolated_impact(plan, pulses[0], seating)
+        audit_isolated_impact(replace(plan, body_a=wrong), pulses[0], seating)
     np.testing.assert_array_equal(pulses, original)
+
+
+def test_prescribed_enclosure_impulse_is_exact(renderer):
+    load = (.15, .001, 240.)
+    plan, _ = _box_impact(ImpactEvent(.005, 1.3, measured_load=load))
+    assert plan.contacts[0].pulse_mass_kg is None
+    _, pulses, _ = renderer._prepare_principled_pulses(plan, SR, None)
+    assert pulses.sum() / SR == pytest.approx(load[0], rel=1.e-14)
 
 
 @pytest.mark.parametrize("axis", [0, 1], ids=["x-axis", "y-axis"])

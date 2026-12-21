@@ -50,6 +50,9 @@ class CompiledContact:
     # Derived free-field piston cutoff; zero keeps the legacy dipole.
     direct_cutoff_hz: float = 0.0
     normal: tuple[float, float, float] | None = None
+    # Effective inertia for Hertz integration when the port can recoil.
+    # mass_eff_kg retains the event's incident kinetic energy convention.
+    pulse_mass_kg: float | None = None
 
 @dataclass(frozen=True)
 class CompiledImpactPlan:

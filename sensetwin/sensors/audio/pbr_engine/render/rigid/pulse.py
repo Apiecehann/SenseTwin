@@ -146,9 +146,14 @@ def _check_gain(name, gain, count):
             f"vs {count}")
 
 
+def _pulse_mass(contact):
+    mass = getattr(contact, "pulse_mass_kg", None)
+    return contact.mass_eff_kg if mass is None else mass
+
+
 def _contact_rows(plan):
     return np.array([
-        (c.time_s, c.velocity_m_s, c.mass_eff_kg, c.law.k_hertz,
+        (c.time_s, c.velocity_m_s, _pulse_mass(c), c.law.k_hertz,
          c.law.diss_hc, c.law.tau_c_s) for c in plan.contacts
     ], dtype=np.float64).reshape(-1, 6)
 

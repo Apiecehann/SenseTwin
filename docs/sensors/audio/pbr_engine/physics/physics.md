@@ -287,7 +287,7 @@ A free-field moving area \(A\) with acceleration \(a\) has the legacy reference 
 p=\frac{\rho_0A}{4\pi r}a.
 \]
 
-`impact/volume.py` builds two sources, a compressed pad and a porous layer. A sealed cavity is not a third: the air moves with the panels that enclose it, those panels already carry its motion in their modal mass and stiffness, and the plan bounds what the closed surface may emit by the strike's work. A second volume source for the air emitted the panels' own motion twice.
+Compressed pads and porous layers can radiate as volume sources. Sealed air already contributes to the mass and stiffness of the enclosing panels, so the panels radiate that motion once.
 
 A compressed pad radiates from its perimeter with moving area \(A_m=(4/\pi^2)A\,\mathrm{sinc}^2(\xi/2)\) and Poisson bulge \(b=\nu(d/R)/\sqrt{1+(d/R)^2}\), giving \(p/F=\rho_0A_mb/(4\pi m\,\mathrm{RECEIVER\_DISTANCE\_M})\). A porous layer uses the fast and slow pore-jet speeds
 
@@ -331,13 +331,32 @@ C=\frac{1}{k_c+2\pi Z_c/\tau}
 
 when the pulse is resolved, otherwise \(C=1/k_c\).
 
-A closed box adds no flexure model of its own: its contact point sits on a plate element of its scene, so the compiled bank's event drive is the mass-normalized amplitude \(\psi_j\) of every mode at that point and the series compliance is the bank itself,
+A closed box resolves the struck panel through a plate point port. For a generated strike between independent banks involving such an enclosure, the contact law uses the short-pulse limit. An impulse \(J\) excites each initially resting mode by \(J\phi_j/m_j\) in velocity. The same projection \(\phi_j\) returns that motion to the contact. The pulse therefore sees
+
+\[
+Y=\sum_{\text{both banks}}\frac{\phi_j^2}{m_j},\qquad
+m_{\rm pulse}^{-1}=m_{\rm incident}^{-1}+Y .
+\]
+
+The incident mass describes the incoming motion under the participating-mass approximation above. Here the modal coordinates describe deformation relative to that motion. In the impulse limit their kinetic energy is \(J^2Y/2\), the outgoing approach speed is \(v-J/m_{\rm incident}\), and contact dissipation is \(Jv-J^2/(2m_{\rm pulse})\). During a finite pulse the resonators also evolve under their stiffness and damping. The independent audit measures their actual work. This approximation omits modal restoring forces during pulse generation and assumes negligible initial vibration.
+
+```mermaid
+flowchart LR
+    A[Incoming motion] --> H[Hunt-Crossley pulse]
+    B[Point projections and modal masses] --> H
+    H --> R[Modal and direct radiation]
+    P[Prescribed force or impulse] --> R
+    A --> W[Independent work audit]
+    R -->|Modal motion| W
+```
+
+The pulse calculation counts panel motion once. It omits the panel series compliance and represents plastic recoil through restitution while preserving the reciprocal projection. Elsewhere, including prescribed contact geometry and shared group banks, the mass-normalized point amplitudes \(\psi_j\) still give a bandwidth-dependent series compliance
 
 \[
 C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.
 \]
 
-The modes are the assembled ones, so the panels' coupling through the cavity is included rather than assumed. The same rule holds for any body whose scene states the contact as a plate point port; a body whose scene states none falls back to the local model above, or to no series compliance when it has no local model either. This compliance is added in series with the Hertz contact in the impact compiler.
+The assembled modes include coupling through the cavity. Prescribed impulses keep their measured value. A body without a resolved point port uses its local compliance model where available.
 
 ## Measured static pre-resolution
 

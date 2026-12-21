@@ -25,7 +25,7 @@ from physical_fixtures import (
 @pytest.mark.parametrize(("case", "elo", "ehi", "tlo", "thi"), [
     ("nest", 80e9, 120e9, .001, .08),
     ("wood", 3.5e9, 10e9, .08, .25),
-    ("box", 6e6, 20e6, 1., 2.8),
+    ("box", 6e6, 20e6, .7, 1.25),
     ("mat", .15e6, 1e6, 2.8, 7.5),
 ], ids=["nest", "wood", "box", "mat"])
 def test_two_body_contact_law_matches_hertz_series(case, elo, ehi, tlo, thi):
@@ -34,12 +34,15 @@ def test_two_body_contact_law_matches_hertz_series(case, elo, ehi, tlo, thi):
     for c in compile_obs(obs).contacts:
         law = c.law
         assert elo < law.e_star_pa < ehi and tlo < law.tau_c_s*1000 < thi
-        bare = compute_two_body_contact_law(material(a.material), material(b.material),
-                                                 a, b, c.velocity_m_s, c.mass_eff_kg)
+        mass = c.pulse_mass_kg or c.mass_eff_kg
+        bare = compute_two_body_contact_law(
+            material(a.material), material(b.material),
+            a, b, c.velocity_m_s, mass)
         radius = 1/(1/a.curvature_m+1/b.curvature_m)
         expected_k = 4/3*bare.e_star_pa*math.sqrt(radius)
         assert bare.k_hertz == pytest.approx(expected_k)
-        assert bare.tau_c_s == pytest.approx(2.87*(c.mass_eff_kg**2/(radius*bare.e_star_pa**2*c.velocity_m_s))**.2)
+        scale = mass**2 / (radius * bare.e_star_pa**2 * c.velocity_m_s)
+        assert bare.tau_c_s == pytest.approx(2.87 * scale**.2)
         assert law.k_hertz <= bare.k_hertz and law.diss_hc >= 0
 
 
@@ -82,7 +85,9 @@ def test_striker_material_changes_force_spectrum():
     for name in ("vulcanized_rubber", "hardwood"):
         c = compile_two_body_impact_plan(material(name), material(b.material),
                                                replace(a, material=name), b, ev, table).contacts[0]
-        fine, _, _ = hc_reference(c.velocity_m_s, c.mass_eff_kg, c.law.k_hertz, c.law.diss_hc, 16*SR)
+        fine, _, _ = hc_reference(
+            c.velocity_m_s, c.pulse_mass_kg, c.law.k_hertz,
+            c.law.diss_hc, 16*SR)
         spec = abs(np.fft.rfft(fine, 16384))**2
         freq = np.fft.rfftfreq(16384, 1/(16*SR))
         contacts.append((c.law.tau_c_s, np.average(freq, weights=spec)))

@@ -31,6 +31,14 @@ def _kinematics(event, mass):
         return mass, impulse / mass, 0., impulse
     if event.energy_j is None:
         return mass, speed, .5 * mass * speed**2, mass * speed
-    speed = max(speed, math.sqrt(2 * event.energy_j / mass))
-    mass = 2 * event.energy_j / speed**2
+    mass, speed = _approach(event.energy_j, speed, mass)
     return mass, speed, event.energy_j, mass * speed
+
+
+def _approach(work, speed, mass):
+    # Preserve the reduced mass on undersampled approaches. Faster
+    # measured speeds imply that only part of that mass participates.
+    work_speed = math.sqrt(2 * work / mass)
+    if speed < work_speed:
+        return mass, work_speed
+    return 2 * work / speed**2, speed

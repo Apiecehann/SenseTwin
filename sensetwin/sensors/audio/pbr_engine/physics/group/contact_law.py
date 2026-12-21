@@ -76,7 +76,7 @@ def compile_group_contact_law(plan: CompiledGroupPlan, events, *,
             first.material, second.material, first, second,
             first.bank, second.bank, (impact,),
             pair_contact_radius_m=radius, resolved_geometry=True,
-            scale_bank_pickups=False,
+            scale_bank_pickups=False, shared_motion=True,
         )
         contacts.extend(compiled.contacts)
         transit = max(transit, compiled.acoustic_transit_s)

@@ -31,7 +31,9 @@ def _event_law(state, radius, hardness):
 
 def _base_law(state, radius):
     """Resolve event mass, speed and the initial Hertz law."""
-    m, v = _work_kinematics(state)
+    incident, v = _work_kinematics(state)
+    state.pulse_mass = _pulse_mass(state, incident)
+    m = incident if state.pulse_mass is None else state.pulse_mass
     point_a = state.points_a[state.i]
     kd = _event_damping(state)
     dynamic = (state.mat_a, state.mat_b)
@@ -41,24 +43,32 @@ def _base_law(state, radius):
     return m, v, point_a, kd, dynamic, law
 
 
+def _pulse_mass(state, incident):
+    """Inverse relative acceleration per newton at the point port."""
+    if state.shared_motion or state.ev.measured_load is not None:
+        return None
+    if not any(_panel_port(bank) for bank in state.banks):
+        return None
+    mobility = math.fsum(_inverse_inertia(bank, state.i)
+                         for bank in state.banks)
+    return 1. / (1. / incident + mobility)
+
+
+def _panel_port(bank):
+    return bank.encloses_air and bank.mass_normalized_drives
+
+
+def _inverse_inertia(bank, index):
+    projection = bank.per_event_pickup_gains[index]
+    return float((projection**2 / bank.mass_kg).sum())
+
+
 def _work_kinematics(state):
-    m, v = state.reduced_mass, state.ev.v_impact_m_s
+    m, v, _, _ = state.ev_kin[state.i]
     if state.ev.measured_load is not None:
         # Geometry needs a speed even for a silent, zero-impulse row.
-        return m, max(state.ev.measured_load[0] / m, 1.e-6)
-    return _generated_kinematics(state, m, v)
-
-
-def _generated_kinematics(state, m, v):
-    if state.ev.energy_j is None:
-        return m, v
-    # Normal work includes the work of a drive between sampled frames.
-    # Keep the reduced mass for an undersampled approach. At higher
-    # measured speeds only a fraction of that mass participates.
-    state.work_speed = math.sqrt(2*state.ev.energy_j/m)
-    if v < state.work_speed:
-        return m, state.work_speed
-    return 2*state.ev.energy_j/v**2, v
+        return m, max(v, 1.e-6)
+    return m, v
 
 
 def _event_damping(state):
@@ -135,12 +145,12 @@ def _punch_seat_law(state, dynamic, law, v, m, radius, kd):
 def _body_compliance(state, side, geom, mat, point, tau):
     """The series compliance of one body's struck surface.
 
-    A body whose bank states mass-normalized point drives answers with those
-    drives, because the sum over its modes at the pulse bandwidth is the
-    surface's receptance before any plastic recoil.
+    An independent point port already answers through the pulse inertia.
     """
     drive = state.contact_drives[side]
     if drive is not None:
+        if state.pulse_mass is not None:
+            return 0.
         return _receptance(state.banks[side].frequency_hz, drive[state.i],
                            tau)
     return _surface_compliance(mat, geom, point, tau, state.resolved)
@@ -213,7 +223,9 @@ def _plastic_contact(state, dynamic, law, v, m, kd, radius, hardness,
     restitution = _restitution_from_hc_b(law.diss_hc * v)
     law = law._replace(
         diss_hc=_hc_b_from_restitution(restitution * recoil) / v)
-    _scale_plastic_drive(state, recoil)
+    # Restitution already carries the loss at a reciprocal port.
+    if state.pulse_mass is None:
+        _scale_plastic_drive(state, recoil)
     # Derive post-plastic force and footprint from final constitutive state.
     indentation = (1.25*m*v*v/law.k_hertz)**.4
     force = law.k_hertz*indentation**1.5

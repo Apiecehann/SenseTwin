@@ -80,7 +80,14 @@ def test_box_modal_participation_tracks_strike_point():
     assert all(abs(edge[i]) < abs(center[i]) for i in driven)
     twos = [i for i, label in enumerate(bank.labels) if label == "plate_21"]
     assert any(abs(edge[i]) > 1e-6 and abs(center[i]) < 1e-9 for i in twos)
-    assert plan.contacts[0].law.tau_c_s > plan.contacts[1].law.tau_c_s >= .001
+    # The higher center mobility shortens the Hertz pulse at equal speed.
+    first, second = plan.contacts[:2]
+    inverse = 1. / first.mass_eff_kg + sum(
+        np.sum(b.per_event_pickup_gains**2 / b.mass_kg, axis=1)
+        for b in (plan.body_a, plan.body_b))
+    assert inverse[0] > inverse[1]
+    ratio = first.law.tau_c_s / second.law.tau_c_s
+    assert ratio == pytest.approx((inverse[1] / inverse[0])**.4)
     assert len(np.unique(bank.per_event_pickup_gains, axis=0)) == 4
 
 

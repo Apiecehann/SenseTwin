@@ -30,6 +30,7 @@ class ImpactPlanState:
     pair_contact_radius_m: Any
     resolved_geometry: Any
     pair_damping_scale: Any
+    shared_motion: bool = False
 
 
 def compile_two_body_impact_plan(

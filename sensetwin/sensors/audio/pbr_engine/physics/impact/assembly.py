@@ -34,8 +34,9 @@ def _assemble_contact(state, radius, hardness):
     (cutoff, direct, direct_cutoff, texture, puff, radiators, skin,
      fronts) = radiation
     engaged = _engaged_radius(state, law, m, v, radius)
+    incident = state.ev_kin[state.i][0]
     return CompiledContact(
-        state.ev.time_s, v, m, law, cutoff, direct, texture, puff,
+        state.ev.time_s, v, incident, law, cutoff, direct, texture, puff,
         tuple(radiators), skin, tuple(fronts), state.ev.measured_load,
         state.ev.load_intervals, engaged, _slab_shape(state),
         drive_scale=state.drive_scale,
@@ -45,6 +46,7 @@ def _assemble_contact(state, radius, hardness):
         point_a_m=tuple(state.points_a[state.i]),
         direct_cutoff_hz=direct_cutoff,
         normal=state.ev.normal,
+        pulse_mass_kg=state.pulse_mass,
     )
 
 

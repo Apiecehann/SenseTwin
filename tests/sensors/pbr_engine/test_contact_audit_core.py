@@ -92,7 +92,7 @@ def test_a_plate_contact_states_its_own_receptance():
     assert _surface_compliance(mat, box, (0, 0, 0), 1e6, True) == 0.0
 
 
-def test_the_stated_receptance_softens_the_contact_pulse(monkeypatch):
+def test_modal_inertia_replaces_series_compliance(monkeypatch):
     mat, box, _ = _thin_wood_lid()
     rider = BodyGeometrySpec(mat, "solid_sphere", .02, (.02, .02, .02))
     events = [ImpactEvent(.1, .3)]
@@ -100,8 +100,14 @@ def test_the_stated_receptance_softens_the_contact_pulse(monkeypatch):
     monkeypatch.setattr(pipeline, "plate_contact", lambda compiled: False)
     rigid = compile_two_body_impact_plan(mat, mat, rider, box, events)
     assert not rigid.body_b.mass_normalized_drives
-    assert (scene.contacts[0].law.tau_c_s
-            > rigid.contacts[0].law.tau_c_s)
+    contact, = scene.contacts
+    point = sum(np.sum(b.per_event_pickup_gains[0]**2 / b.mass_kg)
+                for b in (scene.body_a, scene.body_b))
+    inverse = 1. / contact.mass_eff_kg + point
+    assert contact.pulse_mass_kg == pytest.approx(1. / inverse)
+    assert rigid.contacts[0].pulse_mass_kg is None
+    assert contact.law.k_hertz == pytest.approx(rigid.contacts[0].law.k_hertz)
+    assert contact.law.tau_c_s < rigid.contacts[0].law.tau_c_s
 
 def test_across_grain_measurement_spares_longitudinal():
     case = CASES[0]
