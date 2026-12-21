@@ -1,6 +1,7 @@
 """Device-resident acoustic summaries aggregated by canonical shape pair."""
 from __future__ import annotations
 
+import numpy as np
 import warp as wp
 
 from . import newton_contact_accumulator_kernels as kernels
@@ -22,6 +23,7 @@ from . import newton_contact_accumulator_run_drain as run_drain
 from .newton_contact_accumulator_launch import CaptureLaunchMixin
 from .newton_contact_accumulator_points import PointTable
 from .newton_contact_faces import assets
+from .newton_contact_interval import check_mode
 from .newton_contact_pose_track import allocate, endpoints, observe
 
 
@@ -32,7 +34,8 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
                  occupancy_substep_capacity: int = 256,
                  impact_run_capacity: int = 4096, *,
                  capture_substeps: bool = False,
-                 substep_force_capacity: int = 262144):
+                 substep_force_capacity: int = 262144,
+                 tolerate_invalid: bool = False):
         _capacity(pair_capacity, "pair_capacity")
         _capacity(occupancy_substep_capacity, "occupancy_substep_capacity")
         _capacity(impact_run_capacity, "impact_run_capacity")
@@ -43,6 +46,8 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         self.pair_capacity = pair_capacity
         self.impact_run_capacity = impact_run_capacity
         self.capture_substeps = capture_substeps
+        self.tolerate_invalid = tolerate_invalid
+        check_mode(tolerate_invalid, capture_substeps)
         self.substep_force_capacity = substep_force_capacity
         self.occupancy_substep_capacity = occupancy_substep_capacity
         self.mask_words = 8
@@ -54,7 +59,7 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         wp.load_module(module=kernels.__name__, device=self.device)
         wp.load_module(module=staging.__name__, device=self.device)
 
-    def bind(self, model, manager=None):
+    def bind(self, model, manager=None, *, latest=None):
         """Bind shape-to-body and shape-to-world identity maps once."""
         if model.shape_body is None or model.shape_world is None:
             raise RuntimeError("acoustic pair accumulator needs shape maps")
@@ -64,9 +69,11 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         self._faces = assets(model, manager) if self.capture_substeps else None
         self._frames = allocate(self, getattr(model, "body_count", 0))
         self._endpoints = endpoints(self, model)
+        self._points.latest = latest
         self.ready = True
 
     def _allocate(self):
+        self._interval_origin = 0.
         self._drain_arrays = {
             name: wp.zeros(count, dtype=dtype, device=self.device)
             for name, dtype, count in kernels.DRAIN_SPECS}
@@ -155,8 +162,10 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
         views = self._read_buffers()
         count = int(views["substep_count"][0])
         self._checked_occupancy_count(count)
-        duration = float(views["duration_s"][0])
-        clock = duration if time_s is None else float(time_s)
+        forces = self._drain_substeps(count)
+        duration = self._captured_duration(views, forces)
+        clock = (self._interval_origin + duration
+                 if time_s is None else float(time_s))
         summaries = tuple(
             summary(views, i, count) for i in range(self.pair_capacity)
             if int(views["shape0"][i]) >= 0
@@ -170,12 +179,25 @@ class PairAcousticAccumulator(SubstepCaptureMixin, CaptureLaunchMixin):
             tuple(impact_run(views, i, duration / max(count, 1))
                   for i in range(int(views["impact_run_count"][0]))),
             int(views["dropped_impact_runs"][0]),
+            substep_forces=forces,
             **invalid_normal(views),
         )
-        drain = PairAcousticDrain(**{
-            **drain.__dict__, "substep_forces": self._drain_substeps(count)})
-        self.reset()
+        self._advance(clock)
         return drain
+
+    def _advance(self, clock):
+        self.reset()
+        if self.tolerate_invalid:
+            self._interval_origin = clock
+
+    def _captured_duration(self, views, forces):
+        if not self.tolerate_invalid or forces.overflowed:
+            return float(views["duration_s"][0])
+        dt = forces.contact_points["duration_s"]
+        if not np.all((dt > 0) & np.isfinite(dt)):
+            self.reset()
+            raise ValueError("missing interval substep duration")
+        return float(dt.sum())
 
     def _checked_occupancy_count(self, count):
         if count > self.occupancy_substep_capacity:

@@ -15,8 +15,8 @@ from .newton_contact_accumulator_schema import (
 from .newton_contact_accumulator_staging import _find_or_insert
 from . import newton_contact_accumulator_work as work_ops
 from .newton_contact_accumulator_begin import begin_pair_capture
-from .newton_contact_accumulator_points import PointTable, record
-from .newton_contact_inactivity import SolverEvidence, check_invalid
+from .newton_contact_accumulator_points import PointTable, isolate, record
+from .newton_contact_interval import SolverEvidence, admit
 
 
 @wp.kernel(enable_backward=False)
@@ -33,16 +33,20 @@ def accumulate_pair_rows(
     tangent: V3, work: V3, weighted: V3, first_positive_row: I32,
 ):
     i = wp.tid()
+    fault = isolate(
+        table, evidence, i, count[0], shapes_a, shapes_b,
+        points_a, points_b, normals, forces, shape_world,
+        shape_body, body_q, body_qd, post, com)
+    if not admit(
+        fault, overflowed, evidence, i, count[0], normals, forces,
+        shapes_a, shapes_b, shape_world,
+        invalid_count, invalid_row, invalid_world,
+        invalid_shape0, invalid_shape1, invalid_normal,
+    ):
+        return
     world, a, b, p0, p1, normal, force = _canonical_row(
         i, count[0], shapes_a, shapes_b, points_a, points_b, normals,
         forces, shape_body, shape_world, body_q)
-    if a < 0:
-        check_invalid(
-            evidence, i, count[0], normals[i], forces[i],
-            shapes_a, shapes_b, shape_world,
-            invalid_count, invalid_row, invalid_world,
-            invalid_shape0, invalid_shape1, invalid_normal)
-        return
     slot = _find_or_insert(
         world, a, b, capacity, states, out_world, out_shape0, out_shape1)
     if _overflow(slot, overflowed, dropped_rows):
@@ -53,7 +57,8 @@ def accumulate_pair_rows(
         a, b, point, forces[i], shapes_a[i], shape_body, body_q, body_qd, com)
     record(table, i, world, a, b, shape_body, point, normal,
            force, torque, velocity, angular, body_q, post, com,
-           evidence, count[0], normals[i])
+           evidence, count[0], normals[i], a != shapes_a[i],
+           points_a[i], points_b[i])
     impulse, shear, loss, speeds = work_ops.resistance(
         force, torque, normal, velocity, angular, dt)
     wp.atomic_add(out_substep_impulse, slot, impulse)

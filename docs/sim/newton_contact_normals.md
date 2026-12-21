@@ -19,7 +19,9 @@ flowchart TD
     E --> H
     G --> H
     H --> I{Any rejections at interval drain?}
-    I -->|Yes| J[Reject interval and stop capture]
+    I -->|Yes| L{Fault isolation enabled?}
+    L -->|No| J[Reject interval and stop capture]
+    L -->|Yes| M[Keep rejected measurements separate from usable points]
     I -->|No| K[Continue audio validation]
 ```
 
@@ -30,7 +32,7 @@ All of the following must hold together for the current solved substep.
 - The contact has no assigned constraint addresses and no contact constraint refers back to it.
 - Every component of the exported force and torque is finite and exactly zero.
 
-Evaluate each occurrence independently, without a frequency limit or a collision-input trace. Even if every row is omitted, the substep remains in the occupancy denominator. Other invalid normals and failures of unrelated checks still reject the interval.
+Evaluate each occurrence independently, without a frequency limit or a collision-input trace. Even if every row is omitted, the substep remains in the occupancy denominator. The strict path rejects other invalid normals. [Interval capture](README.md#interval-capture) identifies the affected substep and retains the original observation for diagnosis.
 
 ## Investigating a rejection
 

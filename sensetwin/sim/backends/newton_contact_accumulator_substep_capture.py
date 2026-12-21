@@ -43,10 +43,13 @@ class SubstepCaptureMixin:
         self._points = points.allocate(self)
 
     def _seek_substeps(self, time_s, sample_index):
+        if self.tolerate_invalid:
+            self._interval_origin = float(time_s)
         self._substep_start.fill_(float(time_s))
         self._substep_sample.fill_(int(sample_index))
 
     def _reset_substeps(self):
+        self._interval_origin = 0.
         if self._frames is not None:
             self._frames.zero_()
         if self._endpoints is not None:
@@ -100,9 +103,12 @@ class SubstepCaptureMixin:
         arrays = self._substep_staging.drain(
             self._substep_arrays, count, self._substep_order,
             self._drain_arrays["capture_sequence"])
+        arrays = {name: values.copy() for name, values in arrays.items()}
+        if self.tolerate_invalid:
+            ends = self._interval_origin + evidence["duration_s"].cumsum()
+            arrays["substep_time_s"] = ends[arrays["substep_index"]]
         return PairSubstepForces(
-            {name: values.copy() for name, values in arrays.items()},
-            False, int(arrays["sequence"].min()),
+            arrays, False, int(arrays["sequence"].min()),
             int(arrays["sequence"].max()), evidence)
 
     def _close_substeps(self):

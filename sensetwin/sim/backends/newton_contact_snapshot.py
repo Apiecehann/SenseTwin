@@ -9,6 +9,7 @@ from sensetwin.sim.upstream import resolve_symbol
 from . import newton_contact_snapshot_kernels as snapshot_kernels
 from .newton_contact_accumulator import PairAcousticAccumulator
 from .newton_contact_inactivity import solver_evidence
+from .newton_contact_interval import check_mode
 from .newton_contact_snapshot_records import (
     Point, ControlContactSample, ControlBodyPose, ControlContactBatch,
     checked_capture as _checked_capture,
@@ -24,7 +25,9 @@ class LatestContactRecorder:
 
     def __init__(self, manager=None, event=None, summary_capacity=4096,
                  impact_run_capacity=4096, *, capture_substeps=False,
-                 substep_force_capacity=262144):
+                 substep_force_capacity=262144, tolerate_invalid=False):
+        check_mode(tolerate_invalid, capture_substeps)
+        self.tolerate_invalid = tolerate_invalid
         self._manager = manager or resolve_symbol("NewtonManager")[0]
         existing = getattr(self._manager, "automatic_contact_recorder", None)
         if existing is not None:
@@ -70,8 +73,10 @@ class LatestContactRecorder:
             self.device, self.summary_capacity,
             impact_run_capacity=self.impact_run_capacity,
             capture_substeps=self.capture_substeps,
-            substep_force_capacity=self.substep_force_capacity)
-        self._acoustic_accumulator.bind(model, self._manager)
+            substep_force_capacity=self.substep_force_capacity,
+            tolerate_invalid=self.tolerate_invalid)
+        self._acoustic_accumulator.bind(
+            model, self._manager, latest=self._arrays["shape0"])
         from newton import Contacts
         self.solved = Contacts(
             rigid_contact_max=self.capacity, soft_contact_max=0,
@@ -164,7 +169,7 @@ class LatestContactRecorder:
         snapshot_kernels.check_drain_capture(self.device)
         count, sequence, poses, event_q, arrays = self._read_buffers(
             self._manager)
-        if count > self.capacity:
+        if not 0 <= count <= self.capacity:
             raise RuntimeError("contact snapshot exceeds its capacity")
         samples = tuple(
             _sample(arrays, i) for i in range(self.capacity)
@@ -179,8 +184,7 @@ class LatestContactRecorder:
         """Drain this control interval's pair summary outside CUDA Graph."""
         if not self.ready:
             raise RuntimeError("contact snapshot recorder is not ready")
-        summary = self._acoustic_accumulator.read_acoustic_summary(time_s)
-        return summary
+        return self._acoustic_accumulator.read_acoustic_summary(time_s)
 
     def seek_acoustic_clock(self, time_s, sample_index):
         """Anchor the next control interval before its first solver substep."""
@@ -230,13 +234,8 @@ class LatestContactRecorder:
         self._reset_metadata()
         if self._acoustic_accumulator is not None:
             self._acoustic_accumulator.reset()
-        self._reset_arrays()
-
-    def _reset_arrays(self):
-        for name, array in self._arrays.items():
-            array.zero_()
-            if name in ("shape0", "shape1", "body0", "body1"):
-                array.fill_(-1)
+        for name, _, fill in _CONTACT_SPECS:
+            self._arrays[name].fill_(fill)
 
     def close(self):
         self._release_callback()

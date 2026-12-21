@@ -4,16 +4,24 @@ Simulation owns process-level simulation configuration, backend adapters, depend
 
 ## Interval capture
 
-The Stage 0 target keeps Newton's 6 kHz solve unchanged. Warp batches raw solved observations, contact geometry in stable surface coordinates on each side, validity flags and lifecycle evidence for [audio](../sensors/audio/README.md#approved-interval-boundary). Preserve the physical order of substeps even when a batch includes empty steps.
+Interval capture keeps Newton's 6 kHz solve unchanged. Warp batches raw solved observations, contact geometry in stable body coordinates on each side, validity flags and lifecycle evidence for [audio](../sensors/audio/README.md#approved-interval-boundary). Preserve the physical order of substeps even when a batch includes empty steps.
 
 ```mermaid
 flowchart LR
     N[Newton step] --> W[Warp capture]
     F[Matching surface frames] --> W
-    W --> B[Timed raw batch]
+    W --> V{Observation}
+    V -->|Usable| P[Point rows and latest view]
+    V -->|Local fault| Q[Separate fault rows]
+    V -->|Proven inactive| T[Substep clock]
+    P & Q & T --> B[Timed raw batch]
     B --> A[Audio]
     N --> S[Next mechanical state]
 ```
+
+With fault isolation enabled, the bounded point table also holds rejected rows. The interval adapter keeps their original measurements separate from usable contacts and pair summaries. Both sets retain solver order within each substep. A solver row identifies an observation within a solve. Surface tracking across solves uses the canonical shape pair, both local points and the matching input frames. A static side uses world coordinates. Signed distance and the activation margin are separate observations from a verified live MJWarp export. Missing proof leaves the comparison unavailable.
+
+The default recorder retains strict snapshot validation. Fault isolation requires substep capture. Shared clock corruption, unusable common poses and capacity loss still invalidate evidence. Newton's input and output buffers remain read-only throughout capture.
 
 ## Solved contact work
 

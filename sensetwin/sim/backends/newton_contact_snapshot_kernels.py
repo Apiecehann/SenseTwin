@@ -31,12 +31,12 @@ def _contact_world(shape_world: wp.array(dtype=wp.int32), a: int, b: int):
 
 
 @wp.func
-def _active_contact(i: int, count: int, a: int, b: int):
+def _active_contact(i: int, count: int, a: int, b: int, limit: int):
     if i >= count:
         return False
-    if a < 0:
+    if wp.min(a, b) < 0:
         return False
-    return b >= 0
+    return wp.max(a, b) < limit
 
 
 def claim_buffer(recorder):
@@ -87,7 +87,7 @@ def capture_latest_contacts(
         wp.atomic_add(capture_sequence, 0, 1)
     a = shapes_a[i]
     b = shapes_b[i]
-    if not _active_contact(i, count[0], a, b):
+    if not _active_contact(i, count[0], a, b, shape_body.shape[0]):
         out_shape0[i] = -1
         return
     body0 = shape_body[a]
