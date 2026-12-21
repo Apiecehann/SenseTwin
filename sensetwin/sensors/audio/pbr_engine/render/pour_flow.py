@@ -1,6 +1,7 @@
 """Continuous empirical pour powered by an acoustic energy reservoir."""
 
 from cmath import exp
+from dataclasses import replace
 from math import expm1, pi, sqrt
 
 import numpy as np
@@ -56,7 +57,6 @@ class FlowStream(MixingStream):
         self.slow = _Drift(.042)
         self.fast = _Drift(.009)
         self.store = self.mixing = 0.
-        self.budget = 0.
         self.power = 1.
         self.filtered = 0.
 
@@ -65,8 +65,11 @@ class FlowStream(MixingStream):
         require(name == "wall", "pour prior requires wall work")
         self.work += work
         joules = spec.efficiency * work
-        self.budget += joules
         self.tails.append((sample - self.cursor, joules))
+
+    def _report(self):
+        self.audit = replace(self.audit, nominal_j=self.incoming)
+        super()._report()
 
     def _carrier(self, samples):
         require(.02 <= self.column_m <= .15, "unsupported cup column")
@@ -108,9 +111,8 @@ class FlowStream(MixingStream):
         for offset, joules in self.tails:
             deposits[offset] += joules
         self.tails.clear()
+        self.incoming = float(np.sum(deposits))
         pressure = np.empty(samples)
         for i, carrier in enumerate(self._carrier(samples)):
             pressure[i] = self._release(float(deposits[i]), carrier)
-        self.emitted += float(pressure @ pressure) * ENERGY
-        require(self.emitted <= self.work, "pour exceeds available work")
         return pressure

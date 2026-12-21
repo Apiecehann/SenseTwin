@@ -6,14 +6,12 @@ from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
 from ..kernels.modes import (
     band_filter, current_listener, project_source,
-    statistical_power_sum,
 )
-from scipy.signal import butter
+from scipy.signal import butter, sosfilt
 from ..kernels.fluid import liquid_entry
 from ...physics.modal.plate import plate_work_fraction
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
-from scipy.signal import sosfilt
 
 from .basin import FluidBasinMixin
 
@@ -57,12 +55,9 @@ def _fluid_buffers(power_w, aux_power_w, flow_mod, bubble_rate_hz,
 
 def _droplet_arrays(droplet_events, n: int) -> tuple:
     """Time-sorted droplet channels as owning arrays, null when none."""
-    valid = [
-        (float(d[0]), float(d[1]), float(d[2]))
-        for d in droplet_events
-        if math.isfinite(d[0]) and math.isfinite(d[1])
-        and math.isfinite(d[2]) and 0.0 <= float(d[0]) < n/float(SR)
-    ]
+    if not np.isfinite(droplet_events).all():
+        raise ValueError("Non-finite droplet")
+    valid = [row for row in droplet_events if 0 <= row[0] < n / SR]
     if not valid:
         return None, None, None, 0
     # Stable-sort by event time so earlier unsorted entries never block or
@@ -120,7 +115,7 @@ class FluidMixin(FluidBasinMixin):
 
     @staticmethod
     def _porous_breath(pressure, band, seed):
-        """One diffuse vent packet. Each pressure sample feeds acoustic energy, not phase."""
+        """Diffuse vent packet powered by the supplied pressure."""
         lo, hi = band
         if not 0 < lo < min(hi, .48*SR):
             return np.zeros_like(pressure)
@@ -133,10 +128,12 @@ class FluidMixin(FluidBasinMixin):
         tick = max(1, round(SR/width))
         ticks = np.arange(0, len(pressure)+tick, tick)
         rates = rng.uniform(lo+width/4, hi-width/4, len(ticks))
-        omega = (2*math.pi/SR)*np.interp(np.arange(len(pressure)), ticks, rates)
-        coupling = np.sqrt(-np.expm1(-2*math.pi*width/SR))*np.cos(phase+np.cumsum(omega))
+        hz = np.interp(np.arange(len(pressure)), ticks, rates)
+        omega = (2*math.pi/SR)*hz
+        release = np.sqrt(-np.expm1(-2*math.pi*width/SR))
+        coupling = release*np.cos(phase+np.cumsum(omega))
         # Radiate through one real pressure port. Unradiated energy carries
-        # forward, so short gated bursts retain their work at every random phase.
+        # forward, so each random phase preserves the supplied work.
         out = np.empty_like(pressure)
         energy = 0.
         for i, p in enumerate(pressure):
@@ -151,15 +148,9 @@ class FluidMixin(FluidBasinMixin):
             return np.zeros(obs.n_samples)
         if not liquid.surface_tension_n_m:
             liquid = resolve_si_material("water")
-        imp_j = np.zeros(obs.n_samples, dtype=np.float64)
-        clip_end = min(obs.duration_s, obs.n_samples / float(SR))
-        for event in events:
-            if not (0.0 <= event.time_s < clip_end) or event.energy_j <= 0.0:
-                continue
-            at = min(obs.n_samples - 1, int(round(event.time_s * SR)))
-            imp_j[at] += float(event.energy_j)
-        impulses = np.sqrt(SR * imp_j)
-        radius = math.sqrt(liquid.surface_tension_n_m/(liquid.density_kg_m3*9.81))
+        impulses = _entry_drive(obs, events)
+        tension = liquid.surface_tension_n_m
+        radius = math.sqrt(tension/(liquid.density_kg_m3*9.81))
         return liquid_entry(
             impulses, radius, liquid.density_kg_m3, obs.viscosity_cst, SR)
 
@@ -167,81 +158,112 @@ class FluidMixin(FluidBasinMixin):
     def _fluid_wall_coupling(obs):
         if not obs.contact_kd or not obs.support_dims_m:
             return 1.
-        wall = resolve_si_material(obs.receiver_body_material or obs.secondary_material)
-        return plate_work_fraction(wall,obs.vessel_floor_thickness_m,obs.contact_kd)
+        name = obs.receiver_body_material or obs.secondary_material
+        wall = resolve_si_material(name)
+        return plate_work_fraction(
+            wall, obs.vessel_floor_thickness_m, obs.contact_kd)
 
     def _mix_fluid_discrete_events(
             self, obs: CausalSceneObservation, out: np.ndarray,
             *, spatial: bool | None = None) -> np.ndarray | None:
-        """Mix discrete water slaps, vessel wall/basin hits, and table set-downs onto a fluid buffer."""
+        """Add vessel contacts and return spatial water sources."""
         if spatial is None:
             spatial = current_listener() is not None
-        discrete = np.zeros_like(out) if spatial else None
-        if not obs.events:
-            return discrete
-        slap_evs = [e for e in obs.events if e.event_role == "water_slap"]
-        wall_evs = [e for e in obs.events if e.event_role in ("wall_graze", "basin_hit")]
-        bottom = [e for e in obs.events if e.event_role == "submerged_floor"]
-        set_evs = [e for e in obs.events if e.event_role not in ("water_slap", "wall_graze", "basin_hit", "submerged_floor")]
-        if slap_evs:
-            liquid = resolve_si_material(obs.primary_material)
-            if obs.source_body_material:
-                tool = resolve_si_material(obs.source_body_material)
-                if tool.category != "liquid" and tool.poisson < 0.499:
-                    longitudinal = tool.youngs_pa * (1.0 - tool.poisson) / ((1.0 + tool.poisson) * (1.0 - 2.0 * tool.poisson))
-                else:
-                    longitudinal = tool.bulk_modulus_pa
-                z_tool = math.sqrt(tool.density_kg_m3 * longitudinal)
-                z_liquid = math.sqrt(liquid.density_kg_m3 * liquid.bulk_modulus_pa)
-                transmission = 4.0 * z_tool * z_liquid / ((z_tool + z_liquid) ** 2)
-                slap_evs = [replace(e, energy_j=e.energy_j * transmission) for e in slap_evs]
-            if obs.fluid_submode == "stir":
-                # Small wetted spoon tip entrains only a capillary pocket.
-                slap_evs = [replace(e, energy_j=.08*e.energy_j) for e in slap_evs]
-            water = self._water_entry(obs, slap_evs, liquid)
-            if spatial:
-                water = project_source(
-                    water, obs, "liquid", "basin",
-                    event=slap_evs[0]
-                    if slap_evs[0].position_m is not None else None)
-            if spatial:
-                discrete += water
-            else:
-                out += water
-            if obs.fluid_submode == "surface_slap":
-                # Rapid displacement across the blade produces a short
-                # broadband pulse, with duration set by the wet contact span.
-                rng = np.random.default_rng(obs.seed)
-                for event in slap_evs:
-                    at = round(event.time_s*SR)
-                    length = max(1, round(.028*SR))
-                    pulse = band_filter(rng.standard_normal(length), (800., 4500.), SR)
-                    pulse *= np.exp(-4*np.arange(length)/length)
-                    gain = math.sqrt(
-                        event.energy_j*SR*AIR_IMPEDANCE*.024/(4*math.pi))
-                    end = min(len(out), at+length)
-                    if 0 <= at < end:
-                        front = gain*pulse[:end-at]/max(
-                            np.linalg.norm(pulse), 1e-15)
-                        if spatial:
-                            front = project_source(
-                                front, obs, "liquid", "basin",
-                                event=event
-                                if event.position_m is not None else None)
-                        if spatial:
-                            discrete[at:end] += front
-                        else:
-                            out[at:end] += front
-        if bottom:
-            impact = self._container_contact(obs, bottom, "wall")
-            # Water loading damps the ringing basin and transmits primarily
-            # the first low-frequency flexural pulse through its wall.
-            out += .48*sosfilt(butter(2, 1200., fs=SR, output="sos"), impact)
-        if wall_evs:
-            wall = self._container_contact(obs, wall_evs, "wall")
-            if obs.fluid_submode == "wall_stir":
-                wall = .14*sosfilt(butter(2, 580., fs=SR, output="sos"), wall)
-            out += wall
-        if set_evs:
-            out += self._container_contact(obs, set_evs, "table")
-        return discrete
+        slaps = [e for e in obs.events if e.event_role == "water_slap"]
+        _solids(self, obs, out)
+        water = _water(self, obs, slaps)
+        if spatial:
+            return water
+        out += water
+        return None
+
+
+def _entry_drive(obs, events):
+    imp_j = np.zeros(obs.n_samples)
+    for event in events:
+        at = math.ceil(event.time_s * SR)
+        if 0 <= at < obs.n_samples:
+            imp_j[at] += event.energy_j
+    return np.sqrt(SR * imp_j)
+
+
+def _transmission(name, liquid):
+    tool = resolve_si_material(name)
+    modulus = tool.bulk_modulus_pa
+    nu = tool.poisson
+    if tool.category != "liquid" and nu < .499:
+        modulus = tool.youngs_pa * (1-nu) / ((1+nu) * (1-2*nu))
+    z_tool = math.sqrt(tool.density_kg_m3 * modulus)
+    z_water = math.sqrt(liquid.density_kg_m3 * liquid.bulk_modulus_pa)
+    return 4 * z_tool * z_water / (z_tool + z_water)**2
+
+
+def _water(mix, obs, events):
+    if not events:
+        return np.zeros(obs.n_samples)
+    liquid = resolve_si_material(obs.primary_material)
+    fraction = _wet_fraction(obs, liquid)
+    wet = [replace(e, energy_j=e.energy_j*fraction) for e in events]
+    return _splash(mix, obs, wet, liquid)
+
+
+def _wet_fraction(obs, liquid):
+    fraction = .08 if obs.fluid_submode == "stir" else 1.
+    if obs.source_body_material:
+        fraction *= _transmission(obs.source_body_material, liquid)
+    return fraction
+
+
+def _project(pressure, obs, event):
+    origin = event if event.position_m is not None else None
+    return project_source(pressure, obs, "liquid", "basin", event=origin)
+
+
+def _splash(mix, obs, events, liquid):
+    fraction = .024 * (obs.fluid_submode == "surface_slap")
+    entry = [replace(e, energy_j=e.energy_j*(1-fraction)) for e in events]
+    water = _project(mix._water_entry(obs, entry, liquid), obs, events[0])
+    if fraction:
+        rng = np.random.default_rng(obs.seed)
+        for event in events:
+            water += _blade_front(obs, event, rng, fraction)
+    return water
+
+
+def _blade_front(obs, event, rng, fraction):
+    at = math.ceil(event.time_s*SR)
+    length = round(.028*SR)
+    pulse = band_filter(rng.standard_normal(length), (800., 4500.), SR)
+    pulse *= np.exp(-4*np.arange(length)/length)
+    gain = math.sqrt(event.energy_j*SR*AIR_IMPEDANCE*fraction/(4*math.pi))
+    end = min(obs.n_samples, at+length)
+    front = np.zeros(obs.n_samples)
+    if 0 <= at < end:
+        front[at:end] = gain*pulse[:end-at]/np.linalg.norm(pulse)
+    return _project(front, obs, event)
+
+
+def _wall(mix, obs, events):
+    wall = mix._container_contact(obs, events, "wall")
+    if obs.fluid_submode == "wall_stir":
+        wall = .14*sosfilt(butter(2, 580., fs=SR, output="sos"), wall)
+    return wall
+
+
+def _solids(mix, obs, out):
+    sides = ("wall_graze", "basin_hit")
+    wet = sides + ("submerged_floor", "water_slap")
+    wall = [e for e in obs.events if e.event_role in sides]
+    bottom = [e for e in obs.events if e.event_role == "submerged_floor"]
+    table = [e for e in obs.events if e.event_role not in wet]
+    if bottom:
+        impact = mix._container_contact(obs, bottom, "wall")
+        out += .48*sosfilt(butter(2, 1200., fs=SR, output="sos"), impact)
+    _other_hits(mix, obs, out, wall, table)
+
+
+def _other_hits(mix, obs, out, wall, table):
+    if wall:
+        out += _wall(mix, obs, wall)
+    if table:
+        out += mix._container_contact(obs, table, "table")

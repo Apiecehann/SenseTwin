@@ -11,6 +11,7 @@ from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.observation import CausalSceneObservation
 from ...material.si.catalog import resolve_si_material
 from ..kernels.fluid import (
+    _valid_input,
     air_column_noise,
     entrained_bubbles,
     surface_bubbles,
@@ -92,10 +93,20 @@ def _fluid_scales(obs):
     )
 
 
+def _power(values, zero):
+    if not len(values):
+        return zero
+    power = np.asarray(values, dtype=float)
+    if power.shape != zero.shape:
+        raise ValueError("Expected sample-aligned fluid power")
+    _valid_input(power, "power")
+    return power
+
+
 def _basin_run(obs, s):
     zero = np.zeros(obs.n_samples)
-    power = obs.power_w_48k if len(obs.power_w_48k) else zero
-    aux = obs.aux_power_w_48k if len(obs.aux_power_w_48k) else zero
+    power = _power(obs.power_w_48k, zero)
+    aux = _power(obs.aux_power_w_48k, zero)
     return _BasinRun(
         obs=obs,
         s=s,
@@ -104,46 +115,57 @@ def _basin_run(obs, s):
         zero=zero,
         power=power,
         aux=aux,
-        drops=list(obs.droplet_events),
     )
 
 
 def _basin_cavities(run):
-    """Blank the bubble rate at discrete events, then spawn two populations."""
+    """Reserve discrete event intervals before sampling the two bands."""
     obs = run.obs
-    rate = np.clip(obs.bubble_rate_48k, 0.0, 420.0)
-    run.rate = rate
+    _valid_input(obs.bubble_rate_48k, "bubble rate")
+    rate = np.minimum(obs.bubble_rate_48k, 420.)
+    run.rate = rate if len(rate) else run.zero
     if len(rate):
-        for event in obs.events:
-            at = max(0, round(event.time_s * SR))
-            rate[at:at + round(0.045 * SR)] = 0.0
-        rate *= 1.0 if run.jet else 0.035
+        _mask_events(obs, rate)
+        _populate(run, rate)
+
+
+def _mask_events(obs, rate):
+    if len(rate) != obs.n_samples:
+        raise ValueError("Expected sample-aligned bubble rate")
+    for event in obs.events:
+        at = max(0, math.ceil(event.time_s * SR))
+        rate[at:at + round(0.045 * SR)] = 0.0
+
+
+def _populate(run, rate):
+    obs = run.obs
+    rate *= 1.0 if run.jet else 0.035
+    run.drops += entrained_bubbles(
+        rate,
+        run.power,
+        run.s.lo,
+        run.s.hi,
+        run.s.exponent,
+        0.19,
+        obs.seed ^ 0x29,
+        SR,
+        run.s.rho,
+        run.s.visc,
+    )
+    if run.jet:
+        fast = 2 * run.s.mobility
         run.drops += entrained_bubbles(
-            rate,
+            rate * fast ** 2,
             run.power,
-            run.s.lo,
-            run.s.hi,
+            0.46 * run.s.lo,
+            0.44 * run.s.hi,
             run.s.exponent,
-            0.19,
-            obs.seed ^ 0x29,
+            0.10 * fast ** 2,
+            obs.seed ^ 0x39,
             SR,
             run.s.rho,
             run.s.visc,
         )
-        if run.jet:
-            fast = 2 * run.s.mobility
-            run.drops += entrained_bubbles(
-                rate * fast ** 2,
-                run.power,
-                0.46 * run.s.lo,
-                0.44 * run.s.hi,
-                run.s.exponent,
-                0.10 * fast ** 2,
-                obs.seed ^ 0x39,
-                SR,
-                run.s.rho,
-                run.s.visc,
-            )
 
 
 def _basin_wall(mix, run):
@@ -172,8 +194,11 @@ def _basin_wall(mix, run):
 def _basin_native(mix, run):
     """The native basin voice: power, bubble band and cup coupling."""
     obs, s = run.obs, run.s
+    power, shear = run.zero, 0.
+    if run.jet:
+        power, shear = run.power, mix.shear_source * .52
     return mix._call_fluid_c(
-        power_w=run.power if run.jet else run.zero,
+        power_w=power,
         aux_power_w=run.zero,
         flow_mod=obs.flow_mod_48k,
         bubble_rate_hz=run.zero,
@@ -183,7 +208,7 @@ def _basin_native(mix, run):
         exp_r=s.exponent,
         rise_f=s.rise,
         visc_cst=s.visc,
-        shear_g=mix.shear_source * 0.52 if run.jet else 0.0,
+        shear_g=shear,
         bub_g=mix.bubble_source,
         cup_h_m=obs.vessel_height_m,
         cup_r_m=obs.vessel_radius_m,
@@ -200,23 +225,27 @@ def _basin_spray(run):
     obs, s = run.obs, run.s
     out = run.zero.copy()
     fast = 2 * run.s.mobility
-    milky_jet = run.jet and s.liquid.name == "milk_liquid"
+    if not run.jet:
+        return out
+    milky_jet = s.liquid.name == "milk_liquid"
     if milky_jet:
-        glugs = run.zero
-        if len(run.rate):
-            glugs = surface_bubbles(
-                run.power,
-                run.rate,
-                s.capillary * 1.25,
-                s.rho,
-                s.visc,
-                obs.seed + 7,
-                SR,
-            )
+        glugs = surface_bubbles(
+            run.power,
+            run.rate,
+            s.capillary * 1.25,
+            s.rho,
+            s.visc,
+            obs.seed + 7,
+            SR,
+        )
         out += 2.6 * run.scale * glugs
-    if run.jet:
-        spray = band_filter(run.noise, (0.16 * run.cutoff, run.cutoff), SR)
-        out += run.scale * np.sqrt(run.power) * spray * fast ** 2
+    spray = band_filter(run.noise, (0.16 * run.cutoff, run.cutoff), SR)
+    out += run.scale * np.sqrt(run.power) * spray * fast ** 2
+    return _column(run, out)
+
+
+def _column(run, out):
+    obs = run.obs
     if obs.fluid_submode == "fill" and len(obs.fill_fraction_48k):
         resonant = air_column_noise(
             run.noise * np.sqrt(run.power),

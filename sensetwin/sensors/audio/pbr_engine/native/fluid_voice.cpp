@@ -126,7 +126,9 @@ void FluidVoice::schedule_drops(const FluidInputs &inputs) {
                                       std::isfinite(position),
                                       position < inputs.n_samples});
         if (!inside) continue;
-        drop_at_.push_back(static_cast<int>(position));
+        // Undo one ulp of error in an exact sample -> seconds round trip.
+        const double at = std::ceil(std::nextafter(position, 0.0));
+        drop_at_.push_back(static_cast<int>(at));
         drop_radius_.push_back(inputs.drop_radii_m[k]);
         drop_amp_.push_back(inputs.drop_amps[k]);
     }

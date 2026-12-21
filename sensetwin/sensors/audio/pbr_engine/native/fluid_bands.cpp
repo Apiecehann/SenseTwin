@@ -132,8 +132,7 @@ double FluidVoice::cup_band(double bubble, double shear, int i) {
 
 double FluidVoice::mix_bands(double shear, double slosh, double bubble,
                              double cup, double drops) {
-    const double sample = shear + slosh + bubble + cup + drops;
-    return std::isfinite(sample) ? sample : 0.0;
+    return shear + slosh + bubble + cup + drops;
 }
 
 }  // namespace pbr

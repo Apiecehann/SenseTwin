@@ -1,4 +1,4 @@
-"""A01 empirical estimates retain the existing replay and energy gates."""
+"""A01 empirical replay and causal source diagnostics."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -49,6 +49,9 @@ def test_floor_replay():
     assert rate * dt == pytest.approx(VOLUME)
     assert speed == 1.5
     assert 0 < work <= .5 * .001 * VOLUME * speed**2
+    assert blocks[0].audit.work_j == blocks[0].audit.radiated_j == 0.
+    assert blocks[1].audit.work_j > 0.
+    assert blocks[1].audit.start == blocks[0].audit.stop == 67
     audio = replay_liquid(payload, digest, 400)
     np.testing.assert_array_equal(
         audio, np.vstack([b.pressure_pa for b in blocks]),

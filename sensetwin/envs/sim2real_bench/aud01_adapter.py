@@ -15,7 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.render.particle_sources import (
     require, vector,
 )
 from sensetwin.sensors.audio.pbr_engine.render.particle_stream import (
-    ParticleStream,
+    ParticleStream, Radiation,
 )
 from sensetwin.sensors.audio.pbr_engine.render.pour_flow import (
     FLOW, FlowStream,
@@ -24,7 +24,7 @@ from sensetwin.sensors.audio.pbr_engine.render.pour_stream import (
     LEGACY, PRIOR, MixingStream, PourStream,
 )
 from sensetwin.sensors.audio.pbr_engine.render.pour_jet import (
-    JET, JetStream,
+    ARCHIVED_JET, JET, JetAudit, JetStream,
 )
 
 from .aud01_archive import Model, pack, unpack
@@ -35,8 +35,9 @@ from .collector_audio_scene import MIC
 
 def _stream(model):
     args = model.references, model.target, model.seed
-    if model.validation == JET:
-        return JetStream(model.seed, .031, .110)
+    if model.validation in (JET, ARCHIVED_JET):
+        archived = model.validation == ARCHIVED_JET
+        return JetStream(model.seed, .031, .110, archived=archived)
     if model.validation == FLOW:
         return FlowStream(*args, column_m=_column(0.))
     return _archived(model, args)
@@ -70,6 +71,7 @@ class LiquidCalibration:
 class Block:
     start_sample: int
     pressure_pa: np.ndarray
+    audit: JetAudit | Radiation
 
 
 def _independent(model):
@@ -146,7 +148,7 @@ class Renderer:
             self.taps, [1.], pressure, zi=self.memory,
         )
         require(np.isfinite(audio).all(), "invalid microphone pressure")
-        return Block(start, audio[:, None])
+        return Block(start, audio[:, None], self.stream.audit)
 
     def _pressure(self, window, start, count):
         if isinstance(self.stream, JetStream):

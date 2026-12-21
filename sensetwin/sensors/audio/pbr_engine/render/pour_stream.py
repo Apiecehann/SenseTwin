@@ -31,6 +31,17 @@ class PourStream(ParticleStream):
         super().__init__(references, target, seed)
         self.column_m = column_m
         self.work = self.emitted = 0.
+        self.budget = 0.
+
+    def render(self, samples, groups):
+        pressure, events = super().render(samples, groups)
+        require(np.isfinite(pressure).all(), "invalid pour pressure")
+        self.emitted += self.audit.radiated_j
+        self._report()
+        return pressure, events
+
+    def _report(self):
+        self.budget += self.audit.nominal_j
 
     def _bubble(self, median):
         # Inverse effective radius in mm, empirical broad size spread.
@@ -64,19 +75,6 @@ class PourStream(ParticleStream):
         events.append(Event(sample, name, hz, joules))
         gain = self.rng.choice((-1., 1.)) * sqrt(joules / ENERGY)
         self.tails.append((sample - self.cursor, gain * packet))
-
-    def _mix(self, samples):
-        pressure = np.zeros(samples)
-        tails = []
-        for offset, packet in self.tails:
-            count = max(0, min(samples - offset, len(packet)))
-            pressure[offset:offset + count] += packet[:count]
-            if count < len(packet):
-                tails.append((max(0, offset - samples), packet[count:]))
-        self.tails = tails
-        self.emitted += float(pressure @ pressure) * ENERGY
-        require(self.emitted <= self.work, "pour exceeds available work")
-        return pressure
 
 
 def _band(hz, center, width):

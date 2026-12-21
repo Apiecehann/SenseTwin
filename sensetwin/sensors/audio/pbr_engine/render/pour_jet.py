@@ -1,5 +1,6 @@
 """Empirical jet entrainment and open cup pressure at one metre."""
 
+from dataclasses import dataclass
 from math import exp, expm1, isfinite, pi, sqrt
 
 import numpy as np
@@ -9,14 +10,50 @@ from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
 from .particle_sources import require
 from .pour_flow import _Band
 from .pour_stream import ENERGY, _tone
+from .pressure_budget import radiated_energy
 
-JET = "empirical-a01-pour-v5-pending-calibration"
+ARCHIVED_JET = "empirical-a01-pour-v5-pending-calibration"
+JET = "empirical-a01-pour-v6-pending-calibration"
 WATER_IMPEDANCE = 998 * 1480
 TRANSMISSION = 2 * AIR_IMPEDANCE / (WATER_IMPEDANCE + AIR_IMPEDANCE)
 YIELD = 1e-6
 MIX_SAMPLES = .081 * SR
 LEAK = exp(-1 / MIX_SAMPLES)
+SHEAR_SAMPLES = .006 * SR
+MIXING_YIELD = .15 * YIELD
 TAIL = SR // 15
+
+
+@dataclass(frozen=True)
+class JetAudit:
+    """Source quantities over an elapsed block, before propagation."""
+
+    start: int
+    stop: int
+    arrival_work_j: float
+    work_j: float
+    opening_j: float
+    closing_j: float
+    dissipated_j: float | None
+    radiated_j: float
+    individual_j: float
+    nominal_j: float
+    exceeds_yield: bool
+
+    @property
+    def residual_j(self):
+        if self.dissipated_j is None:
+            return None
+        change = self.closing_j - self.opening_j
+        return self.work_j - change - self.dissipated_j - self.individual_j
+
+    @property
+    def balanced(self):
+        if self.dissipated_j is None:
+            return None
+        tolerance = 1.e-12 * (self.opening_j + self.work_j)
+        losses = self.dissipated_j, self.individual_j, self.radiated_j
+        return min(losses) >= 0 and abs(self.residual_j) <= tolerance
 
 
 def _bubble(rng, radius_mm):
@@ -51,7 +88,7 @@ def _cluster(rng, radius, column):
 class JetStream:
     """One completed arrival interval may fund only subsequent samples."""
 
-    def __init__(self, seed, radius_m, height_m):
+    def __init__(self, seed, radius_m, height_m, *, archived=False):
         require(.005 <= radius_m <= .5, "invalid jet vessel radius")
         require(.01 <= height_m <= 1., "invalid jet vessel height")
         self.radius = radius_m
@@ -68,6 +105,11 @@ class JetStream:
         self.mixing = self.flow = self.momentum = 0.
         self.shear_energy = 0.
         self.tails = np.zeros(TAIL)
+        self.packet_energy = np.zeros(TAIL)
+        self.archived = archived
+        self.incoming = 0.
+        self.opening = 0.
+        self.audit = None
 
     def _fill(self, volume):
         self.depth = min(self.height, 1e-6 * volume / (pi * self.radius**2))
@@ -79,15 +121,17 @@ class JetStream:
         require(isfinite(dt) and dt > 0, "invalid jet interval")
         require(all(map(isfinite, data)), "nonfinite jet evidence")
         require(min(data) >= 0, "negative jet evidence")
+        momentum = inlet_ml_s * speed_m_s
+        require(isfinite(momentum), "jet momentum overflow")
+        require(isfinite(self.work + work_j), "jet work overflow")
         self._fill(volume_ml)
         alpha = -expm1(-dt / .033)
         self.flow += alpha * (inlet_ml_s - self.flow)
-        momentum = inlet_ml_s * speed_m_s
         self.momentum += alpha * (momentum - self.momentum)
         self.work += work_j
         self.budget += YIELD * work_j
-        # Leave headroom for coherent addition and turbulent radiation.
-        self.mixing += .15 * YIELD * work_j
+        self.incoming += work_j
+        self.mixing += MIXING_YIELD * work_j
 
     def _capture(self, speed):
         # Local interface deformation allows pockets in a thin film.
@@ -96,7 +140,8 @@ class JetStream:
         median = min(limit, 1.45 + .55 * jet_mm)
         radius = min(limit, median * self.rng.lognormal(0., .35))
         packet = _cluster(self.rng, radius, self.column_hz)
-        fraction = min(.82, .085 * self.rng.lognormal(0., 1.36))
+        rate = .085 * self.rng.lognormal(0., 1.36)
+        fraction = min(.82, rate) if self.archived else -expm1(-rate)
         released = self.mixing * fraction
         self.mixing -= released
         self.clusters += 1
@@ -106,15 +151,45 @@ class JetStream:
     def _surface(self, value, hz):
         air = self.mouth.step(value, self.column_hz)
         shear = self.surface.step(value, hz)
-        self.shear_energy += (self.mixing - self.shear_energy) / (.006 * SR)
-        power = self.shear_energy / (MIX_SAMPLES * ENERGY)
-        return sqrt(power) * .145 * (shear + .6 * air)
+        self.shear_energy += (self.mixing - self.shear_energy) / SHEAR_SAMPLES
+        if self.archived:
+            power = self.shear_energy / (MIX_SAMPLES * ENERGY)
+            return sqrt(power) * .145 * (shear + .6 * air), 0.
+        ratio = .145 * (shear + .6 * air)
+        released = (1 - LEAK) * self.shear_energy
+        loss = released / (1 + ratio**2)
+        return ratio * sqrt(loss / ENERGY), loss
+
+    def _stored(self):
+        # A one-pole average z of the mixing energy M releases b*z,
+        # carrying b*(N-1)*z into the next sample, where b=1-LEAK.
+        surface = (1 - LEAK) * (SHEAR_SAMPLES - 1) * self.shear_energy
+        return self.mixing + surface + float(self.packet_energy.sum())
+
+    def _report(self, pressure, loss, packets, surface):
+        emitted = radiated_energy(pressure)
+        individual = float(packets[:len(pressure)].sum())
+        individual += radiated_energy(surface)
+        self.emitted += emitted
+        self.audit = JetAudit(
+            self.cursor, self.cursor + len(pressure), self.incoming,
+            MIXING_YIELD * self.incoming, self.opening, self._stored(),
+            None if self.archived else loss, emitted, individual,
+            YIELD * self.incoming,
+            self.emitted > self.budget,
+        )
+        self.opening = self.audit.closing_j
+        self.incoming = 0.
 
     def render(self, count):
         require(count > 0, "empty jet interval")
+        loss = 0.
         speed = self.momentum / max(1e-12, self.flow)
         output = np.zeros(count + len(self.tails))
         output[:len(self.tails)] = self.tails
+        packets = np.zeros_like(output)
+        packets[:TAIL] = self.packet_energy
+        surface = np.empty(count)
         hz = 2200 + 2600 * speed / (1 + speed)
         # Integrate the entrainment hazard on the audio clock.
         rate = 149 * self.flow / (self.flow + 4) * speed / (speed + .5)
@@ -123,13 +198,15 @@ class JetStream:
             if self.hazard <= 0:
                 packet = self._capture(speed)
                 output[i:i + len(packet)] += packet
+                packets[i:i + len(packet)] += ENERGY * packet**2
                 self.hazard += self.rng.exponential()
-            output[i] += self._surface(float(noise), hz)
+            surface[i], dissipated = self._surface(float(noise), hz)
+            loss += dissipated
             self.mixing *= LEAK
         self.tails = output[count:].copy()
-        pressure = output[:count]
-        # Fixed allowance and nonnegative debits bound every prefix.
-        self.emitted += ENERGY * float(pressure @ pressure)
-        require(self.emitted <= self.budget, "jet exceeds acoustic yield")
+        self.packet_energy = packets[count:].copy()
+        pressure = output[:count] + surface
+        require(np.isfinite(pressure).all(), "invalid jet pressure")
+        self._report(pressure, loss, packets, surface)
         self.cursor += count
         return pressure
