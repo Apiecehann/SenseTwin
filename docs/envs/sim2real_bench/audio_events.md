@@ -88,7 +88,33 @@ Under positive contact, activity is the maximum of the pair-relative tangential 
 
 The shared state machine owns activity diagnostics. Authored activity may amplify an existing motion score. It supplies no energy to contact synthesis.
 
-The detector preserves the original time, position and energy of each accepted impact. The impact latch suppresses duplicate impacts while friction may continue through the same substep. Send both kinds of evidence to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
+The latch suppresses duplicate impacts while friction may continue through the same substep. With only simulation-step data, the observer estimates compression work from current normal force, the elapsed sampling interval and a linear stop from the approach speed. A first sample with no measured interval has no work estimate and contributes zero drive. Archived driver events retain their supplied energy. Send both kinds of evidence to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
+
+## A04 solved contact drive
+
+```mermaid
+flowchart LR
+  S[Completed solver substep] --> M[Local anchors and boundary velocities]
+  S --> I[Normal impulse and closing trajectory]
+  I --> L[Shared latch at solver cadence]
+  L --> H[One Hertz strike per accepted onset]
+  M --> F[Seeded roughness of each contacting shape]
+  S --> W[Signed point work]
+  W --> F
+  F --> R[Equivalent two-body response]
+  H --> R
+  R --> P[Pressure and causal Mel]
+  W --> A[Independent work report]
+  S --> A
+```
+
+When A04 has version 3 solver evidence, the solver clock replaces the coarser drive for both configured pairs. The original observer remains available for independent verification. Each completed substep supplies a single pair sample. The latch admits the first compressing load and estimates its incident compression work by integrating the positive closing portion of the linear pre-to-post velocity against the measured impulse. A valid positive gap delays onset by its traversal time. A gap that cannot close within the step contributes no impact. Compression work includes recoverable strain energy and cannot establish the dissipated loss.
+
+Each loaded point traces opposing tangential motion on the two local surfaces. The varying part of its unit-mean contact profile drives the response in proportion to the square root of dissipated power. A stationary path has no texture variation. Spatial phase depends on the seed, world, collider and local position across control frames and contact gaps. The blade uses stainless steel and the patty uses a hardwood proxy for beech. Both plates use ceramic. The effective contact curvature uses the blade bevel or patty foot radius. The radiation geometry remains an equivalent solid with a fixed support and a fixed voice anchor. The model cannot resolve pure spin texture without translational slip, detailed blade modes or the actual plate mounting.
+
+Each solved strike combines its direct and modal responses at the reference distance. Bench then applies one compact free-field path from that strike's measured position. Sliding uses one cached response from the first active contact of each pair to the fixed receiver. Both paths account for travel time before microphone features are computed. Legacy archives retain their original listener model, whose modal phase alone does not guarantee a delayed onset.
+
+Verified replay independently resolves the signed work of the observed task pairs from raw forces, couples and midpoint velocities in world zero. The report separates this work from the strike estimates and time-integrated squared microphone pressure. A fault marks the evidence incomplete. These measurements do not establish acoustic energy over all directions.
 
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 

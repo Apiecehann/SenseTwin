@@ -39,6 +39,7 @@ def _header(env, preview):
     cfg = getattr(runtime, "cfg", None)
     return dict(
         version=2, mic=name, listener=MIC, solver_clock=True,
+        solver_drive=True,
         cumulative=getattr(cfg, "capture_substeps", False),
         sample_rate=SR, mel_shape=preview.session.mel.patch.shape,
         mass_kg=meta.mass_kg, material=meta.material,

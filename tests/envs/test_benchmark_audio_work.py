@@ -130,7 +130,7 @@ def test_driver_preserves_overlapping_work_and_impact(tmp_path):
         work, = json.loads(driver["friction_json"].item())
         assert hit["time"] == work["time_s"] == 0.01
         assert hit["position_m"] == work["position_m"] == [1, 2, 3]
-        assert hit["energy"] == pytest.approx(0.0018 * 5 * 1.15)
+        assert hit["energy"] == pytest.approx(.5 * 5 * .01 * 1)
         assert work["rolling_work_j"] == pytest.approx(0.32)
         assert driver["duration_s"].item() == 11.5
 

@@ -75,9 +75,8 @@ class ContactImpactDetector:
         self.reset()
 
     def reset(self) -> None:
-        """Discard all episode-local pair state and force baselines."""
+        """Discard all episode-local pair state and sampling clocks."""
         self._states: dict[str, _PairState] = {}
-        self._previous_forces: dict[str, float] = {}
         self._last_times: dict[str, float] = {}
 
     def observe(self, sample: ContactPairSample) -> ContactImpact | None:
@@ -107,7 +106,6 @@ class ContactImpactDetector:
         ):
             self._latch(state, sample)
         self._states[sample.pair_id] = state
-        self._previous_forces[sample.pair_id] = 0.0
         self._last_times[sample.pair_id] = sample.time_s
         if state.phase == "LATCHED":
             return None
@@ -116,13 +114,12 @@ class ContactImpactDetector:
     def _continue(
         self, state: _PairState, sample: ContactPairSample
     ) -> ContactImpact | None:
-        previous_force = self._previous_forces[sample.pair_id]
-        self._previous_forces[sample.pair_id] = sample.force_n
+        dt = sample.time_s - self._last_times[sample.pair_id]
         self._last_times[sample.pair_id] = sample.time_s
         peak = self._advance(state, sample)
         if peak is None:
             return None
-        return self._emit_or_none(sample, previous_force, peak)
+        return self._emit_or_none(sample, dt, peak)
 
     def _advance(
         self, state: _PairState, sample: ContactPairSample
@@ -200,16 +197,13 @@ class ContactImpactDetector:
     def _emit_or_none(
         self,
         sample: ContactPairSample,
-        previous_force: float,
+        dt: float,
         peak: float,
     ) -> ContactImpact | None:
         if peak < self.thresholds.hit_closing_m_s:
             return None
-        force_delta = max(0.0, sample.force_n - previous_force)
-        energy = min(
-            0.08,
-            max(0.002, 0.0018 * force_delta * (0.15 + peak)),
-        )
+        # Without solved boundary velocities, estimate a linear stop.
+        energy = 0.5 * sample.force_n * dt * peak
         return ContactImpact(
             time_s=sample.time_s,
             energy_j=energy,

@@ -1,6 +1,6 @@
 """Store observer inputs and repeat strike detection from a fresh state."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from types import SimpleNamespace
 
@@ -71,6 +71,7 @@ def fresh_observer(meta):
     observer = ContactAudioObserver(manager, ())
     observer.specs = meta.specs
     observer.strict = True
+    observer.legacy = not getattr(meta, "solver_drive", False)
     return observer
 
 
@@ -79,7 +80,14 @@ def reconstruct(observer, batch):
         observer.pre_step = motion
         observer.observe(time_s, contacts, 0)
     strikes, _ = observer.drain()
-    actual = json.loads(json.dumps([asdict(row) for row in strikes]))
-    if actual != batch.impacts:
-        raise ValueError("Bench strike replay mismatch")
+    if observer.legacy:
+        strikes = [replace(row, energy_j=saved["energy_j"])
+                   for row, saved in zip(strikes, batch.impacts, strict=True)]
+    _verify(strikes, batch.impacts)
     return strikes
+
+
+def _verify(strikes, expected):
+    actual = json.loads(json.dumps([asdict(row) for row in strikes]))
+    if actual != expected:
+        raise ValueError("Bench strike replay mismatch")

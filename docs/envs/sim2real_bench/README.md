@@ -193,6 +193,8 @@ After settling, only a complete solver interval can advance the microphone. Miss
 
 ### A04 replay
 
+The [A04 solved contact drive](audio_events.md#a04-solved-contact-drive) uses solver-local motion for preview, collection and verified replay. The Bench archive retains the simulation-step observer independently of the rendered solver drive. Earlier recordings preserve their supplied event energies and pair-level playback. Spatial verification is unavailable without the local surface evidence. Fault rows remain in the archive and make the signed work report incomplete.
+
 See the [A04 penetration diagnostic](penetration.md) for the opt-in blade contact check.
 
 The pair accumulator can restart its counter on every drain. Bench checks the incoming counter and pair rows before binding new archives to the continuous solver clock. Verified solver rows retain their original sequence throughout capture and replay.

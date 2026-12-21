@@ -107,7 +107,7 @@ def test_approach_emits_once_then_shared_motion_is_silent():
     assert events[0].time_s == DT
     assert events[0].pair_id == PAIR
     assert events[0].closing_speed_m_s == 0.3
-    assert events[0].energy_j == pytest.approx(0.00405)
+    assert events[0].energy_j == pytest.approx(0.5 * 5 * DT * .3)
     assert events[0].kind == "contact_impact"
     assert events[0].source == "contact"
 
@@ -266,19 +266,19 @@ def test_activity_uses_only_current_occupied_force_and_slip(item, expected):
     assert detector.activity(item) == expected
 
 
-def test_energy_mapping_keeps_positive_delta_and_clamps():
+def test_compression_work_has_no_minimum_or_maximum():
     detector = ContactImpactDetector()
     samples = [
         sample(0.0, pair_id="low"),
         sample(0.0, pair_id="high"),
         sample(DT, pair_id="low", closing=0.3),
         sample(DT, pair_id="high", closing=0.3),
-        sample(2 * DT, pair_id="low", force=1.0, occupied=True),
+        sample(2 * DT, pair_id="low", force=0.01, occupied=True),
         sample(2 * DT, pair_id="high", force=100.0, occupied=True),
     ]
     events = collect(detector, samples)
-    assert events[0].energy_j == 0.002
-    assert events[1].energy_j == 0.08
+    assert events[0].energy_j == pytest.approx(.5 * .01 * DT * .3)
+    assert events[1].energy_j == pytest.approx(.5 * 100 * DT * .3)
 
 
 def test_constants_match_approved_contract():

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Iterable
 
 from .audio_contact_samples import ContactAudioObserver
-from .audio_work import append_work
+from .audio_solver import drive
 
 
 class ContactAudioLifecycle:
@@ -73,10 +73,10 @@ class ContactAudioLifecycle:
         if observer is None or forces is None:
             return
         dt = self.cfg.sim.dt / self.cfg.sim.physics.num_substeps
-        append_work(observer, self._episodes, forces.arrays, dt)
+        points = getattr(forces, "contact_points", None)
+        drive(observer, self._episodes, forces.arrays, dt, points or {})
         report = getattr(self, '_rigid_report', None)
         if report is not None:
-            points = getattr(forces, 'contact_points', None)
             self._rigid_report = report.capture(points, report.samples)
 
     def prepare_automatic_contacts(self) -> None:

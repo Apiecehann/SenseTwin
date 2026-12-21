@@ -24,9 +24,13 @@ from sensetwin.sensors.audio.pbr_engine.evidence.friction_validation import (
 from sensetwin.sensors.audio.pbr_engine.physics import (
     radiation_moving_geometry_warp as radiation,
 )
-from sensetwin.sensors.audio.pbr_engine.render import spatial
 
+from .audio_solver import specimen
+from .collector_audio_strike import render_strikes
 from .collector_audio_scene import CENTER, MIC, _scene
+from .collector_audio_surface import (
+    convolve, excitation, kernel, measured, response,
+)
 
 
 class _BenchLibrary(PBRAcousticLibrary):
@@ -41,14 +45,41 @@ class _BenchLibrary(PBRAcousticLibrary):
 class _BenchRenderer(PBRPhysicalRenderer):
     """Mix the archived realization with the PBR material-pair seed."""
 
+    surface_kernel = None
+
+    def render_stream_window(self, obs):
+        if self.surface_kernel is not None:
+            return convolve(obs, self.surface_kernel), {}
+        result = super().render_stream_window(obs)
+        self.surface_kernel = getattr(obs, "_bench_kernel", None)
+        return result
+
+    def _render_spatial_window(self, obs):
+        if getattr(obs, "_solved_strikes", False):
+            return render_strikes(obs, super()._render_spatial_window)
+        return super()._render_spatial_window(obs)
+
     def _principled_slide(
         self, obs, plan, speed, power, seed, normal_share=None,
         signed_speed=None,
     ):
+        if hasattr(obs, "_bench_excitation"):
+            return self._surface(obs, plan)
         return super()._principled_slide(
             obs, plan, speed, power, seed ^ obs.seed, normal_share,
             signed_speed,
         )
+
+    def _surface(self, obs, plan):
+        from sensetwin.sensors.audio.pbr_engine.render.listener import (
+            current_listener,
+        )
+
+        if hasattr(obs, "_stream_core_count") and current_listener():
+            # Each Bench session owns one mechanism and one fixed listener.
+            obs._bench_kernel = kernel(obs, plan)
+            return convolve(obs, obs._bench_kernel)
+        return response(obs, plan, obs._bench_excitation)
 
 
 def _library_path():
@@ -90,7 +121,7 @@ def _work(row):
 def _render(renderer, obs):
     resolve_observation_contact(obs)
     with radiation.native_batch_scope(renderer.native_batch):
-        channels, details = spatial.render_spatial_48k(renderer, obs)
+        channels, details = renderer._render_spatial_window(obs)
     return channels[0], details
 
 
@@ -104,6 +135,13 @@ def _voices(impacts, friction):
 
 
 def _add_work(voices, row):
+    if measured(row):
+        voices[row.pair_id, "surface"].append(row)
+        return
+    _aggregate_work(voices, row)
+
+
+def _aggregate_work(voices, row):
     for name, work in zip(("slip", "rolling", "spin"), _work(row)):
         if work:
             voices[row.pair_id, name].append(row)
@@ -134,6 +172,12 @@ def _rolling(obs, kind, speed):
 
 
 def _motion(kind, row, radius):
+    if kind == "surface":
+        return _work(row).sum(), row.slip_speed_m_s
+    return _legacy_motion(kind, row, radius)
+
+
+def _legacy_motion(kind, row, radius):
     if kind == "slip":
         return row.friction_work_j, row.slip_speed_m_s
     if kind == "rolling":
@@ -141,17 +185,27 @@ def _motion(kind, row, radius):
     return row.spin_work_j, radius * row.spin_speed_rad_s
 
 
-def _voice(meta, duration, seed, key, rows, *, center=None):
+def _voice(meta, duration, seed, key, rows, *, center=None, batch=None):
     pair, kind = key
     # Stable independent textures even if a different pair becomes silent.
     label = f"{seed}/{kind}/{pair}".encode()
     local = int.from_bytes(blake2s(label, digest_size=4).digest(), "little")
     point = tuple(rows[0].position_m) if center is None else center
-    obs = _scene(meta, duration, local, pair, point)
+    solved = measured(rows[0])
+    meta = specimen(pair) if solved else meta
+    obs = _scene(meta, duration, local, pair, point, solved=solved)
+    obs._solved_strikes = solved and kind == "impact"
+    return _populate(obs, batch, kind, rows)
+
+
+def _populate(obs, batch, kind, rows):
     if kind == "impact":
         obs.events = list(map(strike, rows))
         return obs, 0.0
-    return obs, _drive(obs, rows, kind)
+    work = _drive(obs, rows, kind)
+    if kind == "surface":
+        obs._bench_excitation = excitation(batch, obs, rows, _interval)
+    return obs, work
 
 
 def render_contacts(meta, duration, seed, impacts, friction):
@@ -160,11 +214,12 @@ def render_contacts(meta, duration, seed, impacts, friction):
     impact = np.zeros(round(duration * SR), dtype=np.float32)
     texture = np.zeros_like(impact)
     voices = _voices(impacts, friction)
-    totals = dict(slip=0., rolling=0., spin=0.)
+    totals = sum(map(_work, friction), np.zeros(3))
     records = []
     for key, rows in sorted(voices.items()):
         pair, kind = key
-        obs, work = _voice(meta, duration, seed, key, rows)
+        obs, work = _voice(meta, duration, seed, key, rows,
+                           batch=renderer.native_batch)
         audio, info = _render(renderer, obs)
         records.append(dict(
             pair_id=pair, mechanism=kind, work_j=work, seed=obs.seed,
@@ -174,16 +229,16 @@ def render_contacts(meta, duration, seed, impacts, friction):
             impact += audio
         else:
             texture += audio
-            totals[kind] += work
     details = dict(
         stem_method="independent pair and mechanism pressure sum",
         macro_grain="unit envelope (no surface scan)",
         engine="PBRPhysicalRenderer", seed=seed, sample_rate=SR,
-        microphone_m=MIC, slip_work_j=totals["slip"],
-        rolling_work_j=totals["rolling"], spin_work_j=totals["spin"],
-        rendered_work_j=sum(totals.values()), events_count=len(impacts),
+        microphone_m=MIC, slip_work_j=totals[0],
+        rolling_work_j=totals[1], spin_work_j=totals[2],
+        surface_evidence=any(map(measured, friction)),
+        rendered_work_j=sum(totals), events_count=len(impacts),
         geometry="equivalent bodies fixed at first active contact per voice",
-        spin_model="tangential travel at equivalent outer radius",
+        spin_model="local slip where measured, equivalent radius otherwise",
         voices=records,
     )
     return impact + texture, impact, texture, details

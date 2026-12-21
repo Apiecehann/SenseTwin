@@ -50,6 +50,7 @@ class ContactAudioObserver:
         self.activities = np.zeros(self.num_envs, dtype=np.float64)
         self.pre_step: tuple[np.ndarray, np.ndarray] | None = None
         self.history = ApproachHistory()
+        self.solved = {}
         self._baseline_times: dict[int, float] = {}
 
     def reset(self, env_ids: Iterable[int] | None = None) -> None:
@@ -67,6 +68,7 @@ class ContactAudioObserver:
         self.friction[world].clear()
         self.activities[world] = 0.0
         self.history.reset(int(world))
+        self.solved.pop(world, None)
         self._baseline_times.pop(world, None)
 
     def capture_pre_step(self) -> None:

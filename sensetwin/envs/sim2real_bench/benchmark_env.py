@@ -72,7 +72,8 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
     def _configure_automatic_contacts(self, automatic_cfg):
         from .strict_audio import needs_fill
 
-        fill = needs_fill(getattr(self.cfg, "benchmark_task", None))
+        task = getattr(self.cfg, "benchmark_task", None)
+        fill = needs_fill(task)
         work = getattr(self.cfg, "benchmark_contact_work", False)
         if not any((fill, work, automatic_cfg is not None)):
             return None
@@ -86,17 +87,20 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
             self.cfg.sim.physics = configure(physics)
         # Register before build_benchmark_scene fires PHYSICS_READY.
         recorder = self._recorder(LatestContactRecorder, automatic_cfg,
-                                  fill, work)
+                                  fill, work, task)
         self._automatic_contact_recorder = recorder
         return recorder
 
     @staticmethod
-    def _recorder(factory, automatic_cfg, fill, work):
+    def _recorder(factory, automatic_cfg, fill, work, task=None):
         if fill:
             return factory(capture_substeps=True)
         from ..automatic_contact_cfg import recorder_options
-        return factory(**recorder_options(
-            automatic_cfg, work=work, capacity=16384))
+        from .aud04_assets import TASK_ID
+        options = recorder_options(automatic_cfg, work=work, capacity=16384)
+        if work and getattr(task, "task_id", None) == TASK_ID:
+            options["tolerate_invalid"] = True
+        return factory(**options)
 
     def _start_automatic_contacts(self, automatic_cfg, recorder) -> None:
         if recorder is None:

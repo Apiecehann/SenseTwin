@@ -38,7 +38,7 @@ def test_first_valid_fast_positive_contact_emits_immediately():
     )
     assert event is not None
     assert event.time_s == 0.0
-    assert event.energy_j == pytest.approx(0.00405)
+    assert event.energy_j == 0  # no elapsed interval
     assert event.pair_id == PAIR
     assert event.closing_speed_m_s == 0.3
     held_spike = sample(
@@ -61,7 +61,7 @@ def test_first_valid_weak_positive_contact_emits_immediately():
     event = detector.observe(first_contact)
     assert event is not None
     assert event.time_s == 0.0
-    assert event.energy_j == pytest.approx(0.002)
+    assert event.energy_j == 0
     assert event.pair_id == PAIR
     assert event.closing_speed_m_s == 0.3
     assert detector.activity(first_contact) == 0.0

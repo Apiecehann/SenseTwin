@@ -21,6 +21,7 @@ class ContactWork:
     slip_speed_m_s: float
     rolling_speed_rad_s: float
     spin_speed_rad_s: float
+    surfaces: tuple = ()
 
 
 def append_work(observer, episodes, arrays, dt):

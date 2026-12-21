@@ -1,6 +1,6 @@
 """Publish the current solved Bench interval to the preview microphone."""
 
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -10,9 +10,10 @@ from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.audio.online_pbr import CausalMel, SR
 from sensetwin.sensors.audio.pbr_engine.render.session import RenderSession
 
-from .audio_work import append_work
+from .audio_solver import drive
 from .collector_audio_pbr import (
     MIC, _BenchLibrary, _BenchRenderer, _library_path, _voice, _voices,
+    measured,
 )
 
 TAIL = SR // 2
@@ -69,8 +70,10 @@ class _PairSession(RenderSession):
         self.tail[-count:] = 0
         if rows:
             duration = (count + TAIL) / SR
-            obs, _ = _voice(meta, duration, 42 + self.position, key, rows,
-                            center=self.center)
+            seed = 42 if measured(rows[0]) else 42 + self.position
+            obs, _ = _voice(
+                meta, duration, seed, key, rows, center=self.center,
+                batch=self.renderer.native_batch)
             signal += self.render_core(
                 obs, self.position, core_count=count)[0]
         self.position += count
@@ -161,12 +164,14 @@ class PreviewAudio:
         trial = self.session.trial()
         pressure, patch = trial.render(
             env.task.audio_meta, batch.start, batch.duration_s,
-            batch.impacts, work[0])
+            work.events[0], work.friction[0])
         staged = copy(self.sensor)
         staged._data = copy(self.sensor._data)
         staged.publish_pressure_features(patch)
         self._record(pressure, staged)
-        for world, rows in work.items():
+        observer.solved = work.solved
+        observer.events[0] = work.events[0]
+        for world, rows in work.friction.items():
             observer.friction[world].extend(rows)
         self.evidence.commit(cursor)
         self.sensor._data.mel_patch = staged._data.mel_patch
@@ -190,9 +195,11 @@ class PreviewAudio:
 
 def _work(observer, batch, header):
     work = {world: [] for world in observer.friction}
-    staged = SimpleNamespace(specs=observer.specs, friction=work)
+    staged = SimpleNamespace(specs=observer.specs, friction=work,
+                             events={0: list(batch.impacts)},
+                             solved=deepcopy(observer.solved))
     context = SimpleNamespace(time_s=batch.start)
     episodes = [SimpleNamespace(context=context)] * len(work)
-    append_work(staged, episodes, batch.arrays,
-                batch.duration_s / header["substeps"])
-    return work
+    drive(staged, episodes, batch.arrays,
+          batch.duration_s / header["substeps"], batch.contact_points)
+    return staged

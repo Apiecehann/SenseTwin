@@ -48,7 +48,10 @@ def _specimen(meta, center, mug):
     return _body(center, (side,) * 3, "solid_block", meta.mass_kg, stock.name)
 
 
-def _support(center, pair):
+def _support(center, pair, solved):
+    if solved:
+        return _body(center, (.175, .175, .005), "flat_table",
+                     .115, "ceramic")
     if pair == "mug_rack":
         # Acoustic proxy for the post, using the product's authored inertia.
         dims = (0.377, 0.021, 0.021)
@@ -59,10 +62,10 @@ def _support(center, pair):
     return _body(center, dims, "flat_table", mass, stock.name)
 
 
-def _scene(meta, duration, seed, pair="", center=CENTER):
+def _scene(meta, duration, seed, pair="", center=CENTER, *, solved=False):
     mug = pair in ("mug_table", "mug_rack")
     body = _specimen(meta, center, mug)
-    surface = _support(center, pair)
+    surface = _support(center, pair, solved)
     surface["kinematic"] = True
     dims = body["dims_m"]
     support = surface["dims_m"]
@@ -72,6 +75,7 @@ def _scene(meta, duration, seed, pair="", center=CENTER):
         primary_material=body["material"],
         secondary_material=surface["material"],
         mass_kg=meta.mass_kg, target_mass_kg=surface["mass_kg"],
+        reduced_contact_radius_m=getattr(meta, "radius_m", None),
         char_length_m=max(dims), rolling_radius_m=radius,
         support_length_m=max(support), specimen_dims_m=dims,
         support_dims_m=support, primary_geometry_basis="config",
