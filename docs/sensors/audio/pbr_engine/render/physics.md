@@ -166,7 +166,7 @@ flowchart LR
     GROUP --> MODAL["legacy complete-clip modal sum"]
     PAIR --> LEDGER["object/modal-group energy ledger"]
     EVENT --> DIRECT["legacy direct radiation once"]
-    MODAL --> BUDGET["legacy pressure budget"]
+    MODAL --> BUDGET["Legacy signed sum and pressure diagnostics"]
     DIRECT --> BUDGET
     LEDGER --> PRESSURE["pose-aware modal pressure"]
     PRESSURE --> MIC["microphone pure readout"]
@@ -216,19 +216,21 @@ The automatic pairwise path accounts for energy at each independent radiating mo
 P_{\mathrm{rad},o}=\sum_m R_{\mathrm{rad},om}v_{om}^2.
 \]
 
-Cumulative radiated and loss energies are integrals of their respective powers. The two sides of a bilateral contact record opposite signed work, so the pair transfers work without creating a second allowance. Contacts sharing one compiled group share one owner ledger, and a shared bench has one ledger. Structural branches read that owner's vibration energy rather than opening additional work budgets. The `friction_direct` opt-in is rejected because it has no calibrated pressure-per-force coefficient or audited owner/work allocation. Impact direct radiation remains a separate existing physical model included in the event-cluster allowance; it does not make friction-direct energy supported.
+Integrate radiative and material loss power separately. A bilateral contact applies opposite forces. Its two work contributions depend on the respective displacements and can have different magnitudes or the same sign. Contacts sharing one group share one owner ledger. A shared bench has one ledger. The uncalibrated direct friction branch is unsupported.
 
 Automatic friction may decompose a shared frozen bank into per-source forced modal states \(u\), evaluate source-specific pose/readout gains, and sum the resulting pressures coherently. The energy audit still aggregates \(u\) by stable bank identity using the frozen radiation resistance and damping. If pose-dependent far-field resistance is introduced later, the ledger must model branch-specific resistance and cross-terms rather than silently reusing the frozen-resistance audit.
 
 ### Physical direct impact radiation
 
-Measured impacts compile direct radiation from projected-body impedance and contact force. Modal radiation \(M_o\) is reserved first. Each owner's physical cap is the sum of its measured event energies, \(C_o=\sum_j E_{o,j}\), and its coherent direct self-energy \(D_o\) must satisfy
+Prescribed loads drive modal motion and direct pressure without a modal reservation. For a compact direct source the full-space emission over the observed samples is
 
 \[
-M_o+D_o\le C_o.
+D=\frac{4\pi}{Z_0 f_s}\sum_n p_{1m}[n]^2.
 \]
 
-Direct output is the compiled physical model's result, not a waveform calibrated to a fixed fraction of event energy. The ratio \(\eta_o=(M_o+D_o)/C_o\) is diagnostic only: it neither drives direct-pressure synthesis nor defines an impact funding target. Overlapping direct pulses for one owner are summed before self-energy is measured, so coherent double counting cannot hide inside the cap. Cross-owner interference remains in listener pressure but is not charged to either owner. The renderer rejects a ledger whose reserved-plus-direct energy exceeds the cap; the benchmark additionally requires at least one owner with \(D_o>64\epsilon C_o\), where \(\epsilon\) is float64 machine epsilon. This rejects effectively non-radiating events while allowing physically low efficiency and finite-duration or coherent-overlap attenuation. Reports keep only scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, without event histories. Zero-impact scenes are not applicable to this radiation gate.
+A prescribed event owns its direct emission separately. Generated events share a check only within the same collision pool. Overlapping direct contributions to one owner in that pool sum before squaring. The microphone still hears the signed sum across all sources. The [benchmark](README.md#sonic-collide-setup-and-full-render-benchmark) evaluates direct emission separately from the mechanical solution.
+
+The compatibility owner summary includes direct emission on both sides of its balance. This records the emitted energy but provides no independent measurement of work into the direct source. Use the signed modal work and the direct emission report separately when assessing transfer.
 
 At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
 
@@ -258,7 +260,7 @@ Forced impacts use an absent seating track as the unit-seating sentinel; an expl
 
 The native forced bank is the production authority for forced-ZOH validation and coefficients. CPU coefficient generation is an explicit accelerator/reference path, and Warp consumes those coefficients without an implicit host synchronization. CPU and native reject non-finite modal inputs, forcing and initial state; derived angular frequency, damping, resistance and every generated coefficient must also be finite. Warp checks every supplied coefficient plus forcing and initial state without a host readback, and reports device-side validation failures at its existing synchronized consumption boundary (`to_host`), leaving channel launch asynchronous and transfer-free.
 
-Direct impact energy is debited per owner. Within an overlap cluster, waveforms belonging to one owner are summed coherently before their full-space energy is measured. Different owners keep separate self-energy debits; their cross-owner interference is retained in microphone pressure but is not assigned to either ledger. Collision clusters merge overlapping forcing and direct-event spans, then compare each owner's positive modal-work and direct-energy use with the shared event allowance. Signed work may decrease an owner's balance, but opposite owner signs do not cancel the cluster's allowance use.
+For a generated collision, sum the positive part of each owner's net signed modal work attributable to that collision and add its direct self-energy. Reject a total above the collision supply. A prescribed pulse can influence the trajectory on which a generated strike does work, but its work stays outside the generated allowance.
 
 Microphone pressure remains the direct modal superposition at each true microphone pose. It does not feed back into the ledger, receive listener credit or invoke a budget-only one-metre reference render. Both reference and listener readouts preserve physical pressure. The [render contract](README.md#automatic-pairwise-modal-energy-ledger) owns the boundary, and the [physics contract](../physics/README.md#modal-group-energy-ownership) owns bank ownership and radiation resistance.
 
@@ -307,22 +309,22 @@ c_{\mathrm{tex},i}=c_{\mathrm{pair},i}
 \eta_{\mathrm{tex},i}=\frac{4\pi c_{\mathrm{tex},i}^2}{Z_0},
 \]
 
-where \(Z_0=\mathrm{AIR\_IMPEDANCE}=\rho_0c_0\). Thus the pair's acoustic allowance is \(A_{p,i}=\eta_{\mathrm{tex},i}W_{a,i}\), with \(W_{a,i}\) the measured chunk work. The efficiency is derived from the compiled texture-branch pressure output; it is not an independently chosen constant.
+where \(Z_0=\rho_0c_0\). The expected radiation for an active fragment with measured work \(W\) is \(\eta_{\mathrm{tex},i} W\).
 
-The renderer forms statistical texture pressure from that calibration and measured power, applies the causal activity/release gate, then projects it to the actual microphone PCM samples. For \(M\) microphone channels, their committed full-space energy is
+For one realization, integrate only the owned source samples of each fragment at one metre. Filter context contributes to the waveform and has already been counted in its own interval.
 
 \[
-E_{\mathrm{PCM},i}=\frac{4\pi}{Z_0f_sM}
-\sum_{k=1}^{M}\sum_n p_{i,k}[n]^2.
+R_{\mathrm{tex},i}=\frac{4\pi}{Z_0f_s}
+\sum_n p_{1m,i}[n]^2.
 \]
 
-If this energy exceeds the pair's remaining allowance \(A_{p,i}-R_{\mathrm{tex},i}\), the renderer scales the chunk by \(\sqrt{(A_{p,i}-R_{\mathrm{tex},i})/E_{\mathrm{PCM},i}}\) before committing it and records the capped energy. Consequently \(R_{\mathrm{tex},i}\le A_{p,i}\), including release-held samples, and the unradiated remainder is \(\max(0,W_{a,i}-R_{\mathrm{tex},i})\). The cap uses actual projected PCM energy rather than treating source-domain pressure calibration as proof of radiation.
+At each fragment prefix, check that the emitted energy fits the captured work over that prefix within numerical tolerance. Exceeding the plan's expected yield alone is possible for an individual realization. Receiver projections and their channel-averaged squared pressures are separate diagnostics.
 
 ### Statistical friction ledger and activity
 
-For each stable pair/segment, the statistical path retains scalar captured work \(W_c\), measured-work allowance \(W_a\), PCM-radiated texture work \(R_t\) and unradiated work. The acoustic and texture allowance is the plan-derived \(A_p=\eta_{\mathrm{tex}}W_a\) above, and actual texture work is capped by that allowance. This accounting is independent of the impact allowance and does not share an automatic modal-owner budget. No per-sample work or travel array is retained.
+For each stable pair and segment, accumulate active captured work, full measured work, expected radiation and realized emission. The mechanical loss and balance residual are unknown for a statistical pressure source. A difference between measured work and emitted energy cannot distinguish unmodeled storage from dissipation.
 
-The causal activity gate turns on when sampled power, tangential-force magnitude, normal load and slip simultaneously exceed their thresholds. Release occurs when any falls below half threshold or power/force vanishes, subject to a bounded 20 ms hold. A window is active when its applied friction evidence is active; active-window PCM contributes to the active RMS/peak and exact digital-silence ratio. Contiguous active windows form one run. The benchmark's level and continuity limits are recorded in the [render contract](README.md#statistical-friction-energy-and-activity).
+The statistical activity mask requires positive traction magnitude and sufficient sampled power, normal load and slip. Inactive rows add no held samples. The [render contract](README.md#statistical-friction-energy-and-activity) covers active-window diagnostics and the separate treatment of mechanical friction.
 
 ## Rigid contact pulse
 

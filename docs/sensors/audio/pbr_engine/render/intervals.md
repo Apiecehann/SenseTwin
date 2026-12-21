@@ -1,6 +1,6 @@
 # Contact interval synthesis
 
-Stage 0 specifies the target [render boundary](README.md#interval-execution) for high-frequency vibration driven by Newton observations. Existing pressure budgets, prefix admission trials and rigid work reports remain separate. This design alone makes no claim of production coverage.
+This document defines the target [render boundary](README.md#interval-execution) for high-frequency vibration driven by Newton observations. The [session balance and debug comparison](../../README.md#session-balance-and-debug-comparison) apply to strict point sessions. The acceptance gates below describe the evidence required for each path.
 
 ## Advancing an observation
 
@@ -24,6 +24,12 @@ Process intervals in physical time in C++ with oneTBB. Parallel work must preser
 Reconstruct a causal drive for each completed substep. Preserve the measured linear and angular impulse about a common reference, including the free couple exactly once. Preserve available temporal moments within the interval. A reconstructed event replaces the corresponding raw drive. Surface roughness follows the relative path in material coordinates. Load modulates the linear graph even in sustained contact.
 
 Advance linear modes with the exact recurrence over each held interval. For an explicit nonlinear mechanism, eliminate the linear modal response into contact space. Solve for incremental translation and rotation at each six-degree-of-freedom contact with a discrete gradient that accounts for the change in stored energy. Recover modal motion from the same solved increments. Refine locally for integration accuracy or convergence, preserving the parent interval's time, impulse and moments. Never accept a failed iterate or count discarded trials. The audit has no role in refinement.
+
+### Implementation scope
+
+The automatic renderer reconstructs a scalar envelope over each measured substep at the captured point. It conserves the interval wrench impulse including its moment about a common reference. Capture supplies endpoint motion and aggregate load. An independent within-step first moment of force is unavailable. Matching impulse alone cannot establish agreement with a finer force history.
+
+Ordinary contact links couple distinct eligible banks through normal motion. Their storage follows the carried extension and current tangent stiffness. The [explicit patch solver](point-patch.md) accepts nonlinear controls separately. An ordinary measured observation does not automatically select this law. [Native execution](README.md#interval-execution) covers reconstruction and mechanical evolution. Evidence recovery, graph construction, projections, readout and reporting still involve Python.
 
 ## Independent energy audit
 

@@ -4,7 +4,7 @@ The audio tier turns contact evidence into listener pressure and causal Log-Mel 
 
 ## Approved interval boundary
 
-Stage 0 specifies a new evidence format for [interval synthesis](pbr_engine/README.md#interval-synthesis). The current capture and replay contracts below continue to apply to their existing paths.
+The strict point session consumes [ordered contact intervals](pbr_engine/README.md#interval-synthesis) in live and replay observations. Other adapters below retain their own evidence contracts.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
     H --> O[Pressure and causal observation]
     A --> D[Versioned recording]
     H -.-> Q[Independent audit]
-    C -.->|Optional rigid comparison| Q
+    C -.->|Timing and provenance| Q
 ```
 
 At each observation, consume the elapsed [simulation batches](../../sim/README.md#interval-capture) in time order, including quiet steps. Preserve the original measurements, geometry, validity and lifecycle separately from any predicted motion. Give [core](pbr_engine/core/README.md#interval-evidence) the same evidence on replay. Keep the observation clock independent of batch size, and advance each elapsed interval once across drains and retries.
@@ -60,6 +60,22 @@ flowchart LR
 
 Live and replay friction use the first audio sample of the observation window as their common origin. Measurements keep their fractional timing relative to that sample, so a measurement between ticks can first affect the next tick.
 
+### Session balance and debug comparison
+
+`strict_session.py` accumulates the [vibration balance](pbr_engine/render/intervals.md#independent-energy-audit) from rest across committed intervals. The report separates signed normal and friction work, parameter work, contact loss and storage, modal loss and storage, radiation, residual and numerical tolerance. It counts the interaction between a contact spring and its banks once, inside the system. It continues through separation and free decay. Multiple microphones share the same report.
+
+`transfer_audit.py` owns an optional debug comparison, disabled by default and independent of the [rigid work report](#rigid-work-diagnostics). Supply independent mechanical evidence for an isolated interaction. Match world, pair, capture, elapsed samples, frame, sign convention and energy boundary. Account for external work, the change in recoverable storage and uncertainty when estimating the upper bound on mechanical energy transferred. Only a proven excess of signed vibration input including parameter work can fail an explicit check after commit. Missing, mixed, ambiguous, predicted or faulty evidence leaves the comparison unavailable.
+
+```mermaid
+flowchart LR
+    S[Committed interval] --> V[Signed vibration input]
+    E[Independent mechanical evidence] --> M{Comparable interval}
+    S --> M
+    M -->|No| U[Unavailable]
+    M -->|Yes| B[Mechanical upper bound]
+    B & V --> D[Explicit debug check]
+```
+
 ### Rigid work diagnostics
 
 General collection, Sim-26 and replay select the same read-only report independently of evidence recording. The [engine](pbr_engine/README.md#load-provenance) receives identical synthesis inputs at every level.
@@ -75,7 +91,7 @@ flowchart LR
     D --> R[Pair totals or substep report]
 ```
 
-- `off` is the production default. Skip diagnostic reductions, balance tracking and detail transfers. Shared Newton capture and work needed for generated sounds remain.
+- `off` skips rigid work reductions and trace storage. Capture and the vibration ledger remain active.
 - `summary` accumulates signed normal, friction and net rigid work by contact pair.
 - `trace` records committed substeps once, including on retry. Distinguish zero load from separation and report unknown contact status when geometry is insufficient.
 
@@ -338,7 +354,7 @@ flowchart LR
   LA --> OBS
   OBS --> P["render_spatial_48k"]
   P --> AUTO["automatic pairwise<br/>object/modal-group energy ledger"]
-  P --> OLD["legacy/statistical<br/>unchanged pressure budget"]
+  P --> OLD["Legacy source and listener diagnostics"]
   AUTO --> MIC["microphone pressure<br/>pure readout"]
   OLD --> MIC
   MIC --> W["SonicBench renders and WorldSonus conditioning"]
@@ -436,7 +452,7 @@ A new observation shape is an entry field for `n_mels` and `sample_rate`; the fr
 
 Automatic acoustic production combines sustained holds/preloads with an independent impact-and-friction lifecycle. The offline producer validates and joins version-matched pair impact runs to their canonical shape-pair evidence, maps measured pairs to acoustic ports and materials, classifies first impact, micro-contact dropout and macro separation, and preserves candidate-period friction work. Schema v6 impact classification is motion-first: directed measured closing evidence and a measured passive-member velocity change are required, and sustained pushing without that transient witness emits `push_onset`. Within one macro contact, the first-positive run retains authority for rise/peak strength, event time and geometry, while a later positive run of the same shape pair in that macro may supply measured closing evidence. Post-peak separation velocity, unrelated runs and other macro contacts cannot supply that evidence. The first first-positive onset of each canonical pair and macro-run is consumed even when strength or motion qualification fails, so a later stronger candidate in the same macro-run cannot upgrade it. Motion lookahead retains at most one capture: a deferred onset either confirms one impact or falls back to a push backdated to its original onset when the window expires. Stationary body-state samples fall back to the separately captured event poses, so coupled proxy motion is not lost. It suppresses force-jitter events only when exactly one sustained pair is attributable; ambiguous matches are retained for diagnosis. The existing hold/preload producer remains responsible for group modes and measured-load evidence.
 
-The approved automatic pairwise render path tracks vibration, radiated energy and physical loss for each independent radiating modal owner. Bilateral sides receive signed port work; contacts sharing a group share one ledger, and a shared bench owns one ledger. Switching groups preserves the old bank's decay and starts the new bank at zero modal state, while cumulative radiation and loss stay with stable physical member identity across switches and recontacts. Metadata reports `modal_energy` per object/modal owner. Microphones only read the resulting pressure: they receive no energy credit and do not gate the path through the legacy shared pressure budget. The uncalibrated `friction_direct` opt-in is rejected; default structural friction remains supported, while impact direct radiation keeps its separate existing event-cluster allowance.
+The approved automatic pairwise render path tracks vibration, radiated energy and physical loss for each independent radiating modal owner. Bilateral sides receive signed port work; contacts sharing a group share one ledger, and a shared bench owns one ledger. Switching groups preserves the old bank's decay and starts the new bank at zero modal state, while cumulative radiation and loss stay with stable physical member identity across switches and recontacts. Metadata reports `modal_energy` per object/modal owner. Microphones only read the resulting pressure: they receive no energy credit and do not gate the path through the legacy shared pressure budget. The uncalibrated `friction_direct` opt-in is rejected; default structural friction remains supported, while generated impacts have collision-specific work checks.
 
 Measured impacts use the captured event-time `GroupObject` sequence. Exact samples retain the captured frame; an event between samples uses linear position and shortest-arc SLERP over matching members, at \(O(\log F)+O(B)\) per event for \(F\) frames and \(B\) members. This placement step does not alter pre-step contact evidence or explicit friction pose tracks. The [render physics](pbr_engine/render/physics.md#automatic-contact-observations) owns the interpolation contract.
 
@@ -448,7 +464,7 @@ Impact semantics follow the event's actuation rather than a single velocity rule
 
 Friction evidence is grouped into bounded chunks by canonical pair and stable producer segment. Each chunk owns the half-open interval of its current applied window; the producer's stable pair identity survives window boundaries and recontacts. A chunk split is a transport boundary, not a new contact or a reset of work, activity or impact-latch state. The [render boundary](pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) consumes those intervals without recreating producer history.
 
-Measured impacts compile direct radiation from the physical body/contact model and reserve modal radiation before synthesizing direct transients. Each owner's `impact_cap_j` is the sum of its measured event energies; reserved modal energy plus coherent direct self-energy must fit that owner's cap. Direct radiation is not scaled to a fixed efficiency, and \(\eta\) is only a diagnostic ratio. Benchmark acceptance requires at least one owner's direct radiation to exceed the numerical noise floor relative to its cap and requires every owner to satisfy its own cap, so physically low but positive direct radiation remains valid. Reports expose bounded scalar modal radiation, reserved modal energy, direct radiation, event energy, cap and actual efficiency, never event lists. A scene with no impacts reports radiation acceptance as not applicable; positive impacts without a valid ledger fail closed. See the [render acceptance boundary](pbr_engine/render/README.md#sonic-collide-setup-and-full-render-benchmark).
+The [impact ledger](pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) separates prescribed pulses from generated strikes. Direct pressure follows the compiled contact model. The [Sonic Collide benchmark](pbr_engine/render/README.md#sonic-collide-setup-and-full-render-benchmark) checks recorded scalar evidence separately from synthesis.
 
 ## Device acceleration and production authority
 

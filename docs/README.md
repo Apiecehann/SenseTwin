@@ -13,7 +13,7 @@ Welcome to the SenseTwin technical documentation:
 
 ## Contact intervals across modules
 
-Stage 0 defines the target for one-way transfer from rigid motion to high-frequency vibration. The [acceptance gates](sensors/audio/pbr_engine/render/intervals.md#acceptance-gates) separate this design from the existing paths below. Newton retains sole control of the 6 kHz mechanical trajectory. Audio cannot change it.
+Newton retains sole control of the 6 kHz mechanical trajectory. The [strict point session](sensors/audio/README.md#approved-interval-boundary) consumes ordered substeps at observation boundaries. Its [transfer balance](sensors/audio/README.md#session-balance-and-debug-comparison) is independent of microphone count. The [acceptance gates](sensors/audio/pbr_engine/render/intervals.md#acceptance-gates) identify what must be verified for each supported path.
 
 ```mermaid
 flowchart LR
@@ -158,7 +158,7 @@ flowchart LR
     RENDER --> MIC["Microphones<br/>pure pressure readout"]
     PHYS -->|"bilateral friction apertures + poses"| PREP["Prepared friction render<br/>component radiation cache boundary"]
     PREP -->|"cached static projections · retarded moving tracks"| RENDER
-    LEGACY["Legacy/statistical sources<br/>unchanged pressure-budget path"] --> BUDGET["Independent source-domain budget"]
+    LEGACY["Legacy sources"] -.-> BUDGET["Independent pressure diagnostics"]
     AUDIO --> ENV["Environments<br/>observations + diagnostics"]
     RT --> TEL["runtime telemetry<br/>ordered event/friction/cache records"]
     click SIM href="sim/README.md"
@@ -220,7 +220,7 @@ flowchart LR
     LOSS --> META
     OWNER --> PRESSURE["modal radiation pressure"]
     PRESSURE --> MIC["microphone channels<br/>pure readout · no credit"]
-    LEGACY["legacy/statistical pressure budget<br/>unchanged"] --> REF["budget-only reference"]
+    LEGACY["Legacy reference and statistical emission"] -.-> REF["Source diagnostics"]
 ```
 
 The [engine architecture](sensors/audio/pbr_engine/README.md#automatic-pairwise-and-legacy-accounting) owns the path split. The [physics contract](sensors/audio/pbr_engine/physics/README.md#modal-group-energy-ownership) owns radiation resistance and stable ownership; the [render contract](sensors/audio/pbr_engine/render/README.md#automatic-pairwise-modal-energy-ledger) owns accumulation, metadata and microphone independence. Native exact zero-order-hold forced drive, signed port-work checkpoints and streaming object-energy summaries are implemented. The [regression baseline](sensors/audio/pbr_engine/regression.md#verification-layers) defines current verification; real external SDT and the physical 562 Hz measurement remain separate pending validations.
@@ -246,7 +246,7 @@ flowchart LR
     OBS --> RENDER["render_spatial_48k<br/>n_mics × n_samples"]
     STATIC["static microphones<br/>fixed gains · stride 0"] --> RENDER
     MOVING["moving microphones<br/>gain tracks · stride n"] --> RENDER
-    RENDER --> AUDIO["direct listener pressure<br/>per-channel limiting"]
+    RENDER --> AUDIO["Signed pressure at each microphone"]
     REF["legacy/statistical 1m source-domain<br/>power budget + regression"] --> META["legacy budget metadata"]
     AUTO["automatic pairwise<br/>object/modal-group energy"] --> LEDGER["modal_energy per owner"]
     LEDGER --> MIC_ONLY["microphone pressure<br/>pure readout"]
