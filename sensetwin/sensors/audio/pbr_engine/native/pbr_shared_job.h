@@ -30,3 +30,21 @@ typedef struct PbrPortWorkJob {
     int32_t n_banks;
     int32_t n_sources;
 } PbrPortWorkJob;
+
+// One bank in time order. Concatenate each step's [source, mode, sample]
+// forces, [row, sample] prefixes and [mode, sample, 2] opening motion.
+// Each terminal [q, v] becomes the next step's initial state.
+typedef struct PbrPortIntervalJob {
+    const double *modes;
+    const double *radiation;
+    const double *initial;
+    const double *forces;
+    double *prefixes;
+    double *terminal;
+    double *motion;
+    const int32_t *lengths;
+    int32_t n_modes;
+    int32_t n_samples;
+    int32_t n_steps;
+    int32_t n_sources;
+} PbrPortIntervalJob;

@@ -118,8 +118,9 @@ The native batch dispatcher accepts a shared force history per physical bank and
 ```mermaid
 flowchart LR
     R[Renderer] -->|Bank histories and prior motion| B[Native batch]
-    B --> S[Shared forced integrator]
-    S -->|Prefixes and terminal motion| B
+    B -->|Independent banks in oneTBB| S[Shared forced integrator]
+    S -->|Next measured substep from previous close| S
+    S -->|Prefixes, sampled motion and boundary states| B
     B -->|Joint success| R
 ```
 

@@ -2,7 +2,20 @@
 
 ## Interval execution
 
-The [Stage 0 interval design](intervals.md) specifies how render will advance [measured intervals](../core/README.md#interval-evidence) using [compiled models](../physics/README.md#interval-models) and return pressure and reports to the [engine](../README.md#interval-synthesis). The admission checks and pressure budgets in the existing paths below remain specific to those paths.
+The [interval design](intervals.md) specifies how render advances [measured intervals](../core/README.md#interval-evidence) using [compiled models](../physics/README.md#interval-models) and returns pressure and reports to the [engine](../README.md#interval-synthesis). The admission checks and pressure budgets in the existing paths below remain specific to those paths.
+
+`point_interval.py` assembles prescribed records on a fixed modal basis. `native_interval.py` packs the projected loads for one transactional native batch per observation. Motion and receiver geometry may change at each substep. Readout uses the resulting trajectory directly, including delayed emissions from earlier observations. The explicit patch trial still uses its separate solver.
+
+```mermaid
+flowchart LR
+    A[Bound observations] --> B[Recover and reconstruct point wrenches]
+    B --> C[Project all sources by bank]
+    C --> D[Ordered native batch]
+    D --> E[Motion and closing states]
+    E --> F[Readout and retained arrivals]
+    D -.-> G[Diagnostic work and loss]
+    E -.-> G
+```
 
 ```mermaid
 flowchart LR
@@ -86,7 +99,7 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
-For a [continuous point interval](../../README.md#point-ownership-adapter), advance every bank through loaded and quiet substeps. Hold supplied loads constant over their measured intervals. Carry accepted bank state and [delayed arrivals](../physics/listener.md#stationary-point-arrivals) across captures. Apply the [acoustic balance](../physics/README.md#joint-event-feasibility) before publication without scaling or retrying a load against rigid work.
+For a [continuous point interval](../../README.md#point-ownership-adapter), advance every bank through loaded and quiet substeps. Use the measured hold unless the caller supplies a causal reconstruction for the same points and times. Carry bank state and [delayed arrivals](../physics/listener.md#stationary-point-arrivals) across captures. Verify the solver's [acoustic balance](../physics/README.md#joint-event-feasibility) before publication. Independent comparisons against rigid motion never alter the drive or the result.
 
 The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
 

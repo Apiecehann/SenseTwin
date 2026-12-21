@@ -688,10 +688,13 @@ flowchart LR
     Prior[Same opening state] --> Joint
     Joint --> Check{All work constraints pass?}
     Check -->|Retry another allowed envelope| Candidate
-    Check -->|Accepted drives| Replay[Native readout per microphone]
+    Check -->|Accepted trial drives| Replay[Native readout per microphone]
+    Check -->|Ordered prescribed motion| Direct[Read sample openings]
     Prior --> Replay
     Mics[Fixed world microphones] --> Gains[Surface arrival weights in group coordinates]
     Gains --> Replay
+    Gains --> Direct
+    Direct --> Mix
     Joint --> Match{Every terminal state agrees?}
     Replay --> Match
     Match -->|Yes| Mix[Accumulate arrivals]
@@ -702,7 +705,7 @@ flowchart LR
 
 Each stationary microphone receives the coherent sum of its world's banks at its resolved world pose. Replay applies [stationary point arrivals](../physics/listener.md#stationary-point-arrivals) to the accepted trajectory. Each accepted step retains future pressure independently of terminal motion. Continue through quiet steps to receive both in-flight pressure and ongoing decay. A rejected step consumes neither history. Moving trials require resolved microphone positions, including any parent motion. Without microphones the trial returns diagnostic reference audio for that world. Listener readouts never feed the next mechanical state.
 
-Stationary point pressure uses the listener clock starting at zero. Native replay returns each interval's closing state, one sample after its opening. To read the opening, use the preceding closing state with acceleration corrected for the change in held force. At a span boundary use the transferred mechanical state directly. A force starting from rest at an exact integer travel distance therefore produces zero velocity at arrival and its first full interval response one sample later.
+Stationary point pressure uses the listener clock starting at zero. Ordered observations expose the velocity and acceleration at each sample opening under the current force. The separate trial replay returns each interval's closing state, one sample after its opening. Recover the opening from the preceding closing state with acceleration corrected for the change in held force. At a span boundary use the transferred mechanical state directly. A force starting from rest at an exact integer travel distance therefore produces zero velocity at arrival and its first full interval response one sample later.
 
 Each measured point acts on both members with opposite signs. The authored vector port supplies the reference elastic pickup. For physical rectangular plates and free-edge disks with point ports, evaluate bending at the measured position in the opening local frame. A disk uses the in-plane projection and rejects points beyond its rim. Its tilt and yaw coordinates measure rim travel, so angular pickup divides by the radius. Rigid coordinates receive the free couple and the moment of the contact offset from the port. Normal force and its moment remain separate from sliding force, rolling and spin. Several shape pairs can share one source row without sharing work credit.
 

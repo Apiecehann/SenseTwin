@@ -8,6 +8,7 @@ from ..core.constants import LOG_RT60_AMPLITUDE_RATIO
 from ..physics.point_arrivals import arrivals
 from .friction_batch import _ForcedWindow, _forced_job
 from .listener import _specs
+from .native_interval import IntervalMeasurement
 
 
 @dataclass
@@ -140,12 +141,58 @@ def readout(batch, basis, span, drives, initial, measurement, scenes,
     count = span.stop - span.start
     pressure = {(w, name): np.zeros(count)
                 for w, mics in receivers.items() for name in mics}
+    if isinstance(measurement, IntervalMeasurement):
+        return _sampled(basis, span, drives, measurement, previous,
+                        receivers, pressure)
     jobs, audio = _prepare(basis, span, drives, initial, receivers)
     if jobs:
         batch.run(jobs.values())
     pending = _mix(jobs, measurement, audio, pressure, previous)
     _finite(pressure)
     return audio, pressure, pending
+
+
+def _sampled(basis, span, drives, result, previous, receivers, pressure):
+    audio = {}
+    pending = {key: [] for key in pressure}
+    _carry(pressure, pending, getattr(previous, "pending", {}))
+    for key, compiled in basis.items():
+        mics = receivers[key[0]]
+        if mics:
+            _emit(key, compiled, result.motion[key], mics, pressure, pending)
+        else:
+            audio[key] = _diagnostic(compiled.bank, result.motion[key],
+                                     result.terminal[key], span,
+                                     drives.get(key, {}))
+    _finite(pressure)
+    _finite(audio)
+    return audio, pressure, {k: tuple(v) for k, v in pending.items()}
+
+
+def _emit(key, compiled, motion, mics, pressure, pending):
+    if not len(motion):
+        return
+    for name, delay, gain in _listener_gains(compiled, mics):
+        mic = key[0], name
+        real, imag, _ = _validated(compiled.bank, gain)
+        wave = real @ motion.real + imag @ motion.imag
+        _add(pressure[mic], pending[mic], delay, wave)
+
+
+def _diagnostic(bank, motion, terminal, span, drives):
+    # The legacy bank diagnostic samples closes under the preceding load.
+    real, imag, _ = _validated(bank, bank.radiation_gain)
+    force = _drive(bank, span, drives)
+    omega = 2 * np.pi * bank.frequency_hz
+    gamma = LOG_RT60_AMPLITUDE_RATIO / bank.rt60_s
+    q, v = terminal
+    acceleration = force[:, -1] - 2 * gamma * v - omega**2 * q
+    wave = np.empty(span.stop - span.start)
+    correction = (imag / omega) @ np.diff(force, axis=1)
+    wave[:-1] = (real @ motion.real[:, 1:] + imag @ motion.imag[:, 1:]
+                 - correction)
+    wave[-1] = real @ v + imag @ (acceleration / omega)
+    return wave
 
 
 def _prepare(basis, span, drives, initial, receivers):

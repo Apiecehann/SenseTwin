@@ -20,7 +20,7 @@ from .pbr_engine.render.listener import _frames, _specs
 def render_measured_interval(batch, observation, *, previous=None,
                              confirmations=None, microphones=None,
                              component_cache=None, observation_start_s=None,
-                             bearing_meshes=None):
+                             bearing_meshes=None, reconstruct=None):
     """Render independent members with exact solver inputs on every step.
 
     Optional bearing meshes follow each member's measured opening pose.
@@ -51,7 +51,8 @@ def render_measured_interval(batch, observation, *, previous=None,
         _same_world(previous.normals.binding.context, context)
         _continue(previous.normals.scenes, scenes)
     return render_point_interval(batch, observation, scenes, previous=previous,
-                                 confirmations=confirmations, trajectory=track)
+                                 confirmations=confirmations, trajectory=track,
+                                 reconstruct=reconstruct)
 
 
 def _placements(first, frame, expected, objects):
@@ -70,7 +71,7 @@ def _placements(first, frame, expected, objects):
 def render_observed_interval(batch, observation, *, previous=None,
                              confirmations=None, microphones=None,
                              component_cache=None, observation_start_s=None,
-                             bearing_meshes=None):
+                             bearing_meshes=None, reconstruct=None):
     """Render the selected world from its own applied capture evidence.
 
     Supply the absolute observation origin for local constraint records.
@@ -86,7 +87,8 @@ def render_observed_interval(batch, observation, *, previous=None,
                     observation.point_bindings[0].context)
         _continue(previous.normals.scenes, scenes)
     return render_point_interval(batch, observation, scenes, previous=previous,
-                                 confirmations=confirmations)
+                                 confirmations=confirmations,
+                                 reconstruct=reconstruct)
 
 
 def observed_scenes(observation, *, microphones=None, component_cache=None,

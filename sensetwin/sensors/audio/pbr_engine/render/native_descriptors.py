@@ -42,3 +42,14 @@ class PbrPortWorkJob(C.Structure):
         ("n_banks", C.c_int32),
         ("n_sources", C.c_int32),
     ]
+
+
+class PbrPortIntervalJob(C.Structure):
+    _fields_ = [
+        ("modes", DoublePtr), ("radiation", DoublePtr),
+        ("initial", DoublePtr), ("forces", DoublePtr),
+        ("prefixes", DoublePtr), ("terminal", DoublePtr),
+        ("motion", DoublePtr), ("lengths", Int32Ptr),
+        ("n_modes", C.c_int32), ("n_samples", C.c_int32),
+        ("n_steps", C.c_int32), ("n_sources", C.c_int32),
+    ]

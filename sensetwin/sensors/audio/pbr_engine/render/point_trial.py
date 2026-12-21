@@ -20,6 +20,7 @@ from .point_wrench import (
 )
 from .rigid.pulse import _native_modes
 from .native_port import evaluate
+from .native_interval import IntervalMeasurement
 from .shared_work import BankInput, Measurement
 
 
@@ -38,7 +39,7 @@ class Scene:
 class Verified:
     span: slice
     state: State
-    measurement: Measurement
+    measurement: Measurement | IntervalMeasurement
     drives: dict
     basis: dict
     audio: dict
@@ -211,6 +212,11 @@ def _check(state, binding, step, projections, measure, samples, family):
     return 0., advance(state, binding, trial), result, trial
 
 
+def _banks(basis, initial):
+    return {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
+                         initial[k]) for k, c in basis.items()}
+
+
 def _prescribed(step, binding, samples):
     if not step.predictions:
         return held_loads(step, binding, samples)
@@ -250,8 +256,7 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
     samples = span.stop - span.start
     basis, members = _inventory(scenes)
     state, initial = _opening(step, basis, previous)
-    banks = {k: BankInput(_native_modes(c.bank), _resistance(c.bank),
-                          initial[k]) for k, c in basis.items()}
+    banks = _banks(basis, initial)
     projections = _projections(
         binding, step, rows, scenes, members, normals, data)
     fixed = family is None and not step.predictions

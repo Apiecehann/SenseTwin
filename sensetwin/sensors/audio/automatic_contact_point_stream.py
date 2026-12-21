@@ -6,7 +6,8 @@ from .automatic_contact_impact_lineage import ImpactCursor
 from .automatic_contact_normal_ports import NormalPorts, map_normals
 from .automatic_contact_recovery import recover
 from .newton_contact import GroupFrame
-from .pbr_engine.render.point_patch import advance_point
+from .pbr_engine.render.point_interval import advance_interval
+from .pbr_engine.render.point_patch import PatchResult, advance_point
 from .pbr_engine.render.point_trial import Verified
 
 
@@ -20,7 +21,8 @@ class PointStep:
 
 
 def render_point_interval(batch, observation, scenes, *, previous=None,
-                          confirmations=None, trajectory=None, patches=None):
+                          confirmations=None, trajectory=None, patches=None,
+                          reconstruct=None):
     """Return all PointSteps or raise without consuming the opening.
 
     Supply a NativeBatch, frozen Scenes by world and the last PointStep
@@ -28,20 +30,26 @@ def render_point_interval(batch, observation, scenes, *, previous=None,
     are original detector events by absolute capture index. Legacy events
     and resampled sources never drive this path. Optional PatchSeries
     supplies a stationary replacement for the entire interval.
+
+    reconstruct(normals, index, loads) returns replacement world wrenches
+    by point ordinal, shaped (6, samples), for the current substep.
+    Pass through negative keys unchanged to preserve prediction expiry.
     """
     bindings = observation.point_bindings
     if not bindings:
         raise ValueError("missing core point bindings")
-    return _interval(batch, bindings, scenes, previous, confirmations,
-                     trajectory or _stationary, patches)
+    items, opening = _interval(bindings, scenes, previous, confirmations,
+                               trajectory or _stationary)
+    values = _render(batch, items, opening, patches, reconstruct)
+    return tuple(PointStep(current, value)
+                 for (current, _), value in zip(items, values, strict=True))
 
 
 def _stationary(binding):
     return ()
 
 
-def _interval(batch, bindings, scenes, previous, confirmations, trajectory,
-              patches):
+def _interval(bindings, scenes, previous, confirmations, trajectory):
     cursor, opening = _resume(previous)
     pending = dict(confirmations or {})
     result = []
@@ -51,11 +59,16 @@ def _interval(batch, bindings, scenes, previous, confirmations, trajectory,
         steps = trajectory(binding)
         mapped = _map(binding, scenes, cursor, events, steps)
         mapped = recover(mapped, prior)
-        opening = _render(batch, mapped, opening, result, steps, patches)
+        result.extend(_items(mapped, steps))
         prior = mapped
     if pending:
         raise ValueError("confirmation outside core interval")
-    return tuple(result)
+    return result, opening
+
+
+def _items(mapped, steps):
+    for index in range(len(mapped.binding.clock)):
+        yield _current(mapped, steps, index), index
 
 
 def _resume(previous):
@@ -100,17 +113,31 @@ def _member(scene, shape, member, names):
         raise ValueError(f"missing compiled member {member}")
 
 
-def _render(batch, mapped, opening, result, steps, patches):
-    binding = mapped.binding
-    for index in range(len(binding.clock)):
-        current = _current(mapped, steps, index)
+def _render(batch, items, opening, patches, reconstruct):
+    if patches is None:
+        _require_prescribed(opening)
+        return advance_interval(batch, items, opening, reconstruct)
+    if reconstruct is not None:
+        raise ValueError("patch already replaces the measured load")
+    return _patches(batch, items, opening, patches)
+
+
+def _require_prescribed(opening):
+    if isinstance(opening, PatchResult):
+        raise ValueError("missing patch continuation")
+
+
+def _patches(batch, items, opening, patches):
+    result = []
+    for current, index in items:
         try:
             opening = advance_point(batch, current, index, opening, patches)
         except ValueError as exc:
-            location = f"capture {binding.sample_index} substep {index}"
+            capture = current.binding.sample_index
+            location = f"capture {capture} substep {index}"
             raise type(exc)(f"{location} {exc}") from exc
-        result.append(PointStep(current, opening))
-    return opening
+        result.append(opening)
+    return result
 
 
 def _current(mapped, steps, index):
