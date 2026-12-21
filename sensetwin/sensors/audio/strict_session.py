@@ -11,6 +11,7 @@ from .audio_entry import require_omni
 from .automatic_contact_point_scene import render_measured_interval
 from .pbr_engine.core.constants import SR
 from .pbr_engine.render.session import RenderSession
+from .system_audit import SystemAudit
 from .transfer_audit import TransferAudit, TransferWindow
 
 
@@ -21,11 +22,14 @@ class StrictRenderer:
     For an isolated event set debug_transfer=TransferWindow(start, stop).
     After publication call session.renderer.check_transfer(event) with an
     independent MechanicalEvent for those absolute session samples.
+    With audit_systems=True, inspect session.renderer.systems.rows and
+    call session.renderer.check_systems() after publication.
     """
 
     batch: object
     rigid_work: str = 'off'
     debug_transfer: TransferWindow | None = None
+    audit_systems: bool = False
 
 
 def acquisition_input(source, pressure):
@@ -53,7 +57,7 @@ def _configure(source, models):
 def session_renderer(renderer):
     if isinstance(renderer, StrictRenderer):
         return PointHistory(renderer.batch, renderer.rigid_work,
-                            renderer.debug_transfer)
+                            renderer.debug_transfer, renderer.audit_systems)
     return renderer
 
 
@@ -65,8 +69,10 @@ class PointHistory:
     energy = None
     models = ()
 
-    def __init__(self, batch, level='off', debug_transfer=None):
+    def __init__(self, batch, level='off', debug_transfer=None,
+                 audit_systems=False):
         self.report = rigid_work.begin(level)
+        self.systems = SystemAudit() if audit_systems else None
         self.batch = batch
         self.transfer = None
         if debug_transfer is not None:
@@ -77,6 +83,12 @@ class PointHistory:
         if self.transfer is None:
             return dict(available=False, reason="disabled")
         return self.transfer.check(evidence)
+
+    def check_systems(self):
+        """Check all observed component balances after commit."""
+        if self.systems is None:
+            return dict(available=False, reason="disabled")
+        return self.systems.check()
 
     def render(self, window, position, channels):
         obs = window.observation
@@ -92,10 +104,15 @@ class PointHistory:
         pressure = _pressure(steps, keys, position, window.stop_sample)
         self.acquisition_pa = _signal(
             obs, self.models, steps, keys, pressure, position)
-        self.energy = _energy(self.energy, steps, position)
+        self._balance(steps, position)
         self._record(obs, steps)
         self.previous = steps[-1]
         return pressure
+
+    def _balance(self, steps, position):
+        self.energy = _energy(self.energy, steps, position)
+        if self.systems is not None:
+            self.systems = self.systems.advance(steps, PointEnergy())
 
     def _record(self, obs, steps):
         if self.report is not None:
@@ -173,10 +190,12 @@ class PointEnergy:
     contact_storage: float = 0.
 
     def advance(self, step):
-        banks = step.measurement.banks
-        opening = dict(step.opening.banks)
-        values = tuple(m for _, m in banks)
         report = getattr(step.measurement, "transmission", None)
+        return self.accumulate(step.measurement.banks,
+                               dict(step.opening.banks), report)
+
+    def accumulate(self, banks, opening, report):
+        values = tuple(m for _, m in banks)
         normal, friction = _external(values, report)
         parameter, loss, stored = _contacts(report)
         bound = fsum(_bound(opening[k], m) for k, m in banks)

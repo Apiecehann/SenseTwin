@@ -64,6 +64,20 @@ Live and replay friction use the first audio sample of the observation window as
 
 `strict_session.py` accumulates the [vibration balance](pbr_engine/render/intervals.md#independent-energy-audit) from rest across committed intervals. The report separates signed normal and friction work, parameter work, contact loss and storage, modal loss and storage, radiation, residual and numerical tolerance. It counts the interaction between a contact spring and its banks once, inside the system. It continues through separation and free decay. Multiple microphones share the same report.
 
+Enable the optional connected-system audit on the strict renderer to inspect the latest committed observation and check the session after publication. `system_audit.py` groups banks by physical links active during each substep. A later link in the same native batch cannot combine earlier balances. A spring removed at the opening has a separate release balance so its former endpoints can decay independently. A spring expiring inside a substep belongs to that substep's coupled system through release.
+
+```mermaid
+flowchart LR
+    M[Accepted bank and link evidence] --> G[Current connected components]
+    M --> R[Springs removed at opening]
+    G & R --> B[Local work, storage, loss and radiation]
+    B --> C[Check each balance and loss sign]
+    C --> O[Latest observation and session counts]
+    O --> P[Explicit post-commit check]
+```
+
+Each component uses its own opening storage, signed port work, stiffness changes, decay and closing storage. The diagnostic preserves the first failed balance even if errors cancel in the totals or subsequent observations. Missing evidence leaves the check unavailable. The check can report a proven failure independently of gaps elsewhere. Disabling it skips component accounting and retains the ordinary session totals.
+
 `transfer_audit.py` owns an optional debug comparison, disabled by default and independent of the [rigid work report](#rigid-work-diagnostics). Supply independent mechanical evidence for an isolated interaction. Match world, pair, capture, elapsed samples, frame, sign convention and energy boundary. Account for external work, the change in recoverable storage and uncertainty when estimating the upper bound on mechanical energy transferred. Only a proven excess of signed vibration input including parameter work can fail an explicit check after commit. Missing, mixed, ambiguous, predicted or faulty evidence leaves the comparison unavailable.
 
 ```mermaid
