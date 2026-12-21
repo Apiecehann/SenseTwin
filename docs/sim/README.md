@@ -2,6 +2,19 @@
 
 Simulation owns process-level simulation configuration, backend adapters, dependency installation, probing, and boot.
 
+## Interval capture
+
+The Stage 0 target keeps Newton's 6 kHz solve unchanged. Warp batches raw solved observations, contact geometry in stable surface coordinates on each side, validity flags and lifecycle evidence for [audio](../sensors/audio/README.md#approved-interval-boundary). Preserve the physical order of substeps even when a batch includes empty steps.
+
+```mermaid
+flowchart LR
+    N[Newton step] --> W[Warp capture]
+    F[Matching surface frames] --> W
+    W --> B[Timed raw batch]
+    B --> A[Audio]
+    N --> S[Next mechanical state]
+```
+
 ## Solved contact work
 
 For FP32 MJWarp position updates using final velocity, Newton can attest the solver timestep, centered dynamic free roots and potential fixed or kinematic root supports. It supplies both endpoint twists and the actual solver output frame to [automatic audio](../sensors/audio/README.md#member-pose-evidence).

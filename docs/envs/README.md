@@ -12,6 +12,18 @@ Read [pointcloud-capture.md](pointcloud-capture.md) for the concurrency and rete
 
 Environments use `sensors.vision.camera_frames` when scene construction must read a named camera; live viewer selection belongs to `sim.visualizers`, and replay rendering remains a top-level learning consumer.
 
+## Interval observations
+
+In the Stage 0 target, the environment supplies scene bindings and the observation clock to [audio](../sensors/audio/README.md#approved-interval-boundary). Return the resulting causal observation for the requested window. Keep the mechanical step independent of acoustic output and diagnostic settings.
+
+```mermaid
+flowchart LR
+    R[Runtime] --> E[Environment observation]
+    E -->|Scene bindings and clock| A[Audio]
+    A -->|Causal observation| E
+    E --> R
+```
+
 ## Sonic Collide contact materials
 
 Sonic Collide specifies the same sliding coefficient and tangential friction slope for the specimen and support. The task pins the slope to the current Newton default so future backend defaults cannot silently change either block's setting. [Simulation](../sim/README.md#solved-contact-work) owns material mixing.

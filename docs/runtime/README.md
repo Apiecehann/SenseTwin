@@ -12,6 +12,17 @@ flowchart LR
     R -->|finalize| V[Visualization] -->|result or error| R
 ```
 
+### Interval diagnostics
+
+In the Stage 0 target, runtime requests observations and resets through [environments](../envs/README.md#interval-observations). It routes optional [audio reports](../sensors/audio/README.md#approved-interval-boundary) to telemetry independently of evidence storage. Cross-system comparisons require an explicit debug request.
+
+```mermaid
+flowchart LR
+    R[Runtime] -->|Reset or observe| E[Environment]
+    R -.->|Optional diagnostic selection| A[Audio]
+    A -.->|Reports| T[Telemetry]
+```
+
 ## Execution ownership
 
 Source ownership is `sensetwin/runtime/`. Runtime may depend on all lower layers and is the only module that coordinates live environments with policies and persistent recordings.

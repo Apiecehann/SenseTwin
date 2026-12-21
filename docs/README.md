@@ -11,6 +11,43 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Contact intervals across modules
+
+Stage 0 defines the target for one-way transfer from rigid motion to high-frequency vibration. The [acceptance gates](sensors/audio/pbr_engine/render/intervals.md#acceptance-gates) separate this design from the existing paths below. Newton retains sole control of the 6 kHz mechanical trajectory. Audio cannot change it.
+
+```mermaid
+flowchart LR
+    R[Runtime] -->|Reset and request observation| E[Environments]
+    E -->|Advance scene| N[Simulation - Newton]
+    N --> W[Simulation - Warp capture]
+    W -->|Ordered raw batches| A[Audio]
+    E -->|Scene bindings and observation clock| A
+    A -->|Intervals| C[Core]
+    C --> P[Physics]
+    P -->|Graph and mechanisms| H["Render - C++ and oneTBB"]
+    C -->|Timed measurements| H
+    H -->|Pressure| A
+    A -->|Observation| E
+    A -->|Versioned evidence| D[Recording]
+    D --> V[Visualization]
+    V -->|Replay| A
+    H -.->|Realized motion and work| Q[Independent audio audit]
+    C -.->|Optional comparable rigid evidence| Q
+    Q -.-> T[Runtime telemetry]
+    click R href "runtime/"
+    click E href "envs/"
+    click N href "sim/"
+    click W href "sim/"
+    click A href "sensors/audio/"
+    click C href "sensors/audio/pbr_engine/core/"
+    click P href "sensors/audio/pbr_engine/physics/"
+    click H href "sensors/audio/pbr_engine/render/"
+    click Q href "sensors/audio/pbr_engine/render/"
+    click D href "learning/recording/"
+    click V href "learning/visualization/"
+    click T href "runtime/telemetry/"
+```
+
 ## Contact audio across modules
 
 ```mermaid

@@ -2,6 +2,21 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
+## Interval evidence
+
+For the Stage 0 target, core defines a versioned physical timeline shared by [audio](../../README.md#approved-interval-boundary), [physics](../physics/README.md#interval-models) and [render](../render/README.md#interval-execution). Preserve the two sides of each contact, their stable surface coordinates, the common wrench reference, the measured interval, validity and lifecycle. Distinguish a valid unloaded contact, separation and an unknown measurement. An episode reset ends continuity.
+
+```mermaid
+flowchart LR
+    B[Raw batches] --> I[Ordered physical intervals]
+    I --> M[Measured motion and wrench]
+    I --> L[Surface identity and lifecycle]
+    M & L --> H[Response model and interval solve]
+    M -.-> D[Optional rigid work comparison]
+```
+
+Signed rigid work describes the prescribed motion. It is distinct from work done on the high-frequency system. Preserve its provenance for [comparison](../render/intervals.md#independent-energy-audit) without turning it into an excitation allowance.
+
 ## Microphone settings
 
 Core owns the immutable acquisition model and its empirical reference in `microphone_model.py`. The [audio tier](../../README.md#standalone-acquisition) selects a model and applies channel overrides before capture.

@@ -18,6 +18,18 @@ flowchart LR
     F[Causal Log-Mel] --> D
 ```
 
+### Interval archive
+
+The Stage 0 target requires a distinct evidence version for the [audio interval boundary](../../sensors/audio/README.md#approved-interval-boundary). Preserve the raw timeline, surface references, validity and lifecycle through storage. Do not synthesize absent measurements from legacy events, inferred zeros or predictions. If a recording cannot supply the required evidence, report interval replay as unavailable.
+
+```mermaid
+flowchart LR
+    A[Raw interval evidence] --> D[Versioned archive]
+    D --> V{Required evidence present?}
+    V -->|Yes| R[Replay]
+    V -->|No| U[Interval replay unavailable]
+```
+
 ## Sensor storage
 
 Image sensors have one storage path. Camera and tactile colour frames are declared as `frame` and written through the camera/frame schema; numeric values and metadata are declared as `scalar` and written through the sensed-schema path. `RunRecorder` refuses a frame declaration in its scalar sensor mapping so one image cannot be copied into both schemas.

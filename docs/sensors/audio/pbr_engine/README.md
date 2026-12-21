@@ -2,6 +2,23 @@
 
 One-sentence responsibility: turn authored simulation telemetry, USD/config geometry and SI material priors into 48 kHz listener pressure directly at true microphone poses, with an object-level modal energy ledger for automatic pairwise audio, plan-derived per-pair allowance caps for statistical friction and unchanged legacy pressure-budget accounting, without task identifiers or variant-letter branches in the physics.
 
+## Interval synthesis
+
+The Stage 0 target gives [audio](../README.md#approved-interval-boundary) one observation-driven interval path. Existing event, budget and trial paths described below do not establish interval support.
+
+```mermaid
+flowchart LR
+    A[Audio observations] --> C[Core · time-ordered evidence]
+    C --> P[Physics · compile response]
+    C --> R[Render · advance intervals]
+    P --> R
+    R -->|Pressure| A
+    R -.-> D[Read-only audit]
+    D -.->|Reports| A
+```
+
+[Core](core/README.md#interval-evidence) defines the shared evidence. [Physics](physics/README.md#interval-models) selects the response from the physical mechanism. [Render](render/README.md#interval-execution) returns pressure and independent reports. A successful energy check on an existing path cannot certify this transfer.
+
 ## Contact synthesis
 
 The engine accepts independent event and continuous evidence from [audio](../README.md#contact-audio). The [core](core/README.md#mechanism-evidence) observation preserves both on a common clock. [Physics](physics/README.md#friction-excitation) supplies excitation plans to [render](render/README.md#contact-drive), which returns ordered listener pressure and energy diagnostics.

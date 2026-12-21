@@ -1,5 +1,20 @@
 # Physics compilation
 
+## Interval models
+
+The Stage 0 target uses [core measurements](../core/README.md#interval-evidence) to compile a load-dependent mechanical graph for [interval execution](../render/README.md#interval-execution). Select the linear model for ordinary contacts. Only a specified physical mechanism with a nonlinear constitutive law requires the incremental nonlinear solve. A change in load alone can change the linear graph.
+
+```mermaid
+flowchart LR
+    I[Timed wrench and geometry] --> L[Load-dependent linear graph]
+    I --> S[Deterministic surface roughness]
+    N[Explicit nonlinear mechanism] --> C[Contact law and stored energy]
+    L & S --> R[Render]
+    C --> R
+```
+
+Anchor roughness to each material surface so revisiting a location samples the same profile across observation boundaries. Represent each physical excitation once. Supply the energy dependence on changing graph parameters alongside the response so [parameter work](../render/intervals.md#independent-energy-audit) remains observable.
+
 ## Robot vibration
 
 `robot.py` solves [coupled robot vibration](robot.md) at a fixed posture. `robot_drive.py` identifies and evaluates internal forces from drive evidence.

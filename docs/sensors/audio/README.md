@@ -2,6 +2,26 @@
 
 The audio tier turns contact evidence into listener pressure and causal Log-Mel observations.
 
+## Approved interval boundary
+
+Stage 0 specifies a new evidence format for [interval synthesis](pbr_engine/README.md#interval-synthesis). The current capture and replay contracts below continue to apply to their existing paths.
+
+```mermaid
+flowchart LR
+    S[Simulation batches] --> A[Order by physical time and preserve gaps]
+    V[Replay evidence] --> A
+    E[Environment clock and bindings] --> A
+    A --> C[Core interval evidence] --> H[High-frequency synthesis]
+    H --> O[Pressure and causal observation]
+    A --> D[Versioned recording]
+    H -.-> Q[Independent audit]
+    C -.->|Optional rigid comparison| Q
+```
+
+At each observation, consume the elapsed [simulation batches](../../sim/README.md#interval-capture) in time order, including quiet steps. Preserve the original measurements, geometry, validity and lifecycle separately from any predicted motion. Give [core](pbr_engine/core/README.md#interval-evidence) the same evidence on replay. Keep the observation clock independent of batch size, and advance each elapsed interval once across drains and retries.
+
+Publish observations to [environments](../../envs/README.md#interval-observations), evidence to [recording](../../learning/recording/README.md#contact-evidence) and optional diagnostic results to [runtime](../../runtime/README.md#contact-audio-lifecycle). The [energy audit](pbr_engine/render/intervals.md#independent-energy-audit) has no control path into synthesis. Existing rigid work reports below describe only the macro side.
+
 ## Contact audio
 
 Grouped contact replay uses measured interval boundaries to align observation windows and publish audio. A capture index identifies the interval, while elapsed time comes from the capture clock so unequal durations preserve the same audio boundaries as individual replay.

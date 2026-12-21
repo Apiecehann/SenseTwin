@@ -1,5 +1,19 @@
 # Pressure rendering
 
+## Interval execution
+
+The [Stage 0 interval design](intervals.md) specifies how render will advance [measured intervals](../core/README.md#interval-evidence) using [compiled models](../physics/README.md#interval-models) and return pressure and reports to the [engine](../README.md#interval-synthesis). The admission checks and pressure budgets in the existing paths below remain specific to those paths.
+
+```mermaid
+flowchart LR
+    C[Intervals] --> S[Native chronological solve]
+    P[Mechanical graph and contact laws] --> S
+    S --> M[Receiver pressure]
+    S -.->|Realized trajectory| D[Read-only energy audit]
+    C -.->|Optional rigid comparison| D
+    D -.-> R[Diagnostics]
+```
+
 ## Encoded audio
 
 The ordered writer can supply each encoded window to [replay reporting](../../../../learning/visualization/README.md#streaming-finalization-contract) during the temporary write.
