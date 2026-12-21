@@ -24,7 +24,9 @@ from sensetwin.learning.visualization.replay_audio import (
 )
 from sensetwin.sensors.audio import automatic_contact_point_stream as stream
 from sensetwin.sensors.audio.acquisition import Acquisition
-from sensetwin.sensors.audio.pbr_engine.render import point_trial, shared_work
+from sensetwin.sensors.audio.pbr_engine.render import (
+    point_interval, point_trial, shared_work,
+)
 from sensetwin.sensors.audio.pbr_engine.render.native_port import measure_port
 from sensetwin.sensors.audio.strict_session import PointHistory
 
@@ -57,29 +59,34 @@ class Signal:
 
 class Replay:
     def __init__(self):
-        self.advance = stream.advance_point
-        self.render = point_trial.readout
+        self.advance = stream.advance_interval
+        self.render = point_interval.readout
         self.pressure = Signal()
         self.terminal = Signal()
         self.adc = Signal()
         self.acquisition = None
         self.frames = []
         self.steps = 0
+        self.readouts = 0
         self.samples = 0
         self.core_s = 0.
         self.readout_s = 0.
 
-    def step(self, *args):
+    def interval(self, *args):
         start = perf_counter()
-        step = self.advance(*args)
+        steps = self.advance(*args)
         self.core_s += perf_counter() - start
+        for step in steps:
+            self.record(step)
+        return steps
+
+    def record(self, step):
         if step.span.start != self.samples:
             raise ValueError("discontinuous point replay")
         self.pressure.rows(step.pressure)
         self.terminal.rows(step.measurement.terminal)
         self.samples = step.span.stop
         self.steps += 1
-        return step
 
     def readout(self, batch, basis, span, drives, initial, result, scenes,
                 previous):
@@ -89,6 +96,7 @@ class Replay:
         rows = self.render(batch, basis, span, drives, initial, result,
                            scenes, previous)
         self.readout_s += perf_counter() - start
+        self.readouts += 1
         return rows
 
     def convert(self, microphones, signal):
@@ -109,8 +117,8 @@ class Replay:
             return pressure
 
         with (
-            patch.object(stream, "advance_point", self.step),
-            patch.object(point_trial, "readout", self.readout),
+            patch.object(stream, "advance_interval", self.interval),
+            patch.object(point_interval, "readout", self.readout),
             patch.object(PointHistory, "render", delivery),
         ):
             start = perf_counter()
@@ -121,7 +129,8 @@ class Replay:
         self.check()
         return dict(status="complete", wall_s=elapsed, steps=self.steps,
                     samples=self.samples, accepted_core_s=self.core_s,
-                    readout_s=self.readout_s, pressure=self.pressure.report(),
+                    readouts=self.readouts, readout_s=self.readout_s,
+                    pressure=self.pressure.report(),
                     terminal=self.terminal.report(), adc=self.adc.report())
 
     def check(self):
@@ -131,13 +140,8 @@ class Replay:
                   self.pressure.values, self.adc.values)
         if actual != expected:
             raise ValueError(f"observed {actual}, expected {expected}")
-
-
-def _bank(item, initial):
-    bank = item.bank
-    return shared_work.BankInput(
-        point_trial._native_modes(bank), point_trial._resistance(bank),
-        initial)
+        if self.readouts != steps:
+            raise ValueError(f"observed {self.readouts} readouts")
 
 
 def _drive(rng, key, size, count):
@@ -149,7 +153,7 @@ def _drive(rng, key, size, count):
 def _inputs(rng, frame, initial):
     batch, basis, span, scenes = frame
     count = span.stop - span.start
-    banks = {k: _bank(v, initial[k]) for k, v in basis.items()}
+    banks = point_trial._banks(basis, initial)
     drives = {k: _drive(rng, k, len(v.modes), count)
               for k, v in banks.items()}
     result = measure_port(batch, banks, drives, count)
@@ -166,8 +170,9 @@ def matched(frames):
     for frame in frames:
         args = _inputs(rng, frame, initial)
         start = perf_counter()
-        _, rows, pending, geometry, _ = point_trial.readout(*args, previous)
+        result = point_interval.readout(*args, previous)
         elapsed += perf_counter() - start
+        _, rows, pending, geometry, _ = result
         previous = SimpleNamespace(pending=pending, geometry=geometry)
         initial = args[5].terminal
         terminal.rows(initial)

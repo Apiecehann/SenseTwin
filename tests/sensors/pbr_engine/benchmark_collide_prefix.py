@@ -18,7 +18,7 @@ from sensetwin.runtime.profiling import LoopProfile
 from sensetwin.runtime.trial_reset import reset_trial
 from sensetwin.sensors.audio import automatic_contact_point_stream as stream
 from sensetwin.sensors.audio.pbr_engine import physics
-from sensetwin.sensors.audio.pbr_engine.render import point_trial
+from sensetwin.sensors.audio.pbr_engine.render import point_interval
 
 
 def configure(options):
@@ -57,9 +57,10 @@ class Trace:
     def __init__(self, reference):
         self.reference = reference
         self.previous = None
-        self.step = stream.advance_point
-        self.render = point_trial.readout
-        self.durations = []
+        self.interval = stream.advance_interval
+        self.render = point_interval.readout
+        self.intervals = []
+        self.steps = 0
         self.readouts = []
         self.output = sha256()
         self.launch = wp.launch
@@ -77,11 +78,13 @@ class Trace:
 
     def advance(self, *args):
         start = perf_counter()
-        result = self.step(*args)
-        self.durations.append(perf_counter() - start)
-        for row in result.pressure.values():
-            self.output.update(np.asarray(row).tobytes())
-        return result
+        steps = self.interval(*args)
+        self.intervals.append(perf_counter() - start)
+        self.steps += len(steps)
+        for step in steps:
+            for row in step.pressure.values():
+                self.output.update(np.asarray(row).tobytes())
+        return steps
 
     def readout(self, *args):
         start = perf_counter()
@@ -92,8 +95,15 @@ class Trace:
         return result
 
     def compare(self, current, args):
-        with patch.object(physics, "point_flight_cpu", self.reference,
-                          create=True):
+        from sensetwin.sensors.audio.pbr_engine.physics import (
+            point_flight_fixed,
+        )
+
+        # Prepared timelines would bypass the reference receiver entirely.
+        with (
+            patch.object(physics, "point_flight_cpu", self.reference),
+            patch.object(point_flight_fixed, "prepare", return_value=None),
+        ):
             _, old, pending, geometry, _ = self.render(*args, self.previous)
         self.previous = SimpleNamespace(pending=pending, geometry=geometry)
         if pressure_bytes(old) != pressure_bytes(current):
@@ -102,9 +112,15 @@ class Trace:
     def report(self):
         print("launch", self.gpu_calls, self.gpu_seconds)
         print("pressure", self.output.hexdigest())
-        for samples in (self.durations, self.readouts):
-            if samples:
-                print(len(samples), sum(samples), np.percentile(samples, 95))
+        print("substeps", self.steps)
+        timings("interval", self.intervals)
+        timings("readout", self.readouts)
+
+
+def timings(label, samples):
+    if samples:
+        print(label, len(samples), "total_s", sum(samples),
+              "p95_s", np.percentile(samples, 95))
 
 
 def pressure_bytes(rows):
@@ -116,8 +132,8 @@ def measure(env, action, specs, off, reference):
     torch.cuda.synchronize()
     with (
         patch.object(wp, "launch", trace.timed_launch),
-        patch.object(stream, "advance_point", trace.advance),
-        patch.object(point_trial, "readout", trace.readout),
+        patch.object(stream, "advance_interval", trace.advance),
+        patch.object(point_interval, "readout", trace.readout),
     ):
         profile = LoopProfile(env.cfg.sim.dt * env.cfg.decimation,
                               device=env.device)
@@ -132,7 +148,7 @@ def measure(env, action, specs, off, reference):
     trace.report()
     count = env.cfg.decimation * env.cfg.sim.physics.num_substeps
     expected = 0 if off else count
-    actual = len(trace.durations), len(trace.readouts)
+    actual = trace.steps, len(trace.readouts)
     if actual != (expected, expected):
         raise AssertionError(f"expected {expected} steps, got {actual}")
 

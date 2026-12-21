@@ -34,7 +34,7 @@ from sensetwin.sensors.audio.pbr_engine.physics import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph.component_cache import (
     ComponentBuildCache,
 )
-from sensetwin.sensors.audio.pbr_engine.render import point_trial
+from sensetwin.sensors.audio.pbr_engine.render import point_interval
 
 
 class Audit:
@@ -99,7 +99,7 @@ def main():
         patch.object(radiation_warp, "_MIN_GPU_ELEMENTS", float("inf")),
         patch.object(radiation_geometry_warp, "_MIN_GPU_ELEMENTS",
                      float("inf")),
-        patch.object(point_trial, "readout", audit.omit_pressure),
+        patch.object(point_interval, "readout", audit.omit_pressure),
     ):
         replay(folder, audit)
 
