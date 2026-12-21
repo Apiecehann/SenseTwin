@@ -13,6 +13,9 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
+from sensetwin.sensors.audio.pbr_engine.render.kernels.soft_packets import (
+    band_pulse,
+)
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     radiated_energy,
 )
@@ -71,6 +74,14 @@ def _silent_after_work(y, gate):
     assert not np.any(y[~gate])
 
 
+def _sheet_tail(y, gate):
+    # The paper bed is the longest pulse across these sheet fixtures.
+    stop = np.flatnonzero(gate)[-1] + 1
+    end = stop + len(band_pulse((400, 3400), SR))
+    assert np.any(y[stop:end])
+    assert not np.any(y[end:])
+
+
 def _decays_after_work(y, gate):
     # Stored pressure or shell strain can decay briefly after work stops.
     assert np.max(np.abs(y[-1200:])) < 1.e-6
@@ -82,13 +93,13 @@ def _causal_prefix(y, gate):
 
 CONTINUUM_CASES = [
     ("paper_tear", "paper", "cardboard", (.22, .18, .00012),
-     .008, False, (1800, 3000), _silent_after_work),
+     .008, False, (1800, 3000), _sheet_tail),
     ("paper_tear", "paper", "cardboard", (.22, .18, .00012),
-     .010, True, (2000, 3300), _silent_after_work),
+     .010, True, (2000, 3300), _sheet_tail),
     ("polymer_crinkle", "thin_polymer_shell", "thin_polymer_shell",
      (.22, .18, .00035), .008, False, (4500, 7000), _decays_after_work),
     ("adhesive_peel", "adhesive_tape", "cardboard", (.22, .18, .00012),
-     .008, False, (2400, 3600), _silent_after_work),
+     .008, False, (2400, 3600), _sheet_tail),
     ("open_cell_foam", "open_cell_foam", "hardwood", (.055, .055, .055),
      .006, False, (1400, 2200), _decays_after_work),
     ("yarn_creak", "braided_rope", "fabric", (.06, .04, .04),
