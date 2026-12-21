@@ -45,6 +45,7 @@ class FrictionSourcePlan:
     scale: float = 1.0
     generated: tuple = ()
     prescribed: bool = False
+    mechanism: str = "traction"
 
 
 def prepare_bank_source(obs, source, plans, component_cache, build_cache,
@@ -62,8 +63,9 @@ def prepare_bank_source(obs, source, plans, component_cache, build_cache,
             channel, banks, contact_position(channel), power, start,
             f"{source.member_a}|{source.member_b}")
 
-    textures = tuple(component(row, power) for row, power in
-                     angular_sources(plan, source))
+    textures = tuple(
+        replace(component(row, power), mechanism=kind)
+        for row, power, kind in angular_sources(plan, source))
     return replace(component(source, source.power_w),
                    generated=textures, prescribed=True)
 

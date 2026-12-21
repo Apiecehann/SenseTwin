@@ -21,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
 )
 from sensetwin.sensors.audio.pbr_engine.render import modal_energy_objects
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy_objects import (
-    OwnerMap, _fit_source, _source_audit, grouped_bank_drives,
+    OwnerMap, grouped_bank_drives,
     prepare_energy_sources, source_key,
 )
 from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
@@ -32,7 +32,8 @@ from sensetwin.sensors.audio.pbr_engine.render.friction_prepared import (
 def _source_item(bank, drive, power):
     plan = FrictionBankPlan("A", bank, drive, members=("A",),
                             identity=object())
-    return FrictionSourcePlan(None, (plan,), np.zeros(3), power, 0, "A")
+    source = SimpleNamespace(source_id="s", segment_id="a")
+    return FrictionSourcePlan(source, (plan,), np.zeros(3), power, 0, "A")
 
 
 def test_offset_audit_keeps_the_complete_decay_tail(native_lib):
@@ -96,8 +97,8 @@ def test_zero_power_nonzero_traction_remains_prescribed(native_lib):
 def test_object_ledger_reuses_audits(native_lib):
     renderer = _renderer(native_lib)
     one = _prepare(renderer, _observation((_source(force=1.e6, power=1.e-6),)))
-    with patch.object(modal_energy_objects, "_source_audits",
-                      wraps=modal_energy_objects._source_audits) as spy:
+    with patch.object(modal_energy_objects, "_measure",
+                      wraps=modal_energy_objects._measure) as spy:
         two = _prepare(renderer, _observation((
             _source("a", force=1.e6, power=1.e-6),
             _source("b", force=1.e6, power=1.e-6))))
@@ -113,18 +114,17 @@ def test_object_ledger_reuses_audits(native_lib):
     assert object_work == pytest.approx(source_work, rel=1.e-10)
 
 
-def test_fit_scale_reduces_energy_and_ratio_together():
-    item = _source_item(_bank(), np.zeros((1, 0)), np.zeros(0))
-    audit = ModalEnergyAudit(input_work=4.0, max_work_ratio=4.0)
-    with patch.object(modal_energy_objects, "_source_audit",
-                      return_value=audit):
-        fitted, total = _fit_source(None, item)
-    assert fitted.scale == 0.5
-    assert total.input_work == 1.0
-    assert total.max_work_ratio == 1.0
+def test_generated_overdraw_fails_on_original_drive(native_lib):
+    renderer = _renderer(native_lib)
+    drive = np.full((1, 32), 1.e4)
+    item = _source_item(_bank(), drive, np.ones(32))
+    with pytest.raises(ModalEnergyError, match="exceeds"):
+        prepare_energy_sources(renderer, (item,), 32)
+    np.testing.assert_array_equal(item.banks[0].drive, 1.e4)
+    assert item.scale == 1.
 
 
-def test_signed_work_overshoot_uses_native_max_ratio(native_lib):
+def test_signed_work_prefix_before_later_funding(native_lib):
     renderer = _renderer(native_lib)
     bank = _bank()
     drive = np.zeros((1, 400))
@@ -132,35 +132,39 @@ def test_signed_work_overshoot_uses_native_max_ratio(native_lib):
     drive[0, 100:200] = -0.1
     peak = audit_bank(renderer, bank, drive).max_work
     power = np.full(400, 0.25 * peak * SR / 400)
-    total = _source_audit(renderer, _source_item(bank, drive, power))
-    assert total.max_work_ratio > 1.0
-    assert total.input_work < float(np.sum(power)) / SR
+    assert audit_bank(renderer, bank, drive).input_work < np.sum(power) / SR
+    with pytest.raises(ModalEnergyError, match="exceeds"):
+        prepare_energy_sources(
+            renderer, (_source_item(bank, drive, power),), 400)
 
 
-def test_zero_power_excursion_then_funded_work_scales_to_zero(native_lib):
+def test_angular_work_is_measured_on_shared_trajectory(native_lib):
     renderer = _renderer(native_lib)
     bank = _bank()
-    drive = np.zeros((1, 400))
-    drive[0, :100] = 0.1
-    drive[0, 100:200] = -0.1
-    drive[0, 300:400] = 0.1
-    power = np.zeros(400)
-    power[200:] = 1.0
-    fitted, total = _fit_source(renderer, _source_item(bank, drive, power))
-    assert fitted.scale == 0.0
-    assert np.all(fitted.banks[0].drive == 0.0)
-    assert total.input_work == 0.0
+    force = np.ones((1, 1))
+    work = audit_bank(renderer, bank, force).input_work
+    texture = _source_item(bank, force, np.array([work * 1.5 * SR]))
+    base = _source_item(bank, force.copy(), np.zeros(1))
+    base = replace(base, prescribed=True, generated=(texture,))
+    prepare_energy_sources(renderer, (texture,), 1)
+    with pytest.raises(ModalEnergyError, match="exceeds"):
+        prepare_energy_sources(renderer, (base,), 1)
+    np.testing.assert_array_equal(texture.banks[0].drive, 1.)
+    np.testing.assert_array_equal(base.banks[0].drive, 1.)
 
 
-def test_two_active_low_work_banks_do_not_duplicate_baseline_ratio(native_lib):
+def test_opposing_texture_can_withdraw_without_attenuation(native_lib):
     renderer = _renderer(native_lib)
-    item = _source_item(_bank(), np.full((1, 4), 0.001), np.full(4, 1.e6))
-    first = item.banks[0]
-    second = replace(first, identity=object())
-    item = replace(item, banks=(first, second))
-    fitted, total = _fit_source(renderer, item)
-    assert fitted.scale == 1.0
-    assert total.max_work_ratio == 1.0
+    bank = _bank()
+    force = np.ones((1, 1))
+    texture = _source_item(bank, -force, np.array([1.e-14]))
+    item = _source_item(bank, force * 2, np.zeros(1))
+    base = replace(item, prescribed=True, generated=(texture,))
+    (mixed,), energy = prepare_energy_sources(renderer, (base,), 1)
+    np.testing.assert_array_equal(mixed.banks[0].drive, force)
+    row = energy["source_energy"][source_key(base)]
+    assert row["textures"][0]["input_work_j"] < 0
+    assert row["traction_work_j"] == pytest.approx(2 * row["input_work_j"])
 
 
 def test_nonzero_source_start_uses_local_allowance(native_lib):
@@ -168,9 +172,8 @@ def test_nonzero_source_start_uses_local_allowance(native_lib):
     item = _source_item(_bank(), np.ones((1, 4)), np.full(4, 1.e6))
     plan = replace(item.banks[0], start=960)
     item = replace(item, banks=(plan,), start=960)
-    total = _source_audit(renderer, item)
-    assert total.samples > 0
-    assert total.max_work_ratio == 1.0
+    _, energy = prepare_energy_sources(renderer, (item,), 964)
+    assert energy["source_energy"][source_key(item)]["input_work_j"] > 0.
 
 
 def test_merged_owner_balance_includes_direct_and_multiple_banks():
@@ -253,8 +256,12 @@ def test_equivalent_bank_object_audit_uses_summed_clip_drives(native_lib):
     actual = prepared.meta["modal_energy"]["A"]
     assert actual["input_work_j"] == pytest.approx(
         expected.metadata()["input_work_j"], rel=1.0e-12)
-    assert actual["radiated_energy_j"] == pytest.approx(
-        expected.metadata()["radiated_energy_j"], rel=1.0e-12)
+    assert actual["audited_samples"] == prepared.n_samples
+    assert actual["radiated_energy_j"] < expected.radiated
+    assert actual["vibration_energy_j"] > 0.
+    assert actual["input_work_j"] == pytest.approx(
+        actual["radiated_energy_j"] + actual["vibration_energy_j"]
+        + actual["nonradiative_loss_j"], rel=1.e-10)
 
 
 def test_audit_addition_rejects_nonfinite_values():

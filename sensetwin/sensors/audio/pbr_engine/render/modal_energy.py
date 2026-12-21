@@ -24,6 +24,7 @@ def modal_energy_totals(metadata) -> dict:
     for row in metadata.get("modal_energy", {}).values():
         for field, name in _ENERGY_FIELDS.items():
             totals[name] += float(row.get(field, 0.0))
+        totals["unradiated_energy_j"] -= row.get("opening_energy_j", 0.)
     return _with_residual(totals)
 
 
@@ -139,6 +140,18 @@ def decay_tail_samples(bank) -> int:
     """Two RT60 periods bound residual vibration to roundoff-scale energy."""
     longest = float(np.max(bank.rt60_s, initial=0.0))
     return int(np.ceil(2.0 * longest * SR))
+
+
+def check_generated_work(increments, power, sample_rate, error):
+    """Compare each realized prefix only with its own finite supply."""
+    if not np.isfinite(power).all() or np.any(power < 0):
+        raise ModalEnergyError("Invalid friction power")
+    available = np.cumsum(power, dtype=float) / sample_rate
+    work = np.cumsum(increments, dtype=float)
+    tolerance = 64 * np.finfo(float).eps * np.arange(1, len(work) + 1)
+    finite = np.isfinite(available) & np.isfinite(work)
+    if not np.all(finite & (work <= available * (1 + tolerance))):
+        raise ModalEnergyError(error)
 
 
 def cumulative_allowance(item, tail: int = 0) -> np.ndarray:

@@ -15,7 +15,8 @@ from .statistical_friction_activity import (
 )
 from .statistical_friction_commit import commit_pressure, validate_propagation
 from .statistical_friction_energy import (
-    FrictionEnergyLedger, texture_efficiency, texture_pressure_per_sqrt_w,
+    FrictionEnergyLedger, source_radiation, texture_efficiency,
+    texture_pressure_per_sqrt_w,
 )
 from .statistical_friction_geometry import geometry_dicts, pair_geometry_audit
 from .statistical_friction_mix import (
@@ -83,7 +84,7 @@ class StatisticalFrictionRenderer:
         geom_a, geom_b = geometry_dicts(self.objects, evidence)
         if not np.any(activity_mask(tracks)):
             self._record(
-                contact, evidence, tracks, None, 0.0,
+                contact, evidence, tracks, 0.0, 0.0,
                 {"self_j": 0.0, "cross_j": 0.0, "total_j": 0.0},
                 None, start, stop)
             return
@@ -92,12 +93,12 @@ class StatisticalFrictionRenderer:
         entry = self.energy.entry(
             evidence.pair, first.source_id, first.segment_id, plan,
             (evidence.port_a, evidence.port_b))
-        if not entry.claim(start + self._sample_origin,
-                           stop + self._sample_origin):
+        if not entry.owns(start + self._sample_origin,
+                          stop + self._sample_origin):
             return
-        pressure, source_j, listener = self._fragments(
+        expected, source_j, listener = self._fragments(
             contact, evidence, tracks, key, geom_a, geom_b, start, pcm, entry)
-        self._record(contact, evidence, tracks, pressure, source_j,
+        self._record(contact, evidence, tracks, expected, source_j,
                      listener, entry, start, stop)
         self._remember_positions(contact, start, stop)
 
@@ -113,51 +114,37 @@ class StatisticalFrictionRenderer:
         validate_propagation(contact, start, len(tracks["P"]),
                              self._listeners(), self.sample_rate,
                              self._sample_origin)
-        pressure = np.zeros(len(tracks["P"]))
+        expected = 0.0
         source_j = 0.0
-        listener = {"self_j": 0.0, "cross_j": 0.0, "total_j": 0.0}
         mask = activity_mask(tracks)
-        cursor = 0
+        emitted = np.zeros((len(mask), pcm.shape[1]))
         for first, stop, absolute in contact_runs(
                 tracks, start, self.sample_rate):
             if not mask[first]:
                 continue
-            self._listen(entry, listener, np.zeros(
-                (first - cursor, pcm.shape[1])))
             plan = self._plan(key, geom_a, geom_b, slice_tracks(
                 tracks, first, stop))
-            self.energy.update_plan(entry, plan)
             work = float(np.sum(tracks["P"][first:stop])) / self.sample_rate
             amplitude = texture_pressure_per_sqrt_w(plan)
-            eta = texture_efficiency(plan)
-            entry.fund(work, eta)
+            expected += texture_efficiency(plan) * work
             values = _fragment_texture(
                 self, contact, evidence, plan, tracks, absolute, first,
                 stop, amplitude)
-            pressure[first:stop] = values[_CONTEXT:]
-            core = commit_pressure(
-                pcm, absolute, values, _context_positions(
+            source_j += source_radiation(
+                values[_CONTEXT:], tracks["P"][first:stop], self.sample_rate)
+            commit_pressure(
+                emitted, first, values, _context_positions(
                     contact, absolute - _CONTEXT,
                     absolute + stop - first, self.sample_rate, self),
                 self._listeners(),
-                self.sample_rate, self._sample_origin, _CONTEXT)
-            self._listen(entry, listener, core)
-            source_j += eta * work
-            cursor = stop
-        self._listen(entry, listener, np.zeros(
-            (len(tracks["P"]) - cursor, pcm.shape[1])))
-        return pressure, source_j, listener
+                self.sample_rate, self._sample_origin + start, _CONTEXT)
+        self.energy.update_plan(entry, plan)
+        listener = self.energy.listener_energy(
+            _entry_key(entry), emitted, self.sample_rate)
+        pcm[start:start + len(mask)] += emitted
+        return expected, source_j, listener
 
-    def _listen(self, entry, listener, values):
-        if not len(values):
-            return
-        measured = self.energy.listener_energy(
-            _entry_key(entry), values, self.sample_rate)
-        listener["self_j"] += measured["self_j"]
-        listener["cross_j"] += measured["cross_j"]
-        listener["total_j"] = measured["total_j"]
-
-    def _record(self, contact, evidence, tracks, pressure, source_j,
+    def _record(self, contact, evidence, tracks, expected, source_j,
                  listener, entry, start, stop):
         mask = activity_mask(tracks)
         active = bool(np.any(mask))
@@ -174,6 +161,8 @@ class StatisticalFrictionRenderer:
                 and entry.previous_stop == absolute_start)
             entry.add(captured, source_j, _zero_forced(tracks), allowance,
                       active, starts_run, listener)
+            entry.expected_j += expected
+            entry.covered_stop = absolute_stop
             entry.previous_active = active
             entry.previous_stop = absolute_stop
         self.audits.append({

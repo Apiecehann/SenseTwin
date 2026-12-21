@@ -6,39 +6,45 @@ import numpy as np
 
 from ..core.constants import SR
 from ..physics.modal_forced_coefficients import _zoh, forced_coefficients
-from .modal_energy import ModalEnergyError
+from .modal_energy import check_generated_work
 
 
-def combine(renderer, items):
-    """Preserve measured traction while fitting generated components."""
-    if not any(item.generated for item in items):
-        return items
-    from .modal_energy_objects import _fit_source
-
-    angular = tuple(tuple(_fit_source(renderer, row)[0]
-                          for row in item.generated) for item in items)
-    return _balance(items, angular)
+def combine(items):
+    """Superpose each raw texture once, at the prescribed load's gain."""
+    return tuple(_mixed(item, item.generated) for item in items)
 
 
-def _balance(items, angular):
-    for _ in range(64):
-        mixed = tuple(_mixed(item, rows) for item, rows in zip(items, angular))
-        tracks = _trajectories(mixed)
-        invalid = _invalid(angular, tracks)
-        if not invalid:
-            return mixed
-        angular = _reduce_invalid(angular, invalid)
-    raise ModalEnergyError("Generated angular excitation exceeds allowance")
+def source_reports(items, work, span):
+    """Distinguish signed work from each texture's finite energy supply."""
+    from .modal_energy_objects import source_key
+
+    return {source_key(item): _report(item, work, span) for item in items}
 
 
-def _invalid(angular, tracks):
-    return {id(row) for rows in angular for row in rows
-            if not _valid(row, tracks)}
+def _report(item, work, span):
+    base = _component(item, work, span)
+    textures = tuple(_component(row, work, span) for row in item.generated)
+    total = base["input_work_j"] + sum(t["input_work_j"] for t in textures)
+    return {**base, "scale": item.scale, "input_work_j": total,
+            "traction_work_j": base["input_work_j"], "textures": textures}
 
 
-def _reduce_invalid(angular, invalid):
-    return tuple(tuple(_reduce(row) if id(row) in invalid else row
-                       for row in rows) for rows in angular)
+def _component(item, work, span):
+    first = max(0, span[0] - item.start)
+    stop = max(first, span[1] - item.start)
+    signed = work[id(item)][first:stop]
+    report = {"input_work_j": float(np.sum(signed)),
+              "mechanism": item.mechanism}
+    if not item.prescribed:
+        power = np.asarray(item.power_w, dtype=float)[first:stop]
+        report.update(_check_work(power, signed))
+    return report
+
+
+def _check_work(power, signed):
+    check_generated_work(signed, power, SR,
+                         "Generated friction exceeds its work allowance")
+    return {"available_j": float(np.sum(power) / SR)}
 
 
 def _mixed(item, rows):
@@ -97,11 +103,6 @@ def shared_work(items):
             for item in items}
 
 
-def _reduce(row):
-    banks = tuple(replace(b, drive=b.drive * .5) for b in row.banks)
-    return replace(row, banks=banks, scale=row.scale * .5)
-
-
 def _sum_banks(item, angular):
     return tuple(_sum_bank(rows) for rows in zip(
         item.banks, *(row.banks for row in angular), strict=True))
@@ -113,11 +114,6 @@ def _sum_bank(rows):
     for bank in rows:
         drive[:, :bank.drive.shape[1]] += bank.drive
     return replace(rows[0], drive=drive)
-
-
-def _valid(row, tracks):
-    work = _work(row, tracks)
-    return np.all(np.cumsum(work) <= np.cumsum(row.power_w) / SR)
 
 
 def _work(row, tracks):

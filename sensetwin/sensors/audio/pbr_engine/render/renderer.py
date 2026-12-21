@@ -73,15 +73,9 @@ class PBRPhysicalRenderer(
             sys.path.insert(0, str(ws_root))
         self.sdt_so = C.CDLL(str(sdt_fluid_so_path))
         self.native_batch = NativeBatch(self.sdt_so)
-        self._derived_cache = {}
         self._component_build_cache = ComponentBuildCache(
             cache_assemblies=True)
-        self.modal_state = {}
-        self._stream_batch_count = 0
-        self._stream_fallback_count = 0
-        self._stream_metadata = {}
-        self._stream_energy = _empty_energy_totals()
-        self._stream_cache_stats = {}
+        self._ensure_stream_state()
 
     def render_stream_window(self, obs: CausalSceneObservation):
         """Return finite, unclipped pressure samples in Pa and metadata."""
@@ -106,6 +100,9 @@ class PBRPhysicalRenderer(
                 resolve_observation_contact,
             )
             resolve_observation_contact(obs)
+        self._reset_window(obs)
+
+    def _reset_window(self, obs):
         if not hasattr(obs, "_stream_core_count"):
             self.modal_state = {}
             self._stream_energy = dict.fromkeys(self._stream_energy, 0.0)
@@ -123,17 +120,17 @@ class PBRPhysicalRenderer(
             self._stream_cache_stats = {}
 
     def _accumulate_energy(self, meta) -> None:
-        rows = meta.get("modal_energy")
-        if rows:
-            self._accumulate_modal_energy(meta)
-            return
+        if meta.get("modal_energy"):
+            return self._accumulate_modal_energy(meta)
         energy = meta.get("energy", meta)
         if "impact_allowance_shared" in energy:
-            self._accumulate_statistical_energy(energy)
-            return
+            return self._accumulate_statistical_energy(energy)
         self._accumulate_pair_energy(energy)
 
     def _accumulate_statistical_energy(self, energy) -> None:
+        if "statistical" in energy:
+            self._stream_energy.update(energy["statistical"])
+            return
         impact = {
             name: self._stream_energy[name]
             for name in _CONTRIBUTION_NAMES

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from test_friction_render import (
-    N, _cross_plan, _observation, _source,
+    N, _cross_plan, _observation, _renderer, _source, native_lib,
 )
 from sensetwin.sensors.audio.pbr_engine.core.friction_tracks import (
     resample_friction_source_active,
@@ -79,10 +79,9 @@ def test_prepare_skips_silent_graph_and_registers_no_bank(monkeypatch):
     assert prepared.meta["groups"] == prepared.meta["modes"] == 0
 
 
-def test_only_active_source_reaches_graph_planning(monkeypatch):
+def test_only_active_source_reaches_graph_planning(monkeypatch, native_lib):
     active = _source("active")
-    batch = SimpleNamespace(run=lambda _: None)
-    renderer = SimpleNamespace(native_batch=batch)
+    renderer = _renderer(native_lib)
     original = friction_bank.source_plan
     calls = []
 

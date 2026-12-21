@@ -1,4 +1,4 @@
-"""Ordered compile-only friction preparation and worker-boundary regressions."""
+"""Ordered friction preparation and worker-boundary regressions."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import threading
@@ -50,7 +50,11 @@ def _assert_same(left, right):
         for a, b in zip(first.banks, second.banks):
             np.testing.assert_allclose(a.drive, b.drive,
                                        rtol=1.e-13, atol=1.e-14)
-    assert left.meta["modal_energy"].keys() == right.meta["modal_energy"].keys()
+    _assert_energy(left, right)
+
+
+def _assert_energy(left, right):
+    assert set(left.meta["modal_energy"]) == set(right.meta["modal_energy"])
     for key in left.meta["modal_energy"]:
         for field in ("input_work_j", "radiated_energy_j",
                       "nonradiative_loss_j"):
@@ -158,6 +162,7 @@ def test_compile_workers_do_not_touch_native_listener_or_projection(native_lib,
 
     def native_run(_jobs):
         native_threads.append(threading.get_ident())
+        return run(_jobs)
 
     try:
         monkeypatch.setattr(friction_bank, "source_plan", counted_plan)
@@ -166,6 +171,7 @@ def test_compile_workers_do_not_touch_native_listener_or_projection(native_lib,
         monkeypatch.setattr(radiation_cache, "project_aperture",
                             counted_aperture)
         renderer = _renderer(native_lib)
+        run = renderer.native_batch.run
         monkeypatch.setattr(renderer.native_batch, "run", native_run)
         prepared = prepare_friction_source(
             renderer, _observation(_sources(2)),

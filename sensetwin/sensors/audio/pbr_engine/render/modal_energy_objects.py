@@ -7,10 +7,11 @@ import json
 import numpy as np
 
 from ..core.constants import SR
-from .modal_energy import (
-    ModalEnergyError, _accumulate, _metadata, cumulative_allowance,
-    empty_audit,
-)
+from . import shared_work as shared
+from .friction_owners import _bank_key, _order
+from .friction_windows import local_drive
+from .modal_energy import ModalEnergyAudit, ModalEnergyError, _sum_metadata
+from .rigid.pulse import _native_modes
 from .modal_energy_batch import run_audits, sparse_drive
 
 
@@ -98,157 +99,121 @@ def _group_bank(groups, bank, owners: OwnerMap) -> None:
 
 
 def prepare_energy_sources(renderer, sources, n_samples: int,
-                            owners=None) -> tuple[tuple, dict]:
-    """Fit sources individually, then audit coherent owner aggregates."""
+                           owners=None) -> tuple[tuple, dict]:
+    """Measure all original loads together before publishing their sum."""
+    from .angular_budget import combine, source_reports
+    from .friction_batch import render_span
+
     sources = tuple(sources)
     owners = owners or OwnerMap(sources)
-    fitted = _fit_sources(renderer, sources)
-    audits = _object_audits(
-        renderer, tuple(item for item, _total in fitted), owners)
-    stable = {}
-    for key, audit in audits.items():
-        _accumulate(stable, owners.stable_label(key.split("|")), audit)
-    audits = stable
-    details = {source_key(item): {**total.metadata(), "scale": item.scale}
-               for item, total in fitted}
-    from .angular_budget import shared_work
-    items = tuple(item for item, _total in fitted)
-    for key, work in shared_work(items).items():
-        details[key]["input_work_j"] = work
-    return items, _metadata(audits, details)
+    span = render_span.get() or (0, n_samples)
+    mixed = combine(sources)
+    groups, work = _loads(sources)
+    totals = _measure(renderer, groups, span, work, owners)
+    details = source_reports(sources, work, span)
+    return mixed, {"modal_energy": totals, "source_energy": details}
 
 
-def _fit_sources(renderer, sources):
-    from .angular_budget import combine
-    sources = combine(renderer, sources)
-    totals = _source_audits(renderer, sources)
-    return [_fit_item(item, total) for item, total in zip(sources, totals)]
+def _loads(sources):
+    groups, work = {}, {}
+    rows = (row for item in sources for row in (item, *item.generated))
+    for row in rows:
+        work[id(row)] = np.zeros(len(row.power_w))
+        for part in row.banks:
+            _check_support(row, part)
+            groups.setdefault(_bank_key(part), []).append((row, part))
+    return groups, work
 
 
-def _fit_source(renderer, item):
-    return _fit_item(item, _source_audit(renderer, item))
+def _check_support(row, part):
+    first = part.start - row.start
+    if first < 0 or first + part.drive.shape[1] > len(row.power_w):
+        raise ModalEnergyError("Power track does not cover friction drive")
 
 
-def _fit_item(item, total):
-    scale = _fit_scale(total.max_work_ratio)
-    if scale < 1.0:
-        banks = tuple(replace(bank, drive=bank.drive * scale)
-                      for bank in item.banks)
-        item = replace(item, banks=banks, scale=item.scale * scale)
-        total = total.scaled(scale)
-    if total.max_work_ratio > 1.0 + 1.0e-12:
-        raise ModalEnergyError("Friction source exceeds its work allowance")
-    return item, total
+def _measure(renderer, groups, span, work, owners):
+    entries = {k: _entry(renderer, k, p) for k, p in groups.items()}
+    opening = {k: shared._opening(e.modes, e.initial)
+               for k, e in entries.items()}
+    totals = dict.fromkeys(entries, ModalEnergyAudit())
+    # Bound workspace across all banks to 2^19 source-mode sample pairs.
+    size = sum(max(1, len(e.modes)) * len(groups[k])
+               for k, e in entries.items())
+    width = max(1, 524288 // max(1, size))
+    for start in range(*span, width):
+        stop = min(start + width, span[1])
+        pending = _batch(renderer, entries, groups, start, stop)
+        for k, job in pending.items():
+            totals[k] += _block(job, groups[k], start, work)
+            entries[k] = replace(entries[k], initial=job.terminal)
+    return _summaries(entries, owners, opening, totals)
 
 
-def _source_audit(renderer, item):
-    return _source_audits(renderer, (item,))[0]
+def _summaries(entries, owners, opening, totals):
+    result = {}
+    for k, e in entries.items():
+        label = _label(owners, k)
+        row = {**totals[k].metadata(), "opening_energy_j": opening[k],
+               "vibration_energy_j": shared._opening(e.modes, e.initial)}
+        result[label] = _sum_metadata(result.get(label, {}), row)
+    return result
 
 
-def _source_audits(renderer, sources):
-    specs, ordinals, unfunded = _first_round_specs(sources)
-    results = run_audits(renderer, specs)
-    grouped = _group_source_results(results, ordinals, len(sources))
-    return [_unfunded_total() if index in unfunded
-            else _source_total(item, grouped[index])
-            for index, item in enumerate(sources)]
+def _label(owners, key):
+    label = owners.stable_label(key[1])
+    return f"world-{key[2]}/{label}" if key[2] else label
 
 
-def _first_round_specs(sources):
-    specs, ordinals, unfunded = [], [], set()
-    for ordinal, item in enumerate(sources):
-        if _append_source_specs(item, ordinal, specs, ordinals):
-            unfunded.add(ordinal)
-    return specs, ordinals, unfunded
+def _entry(renderer, key, parts):
+    parts.sort(key=lambda pair: _order(pair[1]))
+    bank = parts[0][1].bank
+    modes = _native_modes(bank)
+    opening = getattr(renderer, "modal_state", {}).get(key)
+    if opening is None:
+        opening = np.zeros((2, len(modes)))
+    return shared.BankInput(modes, bank.radiation_resistance, opening)
 
 
-def _append_source_specs(item, ordinal, specs, ordinals):
-    allowance = _allowance(item)
-    groups = grouped_bank_drives((item,), OwnerMap((item,)))
-    if not item.prescribed and _unfunded_traction(item, groups):
-        return True
-    for group in groups.items():
-        specs.append(_group_spec(group, allowance, item.start))
-        ordinals.append(ordinal)
-    return False
+def _batch(renderer, entries, groups, start, stop):
+    pending = {}
+    for key, entry in entries.items():
+        drives = _forces(groups[key], key[2], start, stop)
+        pending[key] = shared._prepare((key[2], key[0]), entry, drives,
+                                       stop - start, SR)
+    jobs = [p.job for p in pending.values() if p.job is not None]
+    if jobs:
+        shared._submit(renderer.native_batch, jobs)
+    return pending
 
 
-def _allowance(item):
-    return None if item.prescribed else cumulative_allowance(item)
+def _block(pending, parts, start, work):
+    final = shared._claim(pending)
+    tracks = pending.rows
+    for event, prefix in zip(pending.events, tracks[6::2], strict=True):
+        row, _ = parts[event[1]]
+        _record(work[id(row)], prefix, start - row.start)
+    return ModalEnergyAudit(
+        input_work=float(tracks[1, -1]), radiated=final.radiated_j,
+        loss=final.loss_j, samples=tracks.shape[1],
+        max_residual=float(np.max(np.abs(tracks[4]))))
 
 
-def _group_source_results(results, ordinals, count):
-    grouped = [[] for _index in range(count)]
-    for descriptor, result in enumerate(results):
-        grouped[ordinals[descriptor]].append(result[0])
-    return grouped
+def _forces(parts, world, start, stop):
+    drives = {}
+    for index, (_, part) in enumerate(parts):
+        if part.start >= stop or part.start + part.drive.shape[1] <= start:
+            continue
+        force = local_drive(part.drive, part.start, start, stop)
+        force *= part.bank.mass_kg[:, None]
+        drives[world, index] = shared.Drive(np.zeros_like(force), force)
+    return drives
 
 
-def _unfunded_total():
-    return replace(empty_audit(), max_work_ratio=np.inf)
-
-
-def _source_total(item, audits):
-    total = empty_audit()
-    for audit in audits:
-        total += audit
-    if item.prescribed:
-        return total
-    return replace(total, max_work_ratio=_aggregate_work_ratio(
-        total, item, audits))
-
-
-def _unfunded_traction(item, groups) -> bool:
-    power = np.asarray(item.power_w, dtype=np.float64)
-    for group in groups.values():
-        if _group_unfunded(power, group[2], item.start):
-            return True
-    return False
-
-
-def _group_unfunded(power, segments, offset):
-    for start, drive in segments:
-        if _segment_unfunded(power, start, drive, offset):
-            return True
-    return False
-
-
-def _segment_unfunded(power, start, drive, offset) -> bool:
-    active = np.flatnonzero(np.any(drive != 0.0, axis=0))
-    if not len(active):
-        return False
-    absolute = start - offset + active
-    if absolute[0] < 0 or absolute[-1] >= len(power):
-        raise ModalEnergyError("Power allowance does not cover forcing")
-    return bool(np.any(power[absolute] <= 0.0))
-
-
-def _aggregate_work_ratio(total, item, audits) -> float:
-    allowance = _source_allowance(item)
-    if allowance == 0.0:
-        return np.inf if total.max_work > 0.0 else 1.0
-    excess = sum(max(audit.max_work_ratio - 1.0, 0.0)
-                 for audit in audits if audit.samples)
-    return max(1.0 + excess, total.input_work / allowance, 1.0)
-
-
-def _source_allowance(item):
-    allowance = float(np.sum(item.power_w)) / SR
-    if not np.isfinite(allowance):
-        raise ModalEnergyError("Friction work allowance must be finite")
-    if allowance < 0.0:
-        raise ModalEnergyError("Friction work allowance must be nonnegative")
-    return allowance
-
-
-def _object_audits(renderer, sources, owners):
-    """Audit summed mechanical forcing under frozen radiation resistance."""
-    groups = tuple(grouped_bank_drives(sources, owners).items())
-    results = _audit_groups(renderer, groups)
-    audits = {}
-    for ((owner, _key), _group), result in zip(groups, results):
-        _accumulate(audits, owner, result[0])
-    return audits
+def _record(values, prefix, offset):
+    first = max(0, -offset)
+    last = min(len(prefix), len(values) - offset)
+    values[first + offset:last + offset] += np.diff(
+        prefix, prepend=0.)[first:last]
 
 
 def _audit_groups(renderer, groups):
@@ -274,9 +239,3 @@ def _segment_drive(bank, segments) -> np.ndarray:
         width = local.shape[1]
         drive[:, offset:offset + width] += local
     return drive
-
-
-def _fit_scale(ratio: float) -> float:
-    if ratio <= 1.0:
-        return 1.0
-    return float(np.sqrt(max(0.0, 1.0 / ratio)))

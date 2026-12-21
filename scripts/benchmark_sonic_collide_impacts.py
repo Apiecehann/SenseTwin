@@ -23,6 +23,7 @@ def physical_checks(result, wav):
     causal = wav.get("causality", {})
     delivery = _delivery_values(result, wav)
     return {
+        "statistical_radiation_funded": _statistical_ok(metrics),
         "energy_components_nonnegative": all(map(_valid_energy, components)),
         "energy_component_sum_consistent": _energy_sum_ok(
             components, residual, metrics.get("energy_balance_residual_j")),
@@ -34,6 +35,20 @@ def physical_checks(result, wav):
         "delivery_statistics_valid": _delivery_sanity_ok(delivery),
         "geometry_physical_realness": _geometry_ok(result),
     }
+
+
+def _statistical_ok(metrics):
+    available = metrics.get("statistical_captured_j", 0.)
+    emitted = metrics.get("statistical_radiated_j", 0.)
+    expected = metrics.get("statistical_expected_j", 0.)
+    if not all(map(_valid_energy, (available, emitted, expected))):
+        return False
+    if not available:
+        return emitted == expected == 0.
+    return (metrics.get("energy_balance_scope") == "modal"
+            and "statistical_radiated_j" in metrics
+            and "statistical_expected_j" in metrics
+            and emitted <= available + _tolerance(available, emitted))
 
 
 def _energy_residual(metrics):
@@ -54,16 +69,18 @@ def _cluster_cap_ok(cluster, events):
     if not isinstance(cluster, dict) or not all(
             _valid_energy(cluster.get(name)) for name in CLUSTER_FIELDS):
         return False
-    if cluster.get("cap_ok") is not True:
-        return False
-    count = cluster.get("count")
-    if type(count) is not int or count < 0:
-        return False
-    if events.get("impact", 0) > 0 and count < 1:
+    if not _has_clusters(cluster, events):
         return False
     total = cluster["total_work_j"]
     return total <= cluster["allowance_j"] + ENERGY_TOLERANCE * max(
         1.0, total, cluster["allowance_j"])
+
+
+def _has_clusters(cluster, events):
+    count = cluster.get("count")
+    minimum = int(events.get("impact", 0) > 0)
+    return (cluster.get("cap_ok") is True and type(count) is int
+            and count >= minimum)
 
 
 def _causal_ok(events, causal):
@@ -118,10 +135,12 @@ def _row_values(row):
     values = tuple(row.get(name) for name in SUMMARY_FIELDS)
     if not all(map(_valid_energy, values)):
         return None
-    modal, reserved, _direct, _energy, _cap = values
-    if reserved > modal + _tolerance(modal, reserved):
-        return None
-    return values
+    return _reservation(values)
+
+
+def _reservation(values):
+    modal, reserved = values[:2]
+    return values if reserved <= modal + _tolerance(modal, reserved) else None
 
 
 def _tolerance(*values):

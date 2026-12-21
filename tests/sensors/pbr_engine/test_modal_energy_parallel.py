@@ -13,13 +13,13 @@ from test_friction_render import (
 )
 from test_native_parity import native_lib  # noqa: F401
 from sensetwin.sensors.audio.pbr_engine.render import (
-    modal_energy_batch, modal_energy_objects,
+    modal_energy_objects,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
-    ModalEnergyAudit, ModalEnergyError, audit_bank, audit_bank_checkpoints,
+    ModalEnergyError, audit_bank,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy_objects import (
-    OwnerMap, _group_source_results, _object_audits, source_key,
+    source_key,
 )
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
     NativeBatch, PbrJobKind,
@@ -46,73 +46,33 @@ def _status_batch(code):
     return NativeBatch(SimpleNamespace(sdt_pbr_run_jobs=run))
 
 
-def _assert_metadata_close(actual, expected):
-    if isinstance(expected, dict):
-        assert list(actual) == list(expected)
-        for key, value in expected.items():
-            _assert_metadata_close(actual[key], value)
-    elif isinstance(expected, (int, float)) and not isinstance(expected, bool):
-        assert actual == pytest.approx(expected, rel=2.0e-13, abs=1.0e-15)
-    else:
-        assert actual == expected
-
-
-def test_source_and_owner_audits_use_two_caller_thread_batches(
-        native_lib, monkeypatch):
-    monkeypatch.setenv("SENSETWIN_ENERGY_AUDIT_WORKERS", "invalid")
+def test_shared_source_and_owner_audit_in_one_batch(native_lib):
     renderer = _renderer(native_lib)
     spy = _BatchSpy(renderer.native_batch)
     renderer.native_batch = spy
-    caller = get_ident()
-    prepared_threads = []
-    prepare = modal_energy_batch._prepare_audit
-
-    def caller_prepare(spec):
-        prepared_threads.append(get_ident())
-        return prepare(spec)
-
     pool = patch("concurrent.futures.ThreadPoolExecutor",
                  side_effect=AssertionError("Python energy pool used"))
-    with pool, patch.object(modal_energy_batch, "_prepare_audit",
-                            side_effect=caller_prepare):
+    with pool:
         actual = _prepare(renderer, _observation((_source("a"), _source("b"))))
-
     assert not hasattr(modal_energy_objects, "ThreadPoolExecutor")
-    assert len(spy.calls) == 2
-    assert [thread for thread, _jobs in spy.calls] == [caller, caller]
-    assert prepared_threads and set(prepared_threads) == {caller}
-    first, second = (jobs for _thread, jobs in spy.calls)
-    assert len(first) == 4 and len(second) == 2
-    assert {job.kind for job in first + second} == {
-        int(PbrJobKind.FORCED_SPARSE_SUMMARY)}
-    assert spy.batch.parallelism == 8
+    (thread, jobs), = spy.calls
+    assert thread == get_ident()
+    assert len(jobs) == 2
+    assert {job.kind for job in jobs} == {int(PbrJobKind.SHARED_WORK)}
     assert list(actual.meta["modal_energy"]) == ["A", "B"]
+    assert list(actual.meta["source_energy"]) == [
+        source_key(item) for item in actual.sources]
 
 
-def test_descriptor_ordinals_reconstruct_each_source_in_insertion_order():
-    audits = [ModalEnergyAudit(input_work=float(index)) for index in range(4)]
-    results = [(audit, None) for audit in audits]
-    grouped = _group_source_results(results, (1, 0, 1, 0), 2)
-    assert grouped == [[audits[1], audits[3]], [audits[0], audits[2]]]
-
-
-def test_object_audits_submit_one_ordered_batch(native_lib):
+def test_shared_work_is_signed_and_order_independent(native_lib):
     renderer = _renderer(native_lib)
-    spy = _BatchSpy(renderer.native_batch)
-    renderer.native_batch = spy
-    bank = _bank()
-
-    def source(owner):
-        plan = SimpleNamespace(
-            owner=owner, members=(owner,), identity=object(), bank=bank,
-            drive=np.ones((1, 4)), start=0)
-        return SimpleNamespace(banks=(plan,))
-
-    sources = (source("A"), source("B"))
-    actual = _object_audits(renderer, sources, OwnerMap(sources))
-    assert list(actual) == ["A", "B"]
-    assert len(spy.calls) == 1
-    assert len(spy.calls[0][1]) == 2
+    a, b = _source("a", force=1.), _source("b", force=-2.)
+    first = _prepare(renderer, _observation((a, b)))
+    second = _prepare(renderer, _observation((b, a)))
+    energy = first.meta["source_energy"]
+    assert energy == second.meta["source_energy"]
+    assert energy[source_key(first.sources[0])]["input_work_j"] < 0.
+    assert energy[source_key(first.sources[1])]["input_work_j"] > 0.
 
 
 @pytest.mark.parametrize("code,message", [
@@ -131,3 +91,56 @@ def test_missing_native_batch_has_no_energy_fallback():
     message = "native_batch.*run|NoneType.*run"
     with pytest.raises(ModalEnergyError, match=message):
         audit_bank(renderer, _bank(), np.ones((1, 4)))
+
+
+def test_work_uses_opening_motion_and_only_owned_samples(native_lib):
+    from sensetwin.sensors.audio.pbr_engine.render.friction_batch import (
+        _bank_key, render_span,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
+        modal_energy_totals,
+    )
+
+    renderer = _renderer(native_lib)
+    obs = _observation((_source(),))
+    first = _prepare(renderer, obs)
+    part = first.sources[0].banks[0]
+    renderer.modal_state = {_bank_key(part): np.array([[0.], [1.]])}
+    token = render_span.set((200, 201))
+    try:
+        measured = _prepare(renderer, obs)
+        assert measured.meta["modal_energy"]["A"]["opening_energy_j"] == .5
+        assert measured.meta["modal_energy"]["A"]["audited_samples"] == 1
+        totals = modal_energy_totals(measured.meta)
+        assert totals["input_work_j"] < 0.
+        assert totals["energy_balance_residual_j"] == pytest.approx(
+            0., abs=1.e-15)
+        np.testing.assert_array_equal(
+            renderer.modal_state[_bank_key(part)], [[0.], [1.]])
+        measured.render_raw(renderer, False)
+        q, v = renderer.modal_state[_bank_key(part)]
+        closing = 0.5 * ((2 * np.pi * 1000 * q[0]) ** 2 + v[0] ** 2)
+        assert measured.meta["modal_energy"]["A"]["vibration_energy_j"] == (
+            pytest.approx(closing, rel=1.e-13))
+    finally:
+        render_span.reset(token)
+
+
+def test_simultaneous_sources_do_not_share_world_motion(native_lib):
+    from dataclasses import replace
+    from sensetwin.sensors.audio.pbr_engine.render.friction_bank import (
+        FrictionBankPlan, FrictionSourcePlan,
+    )
+
+    renderer = _renderer(native_lib)
+    bank = _bank()
+    drive = np.ones((1, 1))
+    a = FrictionBankPlan("A", bank, drive, members=("A",), world=0)
+    b = replace(a, world=1, drive=-drive)
+    first = FrictionSourcePlan(_source("a"), (a,), np.zeros(3), np.zeros(1),
+                               0, "A", prescribed=True)
+    second = replace(first, source=_source("b"), banks=(b,))
+    _, meta = modal_energy_objects.prepare_energy_sources(
+        renderer, (first, second), 1)
+    assert len(meta["modal_energy"]) == 2
+    assert all(r["input_work_j"] > 0. for r in meta["source_energy"].values())

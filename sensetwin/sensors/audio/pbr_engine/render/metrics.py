@@ -8,6 +8,8 @@ import sys
 
 import numpy as np
 
+from .statistical_friction_energy import describe_statistics
+
 
 _ENERGY_METRICS = (
     "input_work_j", "radiated_energy_j", "loss_energy_j",
@@ -15,7 +17,8 @@ _ENERGY_METRICS = (
     "friction_radiated_energy_j", "friction_loss_energy_j",
     "friction_unradiated_energy_j", "impact_input_work_j",
     "impact_radiated_energy_j", "impact_loss_energy_j",
-    "impact_unradiated_energy_j",
+    "impact_unradiated_energy_j", "statistical_captured_j",
+    "statistical_expected_j", "statistical_radiated_j",
 )
 
 _IMPACT_LEDGER_FIELDS = (
@@ -55,6 +58,9 @@ class MetricsReducer:
     impact_radiated_energy_j: float = 0.0
     impact_loss_energy_j: float = 0.0
     impact_unradiated_energy_j: float = 0.0
+    statistical_captured_j: float = 0.0
+    statistical_radiated_j: float = 0.0
+    statistical_expected_j: float = 0.0
     impact_direct: dict = field(default_factory=dict, repr=False)
     impact_owner_limit: int | None = field(default=None, repr=False)
     pre_clip_peak: float = 0.0
@@ -75,15 +81,13 @@ class MetricsReducer:
         self._hasher.update(values.tobytes())
         self.state["checksum"] = state_checksum
         if active_friction:
-            self._record_active(values)
-            self.add_activity(1, int(not self._previous_active))
+            self.add_activity(1, int(not self._previous_active), values)
         self._previous_active = active_friction
         self._record_energy(energy or {})
-        if delivery is not None:
-            self._record_delivery(delivery)
+        self._record_delivery(delivery)
 
     def _record_delivery(self, values) -> None:
-        if not values.size:
+        if values is None or not values.size:
             return
         self.pre_clip_peak = max(
             self.pre_clip_peak, float(np.max(np.abs(values))))
@@ -123,10 +127,7 @@ class MetricsReducer:
             setattr(self, name, getattr(self, name) + value)
         self.energy_balance_residual_j = _residual(self)
         self.record_impact_direct(energy.get("impact_direct"))
-        clusters = energy.get("impact_clusters")
-        if clusters is not None:
-            self.impact_clusters = _merge_clusters(self.impact_clusters,
-                                                   clusters)
+        self.record_impact_clusters(energy.get("impact_clusters"))
 
     def configure_impact_owners(self, count: int | None) -> None:
         """Freeze the owner bound to the fixed scene's object count."""
@@ -164,15 +165,11 @@ class MetricsReducer:
 
     @property
     def rms(self) -> float:
-        if not self.sample_count:
-            return 0.0
-        return math.sqrt(self.sum_squares / self.sample_count)
+        return math.sqrt(_ratio(self.sum_squares, self.sample_count))
 
     @property
     def active_rms(self) -> float:
-        if not self.active_samples:
-            return 0.0
-        return math.sqrt(self.active_sum_squares / self.active_samples)
+        return math.sqrt(_ratio(self.active_sum_squares, self.active_samples))
 
     def as_dict(self) -> dict:
         result = {"sample_count": self.sample_count, "peak": self.peak,
@@ -180,9 +177,8 @@ class MetricsReducer:
                 "peak_dbfs": _dbfs(self.peak), "rms_dbfs": _dbfs(self.rms),
                 "active_friction_rms_dbfs": _dbfs(self.active_rms),
                 "active_friction_peak_dbfs": _dbfs(self.active_peak),
-                "friction_silence_ratio": (
-                    self.active_silent / self.active_samples
-                    if self.active_samples else 0.0),
+                "friction_silence_ratio": _ratio(
+                    self.active_silent, self.active_samples),
                 "energy_balance_residual_j": self.energy_balance_residual_j,
                 **{name: getattr(self, name) for name in _ENERGY_METRICS},
                 "active_friction_window_count": self.active_count,
@@ -190,12 +186,10 @@ class MetricsReducer:
                 "physical_pre_clip_peak": self.pre_clip_peak,
                 "pre_clip_peak": self.pre_clip_peak,
                 "clipped_sample_count": self.clipped_samples,
-                "clipped_sample_fraction": (
-                    self.clipped_samples / (self.sample_count * self.channels)
-                    if self.sample_count else 0.0),
-                "clipped_energy_fraction": (
-                    self.clipped_energy / self.sample_energy
-                    if self.sample_energy else 0.0),
+                "clipped_sample_fraction": _ratio(
+                    self.clipped_samples, self.sample_count * self.channels),
+                "clipped_energy_fraction": _ratio(
+                    self.clipped_energy, self.sample_energy),
                 "state_checksum": self.state.get("checksum", "")}
         if self.impact_direct:
             result["impact_direct"] = {
@@ -203,7 +197,11 @@ class MetricsReducer:
                 for owner in sorted(self.impact_direct)}
         if self.impact_clusters is not None:
             result["impact_clusters"] = dict(self.impact_clusters)
-        return result
+        return describe_statistics(result)
+
+
+def _ratio(numerator, denominator):
+    return numerator / denominator if denominator else 0.0
 
 
 def _merge_clusters(previous, current):
@@ -281,7 +279,8 @@ def _residual(metrics) -> float:
 
 
 def _require_energy(value, name) -> None:
-    if not math.isfinite(value) or value < 0.0:
+    signed = name.endswith(("input_work_j", "unradiated_energy_j"))
+    if not math.isfinite(value) or (value < 0.0 and not signed):
         raise ValueError(
             f"energy components must be finite/nonnegative: {name}")
 

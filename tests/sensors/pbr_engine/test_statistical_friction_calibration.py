@@ -62,13 +62,16 @@ def test_microphones_do_not_change_source_energy_or_source_pressure():
     assert near_row["listener_diagnostic"]["listener_total_j"] > 0.0
 
 
-def test_source_energy_is_plan_efficiency_times_captured_work():
-    _, row = _rendered()
+def test_realized_pressure_energy_is_distinct_from_expectation():
+    audio, row = _rendered()
     assert row["W_captured"] == pytest.approx(0.001 * 0.5)
-    assert row["R_tex"] == pytest.approx(row["eta"] * row["W_captured"])
-    assert row["A_tex"] == pytest.approx(row["R_tex"])
-    assert row["W_unradiated"] == pytest.approx(
-        row["W_allowance"] - row["R_tex"])
+    prediction = row["eta"] * row["W_captured"]
+    assert row["expected_radiation_j"] == pytest.approx(prediction)
+    actual = 4 * np.pi * np.sum(audio ** 2) / (AIR_IMPEDANCE * 48000)
+    assert row["R_tex"] == pytest.approx(actual, rel=1.e-12, abs=0.)
+    assert row["R_tex"] != pytest.approx(prediction, rel=1.e-6, abs=0.)
+    assert row["statistical_loss_j"] is None
+    assert row["energy_balance_residual_j"] is None
 
 
 def test_listener_cross_terms_are_diagnostic_only():
@@ -78,34 +81,34 @@ def test_listener_cross_terms_are_diagnostic_only():
     pcm = np.zeros((24000, 1))
     renderer.render_chunk(_chunk(rows), pcm)
     row = renderer.meta["energy"]["pair_energy"][0]
-    assert row["R_tex"] == pytest.approx(row["eta"] * row["W_captured"])
+    assert row["R_tex"] > 0.
     assert "listener_cross_j" in row["listener_diagnostic"]
     assert row["listener_diagnostic"]["listener_total_j"] > 0.0
 
 
-def test_listener_cross_term_uses_only_the_shared_boundary_sample():
+def test_adjacent_samples_do_not_generate_interference():
     diagnostic = energy.ListenerEnergyDiagnostic()
     sample_rate = 48000
     scale = 4.0 * np.pi / (AIR_IMPEDANCE * sample_rate)
     diagnostic.add(np.array([[1.0], [2.0]]), sample_rate)
     measured = diagnostic.add(np.array([[3.0], [4.0]]), sample_rate)
-    assert measured["self_j"] == pytest.approx(scale * 25.0 / 2.0)
-    assert measured["cross_j"] == pytest.approx(scale * 12.0 / 2.0)
-    assert measured["total_j"] == pytest.approx(scale * 42.0 / 4.0)
-    assert diagnostic.previous.shape == (1, 1)
+    assert measured["self_j"] == pytest.approx(scale * 25.0)
+    assert measured["cross_j"] == 0.
+    assert measured["total_j"] == pytest.approx(scale * 30.0)
 
 
-def test_no_microphone_energy_cap_or_pre_delivery_tanh_clip(monkeypatch):
+def test_overdriven_source_fails_without_changing_signal(monkeypatch):
     renderer = StatisticalFrictionRenderer(OBJECTS)
-    monkeypatch.setattr(texture_module, "texture_window", lambda *a, **k:
-                        np.full(96000 + 24000, 1.e6))
+    values = np.full(96000 + 24000, 1.e6)
     monkeypatch.setattr(
         "sensetwin.sensors.audio.pbr_engine.render.statistical_friction."
-        "texture_window", lambda *a, **k: np.full(96000 + 24000, 1.e6))
+        "texture_window", lambda *a, **k: values)
     pcm = np.zeros((24000, 1))
-    renderer.render_chunk(_chunk((_row(),)), pcm)
-    assert np.max(np.abs(pcm)) > 100.0
-    assert "energy_scale_caps" not in renderer.meta["energy"]["pair_energy"][0]
+    for _ in range(2):
+        with pytest.raises(ValueError, match="exceeds captured"):
+            renderer.render_chunk(_chunk((_row(),)), pcm)
+    np.testing.assert_array_equal(values, 1.e6)
+    np.testing.assert_array_equal(pcm, 0.)
 
 
 def test_radiated_pcm_energy_averages_identical_microphone_channels():
@@ -162,3 +165,62 @@ def test_propagation_beyond_bounded_context_is_rejected():
         OBJECTS, listeners=(_listener((0.0, 0.0, 2000.0)),))
     with pytest.raises(ValueError, match="bounded context"):
         renderer.render_chunk(_chunk((_row(),)), np.zeros((24000, 1)))
+
+
+def test_disjoint_windows_count_only_owned_source_samples(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import statistical_friction
+    from sensetwin.sensors.audio.pbr_engine.render.metrics import (
+        MetricsReducer,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.renderer import (
+        PBRPhysicalRenderer,
+    )
+    from scripts.benchmark_sonic_collide_impacts import physical_checks
+
+    def texture(seed, start, stop, *args, **kwargs):
+        values = np.full(stop - start, 2.)
+        values[:96000] = 1.e6
+        return values
+
+    monkeypatch.setattr(statistical_friction, "texture_window", texture)
+    source = StatisticalFrictionRenderer(OBJECTS)
+    pcm = np.zeros((24000, 1))
+    for start in (0, 12000):
+        stop = start + 12000
+        row = _row(start=start / 48000, end=stop / 48000)
+        source.render_chunk(_chunk((row,), start, stop), pcm)
+    measured = 4 * np.pi * np.sum(pcm ** 2) / (AIR_IMPEDANCE * 48000)
+    row = source.meta["energy"]["pair_energy"][0]
+    assert measured == pytest.approx(row["R_tex"], rel=1.e-12, abs=0.)
+    assert measured == pytest.approx(
+        row["listener_diagnostic"]["listener_total_j"], rel=1.e-12, abs=0.)
+    assert measured == pytest.approx(
+        4. * row["expected_radiation_j"], rel=1.e-12, abs=0.)
+    renderer = object.__new__(PBRPhysicalRenderer)
+    renderer._ensure_stream_state()
+    renderer._accumulate_energy(source.meta)
+    renderer._accumulate_energy(source.meta)
+    metrics = MetricsReducer()
+    metrics.add(pcm.T, 0, energy=renderer._stream_energy)
+    report = metrics.as_dict()
+    assert report["statistical_radiated_j"] == pytest.approx(
+        measured, rel=1.e-12, abs=0.)
+    assert report["statistical_balance_residual_j"] is None
+    assert report["statistical_loss_j"] is None
+    check = "statistical_radiation_funded"
+    assert physical_checks({"metrics": report}, {})[check]
+    report["statistical_radiated_j"] = report["statistical_captured_j"] * 2
+    assert not physical_checks({"metrics": report}, {})[check]
+
+
+def test_changed_expectation_cannot_influence_pressure(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import statistical_friction
+
+    baseline, normal = _rendered()
+    monkeypatch.setattr(statistical_friction, "texture_efficiency",
+                        lambda plan: 0.)
+    observed, changed = _rendered()
+    np.testing.assert_array_equal(observed, baseline)
+    assert normal["R_tex"] == changed["R_tex"]
+    assert normal["expected_radiation_j"] > 0.
+    assert changed["expected_radiation_j"] == 0.

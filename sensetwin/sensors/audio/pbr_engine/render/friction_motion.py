@@ -21,7 +21,7 @@ def _textures(objects, source):
         if np.any(power):
             force = _modal_texture(surface(objects, source), source, kind)
             yield replace(source, tangential_force_world_n=force,
-                          signed_traction_n=None), power
+                          signed_traction_n=None), power, kind
 
 
 def _modal_texture(contact, source, kind):

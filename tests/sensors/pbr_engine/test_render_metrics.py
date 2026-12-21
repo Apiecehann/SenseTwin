@@ -27,6 +27,10 @@ def test_energy_residual_is_recomputed_not_trusted():
 @pytest.mark.parametrize("value", [-1., float("nan"), float("inf")])
 def test_negative_or_nonfinite_energy_components_fail(name, value):
     metrics = MetricsReducer()
+    if value == -1. and name in ("input_work_j", "unradiated_energy_j"):
+        metrics.add(np.zeros((2, 4)), 0, energy=_energy(**{name: value}))
+        assert metrics.as_dict()[name] == -1.
+        return
     with pytest.raises(ValueError, match="finite/nonnegative"):
         metrics.add(np.zeros((2, 4)), 0, energy=_energy(**{name: value}))
 

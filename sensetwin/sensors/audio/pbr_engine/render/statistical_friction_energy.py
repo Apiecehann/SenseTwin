@@ -20,46 +20,36 @@ def texture_efficiency(plan):
     return 4.0 * math.pi * pressure ** 2 / AIR_IMPEDANCE
 
 
+def source_radiation(pressure, power, sample_rate):
+    """Audit one owned source run at one metre, excluding filter context."""
+    from .modal_energy import check_generated_work
+
+    values = np.asarray(pressure, dtype=float)
+    scale = 4 * math.pi / (AIR_IMPEDANCE * sample_rate)
+    emitted = values * values * scale
+    check_generated_work(emitted, power, sample_rate,
+                         "Texture radiation exceeds captured work")
+    return float(np.sum(emitted))
+
+
 def radiated_pcm_energy(values, sample_rate):
-    """Radiated joules from PCM, averaged over microphones."""
+    """Listener diagnostic averaged across channels, integrated over time."""
     samples = np.asarray(values, dtype=np.float64)
-    if samples.ndim == 1:
-        mean_square = float(np.mean(samples ** 2))
-    else:
-        mean_square = float(np.mean(np.mean(samples ** 2, axis=-1)))
-    scale = 4.0 * math.pi * samples.shape[0] / (
-        AIR_IMPEDANCE * sample_rate)
-    return max(0.0, scale * mean_square)
+    channels = samples.shape[1] if samples.ndim == 2 else 1
+    scale = 4.0 * math.pi / (AIR_IMPEDANCE * sample_rate * channels)
+    return scale * float(np.sum(samples ** 2))
 
 
 class ListenerEnergyDiagnostic:
-    """Bounded per-channel sums; never funds or caps source pressure."""
+    """Adjacent windows own disjoint samples, so energies simply add."""
 
     def __init__(self):
-        self.previous = None
-        self.squares = None
-        self.count = 0
+        self.total_j = 0.
 
     def add(self, values, sample_rate):
-        samples = np.asarray(values, dtype=float)
-        if samples.ndim == 1:
-            samples = samples[:, None]
-        squares = np.sum(samples ** 2, axis=0)
-        cross = _boundary_cross(self.previous, samples)
-        self.squares = squares if self.squares is None else (
-            self.squares + squares + cross)
-        self.previous = samples[-1:].copy()
-        self.count += len(samples)
-        scale = 4.0 * math.pi / (AIR_IMPEDANCE * sample_rate)
-        return {"self_j": float(scale * np.sum(squares) / len(samples)),
-                "cross_j": float(scale * np.sum(cross) / len(samples)),
-                "total_j": float(scale * np.sum(self.squares) / self.count)}
-
-
-def _boundary_cross(previous, samples):
-    if previous is None or previous.shape[1] != samples.shape[1]:
-        return np.zeros(samples.shape[1])
-    return 2.0 * previous[0] * samples[0]
+        energy = radiated_pcm_energy(values, sample_rate)
+        self.total_j += energy
+        return {"self_j": energy, "cross_j": 0., "total_j": self.total_j}
 
 
 @dataclass
@@ -78,7 +68,7 @@ class PairEnergy:
     structural_share: float
     click_share: float
     normal_pressure_per_sqrt_w: float
-    funded_j: float = 0.0
+    expected_j: float = 0.0
     captured_j: float = 0.0
     allowance_j: float = 0.0
     texture_j: float = 0.0
@@ -90,34 +80,20 @@ class PairEnergy:
     previous_stop: int | None = None
     listener_diagnostic: dict = field(default_factory=dict)
 
-    @property
-    def acoustic_allowance_j(self):
-        return self.funded_j
-
-    @property
-    def texture_allowance_j(self):
-        return self.acoustic_allowance_j
-
-    def claim(self, start, stop):
-        """Reject overlapping ownership and ignore already funded intervals."""
+    def owns(self, start, stop):
+        """Check absolute sample ownership before adding a new interval."""
         if self.covered_stop is None:
-            self.covered_stop = stop
             return True
         if stop <= self.covered_stop:
             return False
         _require_no_overlap(start, self.covered_stop)
-        self.covered_stop = stop
         return True
-
-    def fund(self, allowance, eta=None):
-        efficiency = self.eta if eta is None else eta
-        self.funded_j += max(0.0, efficiency * allowance)
 
     def add(self, captured, texture, forced_zero, allowance,
             active=False, starts_run=False, listener=None):
-        self.captured_j += max(0.0, captured)
-        self.texture_j += max(0.0, texture)
-        self.allowance_j += max(0.0, allowance)
+        self.captured_j += captured
+        self.texture_j += texture
+        self.allowance_j += allowance
         self.zero_power_forced_samples += int(forced_zero)
         self.active_windows += int(active)
         self.active_runs += int(starts_run)
@@ -131,8 +107,7 @@ class PairEnergy:
             "port_a": self.port_a, "port_b": self.port_b,
             "W_captured": self.captured_j,
             "W_allowance": self.allowance_j,
-            "eta": self.eta, "A_pair": self.acoustic_allowance_j,
-            "A_tex": self.texture_allowance_j, "A_mod": 0.0,
+            "eta": self.eta, "expected_radiation_j": self.expected_j,
             "pressure_per_sqrt_w": self.pressure_per_sqrt_w,
             "contact_mu": self.contact_mu,
             "reference_load_n": self.reference_load_n,
@@ -142,7 +117,7 @@ class PairEnergy:
             "pressure_provenance": "CompiledSlidePlan.texture_branch",
             "R_tex": self.texture_j, "I_mod": 0.0, "R_mod": 0.0,
             "L_mod": 0.0, "V_mod": 0.0,
-            "W_unradiated": self.allowance_j - self.texture_j,
+            "statistical_loss_j": None, "energy_balance_residual_j": None,
             "zero_power_forced_samples": self.zero_power_forced_samples,
             "active_windows": self.active_windows,
             "active_runs": self.active_runs,
@@ -153,6 +128,9 @@ class PairEnergy:
 def _add_listener_diagnostic(entry, measured):
     for name, value in measured.items():
         key = "listener_" + name
+        if name == "total_j":
+            entry.listener_diagnostic[key] = value
+            continue
         entry.listener_diagnostic[key] = (
             entry.listener_diagnostic.get(key, 0.0) + value)
 
@@ -200,4 +178,23 @@ class FrictionEnergyLedger:
     def audit(self):
         rows = tuple(item.audit() for item in self.pairs.values())
         return {"pair_energy": rows, "impact_allowance_shared": False,
+                "statistical": _statistical_totals(rows),
                 "modal_allowance_shared": False}
+
+
+def _statistical_totals(rows):
+    return {
+        "statistical_captured_j": math.fsum(r["W_captured"] for r in rows),
+        "statistical_expected_j": math.fsum(
+            r["expected_radiation_j"] for r in rows),
+        "statistical_radiated_j": math.fsum(r["R_tex"] for r in rows),
+    }
+
+
+def describe_statistics(result):
+    """Keep pressure-only estimates outside the mechanical loss balance."""
+    if result["statistical_captured_j"] > 0:
+        result.update(energy_balance_scope="modal",
+                      statistical_loss_j=None,
+                      statistical_balance_residual_j=None)
+    return result
