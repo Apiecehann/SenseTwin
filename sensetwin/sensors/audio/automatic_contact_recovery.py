@@ -4,6 +4,8 @@ from collections import defaultdict
 from dataclasses import replace
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import maximum_bipartite_matching
 
 from .automatic_contact_geometry import matrix
 from .pbr_engine.core.point_binding import (
@@ -74,15 +76,17 @@ def _matches(sources, indices, radius, data):
 
 
 def _nearby(old, new, radius):
-    valid = np.isfinite(new)
-    covered = np.zeros(len(new), bool)
-    for row in old:
-        delta = np.where(valid, row - new, 0.)
-        close = np.linalg.norm(delta, axis=-1).max(axis=-1) <= radius
-        if not close.any():
-            return False
-        covered |= close
-    return covered.all()
+    # Equal counts let wholly unknown rows take the remaining sources.
+    known = new[np.isfinite(new).any(axis=(1, 2))]
+    if not len(known):
+        return True
+    edges = np.empty((len(known), len(old)), bool)
+    for i, row in enumerate(known):
+        delta = np.where(np.isfinite(row), old - row, 0.)
+        edges[i] = np.linalg.norm(delta, axis=-1).max(axis=-1) <= radius
+    graph = csr_matrix(edges)
+    matched = maximum_bipartite_matching(graph, perm_type="column")
+    return bool(np.all(matched >= 0))
 
 
 def _history(opening, prior, key):

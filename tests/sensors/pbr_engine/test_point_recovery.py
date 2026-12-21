@@ -20,6 +20,7 @@ from sensetwin.sensors.audio.automatic_contact_point_io import (
 from sensetwin.sensors.audio.automatic_contact_point_stream import (
     render_point_interval,
 )
+from sensetwin.sensors.audio.automatic_contact_recovery import _nearby
 from sensetwin.sensors.audio.automatic_contact_solve import seal
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 
@@ -30,7 +31,8 @@ from test_point_trial import _data, scene, POSE
 
 
 def _raw(count, faults):
-    data = {k: v[:count].copy() for k, v in _data().items()}
+    data = {k: v.take(range(count), axis=0, mode="wrap")
+            for k, v in _data().items()}
     data["shape1"][:] = 1
     data["body0"] = data["shape0"].copy()
     data["body1"] = data["shape1"].copy()
@@ -57,8 +59,8 @@ def _raw(count, faults):
     return data
 
 
-def _batch(index, start, samples, mode):
-    count, faults = int(mode == "valid"), int(mode == "fault")
+def _batch(index, start, samples, mode, rows=1):
+    count, faults = rows * (mode == "valid"), rows * (mode == "fault")
     data = _raw(count, faults)
     end = (start + samples) / 48000
     data.update(sample_index=np.array([index], np.int32),
@@ -177,6 +179,43 @@ def test_mismatched_local_anchor_isolated(native_lib, scene):
     first, gap, last = _render(native, scene, (a, b, c))
     assert not gap.verified.drives
     assert first.verified.drives and last.verified.drives
+
+
+@pytest.mark.parametrize("positions, expected", [
+    ((0, 20, 21), False),
+    ((0, -1.5, 20), True),
+    ((20, -1.5, 0), True),
+])
+def test_anchor_bijection(positions, expected):
+    old, new = np.zeros((2, 3, 2, 3))
+    old[:, :, 0] = np.array([0, 1, 20])[:, None] / 1000
+    new[:, :, 0] = np.array(positions)[:, None] / 1000
+    assert bool(_nearby(old, new, .002)) == expected
+
+
+@pytest.mark.parametrize("left, right, expected", [
+    ((-8, 8, 9), (-8, 8, 9), 0),
+    ((-8, -5, 8), (-8, 8, -5), 0),
+    ((8, -5, -8), (8, -5, -8), 3),
+    ((np.nan, 8, 9), (np.nan, 8, 9), 0),
+    ((np.nan, 8, -5), (np.nan, 8, -5), 3),
+])
+def test_distinct_anchor_matches(native_lib, scene, left, right, expected):
+    measured = _batch(0, 0, 8, "valid", rows=3)
+    faulty = _batch(1, 8, 8, "fault", rows=3)
+    for key in ("point_world_m", "point0_local_m", "point1_local_m"):
+        measured.contact_points[key][:, 0] = (-.008, -.005, .008)
+    for side, mm in enumerate((left, right)):
+        key = f"fault_point{side}_local_m"
+        faulty.contact_points[key][:, 0] = np.array(mm) / 1000
+    seal(measured.contact_points)
+    seal(faulty.contact_points)
+    first, gap = _render(NativeBatch(native_lib), scene, (measured, faulty))
+    assert first.verified.drives
+    step, = gap.normals.binding.clock
+    assert not step.points
+    assert len(step.predictions) == expected
+    assert bool(gap.verified.drives) == bool(expected)
 
 
 def test_prediction_transports_the_wrench(native_lib, scene):
