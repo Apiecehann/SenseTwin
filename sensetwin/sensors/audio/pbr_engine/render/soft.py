@@ -161,6 +161,8 @@ def _strip(obs, moving, stock):
 
 
 class SoftMixin:
+    _observe_rub = None
+
     def _render_soft_deform_fracture(self, obs):
         listener_anchor(obs, "deforming_surface", "board", "support")
         return source_report(obs, *self._deformation_sources(obs))
@@ -183,11 +185,15 @@ class SoftMixin:
         if obs.soft_submode == "porcelain_crush":
             bank = self._fixture_bank(obs, wall)
             y = compliant_rubbing(
-                obs, moving, obs.power_w_48k, SR, obs.seed, bank, wall)
+                obs, moving, obs.power_w_48k, SR, obs.seed, bank, wall,
+                observe=self._observe_rub)
             return y + self._fracture_cascade(obs, moving, wall, bank)
-        pressure = project_source(
-            deforming_pressure(obs, moving, SR), obs, "deforming_surface")
+        pressure = self._bed_pressure(obs, moving)
         return pressure + self._release(obs, moving, wall)
+
+    def _bed_pressure(self, obs, moving):
+        return project_source(
+            deforming_pressure(obs, moving, SR), obs, "deforming_surface")
 
     def _release(self, obs, moving, wall):
         surface = obs.scene_bodies.get("deforming_surface", {})

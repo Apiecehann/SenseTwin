@@ -76,7 +76,8 @@ def _skin(obs, material, dims, drive, sr):
     return project_source(pressure, obs, "deforming_surface", "specimen")
 
 
-def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None):
+def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None,
+                      *, observe=None):
     """Partition one signed renewal drive before either readout."""
     if not np.any(power > 0):
         return np.zeros(obs.n_samples)
@@ -89,8 +90,15 @@ def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None):
     drive = source * np.sqrt(power)
     pressure = _skin(obs, material, dims, drive * math.sqrt(1 - share), sr)
     if share:
-        pressure += driven_modes(drive * math.sqrt(share / sr), bank, sr)
+        source = drive * math.sqrt(share / sr)
+        _observe_wall(observe, pressure, source, share)
+        pressure += driven_modes(source, bank, sr)
     return pressure
+
+
+def _observe_wall(observe, pressure, source, share):
+    if observe is not None:
+        observe(pressure.copy(), source.copy(), share)
 
 
 def sheet_gauge(obs, material):

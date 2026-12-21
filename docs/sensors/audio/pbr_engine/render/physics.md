@@ -609,6 +609,26 @@ The continuous avalanche drive divides measured work between micro-snaps and an 
 
 where the coefficients describe the input variance. Discrete fracture energies are summed at each sample before forming the square-root macro drive. Splitting coincident records of the same packet leaves that drive unchanged. Measure the energy of the resulting pressure independently because the finite realization can include cross terms between snaps, bed and discrete fractures.
 
+### Auditing a soft realization
+
+An optional replay starts a resolved, isolated observation at rest. It follows the same seeded synthesis before propagation and integrates energy on the CPU. Its explicit check can reject the realization without changing the render.
+
+```mermaid
+flowchart LR
+    W[Deformation and fracture work] --> P[Available work by source and sample]
+    C[Signed compact pressure by emitter] --> E[Outgoing energy]
+    I[Rubbing and impact impulses] --> M[Common fixture and individual fragment states]
+    M --> B[Modal balance by bank]
+    M --> J[Signed work by input]
+    J & E & P --> A[Passivity at every prefix]
+```
+
+Integrate each compact emitter as in [particle sources](#particle-sources). Keep coherent terms on the same surface together. Cutting stock and the board have independent supplies. Board release uses event work and scraping uses auxiliary work. Exclude unused channels and respect the sheet kernel's event timing and plate share. The shell's crease counter accumulates the same work that drives its continuous texture. It cannot independently establish recoverable storage. The empirical filters supply neither a mechanical state nor a measurement of internal losses. Their remaining allowance cannot close a mechanical balance.
+
+Fixture and fragment poles receive velocity jumps followed by free decay. For simultaneous jumps use the mean velocity across the combined jump for each input's signed impulse work. Integrate squared velocity through each decay interval and split total damping using the bank's radiation resistance when available. Check the sum of kinetic and elastic storage and integrated damping against work on each bank. Continue mechanical decay through the window even after a finite pressure kernel cuts off. Debit the supplying mechanism once for modal work plus any separate compact emission. A receiver's directional gain and interference between different emitters have no role in this comparison. The replay covers the supplied window only and cannot infer prior storage or validate the empirical calibration.
+
+For porcelain, check each fragment's half of the reflected work at its delayed onset. The fixture shares the other half across its impact drives. Check these internal allocations separately from the parent fracture supply. A fragment still in flight at the end of the window cannot fund an earlier strike.
+
 ## Contact geometry inference
 
 The authored group path does not infer a contact shape from an object or family name. It uses the two endpoint ports and event data, and raises an explicit unsupported-capability error when the declared model cannot supply the required geometry or material response.
