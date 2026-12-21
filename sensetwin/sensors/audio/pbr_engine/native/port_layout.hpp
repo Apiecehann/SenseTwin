@@ -2,6 +2,7 @@
 #pragma once
 #include "shared_job.hpp"
 #include "linear_layout.hpp"
+#include "nonlinear_layout.hpp"
 
 namespace pbr {
 

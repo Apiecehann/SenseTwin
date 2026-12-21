@@ -13,6 +13,7 @@ extern "C" {
 #include "pbr_shared_job.h"
 #include "reconstruction_job.h"
 #include "string_job.h"
+#include "sdt_descriptors.h"
 
 #ifndef PBR_FIXED_PARALLELISM
 #define PBR_FIXED_PARALLELISM 8
@@ -42,7 +43,8 @@ typedef enum PbrJobKind {
     PBR_JOB_PORT_INTERVAL = 16,
     PBR_JOB_RECONSTRUCTION = 17,
     PBR_JOB_LINEAR_INTERVAL = 18,
-    PBR_JOB_KIND_COUNT = 19
+    PBR_JOB_NONLINEAR_INTERVAL = 19,
+    PBR_JOB_KIND_COUNT = 20
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -196,51 +198,6 @@ typedef struct PbrForcedSparseSummaryJob {
     int32_t n_drive_samples;
     int32_t tail_samples;
 } PbrForcedSparseSummaryJob;
-typedef struct PbrFluidJob {
-    const double *power_w;
-    const double *aux_power_w;
-    const double *flow_mod;
-    const double *bubble_rate_hz;
-    const double *fill_fraction;
-    double min_radius_m;
-    double max_radius_m;
-    double exp_radius;
-    double rise_factor;
-    double viscosity_cst;
-    double shear_gain;
-    double bubble_gain;
-    double cup_height_m;
-    double cup_radius_m;
-    double cup_q;
-    double cup_mix;
-    const double *drop_times_s;
-    const double *drop_radii_m;
-    const double *drop_amps;
-    int32_t n_drops;
-    uint64_t seed;
-    double *out_audio;
-    int32_t n_samples;
-} PbrFluidJob;
-typedef struct PbrLugreJob {
-    const double *frequency_hz;
-    const double *rt60_s;
-    const double *modal_mass_kg;
-    const double *gains;
-    int32_t n_modes;
-    double k_static;
-    double k_dynamic;
-    double stribeck_vel;
-    double break_away;
-    double bristle_stiffness;
-    double bristle_dissipation;
-    double viscosity;
-    double noisiness;
-    uint64_t seed;
-    const double *slip_vel_m_s;
-    const double *normal_force_n;
-    double *out_audio;
-    int32_t n_samples;
-} PbrLugreJob;
 typedef union PbrJobData {
     PbrPreparePulsesJob prepare_pulses;
     PbrImpactJob impact;
@@ -261,6 +218,7 @@ typedef union PbrJobData {
     PbrPortIntervalJob port_interval;
     PbrReconstructionJob reconstruction;
     PbrLinearIntervalJob linear_interval;
+    PbrNonlinearIntervalJob nonlinear_interval;
 } PbrJobData;
 
 typedef struct PbrJob {

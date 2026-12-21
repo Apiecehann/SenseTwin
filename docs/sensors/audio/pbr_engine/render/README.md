@@ -166,23 +166,7 @@ flowchart LR
 
 ## Detached normal patch
 
-The [continuous patch trial](point-patch.md) replaces one measured normal drive in the detached point stream.
-
-`modal_patch.py` checks a single stationary patch in a frozen scene at playback rate. Supply its measured position, oriented normal, two distinct member ports, area, calibrated law, initial gap and completed interval evidence. The caller owns the initial modal motion and must carry the returned motion and fitted gap together. Initial compression represents previously stored elastic energy. Other simultaneous loads, sliding, changing bases and a contact already compiled between the two members are outside this trial.
-
-```mermaid
-flowchart LR
-    A[Point geometry and compiled ports] --> B[Opposed unit normal loads]
-    B --> C[Physics modal opening trial]
-    C --> D[Project replacement forces once]
-    D --> E[Shared native work and losses]
-    D --> F[Native diagnostic playback]
-    E & F --> G[Check motion and closing work including elastic storage]
-    G -->|Consistent| H[Detached candidate]
-    G -->|Mismatch| I[Reject]
-```
-
-The prescribed closing work is a diagnostic. A compatible impulse alone cannot establish the rigid solver's work budget. The trial neither authorizes live pressure nor updates the rigid solver.
+[Explicit contact mechanisms](point-patch.md) couple calibrated nonlinear ports to the modal trajectory. `modal_patch.py` prepares a stationary normal site for the detached point stream and carries the measured gap with the returned bank motion.
 
 ## Shared modal work
 

@@ -74,3 +74,28 @@ typedef struct PbrLinearIntervalJob {
     int32_t n_banks;
     int32_t n_links;
 } PbrLinearIntervalJob;
+
+// Fixed pickups [link,6,mode] and other forces [mode,sample].
+// Controls [link,sample,10] = k, kt, mu, baseline, surface dx[6].
+// Opening [link,10] = deformation[6], previous k, kt, baseline, slip.
+// Prefixes [bank,6+2*links,sample] and traces [link,sample,26].
+typedef struct PbrNonlinearIntervalJob {
+    const double *modes;
+    const double *radiation;
+    const double *initial;
+    const double *forces;
+    const int32_t *sizes;
+    const double *pickups;
+    const double *controls;
+    const double *opening;
+    double *prefixes;
+    double *terminal;
+    double *motion;
+    double *traces;
+    int32_t n_modes;
+    int32_t n_samples;
+    int32_t n_banks;
+    int32_t n_links;
+    int32_t max_depth;
+    double tolerance;
+} PbrNonlinearIntervalJob;

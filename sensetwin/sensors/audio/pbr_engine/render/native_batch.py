@@ -6,6 +6,7 @@ import numpy as np
 from .native_descriptors import (
     DoublePtr, Int32Ptr, PbrPortWorkJob, PbrMovingDistanceJob,
     PbrSharedWorkJob, PbrPortIntervalJob, PbrLinearIntervalJob,
+    PbrNonlinearIntervalJob, PbrFluidJob, PbrLugreJob,
 )
 from .native_string_job import PbrStringJob
 from .native_reconstruction import PbrReconstructionJob
@@ -20,7 +21,7 @@ class PbrJobKind(IntEnum):
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
     MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
     PORT_WORK, PORT_INTERVAL, RECONSTRUCTION = 15, 16, 17
-    LINEAR_INTERVAL, KIND_COUNT = 18, 19
+    LINEAR_INTERVAL, NONLINEAR_INTERVAL, KIND_COUNT = 18, 19, 20
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -112,47 +113,21 @@ class PbrForcedSparseSummaryJob(C.Structure):
         ("n_intervals", C.c_int32), ("n_drive_samples", C.c_int32),
         ("tail_samples", C.c_int32)]
 
-class PbrFluidJob(C.Structure):
-    _fields_ = [
-        ("power_w", DoublePtr), ("aux_power_w", DoublePtr),
-        ("flow_mod", DoublePtr), ("bubble_rate_hz", DoublePtr),
-        ("fill_fraction", DoublePtr), ("min_radius_m", C.c_double),
-        ("max_radius_m", C.c_double), ("exp_radius", C.c_double),
-        ("rise_factor", C.c_double), ("viscosity_cst", C.c_double),
-        ("shear_gain", C.c_double), ("bubble_gain", C.c_double),
-        ("cup_height_m", C.c_double), ("cup_radius_m", C.c_double),
-        ("cup_q", C.c_double), ("cup_mix", C.c_double),
-        ("drop_times_s", DoublePtr), ("drop_radii_m", DoublePtr),
-        ("drop_amps", DoublePtr), ("n_drops", C.c_int32),
-        ("seed", C.c_uint64), ("out_audio", DoublePtr),
-        ("n_samples", C.c_int32)]
-
-class PbrLugreJob(C.Structure):
-    _fields_ = [
-        ("frequency_hz", DoublePtr), ("rt60_s", DoublePtr),
-        ("modal_mass_kg", DoublePtr), ("gains", DoublePtr),
-        ("n_modes", C.c_int32), ("k_static", C.c_double),
-        ("k_dynamic", C.c_double), ("stribeck_vel", C.c_double),
-        ("break_away", C.c_double), ("bristle_stiffness", C.c_double),
-        ("bristle_dissipation", C.c_double), ("viscosity", C.c_double),
-        ("noisiness", C.c_double), ("seed", C.c_uint64),
-        ("slip_vel_m_s", DoublePtr), ("normal_force_n", DoublePtr),
-        ("out_audio", DoublePtr), ("n_samples", C.c_int32)]
-
 class PbrJobData(C.Union):
     _fields_ = list(zip(
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
          "moving_distance", "shared_work", "string", "port_work",
-         "port_interval", "reconstruction", "linear_interval"),
+         "port_interval", "reconstruction", "linear_interval",
+         "nonlinear_interval"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
          PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
          PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob,
-         PbrLinearIntervalJob),
+         PbrLinearIntervalJob, PbrNonlinearIntervalJob),
     ))
 
 class PbrJob(C.Structure):
@@ -167,7 +142,8 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
-    "string port_work port_interval reconstruction linear_interval").split()))
+    "string port_work port_interval reconstruction "
+    "linear_interval nonlinear_interval").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

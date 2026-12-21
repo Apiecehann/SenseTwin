@@ -161,12 +161,19 @@ def _sampled(basis, span, drives, result, previous, receivers, pressure):
         if mics:
             _emit(key, compiled, result.motion[key], mics, pressure, pending)
         else:
-            audio[key] = _diagnostic(compiled.bank, result.motion[key],
-                                     result.terminal[key], span,
-                                     drives.get(key, {}))
+            audio[key] = _audio(compiled.bank, result, key, span, drives)
     _finite(pressure)
     _finite(audio)
     return audio, pressure, {k: tuple(v) for k, v in pending.items()}
+
+
+def _audio(bank, result, key, span, drives):
+    motion = result.motion[key]
+    if getattr(result, "averaged", False):
+        real, imag, _ = _validated(bank, bank.radiation_gain)
+        return real @ motion.real + imag @ motion.imag
+    return _diagnostic(bank, motion, result.terminal[key], span,
+                       drives.get(key, {}))
 
 
 def _emit(key, compiled, motion, mics, pressure, pending):

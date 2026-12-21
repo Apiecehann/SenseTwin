@@ -88,15 +88,15 @@ def test_stream(native_lib, frozen):
         _check(step, item)
     for key, row in prepare(frozen, SITE).pickups.items():
         drive = loaded.drives[key][SITE.event]
-        np.testing.assert_allclose(drive.normal.sum(axis=1) * H,
-                                   row * CLOSE.impulse_ns, atol=1.e-18)
+        expected = row[:, None] * loaded.history.force_n
+        np.testing.assert_array_equal(drive.normal, expected)
         assert not np.any(drive.friction)
 
 
 def _check(step, item):
     result = step.verified
     assert all(x <= limit for x, limit in step.residuals().values())
-    assert result.history.force_n.sum() * H == pytest.approx(item.impulse_ns)
+    assert result.history.gap_m == item.end_gap_m
     change = sum(dict(result.state.banks).values())
     change -= sum(dict(result.opening.banks).values())
     loss = sum(b.loss_j + b.radiated_j for _, b in result.measurement.banks)
@@ -107,8 +107,8 @@ def _check(step, item):
 def test_retry(native_lib, frozen):
     batch = NativeBatch(native_lib)
     first, second = _run(batch, frozen, {(0, 0): CLOSE, (1, 0): OPEN})
-    with pytest.raises(ValueError, match="conflicts"):
-        _run(batch, frozen, {(1, 0): replace(OPEN, gap_error_m=0.)}, first)
+    with pytest.raises(ValueError, match="pressure"):
+        _run(batch, frozen, {(1, 0): replace(OPEN, end_gap_m=-2e-4)}, first)
     retry, = _run(batch, frozen, {(1, 0): OPEN}, first)
     _compare(retry.verified, second.verified)
 

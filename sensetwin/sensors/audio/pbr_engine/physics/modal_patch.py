@@ -1,15 +1,10 @@
-"""One compression-only patch coupled to a complete forced modal basis."""
+"""Constitutive data and observations of a unilateral elastic contact."""
 
 from dataclasses import dataclass
-from math import fsum
 
 import numpy as np
 
-from .micro_opening import (
-    Measurement, _finite, _force, _positive, fit_impulse,
-)
-from .modal_forced_coefficients import forced_coefficients
-from .prefix_balance import Infeasible
+from .micro_opening import _finite, _positive
 
 
 @dataclass(frozen=True)
@@ -28,59 +23,84 @@ class Foundation:
 
 
 @dataclass(frozen=True)
+class State:
+    """Gap, elastic shear and equivalent travel of elastic rotations."""
+
+    elastic_m: tuple
+    stiffness: float
+    shear: float = 0.
+    preload_n: float = 0.
+    sliding: bool = False
+
+
+@dataclass(frozen=True)
+class Mechanism:
+    """Reciprocal [6, modes] pickups, per-sample SI law and motion."""
+
+    event: tuple
+    pickup: dict
+    stiffness: object
+    shear: object = 0.
+    friction: object = 0.
+    preload_n: object = 0.
+    radius_m: float = 0.
+    movement: object = None
+    opening: State | None = None
+
+    def __post_init__(self):
+        _finite(self.radius_m)
+        if self.radius_m < 0:
+            raise ValueError("negative footprint radius")
+
+    @property
+    def scale(self):
+        return np.repeat([1., self.radius_m], 3)
+
+    def initial(self, row):
+        state = self.opening
+        if state is None:
+            state = State((0.,) * 6, row[0], row[1], row[3])
+        return (*state.elastic_m, state.stiffness, state.shear,
+                state.preload_n, state.sliding)
+
+
+@dataclass(frozen=True)
+class Trace:
+    """Wrench and increments in N, Nm, m and rad in local port axes."""
+
+    closing: State
+    wrench: np.ndarray
+    displacement: np.ndarray
+    elastic_m: np.ndarray
+    motion_j: np.ndarray
+    parameter_j: np.ndarray
+    dissipation_j: np.ndarray
+    stored_j: np.ndarray
+    divisions: np.ndarray
+    peak_depth_m: np.ndarray
+    baseline_j: np.ndarray
+    sliding: np.ndarray
+
+    @classmethod
+    def unpack(cls, link, control, data):
+        scale = link.scale
+        k, kt, _, preload = control[-1, :4]
+        state = State(tuple(data[-1, :6]), k, kt, preload,
+                      bool(data[-1, 25]))
+        dx = data[:, 12:18] / np.where(scale, scale, 1.)
+        return cls(state, data[:, 6:12] * scale, dx, data[:, :6],
+                   *data[:, 18:].T)
+
+
+@dataclass(frozen=True)
 class History:
     terminal: np.ndarray
     gap_m: float
     force_n: np.ndarray
     depth_m: np.ndarray
     closing_work_j: float
+    trace: Trace
 
     def storage_change(self, law):
         start, end = np.maximum(self.depth_m[[0, -1]], 0.)
         return .5 * law.stiffness * (end - start) * (end + start)
-
-
-def _trial(law, response, initial, gap, step, terminal):
-    a, b, c, d, dq, dv, pickup, compliance = response
-    q, v = initial
-    gaps = np.linspace(gap, terminal, step.samples + 1)
-    forces = np.empty(step.samples)
-    depth = np.empty(step.samples + 1)
-    depth[0] = -gap - pickup @ q
-    for i, end in enumerate(gaps[1:]):
-        free = a * q + b * v
-        unloaded = -end - pickup @ free
-        force = _force(depth[i], unloaded, compliance, law.stiffness)
-        forces[i] = force
-        v = c * q + d * v + dv * force
-        q = free + dq * force
-        depth[i + 1] = -end - pickup @ q
-    work = -fsum(forces * np.diff(gaps))
-    return History(np.array([q, v]), terminal, forces, depth, work)
-
-
-def _response(modes, pickup, step):
-    coeff = forced_coefficients(modes, 1 / step.dt_s)
-    a, b, c, d, u, w = coeff.T[:6]
-    acceleration = pickup / modes[:, 2]
-    dq = u * acceleration
-    compliance = pickup @ dq
-    _positive(compliance)
-    return a, b, c, d, dq, w * acceleration, pickup, compliance
-
-
-def coupled(law: Foundation, modes, pickup, initial, gap_m,
-            step: Measurement) -> History:
-    """Use the same signed vector for force and opening displacement."""
-    _finite(gap_m)
-    response = _response(modes, pickup, step)
-
-    def trial(gap):
-        return _trial(law, response, initial, gap_m, step, gap)
-
-    result = fit_impulse(step, trial, lambda h: h.force_n)
-    pressure = max(0., result.depth_m.max()) * law.foundation_pa_m
-    _finite(pressure, result.closing_work_j, *result.depth_m)
-    if pressure > law.max_pressure_pa:
-        raise Infeasible("Local pressure exceeds measured bound")
-    return result

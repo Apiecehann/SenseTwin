@@ -10,7 +10,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.micro_opening import (
     Infeasible, Measurement,
 )
 from sensetwin.sensors.audio.pbr_engine.render.modal_patch import (
-    Foundation, Site, evaluate, prepare,
+    Foundation, Site, _bank, evaluate, prepare,
 )
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import NativeBatch
 from test_native_parity import native_lib
@@ -31,23 +31,53 @@ def patch(scene):
 def test_native(native_lib, patch):
     step = Measurement(48, H, .0001, -2.e-6, 2.e-6)
     result = evaluate(NativeBatch(native_lib), patch, patch.rest(), 0., step)
-    assert np.sum(result.history.force_n) * H == pytest.approx(.0001)
+    assert result.history.gap_m == step.end_gap_m
+    assert np.sum(result.history.force_n) * H != pytest.approx(.0001)
+    assert np.any(result.history.trace.divisions >= 8)
 
 
-def test_mismatched_propagator(native_lib, patch, monkeypatch):
-    from sensetwin.sensors.audio.pbr_engine.physics import modal_patch
+def test_finite_footprint_on_compiled_ports(native_lib, scene, monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.physics.modal_patch import (
+        Mechanism,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.native_nonlinear import (
+        measure_nonlinear,
+    )
 
-    original = modal_patch.forced_coefficients
+    from test_point_trial import _plan
 
-    def wrong(modes, rate):
-        coeff = original(modes, rate)
-        coeff[:, 5] *= .9
-        return coeff
+    additional = _plan(monkeypatch, ("other.plate.p", "B.block.p"))
+    groups = scene.plan.groups + additional.groups
+    supported = replace(scene, plan=replace(scene.plan, groups=groups),
+                        shape_members={0: "bench", 1: "B"})
+    patch = prepare(supported, replace(SITE, refs=(PAIR[0], "B.block.p")))
+    rest = patch.rest()
+    banks = {k: _bank(c, rest[k]) for k, c in patch.basis.items()}
+    movement = np.zeros((8, 6))
+    movement[:, 3:] = [1.e-4, 2.e-4, -1.e-4]
+    joint = Mechanism(SITE.event, patch.ports, SITE.law.stiffness,
+                      2.e4, .4, 1., .005, movement)
+    batch = NativeBatch(native_lib)
+    active = measure_nonlinear(batch, banks, {SITE.event: joint}, 8)
+    point = replace(joint, radius_m=0.)
+    flat = measure_nonlinear(batch, banks, {SITE.event: point}, 8)
+    assert np.any(active.traces[SITE.event].wrench[:, 3:])
+    assert not np.any(flat.traces[SITE.event].wrench[:, 3:])
+    for k in banks:
+        change = active.measurement.motion[k] - flat.measurement.motion[k]
+        assert np.max(np.abs(change)) > 1.e-10
 
-    monkeypatch.setattr(modal_patch, "forced_coefficients", wrong)
+
+def test_motion_is_prescribed(native_lib, patch):
+    batch = NativeBatch(native_lib)
     step = Measurement(48, H, .0001, -2.e-6, 2.e-6)
-    with pytest.raises(Infeasible, match="diverged"):
-        evaluate(NativeBatch(native_lib), patch, patch.rest(), 0., step)
+    first = evaluate(batch, patch, patch.rest(), 0., step)
+    other = replace(step, impulse_ns=.0002, gap_error_m=0.)
+    second = evaluate(batch, patch, patch.rest(), 0., other)
+    np.testing.assert_array_equal(first.history.force_n,
+                                  second.history.force_n)
+    for k in patch.ports:
+        np.testing.assert_array_equal(first.audio[k], second.audio[k])
 
 
 def test_release_decay_recontact(native_lib, patch):
@@ -57,8 +87,8 @@ def test_release_decay_recontact(native_lib, patch):
     loaded = evaluate(batch, patch, start, 0., close)
     for key, row in patch.pickups.items():
         drive = loaded.drives[key][SITE.event]
-        np.testing.assert_allclose(drive.normal.sum(axis=1) * H,
-                                   row * close.impulse_ns, atol=1e-18)
+        expected = row[:, None] * loaded.history.force_n
+        np.testing.assert_array_equal(drive.normal, expected)
         assert not np.any(drive.friction)
         assert not np.any(start[key])
     opening = Measurement(48, H, 1.e-5, 12.e-6, 11.99e-6)
@@ -107,9 +137,18 @@ def test_unsupported(scene, native_lib, patch):
         evaluate(batch, patch, patch.rest(), 0., replace(fixed, dt_s=2*H))
 
 
-def test_refine():
+def test_refine(native_lib):
     from scipy.integrate import solve_ivp
-    from sensetwin.sensors.audio.pbr_engine.physics.modal_patch import coupled
+    from sensetwin.sensors.audio.pbr_engine.physics.modal_patch import (
+        Mechanism,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.native_nonlinear import (
+        measure_nonlinear,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.shared_work import (
+        BankInput,
+    )
+    from test_shared_bridge import A, LEFT, RIGHT
 
     modes = np.array([[400., .3, .05, 1.], [600., .2, .1, 1.]])
     row = np.array([-1., .6])
@@ -125,12 +164,21 @@ def test_refine():
     ref = solve_ivp(rhs, (0., .001), np.zeros(5),
                     rtol=1.e-11, atol=1.e-17)
     assert ref.success
+    banks = {k: BankInput(modes[i:i+1], np.zeros(1), np.zeros((2, 1)))
+             for i, k in enumerate((LEFT, RIGHT))}
+    ports = {k: np.eye(6, 1) * row[i] for i, k in enumerate(banks)}
+    move = np.zeros((24, 6))
+    move[:, 0] = -.002 / 24000
+    link = Mechanism(A, ports, SITE.law.stiffness, movement=move)
     errors = []
-    for n in (24, 48, 96):
-        step = Measurement(n, .001/n, ref.y[-1, -1], -2.e-6, 1.e-7)
-        result = coupled(SITE.law, modes, row, np.zeros((2, 2)), 0., step)
-        errors.append(abs(result.gap_m - step.end_gap_m))
+    for tolerance in (1.e-2, 1.e-5, 1.e-7):
+        run = measure_nonlinear(NativeBatch(native_lib), banks, {A: link},
+                                24, sample_rate=24000, tolerance=tolerance)
+        actual = np.hstack([run.measurement.terminal[k] for k in banks])
+        errors.append(np.linalg.norm(actual.ravel() - ref.y[:-1, -1]))
     assert errors[-1] < errors[1] / 3 < errors[0] / 9
+    impulse = run.traces[A].wrench[:, 0].sum() / 24000
+    assert impulse == pytest.approx(ref.y[-1, -1], rel=1.e-6)
 
 
 def benchmark(batch, patch):
@@ -138,11 +186,9 @@ def benchmark(batch, patch):
     from timeit import repeat
 
     start = patch.rest()
-    fit = Measurement(8, H, 1.e-5, -2.e-6, 2.e-6)
-    result = evaluate(batch, patch, start, 0., fit)
-    exact = replace(fit, end_gap_m=result.history.gap_m, gap_error_m=0.)
+    step = Measurement(8, H, 1.e-5, -2.e-6, 0.)
+    evaluate(batch, patch, start, 0., step)
     print("mode counts", [len(row) for row in patch.pickups.values()])
-    for step in (exact, fit):
-        times = repeat(lambda: evaluate(batch, patch, start, 0., step),
-                       number=50, repeat=5)
-        print(step, median(times) * 1.e6 / 50, "us/substep")
+    times = repeat(lambda: evaluate(batch, patch, start, 0., step),
+                   number=50, repeat=5)
+    print(step, median(times) * 1.e6 / 50, "us/substep")

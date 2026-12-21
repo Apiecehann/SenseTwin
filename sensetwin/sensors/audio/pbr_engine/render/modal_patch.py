@@ -1,20 +1,21 @@
 """Detached native playback check for one stationary normal patch."""
 
-from dataclasses import dataclass
-from math import fsum, isclose
+from dataclasses import dataclass, replace
+from math import isclose
 
 import numpy as np
 
 from ..core.constants import SR
 from ..physics.micro_opening import Measurement
-from ..physics.modal_patch import Foundation, History, coupled
+from ..physics.graph.traction import channel_frame
+from ..physics.modal_patch import Foundation, History, Mechanism, State
 from ..physics.prefix_balance import Infeasible
 from .modal_energy_native import _resistance
 from .point_trial import Scene, _inventory, _verify
 from .point_wrench import _member, _rotation, _side, point_pickup
 from .rigid.pulse import _native_modes
-from .shared_work import BankInput, Drive, measure_shared
-from .shared_work import Measurement as Shared
+from .shared_work import BankInput, Drive
+from .native_nonlinear import Averaged, measure_nonlinear
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ class Site:
 @dataclass(frozen=True)
 class Candidate:
     history: History
-    measurement: Shared
+    measurement: Averaged
     drives: dict
     audio: dict
 
@@ -56,15 +57,19 @@ def _normal(scene, site):
 def _geometry(scene, site, members):
     normal = _normal(scene, site)
     position = scene.frame.point(_vector(site.point_world_m))
+    axis = np.eye(3)[np.argmin(np.abs(normal))]
+    frame = channel_frame(normal, axis)
     pickups = {}
     for shape, ref, sign in zip(site.shapes, site.refs, (-1., 1.),
                                 strict=True):
         if scene.shape_members.get(shape) != _member(ref):
             raise ValueError("Unmatched patch member")
         key, port = _side(site.world, ref, members, {}, None)
-        row = sign * (point_pickup(position, *port) @ normal)
-        _validate_projection(row)
-        pickups[key] = row
+        translation = point_pickup(position, *port)
+        rotation = port[2]
+        rows = np.vstack(((translation @ frame).T, (rotation @ frame).T))
+        _validate_projection(rows[0])
+        pickups[key] = sign * rows
     return pickups
 
 
@@ -77,7 +82,11 @@ def _validate_projection(row):
 class Prepared:
     site: Site
     basis: dict
-    pickups: dict
+    ports: dict
+
+    @property
+    def pickups(self):
+        return {k: rows[0] for k, rows in self.ports.items()}
 
     def rest(self):
         return {k: np.zeros((2, len(c.bank.mass_kg)))
@@ -104,12 +113,30 @@ def _bank(compiled, state):
     return BankInput(_native_modes(bank), _resistance(bank), motion)
 
 
-def _replacement(prepared, banks, gap, step):
+def _mechanism(prepared, initial, gap, step):
     rows = prepared.pickups
-    modes = np.vstack([banks[k].modes for k in rows])
-    initial = np.hstack([banks[k].initial for k in rows])
-    pickup = np.concatenate(tuple(rows.values()))
-    return coupled(prepared.site.law, modes, pickup, initial, gap, step)
+    k = prepared.site.law.stiffness
+    x = gap + sum(row @ initial[b][0] for b, row in rows.items())
+    movement = np.zeros((step.samples, 6))
+    movement[:, 0] = (step.end_gap_m - gap) / step.samples
+    opening = State((x, 0., 0., 0., 0., 0.), k)
+    return Mechanism(prepared.site.event, prepared.ports, k,
+                     movement=movement, opening=opening)
+
+
+def _history(prepared, step, link, solved):
+    trace = solved.traces[link.event]
+    law = prepared.site.law
+    if trace.peak_depth_m.max() * law.foundation_pa_m > law.max_pressure_pa:
+        raise Infeasible("Local pressure exceeds measured bound")
+    depth = -np.r_[link.opening.elastic_m[0], trace.elastic_m[:, 0]]
+    force = trace.wrench[:, 0]
+    if not step.impulse_ns and np.any(force):
+        raise Infeasible("Quiet interval conflicts with patch compression")
+    states = solved.measurement.terminal
+    terminal = np.hstack([states[k] for k in prepared.pickups])
+    return History(terminal, step.end_gap_m, force, depth,
+                   trace.motion_j.sum(), trace)
 
 
 def _drive(row, force):
@@ -117,36 +144,29 @@ def _drive(row, force):
     return Drive(track, np.zeros_like(track))
 
 
-def _balance(history, prepared, measurement):
-    actual = np.hstack([measurement.terminal[k] for k in prepared.pickups])
-    if not np.allclose(actual, history.terminal, rtol=1e-10, atol=1e-15):
-        raise Infeasible("Patch trajectory diverged from native motion")
-    storage = history.storage_change(prepared.site.law)
-    work = [w.normal_j for _, bank in measurement.banks
-            for _, w in bank.sources]
-    terms = [storage, -history.closing_work_j, *work]
-    scale = fsum(map(abs, terms))
-    if abs(fsum(terms)) > 1.e-10 * scale:
-        raise Infeasible("Unbalanced patch work")
+def _quiet(measurement):
+    banks = tuple((k, replace(bank, sources=()))
+                  for k, bank in measurement.banks)
+    return measurement._replace(banks=banks)
 
 
 def resolve(batch, prepared: Prepared, initial, gap_m, step: Measurement):
-    """Measure one replacement on all banks before any readout."""
+    """Prescribe movement once, retaining capture impulse as evidence."""
     if step.dt_s != 1 / SR or initial.keys() != prepared.basis.keys():
         raise ValueError("Expected playback grid and complete opening state")
     banks = {k: _bank(c, initial[k]) for k, c in prepared.basis.items()}
-    history = _replacement(prepared, banks, gap_m, step)
-    event = prepared.site.event
-    drives = {k: {event: _drive(row, history.force_n)}
-              for k, row in prepared.pickups.items() if step.impulse_ns}
-    result = measure_shared(batch, banks, drives, samples=step.samples,
-                            sample_rate=SR)
-    _balance(history, prepared, result)
-    return history, result, drives
+    link = _mechanism(prepared, initial, gap_m, step)
+    solved = measure_nonlinear(batch, banks, {link.event: link}, step.samples)
+    history = _history(prepared, step, link, solved)
+    if not step.impulse_ns:
+        return history, _quiet(solved.measurement), {}
+    drives = {k: {link.event: _drive(row, history.force_n)}
+              for k, row in prepared.pickups.items()}
+    return history, solved.measurement, drives
 
 
 def evaluate(batch, prepared: Prepared, initial, gap_m, step: Measurement):
-    """Replace the complete normal drive and replay from opening motion."""
+    """Read the same accepted trajectory used for normal work."""
     history, result, drives = resolve(batch, prepared, initial, gap_m, step)
     opening = {k: np.ascontiguousarray(v, float) for k, v in initial.items()}
     audio = _verify(batch, prepared.basis, slice(0, step.samples),

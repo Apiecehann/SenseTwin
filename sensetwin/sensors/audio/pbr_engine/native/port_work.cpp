@@ -1,6 +1,7 @@
 // Integrate projected loads once on the shared bank trajectory.
 #include "port_layout.hpp"
 #include "linear_interval.hpp"
+#include "nonlinear_interval.hpp"
 
 namespace pbr {
 namespace {
@@ -154,6 +155,11 @@ int execute_interval(const PbrJob &job, double *const *out, size_t) {
 int execute_linear(const PbrJob &job, double *const *out, size_t) {
     return linear::Component(job.data.linear_interval, out,
                              job.sample_rate).run();
+}
+
+int execute_nonlinear(const PbrJob &job, double *const *out, size_t) {
+    return nonlinear::Component(job.data.nonlinear_interval, out,
+                                job.sample_rate).run();
 }
 
 }  // namespace pbr

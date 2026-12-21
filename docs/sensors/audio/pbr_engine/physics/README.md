@@ -89,18 +89,16 @@ Circular loops with at least six corners after removing straight subdivisions ar
 
 ## Modal opening trial
 
-`modal_patch.py` applies the local opening law to one measured patch between two independent modal banks. Hold the trial force constant within each sample. Its projected response gives an affine change in separation, so the same scalar crossing law and impulse search work with the exact forced modal propagator. Both sides must resolve the normal load. The full basis stays intact.
+`modal_patch.py` supplies the calibrated foundation and retained contact history to the [explicit contact renderer](../render/point-patch.md). The native solve uses the divided difference of unilateral elastic energy across an increment, including crossings. With an operating load, subtract the potential and its tangent at the reference compression to describe perturbation energy. Friction uses a tangential elastic displacement with radial return to the Coulomb limit. Shrinking the permitted displacement releases excess stored energy as heat. Work on slip and released energy are counted separately from modal damping.
 
 ```mermaid
 flowchart LR
-    A[Opening bank motion] --> B[Free separation]
-    P[Signed normal projection] --> C[Compliance for held load]
-    B & C --> D[Unilateral force]
-    D --> E[Advance all coordinates]
-    E -->|Next sample| B
-    E --> F[Check impulse and pressure]
-    F -->|Within gap uncertainty retry| A
-    F -->|Accepted forces and motion| G[Render verification]
+    P[Operating point and stiffness] --> S[Storage at fixed deformation]
+    S --> D[Discrete gradient]
+    X[Reciprocal contact increment] --> D
+    D --> N[Compressive force]
+    N --> F[Bounded friction]
+    F --> E[Carried deformation and slip loss]
 ```
 
 ## Local opening trial
