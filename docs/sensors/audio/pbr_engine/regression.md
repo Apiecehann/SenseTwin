@@ -256,6 +256,8 @@ flowchart LR
 
 Alternate which session is live in balanced blocks. Report direct elapsed step times separately from paired estimates. For each estimate use the measured full step less its live audio time as the common base, then add each measured online audio time separately. Neither denominator includes both sessions. Report uncertainty against the 2% full-step and 5% online audio budgets. The short segment cannot establish throughput over an entire scripted episode.
 
+Compare the batched surface motion with an independent pointwise calculation before timing. Preserve the inventory and order of moving contacts and impacts, both endpoint velocities in both local frames, and the resulting unit-mean envelopes. The smooth session skips continuing loads and retains each new impact with stationary surface paths. Also time preparation and wrench application separately, including the renderer's copying and validation of reconstructed loads. Their paired sum measures the direct cost of the changed stages. Keep the full paired timings to detect additional effects downstream.
+
 Use a fresh scratch directory for the logs and runtime artifacts. In PowerShell 7, set `$scratch` to that directory before running these commands from the repository root. The benchmark requires psutil.
 
 ```powershell
@@ -287,6 +289,22 @@ The `243fb1dd` point renderer and strict session ran on a Core Ultra 7 265K, RTX
 | Paired online audio | 3.893 / 4.678 | 3.962 / 4.682 | +1.79% | −3.58% to +7.15% |
 
 **Both budgets remain unconfirmed.** Direct overhead compares pooled means. Paired overhead averages the four within-process ratios of total times, with a Student t interval across processes. Paired full-step changes were −0.42%, +4.39%, −1.69% and +4.62% in run order. The dependence on session order limits inference from four runs. Preparing contact envelopes added 60.8 ms per step on average, about 1.5% of smooth full-step time. Profile that stage before optimizing. The two-session harness peaked at 5.28 GiB process working set and 70.9 MiB PyTorch allocations. Device-wide usage sampled after each pair reached 3.41 GiB. These figures include both sessions and cannot isolate incremental memory.
+
+### Batched surface motion
+
+The rerun used the same hardware and scene as the sliding baseline. Relative to `a5ca5143`, the timed point renderer batched the two endpoint projections and both local frame rotations per capture. The benchmark (Git blob `3305af68`) also collected Python garbage before timing each session to reduce order effects. Collection remained enabled during timing. The strict session remained at `9f07b89d`. After timing, the point renderer (`90f2676e`) restored original-row checks for legacy captures. Every measured capture had surface frames and ran those checks in both versions.
+
+The four fresh processes alternated session order as above. First steps took 4.44 to 4.76 s. The 32 warmed intervals covered 59,000 points with 4,676 modulated sliding loads, no impacts and peak slip of 0.083 to 0.445 m/s. Peak stereo differences ranged from 3.02 to 19.31 mPa. The [scalar comparison](../../../../tests/sensors/pbr_engine/test_point_reconstruction.py) includes impacts and compares all retained paths and native envelopes exactly.
+
+| Wall time per control interval | Smooth mean / P95 (s) | Rough mean / P95 (s) | Overhead | Approximate 95% interval |
+| --- | --- | --- | --- | --- |
+| Direct full step, 16 per mode | 3.807 / 4.486 | 3.875 / 4.552 | +1.79% | Different live solves |
+| Paired full-step estimate | 3.831 / 4.482 | 3.857 / 4.508 | +0.68% | -0.07% to +1.43% |
+| Paired online audio | 3.677 / 4.306 | 3.703 / 4.333 | +0.71% | -0.07% to +1.49% |
+
+Both paired upper bounds cleared the respective 2% and 5% budgets on this segment. Full-step estimates increased by 0.37%, 1.31%, 0.27% and 0.76% in run order. Preparation added 14.6 ms per step and load application including copying and validation added 6.1 ms. Together they account for 0.54% of the smooth step and 0.56% of smooth online audio. The paired totals include the remaining 5.3 ms of average difference elsewhere in the sessions. Changes in collection timing and the smooth control limit direct comparisons with the earlier baseline.
+
+Peak working set was 5.27 GiB, PyTorch allocations peaked at 70.9 MiB and sampled device usage peaked at 3.16 GiB across both sessions. An unrelated cached kernel of about 7 ms may have overlapped the four runs. The four-process intervals describe this short workload and leave full-episode variability open.
 
 ## A05 timing
 

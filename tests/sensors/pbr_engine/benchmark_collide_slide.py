@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import replace
 from hashlib import sha256
+import gc
 import json
 import os
 from pathlib import Path
@@ -21,10 +22,13 @@ from sensetwin.runtime.trial_reset import reset_trial
 from sensetwin.sensors.audio import automatic_contact_point_stream as stream
 from sensetwin.sensors.audio.online_pbr import OnlinePBR
 from sensetwin.sensors.audio.pbr_engine.render import point_reconstruction
+from sensetwin.sensors.audio.pbr_engine.render import point_interval
 from tests.sensors.audio.collide_live_run import arguments, require
 
 
-_path = point_reconstruction._path
+_eligible = point_reconstruction._eligible
+_motion = point_reconstruction._motion
+_loads = point_interval._loads
 _profiles = point_reconstruction.profiles
 _process = OnlinePBR.process
 _reconstruct = stream.reconstruction
@@ -35,19 +39,21 @@ def still(face):
     return replace(face, before=ZERO, after=ZERO)
 
 
-def smooth(item, data, dt, pair):
-    # A continuing load has no impact pulse. Skip its entire texture path.
-    if item.start_s != item.onset_s:
-        return None
-    path = _path(item, data, dt, pair)
-    if not getattr(path, "duration_s", 0.):
-        return None
-    return replace(path, a=still(path.a), b=still(path.b))
+def fresh(item):
+    return item.start_s == item.onset_s and _eligible(item)
+
+
+def smooth(data, indices):
+    axial, tangent = _motion(data, indices)
+    tangent.fill(0.)
+    return axial, tangent
 
 
 class Probe:
     def __init__(self, rough):
-        self.path = _path if rough else smooth
+        self.eligible = _eligible if rough else fresh
+        self.motion = _motion if rough else smooth
+        self.apply = 0.
         self.paths = self.weights = ()
         self.batch = None
 
@@ -62,6 +68,12 @@ class Probe:
         self.build = perf_counter() - start
         return result
 
+    def loads(self, *args):
+        start = perf_counter()
+        result = _loads(*args)
+        self.apply += perf_counter() - start
+        return result
+
     def process(self, client, batch):
         require(self.batch is None, "duplicate live interval")
         self.batch = batch
@@ -73,12 +85,15 @@ class Probe:
 
     def time(self, action):
         with (
-            patch.object(point_reconstruction, "_path", self.path),
+            patch.object(point_reconstruction, "_eligible", self.eligible),
+            patch.object(point_reconstruction, "_motion", self.motion),
+            patch.object(point_interval, "_loads", self.loads),
             patch.object(point_reconstruction, "profiles", self.profiles),
             patch.object(stream, "reconstruction", self.reconstruct),
             patch.object(OnlinePBR, "process",
                          lambda c, b: self.process(c, b)),
         ):
+            gc.collect()
             torch.cuda.synchronize()
             start = perf_counter()
             action()
@@ -142,6 +157,7 @@ def measure(env, control, specs, sessions, live):
     return dict(index=batch.sample_index, live=live, step_s=wall,
                 rough_s=rough.audio, smooth_s=flat.audio,
                 build_rough_s=rough.build, build_smooth_s=flat.build,
+                apply_rough_s=rough.apply, apply_smooth_s=flat.apply,
                 **memory(), **evidence(rough, flat))
 
 
@@ -202,6 +218,8 @@ def summarize(paths):
     common = wall - np.where(live, rough, smooth)
     require(np.all(common > 0), "live audio time exceeds step")
     build = column("build_rough_s") - column("build_smooth_s")
+    apply = column("apply_rough_s") - column("apply_smooth_s")
+    direct = build + apply
     print(json.dumps(dict(
         step_rough=distribution(wall[live]),
         step_smooth=distribution(wall[~live]),
@@ -209,6 +227,9 @@ def summarize(paths):
         paired=comparison(common + rough, common + smooth),
         audio=comparison(rough, smooth),
         envelope_cost=distribution(build),
+        load_cost=distribution(apply),
+        direct_step=comparison(common + smooth + direct, common + smooth),
+        direct_audio=comparison(smooth + direct, smooth),
         moving=int(column("moving").sum()),
         points=int(column("points").sum()),
         max_sampled_rss=int(column("rss").max()),

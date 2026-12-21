@@ -1,6 +1,7 @@
 """Bind each completed point to its own causal wrench envelope."""
 
 from dataclasses import dataclass
+from itertools import groupby
 
 import numpy as np
 
@@ -75,36 +76,50 @@ def _pulse(item, data, samples, axial, faces, radius):
     return onset, hertz_duration(1. / inverse, radius, modulus, v)
 
 
-def _motion(data, i):
-    normal = np.array(data["normal_a_to_b"][i], dtype=float)
-    normal /= np.linalg.norm(normal)
-    velocity = np.array([data["relative_velocity_m_s"][i],
-                         data["post_relative_velocity_m_s"][i]], float)
-    axial = velocity @ normal
-    return axial, velocity - axial[:, None] * normal
+def _motion(data, indices):
+    normal = data["normal_a_to_b"][indices].astype(float)
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    velocity = np.stack((data["relative_velocity_m_s"][indices],
+                         data["post_relative_velocity_m_s"][indices]),
+                        axis=1, dtype=float)
+    axial = (velocity @ normal[..., None])[..., 0]
+    return axial, velocity - axial[..., None] * normal[:, None]
 
 
-def _paths(data, point, tangent, faces):
-    # Relative velocity is A minus B. B traces -v across A and vice versa.
+def _local(data, indices, tangent):
+    # B traces -v across A and A traces +v across B.
+    q = np.stack((data["pose0"][indices, 3:], data["pose1"][indices, 3:]),
+                 axis=1, dtype=float)
+    q /= np.linalg.norm(q, axis=2, keepdims=True)
+    slip = np.stack((-tangent, tangent), axis=1)
+    return _rotate(slip, q[:, :, None], inverse=True)
+
+
+def _path(data, entry, pulse, local):
+    item, dt, (faces, radius) = entry
+    point = item.point
     i = point.ordinal
-    q = np.array([data["pose0"][i, 3:], data["pose1"][i, 3:]], float)
-    q /= np.linalg.norm(q, axis=1, keepdims=True)
-    local = _rotate(np.stack((-tangent, tangent)), q[:, None], inverse=True)
-    for k, side in enumerate(faces):
-        anchor = data[f"point{k}_local_m"][i]
-        yield SurfacePath(point.shapes[k], side.material, anchor, *local[k])
+    a = SurfacePath(point.shapes[0], faces[0].material,
+                    data["point0_local_m"][i], *local[0])
+    b = SurfacePath(point.shapes[1], faces[1].material,
+                    data["point1_local_m"][i], *local[1])
+    return ContactPath(round(dt * SR), point.world, item.impulse_ns / dt,
+                       radius, a, b, *pulse)
 
 
-def _path(item, data, dt, pair):
-    faces, radius = pair
-    samples = round(dt * SR)
-    axial, tangent = _motion(data, item.point.ordinal)
-    onset, width = _pulse(item, data, samples, axial, faces, radius)
-    if not width and not np.any(tangent):
-        return None
-    a, b = _paths(data, item.point, tangent, faces)
-    return ContactPath(samples, item.point.world, item.impulse_ns / dt,
-                       radius, a, b, onset, width)
+def _paths(data, entries):
+    if not entries:
+        return
+    indices = np.array([item.point.ordinal for item, _, _ in entries])
+    axial, tangent = _motion(data, indices)
+    pulses = [_pulse(item, data, round(dt * SR), speed, *pair)
+              for (item, dt, pair), speed in zip(entries, axial, strict=True)]
+    moving = np.any(tangent, axis=(1, 2))
+    active = np.flatnonzero(moving | np.array([bool(p[1]) for p in pulses]))
+    local = _local(data, indices[active], tangent[active])
+    for i, velocities in zip(active, local, strict=True):
+        path = _path(data, entries[i], pulses[i], velocities)
+        yield entries[i][0].identity, path
 
 
 def _eligible(item):
@@ -117,30 +132,29 @@ def _step(normals, index, data, rows, cache):
     for item in filter(_eligible, completed.increments):
         pair = _contact(normals, item.point, rows, cache)
         if pair is not None:
-            yield item.identity, _path(item, data, dt, pair)
+            yield item, dt, pair
 
 
-def _bound(items):
-    binding = None
-    for normals, index in items:
-        if binding is not normals.binding:
-            binding = normals.binding
-            data = binding.contact_points()
-            rows = original_rows(binding, binding.original_rows)
-        yield normals, index, data, rows
+def _capture(items, cache):
+    binding = items[0][0].binding
+    data = binding.contact_points()
+    rows = original_rows(binding, binding.original_rows)
+    # Legacy playback lacks measured surface frames.
+    if "fault_count" in data:
+        entries = [entry for normals, index in items
+                   for entry in _step(normals, index, data, rows, cache)]
+        yield from _paths(data, entries)
 
 
 def _inputs(items):
     cache = {}
-    for normals, index, data, rows in _bound(items):
-        # Legacy playback lacks measured surface frames.
-        if "fault_count" in data:
-            yield from _step(normals, index, data, rows, cache)
+    for _, capture in groupby(items, key=lambda x: id(x[0].binding)):
+        yield from _capture(tuple(capture), cache)
 
 
 def reconstruction(batch, items, seed):
     """Prepare independent envelopes once for all observed substeps."""
-    paths = {key: path for key, path in _inputs(items) if path is not None}
+    paths = dict(_inputs(items))
     if not paths:
         return None
     weights = profiles(batch, tuple(paths.values()), seed)

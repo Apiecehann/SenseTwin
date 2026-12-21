@@ -1,6 +1,7 @@
 """Completed interval reconstruction on the native automatic path."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
     NativeBatch, PbrJobKind, make_job,
 )
 from sensetwin.sensors.audio.pbr_engine.render.point_reconstruction import (
-    _pair, _path, reconstruction,
+    _pair, _paths, reconstruction,
 )
 from sensetwin.sensors.audio.pbr_engine.render.surface_field import (
     ContactPath, SurfacePath, profiles,
@@ -69,9 +70,10 @@ def test_world_transform_and_reversal(native_lib, scene):
     data["relative_velocity_m_s"][:] = (.5, 0., 0.)
     data["post_relative_velocity_m_s"][:] = (-.5, 0., 0.)
     pair = _pair(scene.plan, mapped.refs[0])
-    initial = _path(item, data, 96 / 48000, pair)
+    entries = [(item, 96 / 48000, pair)]
+    _, initial = next(_paths(data, entries))
     _transform(data)
-    moved = _path(item, data, 96 / 48000, pair)
+    _, moved = next(_paths(data, entries))
     a, b = profiles(batch, (initial, moved), 11)
     assert np.ptp(a) > 0.
     np.testing.assert_allclose(a, b, atol=1.e-11)
@@ -187,3 +189,83 @@ def test_bilateral_slide_and_missing_material(native_lib, scene, monkeypatch):
                         {}.__getitem__)
     unknown, = render_point_interval(*args)
     _compare(unknown.verified, held.verified)
+
+
+def _scalar_path(data, item, dt, pair):
+    """Reference the original per-point projection and frame rotation."""
+    from sensetwin.sensors.audio.pbr_engine.physics.posed_geometry import (
+        _rotate,
+    )
+
+    i = item.point.ordinal
+    normal = np.array(data["normal_a_to_b"][i], dtype=float)
+    normal /= np.linalg.norm(normal)
+    velocity = np.array([data["relative_velocity_m_s"][i],
+                         data["post_relative_velocity_m_s"][i]], float)
+    axial = velocity @ normal
+    tangent = velocity - axial[:, None] * normal
+    samples = round(dt * 48000)
+    pulse = point_reconstruction._pulse(item, data, samples, axial, *pair)
+    if not pulse[1] and not np.any(tangent):
+        return None
+    q = np.array([data["pose0"][i, 3:], data["pose1"][i, 3:]], float)
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    local = _rotate(np.stack((-tangent, tangent)), q[:, None], inverse=True)
+    faces, radius = pair
+    a, b = (SurfacePath(item.point.shapes[k], face.material,
+                        data[f"point{k}_local_m"][i], *local[k])
+            for k, face in enumerate(faces))
+    return ContactPath(samples, item.point.world, item.impulse_ns / dt,
+                       radius, a, b, *pulse)
+
+
+def _mixed_entries(data, item, pair):
+    rng = np.random.default_rng(125)
+    for name in ("normal_a_to_b", "relative_velocity_m_s",
+                 "post_relative_velocity_m_s", "pose0", "pose1",
+                 "point0_local_m", "point1_local_m"):
+        data[name][:] = rng.normal(size=data[name].shape)
+    data["normal_a_to_b"][:6] = (0., 0., 1.)
+    data["relative_velocity_m_s"][:6] = (0., 0., 1.)
+    data["post_relative_velocity_m_s"][:6] = (0., 0., 0.)
+    data["gap_valid"][:2] = 1
+    data["signed_gap_m"][:2] = 1.
+    for i in rng.permutation(len(data["pose0"])):
+        point = replace(item.point, ordinal=int(i))
+        varied = replace(item, point=point, onset_s=-float(i % 2))
+        yield varied, (8 + i % 6) / 48000, pair
+
+
+def _scalar_paths(data, entries):
+    for entry in entries:
+        path = _scalar_path(data, *entry)
+        if path is not None:
+            yield entry[0].identity, path
+
+
+def test_legacy_holds_still_require_original_rows(scene):
+    binding, = _observation(scene, _data()).point_bindings
+    mapped = SimpleNamespace(binding=binding)
+    assert reconstruction(None, ((mapped, 0),), 0) is None
+    mapped.binding = replace(binding, original_rows=())
+    with pytest.raises(ValueError, match="missing or foreign original rows"):
+        reconstruction(None, ((mapped, 0),), 0)
+
+
+def test_batched_frames_match_scalar_paths(native_lib, scene):
+    batch = NativeBatch(native_lib)
+    raw = _batch(0, 0, 8, "valid")
+    mapped = _render(batch, scene, (raw,))[0].normals
+    item, = mapped.capture.steps[0].increments
+    pair = _pair(scene.plan, mapped.refs[0])
+    data = _batch(0, 0, 8, "valid", rows=257).contact_points
+    entries = list(_mixed_entries(data, item, pair))
+    actual = dict(_paths(data, entries))
+    expected = dict(_scalar_paths(data, entries))
+    assert len(expected) == 253
+    assert list(expected) == list(actual)
+    for key, path in expected.items():
+        np.testing.assert_array_equal(path.row(), actual[key].row())
+    want = profiles(batch, tuple(expected.values()), 41)
+    got = profiles(batch, tuple(actual.values()), 41)
+    np.testing.assert_array_equal(np.concatenate(want), np.concatenate(got))
