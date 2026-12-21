@@ -13,7 +13,6 @@ from .model import ComponentModel
 from .spec import ElementSpec
 
 _ORDERS = np.arange(1, 5)
-_MIN_ETA = 1.0e-5
 _LOG_1000 = math.log(1000.0)
 
 
@@ -32,7 +31,7 @@ def _pad(mat, dims):
     frequencies = slow * np.sqrt(_ORDERS) / (4.0 * drainage)
     weights = (1.0 / _ORDERS) / np.sum(1.0 / _ORDERS)
     masses = mass / (2.0 * _ORDERS)
-    return mass, area, phi, frequencies, masses, weights
+    return mass, area, frequencies, masses, weights
 
 
 def _resistance(frequencies, area, weights):
@@ -41,43 +40,37 @@ def _resistance(frequencies, area, weights):
     return AIR_IMPEDANCE * area * sigma * weights
 
 
-def _targets(mat, frequencies, masses, weights, resistance, phi, mass):
+def _frame_loss(mat, frequencies, resistance):
+    # Material, drainage and contact with the rigid backing.
     eta = (mat.loss_factor_eta
            * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    eta = eta + phi + mat.loss_factor_eta + 0.004
-    eta = eta + resistance / (2.0 * PI * frequencies * masses)
-    eta = np.maximum(eta, 1.0 / 2.2)
-    rt60 = np.minimum(_LOG_1000 / (PI * frequencies * eta), 0.018)
-    eta = _LOG_1000 / (PI * frequencies * rt60)
-    damping = 2.0 * masses * _LOG_1000 / rt60
-    bounded = np.minimum(resistance, damping)
-    pressure = max(1.0, float(np.sum(bounded / damping)))
-    gain = np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * bounded / pressure)
-    pickup = 0.5 * np.sqrt(weights * masses / mass)
-    return eta, gain, pickup
+    eta += mat.porosity_fibrous + mat.loss_factor_eta + 0.004
+    # Measured pole Q and decay time constrain total loss. The assembled
+    # bank adds air loss separately, once, from the same piston resistance.
+    minimum = np.maximum(1.0 / 2.2, _LOG_1000 / (PI * frequencies * 0.018))
+    return np.maximum(eta, minimum - resistance / (2.0 * PI * frequencies))
 
 
 def build_porous(spec: ElementSpec) -> ComponentModel:
     """Compile a resting fibrous pad into four compression coordinates."""
     mat = resolve_si_material(spec.material)
-    mass, area, phi, frequencies, masses, weights = _pad(
-        mat, spec.dims_m
-    )
-    resistance = _resistance(frequencies, area, weights)
-    eta, gain, pickup = _targets(
-        mat, frequencies, masses, weights, resistance, phi, mass
-    )
-    unit = 4.0 * PI * gain ** 2 / (AIR_IMPEDANCE * masses)
-    damping = eta - unit / (2.0 * PI * frequencies)
-    if np.any(damping <= 0.0):
-        raise ValueError("porous pad damping is not positive")
+    mass, area, frequencies, masses, weights = _pad(mat, spec.dims_m)
+    return compression_component(
+        spec, mat, mass, mass, area, frequencies, masses, weights)
+
+
+def compression_component(spec, mat, mass, local_mass, area, frequencies,
+                          masses, weights):
+    """Assemble reciprocal pad ports and mass-normalized piston losses."""
+    unit = _resistance(frequencies, area, weights) / masses
+    damping = _frame_loss(mat, frequencies, unit)
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    column = (pickup / np.sqrt(masses))[:, None]
+    column = 0.5 * np.sqrt(weights / local_mass)[:, None]
     maps = {port.id: column[order] for port in spec.ports}
     return ComponentModel(
         element_id=spec.id,
-        kind="porous",
+        kind=spec.kind,
         M=np.eye(count),
         K=np.diag((2.0 * PI * frequencies[order]) ** 2),
         damping_eta=damping[order],

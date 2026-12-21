@@ -10,7 +10,7 @@ from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ...material.si.catalog import resolve_si_material
 from ..faces import piston
 from ..modal.shell import _shear_patch
-from .element_porous import _targets
+from .element_porous import compression_component
 from .layer_profile import LayerProfile
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -112,13 +112,6 @@ def _compression_modes(mat, spec: ElementSpec,
     return frequencies, masses, weights, radiation_area
 
 
-def _compression_resistance(frequencies, weights,
-                            area: float) -> np.ndarray:
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma * weights
-
-
 def _build_compression(spec: ElementSpec, mat,
                        profile: LayerProfile) -> ComponentModel:
     length, width, thickness = spec.dims_m
@@ -126,35 +119,9 @@ def _build_compression(spec: ElementSpec, mat,
     frequencies, masses, weights, area = _compression_modes(
         mat, spec, profile
     )
-    resistance = _compression_resistance(frequencies, weights, area)
     local_mass = profile.local_mass_kg or mass
-    eta, gain, pickup = _targets(
-        mat, frequencies, masses, weights, resistance,
-        mat.porosity_fibrous, local_mass,
-    )
-    unit = 4.0 * PI * gain ** 2 / (AIR_IMPEDANCE * masses)
-    damping = eta - unit / (2.0 * PI * frequencies)
-    if np.any(damping <= 0.0):
-        raise ValueError(f"layer {spec.id!r} damping is not positive")
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
-    column = (pickup / np.sqrt(masses))[:, None]
-    return ComponentModel(
-        element_id=spec.id,
-        kind="layer",
-        M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
-        damping_eta=damping[order],
-        port_maps={port.id: column[order] for port in spec.ports},
-        radiation_resistance=unit[order],
-        labels=tuple("compression" for _ in range(count)),
-        material=mat,
-        total_mass_kg=mass,
-        faces=tuple(
-            piston((math.sqrt(area), math.sqrt(area))) for _ in range(count)
-        ),
-        modal_inertia=tuple(mass_inertia(masses[index]) for index in order),
-    )
+    return compression_component(
+        spec, mat, mass, local_mass, area, frequencies, masses, weights)
 
 
 def _build_shear(spec: ElementSpec, mat,

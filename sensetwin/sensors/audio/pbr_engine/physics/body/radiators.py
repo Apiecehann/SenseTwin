@@ -25,16 +25,34 @@ _SHAPE_PICKUP = frozenset({
 
 
 def _coherent_pickup_shapes(state, phi):
-    """Replace a coherent mode's pickup shape with the face it radiates from."""
+    """Sample each coherent mode on the same face it radiates from."""
     radius = float(state.contact_radius_m or 0.0)
     for column, row in enumerate(state.modes):
-        if row.face is None:
-            continue
-        if row.label not in _SHAPE_PICKUP:
-            continue
-        for index, point in enumerate(state.points):
-            phi[index, column] = face_value(row.face, point, radius)
+        if _has_face_pickup(row):
+            phi[:, column] = [face_value(row.face, point, radius)
+                              for point in state.points]
     return phi
+
+
+def _has_face_pickup(row):
+    return row.face is not None and row.label in _SHAPE_PICKUP
+
+
+def _transit_corner(state):
+    speed = state.mat.wave_speed_m_s
+    span = max(state.geom.dims_m)
+    if state.heave and not state.resolved_contact:
+        shear = math.sqrt(min(_wood_axes(state.mat)[1]))
+        return math.hypot(state.heave, speed * shear / (2 * PI * span))
+    return speed / (2 * span * math.sqrt(2 * (1 + state.mat.poisson)))
+
+
+def _local_mass(state):
+    if not state.contact_load:
+        return state.body_mass
+    load = state.contact_load[0]
+    local = _participating_mass(state.mat, state.geom, load)
+    return max(local, load.mass_kg) if state.geom.is_static else local
 
 
 def _stage_mode_radiation(state):
@@ -44,18 +62,14 @@ def _stage_mode_radiation(state):
     state.weights = np.array([row.weight for row in state.modes], dtype=float)
     if state.transit_band and state.f.size:
         # Local mobility weakens above the first transverse transit band.
-        corner = state.mat.wave_speed_m_s/(2*max(state.geom.dims_m)*math.sqrt(2*(1+state.mat.poisson)))
-        if state.heave and not state.resolved_contact:
-            shear_band = state.mat.wave_speed_m_s*math.sqrt(min(_wood_axes(state.mat)[1]))/(2*PI*max(state.geom.dims_m))
-            corner = math.hypot(state.heave, shear_band)
-        state.weights /= 1+(state.f/corner)**2
+        state.weights /= 1 + (state.f / _transit_corner(state))**2
     state.weights /= max(state.weights.sum(), 1.)
-    state.phi = np.array([row.pickup for row in state.modes], dtype=float).T.reshape(len(state.points), len(state.modes)) if state.modes else np.empty((len(state.points), 0))
-    state.phi = _coherent_pickup_shapes(state, state.phi)
-    state.local_mass = _participating_mass(state.mat, state.geom, state.contact_load[0]) if state.contact_load else state.body_mass
-    if state.geom.is_static and state.contact_load:
-        state.local_mass = max(state.local_mass, state.contact_load[0].mass_kg)
-    state.pickup = state.phi * .5*np.sqrt(state.weights*state.mass/state.local_mass) if state.modes else state.phi
+    phi = np.array([row.pickup for row in state.modes], dtype=float)
+    phi = phi.T.reshape(len(state.points), len(state.modes))
+    state.phi = _coherent_pickup_shapes(state, phi)
+    state.local_mass = _local_mass(state)
+    state.pickup = state.phi * .5 * np.sqrt(
+        state.weights * state.mass / state.local_mass)
     state.tabletop = np.isin(
         np.asarray(state.labels, dtype=str), TABLE_LABELS)
     state.mouth = np.asarray(state.labels, dtype=str) == "air_column"
@@ -167,28 +181,35 @@ def _body_radiation_source(state) -> BodyRadiationSource:
     return BodyRadiationSource(tuple(records), len(state.modes))
 
 
-def _stage_resistance(state):
-    """Resolve resistance limits and radiator pickups."""
+def _decay_times(state):
     if state.porous:
-        # Enforce the measured-amplitude pole Q as well as the loss-factor bound.
+        # Enforce the measured pole Q and decay time.
         state.eta = np.maximum(state.eta, 1/2.2)
         state.rt = np.minimum(np.log(1000.)/(PI*state.eta*state.f), .018)
     if np.any(state.mouth):
         # Plane-wave boundary-layer attenuation in a circular tube (dry air at
         # room temperature), plus power carried away through its open end.
         omega = 2*PI*state.f[state.mouth]
-        viscothermal_rate = np.sqrt(1.5e-5*omega/2)/state.x*(1+.4/math.sqrt(.71))
+        viscothermal_rate = (np.sqrt(1.5e-5 * omega / 2) / state.x
+                             * (1 + .4 / math.sqrt(.71)))
         rate = (viscothermal_rate
                 + state.radiation_resistance[state.mouth]
                 / (2*state.mass[state.mouth]))
         state.rt[state.mouth] = np.log(1000.)/rate
-    if len(state.f):
-        state.eta = np.log(1000.)/(PI*state.f*state.rt)
+
+
+def _stage_resistance(state):
+    """Retain the physical radiation loss in each mode's own coordinates."""
+    _decay_times(state)
+    state.eta = np.log(1000.) / (PI * state.f * state.rt)
     gain = state.radiation_gain
-    wavevectors = (np.array([row.wavenumbers or (0., 0.) for row in state.modes])
-                   if any(row.wavenumbers is not None for row in state.modes) else None)
+    wavevectors = None
+    if any(row.wavenumbers is not None for row in state.modes):
+        wavevectors = np.array([
+            row.wavenumbers or (0., 0.) for row in state.modes])
     bank = ModalBank(state.f, state.rt, state.mass, gain, state.pickup,
                      state.labels, state.eta, plate_wavenumbers=wavevectors,
                      encloses_air=state.enclosed,
-                     radiation_source=_body_radiation_source(state))
+                     radiation_source=_body_radiation_source(state),
+                     radiation_resistance=state.radiation_resistance)
     raise StageFinished(bank)

@@ -81,13 +81,17 @@ def _obs(kind, **fields):
     elif kind == "granular_flow":
         defaults.update(primary_material="stone", secondary_material="ceramic",
                         granular_submode="mineral_pour")
-    elif kind == "soft_deform_fracture":
+    _structural_fields(kind, defaults)
+    return CausalSceneObservation(kind, **defaults)
+
+
+def _structural_fields(kind, defaults):
+    if kind == "soft_deform_fracture":
         defaults.update(primary_material="fabric", soft_submode="fabric_rub",
                         specimen_dims_m=(.14, .09, .002))
     elif kind == "joint_lugre_and_seal":
         defaults.update(primary_material="steel",
                         secondary_material="hardwood", joint_submode="hinge")
-    return CausalSceneObservation(kind, **defaults)
 
 
 def _render(renderer, kind):
@@ -258,7 +262,8 @@ def test_modal_impacts_apply_moving_gain_after_source_convolution():
     gains = np.linspace(1., 3., n)[at:at+size]
     velocity = np.convolve(velocity, pulse_norm)[:size]
     accel = np.convolve(accel, pulse_norm)[:size]
-    impulse = math.sqrt(2*mass*event.energy_j)
+    inverse = 1 / mass + .5**2 / bank.mass_kg[0]
+    impulse = math.sqrt(2 * event.energy_j / mass) / inverse
     expected = np.zeros(n)
     expected[at:at+size] = (
         impulse*bank.per_event_pickup_gains[0, 0]/bank.mass_kg[0]

@@ -2,30 +2,12 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ...core.constants import AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ..bank import ModalBank
 from ..listener import BodyRadiationGroup, BodyRadiationSource
 from scipy.linalg import eigh
 from numpy.polynomial import legendre
-from ..bodies import BodyGeometrySpec, _body_material
-from ..contact import reduced_modulus
-from .plate import (
-    _block_frequencies,
-    _lid_modal_mass,
-    _loaded_cushion_modes,
-    _plate_area_mean,
-    _plate_f,
-    _plate_is_clamped,
-    _plate_modal_mass,
-    _plate_phi,
-    _plate_scale,
-    _sealed_lid_modes,
-    _table_modes,
-    _wood_axes,
-    cantilever_bank,
-    plate_work_fraction,
-)
-
+from .plate import _wood_axes
 from .quadrature import weighted_inner
 
 from dataclasses import dataclass
@@ -164,51 +146,32 @@ def _wall_foot_transmission(d_table, table_areal_mass, omega, dz_bend,
     return 2*r_wall*r_table/(r_wall+r_table)**2, k_wall
 
 
-def _wall_table_transmission(table, omega, dz_bend, areal_mass):
-    """The same transmission, from the bench description it states."""
-    bench = _body_material(table)
-    h = table.wall_thickness_m or table.dims_m[2]
-    d_table = bench.density_kg_m3*h*_plate_scale(bench, h)**2
-    return _wall_foot_transmission(
-        d_table, table.mass_kg/table.area_m2, omega, dz_bend, areal_mass)
-
-
-def _wall_loss(mat, geom, table, hz, gain, k, areal_mass, dz_bend):
-    """Structural and foot-junction loss, plus air radiation."""
-    omega = 2*PI*hz
-    eta = mat.loss_factor_eta*(hz/250.)**mat.eta_freq_exp
-    if table is not None:
-        transmission, k_wall = _wall_table_transmission(
-            table, omega, dz_bend, areal_mass)
-        # Diffuse incident flux c_group*E/pi across the bottom edge.
-        eta += 2*transmission/(PI*k_wall*geom.dims_m[1])
-    eta_air = (2*PI/AIR_IMPEDANCE)*abs(gain)**2/omega
-    return eta, eta_air
-
-
 def _wall_resonator(mat, geom, points, table, damping_scale):
-    """Mindlin wall plate clamped only along its foot."""
-    basis = _wall_basis(geom)
-    stiffness, inertia, dz_bend, areal_mass = _wall_stiffness(
-        mat, geom, basis)
-    hz, modes = _wall_modes(stiffness, inertia, basis.order)
-    drive, gain, k = _wall_aperture(geom, basis, hz, modes, points)
-    eta, eta_air = _wall_loss(
-        mat, geom, table, hz, gain, k, areal_mass, dz_bend)
-    eta = eta*damping_scale + eta_air
-    gain /= math.sqrt(max(1., np.sum(eta_air/eta)))
-    # Preserve the legacy readout under the canonical complex convention.
-    from ..graph.element_wall import WallAperture
-    aperture = WallAperture(geom, basis, hz, modes)
+    """Read the same clamped wall modes and radiation as a graph wall."""
+    from ..graph.body_builders import build_wall
+    from ..graph.body_scene import BodyContext
+    from ..graph.element_wall import wall_projection
+
+    if not math.isfinite(damping_scale) or damping_scale < 0:
+        raise ValueError("Wall damping scale must be finite and nonnegative")
+    context = BodyContext(geom, mat, tuple(map(tuple, points)), table)
+    spec, = build_wall(context).elements
+    wall, gain = wall_projection(spec, mat, geom)
+    hz = wall.aperture.frequencies
+    drive = np.array([wall.port_maps[p.id][:, 0] for p in spec.ports])
+    drive = drive.reshape(len(points), len(hz))
+    eta = (wall.damping_eta * damping_scale
+           + wall.radiation_resistance / (2 * PI * hz))
     source = BodyRadiationSource((BodyRadiationGroup(
-        aperture=aperture,
+        aperture=wall.aperture,
         indices=tuple(range(len(hz))),
         frequencies=tuple(float(value) for value in hz),
         masses=(1.0,) * len(hz),
-    ),), len(hz)).with_scale(1/math.sqrt(max(1., np.sum(eta_air/eta))))
-    return ModalBank(hz, np.log(1000.)/(PI*hz*eta), np.ones_like(hz),
-                     -gain.imag + 1j*gain.real, drive, ("plate",)*len(hz),
-                     eta, radiation_source=source)
+    ),), len(hz))
+    return ModalBank(
+        hz, np.log(1000.) / (PI * hz * eta), np.ones_like(hz),
+        gain, drive, wall.labels, eta, radiation_source=source,
+        radiation_resistance=wall.radiation_resistance)
 
 
 __all__ = ["_wall_resonator"]

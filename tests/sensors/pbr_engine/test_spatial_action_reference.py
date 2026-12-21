@@ -115,5 +115,7 @@ def test_single_mode_acoustic_canary_matches_analytic_convolution():
     acceleration = envelope*(-2.0*ratio*np.cos(omega*time)
                             - (1.0-ratio**2)*np.sin(omega*time))
     response = gain.real*velocity+gain.imag*acceleration
-    expected = math.sqrt(2.0*energy)*np.convolve(response, pulse)[:count]
+    # Equal incident and modal masses share the incoming momentum equally.
+    impulse = .5 * math.sqrt(2.0 * energy)
+    expected = impulse * np.convolve(response, pulse)[:count]
     np.testing.assert_allclose(actual, expected, rtol=1.0e-12, atol=1.0e-15)

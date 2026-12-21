@@ -72,7 +72,13 @@ def _single_mass(state, index):
     fixed = state.geom_a.is_static or state.geom_b.is_static
     if not fixed and not any(b.mass_normalized_drives for b in state.banks):
         return None
-    mobility = math.fsum(
-        (bank.per_event_pickup_gains[index]**2 / bank.mass_kg).sum()
-        for bank in state.banks)
-    return 1. / (1. / state.ev_kin[index][0] + mobility)
+    ports = ((bank, bank.per_event_pickup_gains[index])
+             for bank in state.banks)
+    return compression_mass(state.ev_kin[index][0], ports)
+
+
+def compression_mass(incident_mass, ports):
+    """Inertia seen by a normal impulse at reciprocal modal ports."""
+    mobility = math.fsum((row**2 / bank.mass_kg).sum()
+                         for bank, row in ports)
+    return 1. / (1. / incident_mass + mobility)

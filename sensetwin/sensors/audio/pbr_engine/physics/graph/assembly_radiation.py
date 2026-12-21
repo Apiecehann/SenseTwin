@@ -17,10 +17,10 @@ from ..radiation_warp import flush_nodes, node_batch
 
 
 def _fallback_amplitude(component: ComponentModel) -> np.ndarray:
-    return np.sqrt(
-        AIR_IMPEDANCE / (4.0 * PI)
-        * np.maximum(component.radiation_resistance, 0.0)
-    )
+    resistance = np.asarray(component.radiation_resistance)
+    if np.any(resistance < 0.0):
+        raise ValueError("Radiation resistance must be nonnegative")
+    return np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * resistance)
 
 
 def _project(aperture, block: np.ndarray,
@@ -250,7 +250,8 @@ def _metric_inputs(components, offsets, vectors, frequencies):
         block = vectors[start:start+size]
         blocks.append(block)
         apertures.append(getattr(component, "aperture", None))
-        projections.append(_receiving_projection(component, block, frequencies))
+        projections.append(_receiving_projection(
+            component, block, frequencies))
         faces.append(_component_face(component))
         spectral_faces.append(_spectral_face(component))
     return apertures, blocks, projections, faces, spectral_faces

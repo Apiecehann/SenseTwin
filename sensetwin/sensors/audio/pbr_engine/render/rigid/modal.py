@@ -7,6 +7,7 @@ import numpy as np
 
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.contact_law import hertz_duration, reduced_modulus
+from ...physics.impact.inertia import compression_mass
 from ..listener import (
     active_listener, listener_gain, listener_gain_track,
     register_source_position,
@@ -42,52 +43,43 @@ def render_modal_impacts(bank, events, n_samples, moving_mass, material,
 
 
 def _render_event(bank, event, index, params):
-    prepared = _event_pulse(event, params)
+    row = _pickup_row(params["pickups"], index, bank)
+    prepared = _event_pulse(event, params, ((bank, row),))
     if prepared is None:
         return
     at, pulse, impulse = prepared
     if params["include_direct"]:
-        event = _direct_event(event, params, impulse)
-        _accumulate_direct(
-            params["out"], event, pulse, at, params["air"],
-            params["transmission"])
-    _render_modal_event(bank, index, at, pulse, impulse, params)
+        _accumulate_direct(event, pulse, impulse, at, params)
+    _accumulate_modes(bank, row, impulse, at, pulse, params)
 
 
-def _direct_event(event, params, impulse):
-    """Use the recoil of the moving mass for the transmission model."""
-    from dataclasses import replace
-
-    if getattr(event, "measured_load", None) is None:
-        return event
-    mass = _event_mass(event, params["moving_mass"])
-    return replace(event, energy_j=impulse**2 / (2 * mass))
-
-
-def _event_pulse(event, params):
+def _event_pulse(event, params, ports):
     if not _event_in_clip(event, params["clip_end"]):
         return None
     at = int(round(event.time_s * SR))
     if at < 0 or at >= len(params["out"]):
         return None
-    return _pulse_at(event, params, at)
+    return _pulse_at(event, params, at, ports)
 
 
-def _pulse_at(event, params, at):
+def _pulse_at(event, params, at, ports):
     measured = getattr(event, "measured_load", None)
     if measured is not None:
         from ...physics.loaded.kernels import _reconstruct_residual_pulse
         return at, _reconstruct_residual_pulse(*measured, SR), measured[0]
-    return _hertz(event, params, at)
+    return _hertz(event, params, at, ports)
 
 
-def _hertz(event, params, at):
+def _hertz(event, params, at, ports):
     mass = _event_mass(event, params["moving_mass"])
     speed = _event_speed(event, mass)
-    tau = event.tau_c_s or _hertz_tau(event, params, speed)
+    reduced = compression_mass(mass, ports)
+    tau = event.tau_c_s or hertz_duration(
+        reduced, params["radius"], params["stiffness"], speed)
     width = max(2, math.ceil(tau * SR))
     pulse = np.sin(math.pi * (np.arange(width) + 0.5) / width)
-    impulse = math.sqrt(2 * mass * event.energy_j)
+    # Compression ends when the striker and the moving point agree in speed.
+    impulse = reduced * math.sqrt(2 * event.energy_j / mass)
     return at, pulse, impulse
 
 
@@ -129,28 +121,10 @@ def _aligned(values, n_samples):
     return values.shape == (n_samples,) and np.all(np.isfinite(values))
 
 
-def _hertz_tau(event, params, speed):
-    return hertz_duration(
-        params["moving_mass"], params["radius"], params["stiffness"], speed)
-
-
-def _render_modal_event(bank, index, at, pulse, impulse, params):
-    if not len(bank.frequency_hz):
-        return
-    pickups = params["pickups"]
-    rows = _pickup_rows(pickups)
-    if not rows:
-        return
-    row = _pickup_row(pickups, index, rows)
-    _accumulate_modes(bank, row, impulse, at, pulse, params)
-
-
-def _pickup_rows(pickups):
-    return pickups.shape[0] if pickups.ndim == 2 else 0
-
-
-def _pickup_row(pickups, index, rows):
-    return pickups[index] if index < rows else pickups[0]
+def _pickup_row(pickups, index, bank):
+    if not len(pickups):
+        return np.zeros_like(bank.mass_kg)
+    return pickups[index] if index < len(pickups) else pickups[0]
 
 
 def _mode_active(pickup, gain, track):
@@ -223,12 +197,15 @@ def _has_listener(bank, listener):
     return len(bank.frequency_hz) and listener is not None
 
 
-def _accumulate_direct(out, event, pulse, at, air, transmission):
+def _accumulate_direct(event, pulse, impulse, at, params):
+    """Transmit the recoil from the same impulse that drives the modes."""
+    out, air = params["out"], params["air"]
+    mass = _event_mass(event, params["moving_mass"])
+    transmitted = impulse**2 / (2 * mass) * params["transmission"]
     edge = np.diff(pulse, prepend=0.0, append=0.0)
     size = min(len(edge), len(out) - at)
     strength = (edge[:size] / np.linalg.norm(edge)
-                * math.sqrt(SR * event.energy_j * air * transmission
-                            / (4 * math.pi)))
+                * math.sqrt(SR * transmitted * air / (4 * math.pi)))
     if active_listener.get() is None:
         out[at:at + size] += strength
         return

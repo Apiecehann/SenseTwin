@@ -1,6 +1,7 @@
 """Clamped-free Mindlin wall element: foot-clamped panel modes."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -15,6 +16,7 @@ from ..modal.rail import (
     _wall_modes,
     _wall_stiffness,
 )
+from .assembly_radiation import radiation_metrics
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -94,7 +96,20 @@ def _foot_loss(spec: ElementSpec, frequencies: np.ndarray,
 def build_wall(spec: ElementSpec) -> ComponentModel:
     """Compile an upright panel clamped along its foot."""
     mat = resolve_si_material(spec.material)
-    geom = _geometry(mat, spec)
+    wall, _ = wall_projection(spec, mat, _geometry(mat, spec))
+    return wall
+
+
+def wall_projection(spec, mat, geom):
+    """One live aperture supplies receiver pressure and far-field loss."""
+    wall = _wall_coordinates(spec, mat, geom)
+    gain, power = radiation_metrics(
+        [wall], {spec.id: 0}, wall.M, wall.aperture.frequencies)
+    resistance = 4.0 * PI * power / AIR_IMPEDANCE
+    return replace(wall, radiation_resistance=resistance), gain
+
+
+def _wall_coordinates(spec, mat, geom):
     basis = _wall_basis(geom)
     stiffness, inertia, dz_bend, _ = _wall_stiffness(mat, geom, basis)
     frequencies, modes = _wall_modes(stiffness, inertia, basis.order)
@@ -120,9 +135,6 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
             spec, drive, np.ones_like(gain.real)
         ).items()
     }
-    # Canonical complex gain: old p = Re(g) a/omega - Im(g) v.
-    canonical = (-gain.imag + 1j * gain.real)[order]
-    resistance = 4.0*PI*np.abs(canonical)**2/AIR_IMPEDANCE
     return ComponentModel(
         element_id=spec.id,
         kind="wall",
@@ -130,7 +142,7 @@ def build_wall(spec: ElementSpec) -> ComponentModel:
         K=np.diag((2.0 * PI * frequencies[order]) ** 2),
         damping_eta=np.maximum(damping, _MIN_ETA)[order],
         port_maps=maps,
-        radiation_resistance=resistance,
+        radiation_resistance=np.zeros(count),
         labels=tuple("plate" for _ in range(count)),
         material=mat,
         total_mass_kg=geom.mass_kg,
