@@ -10,6 +10,7 @@ from scipy.signal import lfilter
 from .modes import band_filter
 from .patches import asperity_excitation, patch_excitation
 from .soft import sheet_gauge
+from .soft_packets import band_pulse, compact_wave, crossings
 from .deform import surface_radiation_efficiency
 
 
@@ -25,9 +26,7 @@ def deforming_pressure(obs, material, sr):
     cell = material.surface_roughness_m*grain
     dims = sorted(obs.specimen_dims_m or (obs.char_length_m,)*3)
     width = dims[1]
-    speed = power/max(obs.mass_kg*9.81*obs.contact_mu, .001)
-    if len(obs.slip_speed_48k) == n:
-        speed = abs(obs.slip_speed_48k)
+    speed = _sliding_speed(obs, power)
     sub = obs.soft_submode
     source = np.random.default_rng(obs.seed).standard_normal(n)
     band, efficiency, source, wet_shear, power = _family_band(
@@ -38,13 +37,31 @@ def deforming_pressure(obs, material, sr):
         return np.zeros(n)
     lo = float(np.clip(band[0], 35., sr*.19))
     hi = float(np.clip(band[1], lo*1.5, sr*.44))
+    texture = _texture(sub, power, source, wet_shear, (lo, hi), sr)
+    return texture*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
+
+
+def _sliding_speed(obs, power):
+    if len(obs.slip_speed_48k) == obs.n_samples:
+        return abs(obs.slip_speed_48k)
+    return power / max(obs.mass_kg * 9.81 * obs.contact_mu, .001)
+
+
+def _texture(sub, power, source, wet_shear, band, sr):
+    if sub == "cardboard_score":
+        drive = crossings(power, source)
+        return compact_wave((drive, band_pulse(band, sr)))
+    return _continuous_texture(sub, power, source, wet_shear, band, sr)
+
+
+def _continuous_texture(sub, power, source, wet_shear, band, sr):
     envelope = _deform_envelope(sub, power, sr)
-    texture = band_filter(source*envelope, (lo, hi), sr)
+    texture = band_filter(source*envelope, band, sr)
     if wet_shear is not None:
         texture += wet_shear
     if sub != "open_cell_foam":
         texture = np.where(power > 0., texture, 0.)
-    return texture*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
+    return texture
 
 
 def _family_band(obs, material, sub, source, power, speed, cell, width, dims,

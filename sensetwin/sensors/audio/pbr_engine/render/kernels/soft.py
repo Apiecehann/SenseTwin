@@ -6,10 +6,9 @@ import numpy as np
 from ...core.constants import AIR_IMPEDANCE
 from ...physics.modal.plate import plate_work_fraction
 
-from .modes import (
-    band_filter, driven_modes, project_source,
-)
+from .modes import project_source
 from .patches import asperity_excitation, patch_excitation
+from .soft_packets import band_pulse, compact_wave, crossings
 
 
 def _wall_fraction(material, wall, bank):
@@ -67,7 +66,7 @@ def _excitation(obs, speed, cell, dims, sr, seed):
 def _skin(obs, material, dims, drive, sr):
     corner = np.clip(_rubbing_corner(material, dims), 30., sr / 4)
     band = (corner / math.sqrt(2), corner * math.sqrt(2))
-    texture = band_filter(drive, band, sr)
+    texture = compact_wave((drive, band_pulse(band, sr)))
     loss = -math.expm1(-math.pi * material.loss_factor_eta)
     efficiency = loss * (1 - material.porosity_fibrous) / 3
     efficiency *= plate_work_fraction(
@@ -77,28 +76,38 @@ def _skin(obs, material, dims, drive, sr):
 
 
 def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None,
-                      *, observe=None):
+                      *, observe=None, fragments=()):
     """Partition one signed renewal drive before either readout."""
-    if not np.any(power > 0):
+    if not fragments and not np.any(power > 0):
         return np.zeros(obs.n_samples)
     volume = obs.mass_kg / material.density_kg_m3
     dims = obs.specimen_dims_m or (volume**(1/3),) * 3
-    power = np.maximum(power, 0.)
-    source = _excitation(
-        obs, _speed(obs, power), material.surface_roughness_m, dims, sr, seed)
+    drive = _renewals(obs, power, material, dims, sr, seed)
     share = _wall_fraction(material, wall, bank)
-    drive = source * np.sqrt(power)
     pressure = _skin(obs, material, dims, drive * math.sqrt(1 - share), sr)
     if share:
-        source = drive * math.sqrt(share / sr)
-        _observe_wall(observe, pressure, source, share)
-        pressure += driven_modes(source, bank, sr)
+        from ..soft_fixture import fixture_pressure, solve
+
+        waves = drive * math.sqrt(share / sr)
+        source, strikes = solve(bank, sr, waves, fragments)
+        _observe_wall(observe, pressure, source, share, strikes, fragments)
+        pressure += fixture_pressure(bank, source + strikes, sr)
     return pressure
 
 
-def _observe_wall(observe, pressure, source, share):
+def _renewals(obs, power, material, dims, sr, seed):
+    if not np.any(power > 0):
+        return np.zeros(obs.n_samples)
+    power = np.maximum(power, 0., dtype=float)
+    slopes = _excitation(
+        obs, _speed(obs, power), material.surface_roughness_m, dims, sr, seed)
+    return crossings(power, slopes)
+
+
+def _observe_wall(observe, pressure, source, share, strikes, fragments):
     if observe is not None:
-        observe(pressure.copy(), source.copy(), share)
+        observe(pressure.copy(), source.copy(), share, strikes.copy(),
+                tuple(item.half for item in fragments))
 
 
 def sheet_gauge(obs, material):

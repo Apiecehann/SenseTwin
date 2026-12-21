@@ -71,6 +71,12 @@ def _budget(available, compact, modal=0.):
 
 
 def _event_sample(obs, time):
+    if obs.soft_submode == "porcelain_crush" and time < 0:
+        return -1
+    return _timed_sample(obs, time)
+
+
+def _timed_sample(obs, time):
     at = round(time * SR)
     if obs.soft_submode in {"paper_tear", "adhesive_peel"}:
         if not 0 <= time < min(obs.duration_s, obs.n_samples / SR):
@@ -132,10 +138,17 @@ class _Probe(SoftMixin):
         self.fixture = BankDrives(bank)
         return bank
 
-    def _observe_rub(self, skin, source, share):
+    def _observe_rub(self, skin, source, share, strikes, events):
         self.bed = skin
         self.share = share
         self.fixture.rubbing = source
+        gains = self.fixture._rubbing_gain()
+        self.fixture.strikes.append((0, strikes, gains))
+        for event in events:
+            self._allocation(self.fixture, event, len(source))
+
+    def _observe_direct(self, key, source):
+        self.direct[key] += source
 
     def _bed_pressure(self, obs, moving):
         self.bed = super()._bed_pressure(obs, moving)

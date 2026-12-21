@@ -50,7 +50,7 @@ def playback_canary(renderer, obs):
     from unittest.mock import patch
     from audio_metrics import playback
     from sensetwin.sensors.audio.pbr_engine.render import pressure_budget
-    from sensetwin.sensors.audio.pbr_engine.render.kernels import grains
+    from sensetwin.sensors.audio.pbr_engine.render.kernels import avalanche
     from sensetwin.sensors.audio.pbr_engine.render.rigid import finalize
 
     convert = pressure_budget.pressure_samples
@@ -61,7 +61,7 @@ def playback_canary(renderer, obs):
         return convert(pressure)
 
     with (patch.object(finalize, "pressure_samples", observe),
-          patch.object(grains, "pressure_samples", observe),
+          patch.object(avalanche, "pressure_samples", observe),
           patch.object(pressure_budget, "pressure_samples", observe)):
         samples = renderer.render_stream_window(obs)[0]
     pressure = captured[0]

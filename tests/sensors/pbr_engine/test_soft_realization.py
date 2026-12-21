@@ -75,7 +75,7 @@ def test_single_emitter_keeps_coherent_terms(renderer, mode, material):
     report.check()
 
 
-def test_paper_draw_exceeds_early_supply_despite_final_surplus(renderer):
+def test_paper_draw_stays_within_supply_before_fracture(renderer):
     obs = _obs("paper_tear", "paper")
     report = _audit(renderer, obs)
     row = report.sources["surface"]
@@ -83,10 +83,11 @@ def test_paper_draw_exceeds_early_supply_despite_final_surplus(renderer):
     supply[480] += .001
     excess = np.cumsum(_joules(report.reference_pa) - supply)
     assert excess[-1] < 0
-    assert np.flatnonzero(excess > 0)[0] == row.first_excess_sample == 298
-    assert row.max_excess_j == pytest.approx(excess.max(), rel=1e-6)
-    with pytest.raises(ValueError, match="surface exceeds work at sample 298"):
-        report.check()
+    assert -supply[:299].sum() < excess[298] < 0
+    assert np.all(excess <= 0)
+    assert row.first_excess_sample is None
+    assert row.max_excess_j == 0
+    report.check()
 
 
 def test_sheet_clamps_final_event_and_applies_plate_share(renderer):
@@ -95,6 +96,37 @@ def test_sheet_clamps_final_event_and_applies_plate_share(renderer):
     obs = replace(obs, events=[event], contact_kd=1e6)
     row = _audit(renderer, obs).sources["surface"]
     assert .003 < row.available_j < .003001
+
+
+@pytest.mark.parametrize("mode,material", [
+    ("paper_tear", "paper"), ("adhesive_peel", "adhesive_tape"),
+    ("porcelain_crush", "porcelain"), ("cardboard_score", "cardboard")])
+def test_packet_prefixes_survive_seeded_changes(renderer, mode, material):
+    pressures = []
+    for seed in (0, 3, 8, 17, 19, 31):
+        obs = _obs(mode, material, seed)
+        report = audit_soft(renderer, obs)
+        report.check()
+        pressure = report.reference_pa
+        assert np.any(pressure)
+        pressures.append(pressure.tobytes())
+    assert len(set(pressures)) > 1
+    _check_prefix(renderer, obs, pressure)
+
+
+def _check_prefix(renderer, obs, pressure):
+    power = obs.power_w_48k.copy()
+    power[1024:] *= 9.
+    altered = replace(obs, power_w_48k=power,
+                      events=[*obs.events, DiscreteStrikeEvent(.03, .002)])
+    changed = _audit(renderer, altered)
+    changed.check()
+    np.testing.assert_array_equal(pressure[:1024], changed.reference_pa[:1024])
+    early = replace(obs, n_samples=1024, duration_s=1024 / SR,
+                    power_w_48k=power[:1024])
+    partial = audit_soft(renderer, early)
+    partial.check()
+    np.testing.assert_array_equal(pressure[:1024], partial.reference_pa)
 
 
 def test_board_cannot_borrow_from_stock_or_hide_by_cancellation(
@@ -147,7 +179,7 @@ def test_impact_has_separate_direct_emission_and_storage(renderer):
         replace(bank, radiated_j=2 * bank.radiated_j).check()
 
 
-def test_porcelain_rubbing_overdraws_before_any_fragment_impulse(renderer):
+def test_porcelain_rubbing_respects_work_before_and_during_strikes(renderer):
     obs = _obs("porcelain_crush", "porcelain")
     report = _audit(renderer, obs)
     skin, rub, impact = report.sources.values()
@@ -163,9 +195,17 @@ def test_porcelain_rubbing_overdraws_before_any_fragment_impulse(renderer):
     assert fixture.available_j == pytest.approx(released)
     total = sum(bank.input_work_j for bank in report.banks.values())
     assert total == pytest.approx(impact.modal_work_j + rub.modal_work_j)
-    assert rub.first_excess_sample == 30
-    with pytest.raises(ValueError, match="rubbing exceeds work at sample 30"):
-        report.check()
+    assert rub.first_excess_sample is None
+    assert rub.max_excess_j < 1.e-18
+    free = audit_soft(renderer, replace(obs, events=[]))
+    free.check()
+    alone = free.sources["rubbing"]
+    assert 0 < alone.modal_work_j < alone.available_j
+    assert rub.modal_work_j < 0  # the fixture returns some impact work
+    np.testing.assert_array_equal(
+        report.reference_pa[:480], free.reference_pa[:480])
+    assert np.any(report.reference_pa[:31])
+    report.check()
 
 
 def _single_mode(resistance):
@@ -173,6 +213,36 @@ def _single_mode(resistance):
         np.array([1000.]), np.array([.01]), np.array([2.]), np.array([1.]),
         np.ones((1, 1)), ("test",), np.array([.1]),
         radiation_resistance=resistance)
+
+
+def test_three_coincident_direct_releases_share_one_wave(renderer):
+    base = _obs("porcelain_crush", "porcelain")
+    scene = {"piece_0": {"dims_m": (.04, .04, .022)}}
+    obs = replace(
+        base, scene_bodies=scene, secondary_material="open_cell_foam",
+        power_w_48k=np.zeros(base.n_samples))
+    one = _audit(renderer, obs)
+    three = _audit(renderer, replace(obs, events=obs.events * 3))
+    one.check()
+    three.check()
+    single = one.sources["impact"].compact_radiation_j
+    impact = three.sources["impact"]
+    assert impact.available_j == .003
+    assert single > 0
+    assert impact.compact_radiation_j == pytest.approx(3 * single, rel=1.e-12)
+
+
+def test_fragmentation_excludes_unobserved_parents_before_rng(renderer):
+    base = _obs("porcelain_crush", "porcelain")
+    obs = replace(base, power_w_48k=np.zeros(base.n_samples))
+    earlier = [DiscreteStrikeEvent(-.001, .001)]
+    silence = _audit(renderer, replace(obs, events=earlier))
+    silence.check()
+    assert not np.any(silence.reference_pa)
+    assert not silence.allocations
+    ordinary = _audit(renderer, obs)
+    mixed = _audit(renderer, replace(obs, events=earlier + obs.events))
+    np.testing.assert_array_equal(mixed.reference_pa, ordinary.reference_pa)
 
 
 def test_impulse_storage_and_damping_match_analytic_free_motion():

@@ -601,13 +601,45 @@ so the radiated fraction is
 
 An absent or invalid sheet area or gauge gives \(\eta_{\mathrm{sheet}}=0\). Larger authored area lowers the corner and raises the radiated fraction; changing sheet thickness changes both the mechanical time and intrinsic loss.
 
-The continuous avalanche drive divides measured work between micro-snaps and an independent bed. Their amplitude shares satisfy
+### Causal packets and shared motion
+
+```mermaid
+flowchart LR
+    P[Measured work] --> S[Accumulated deformation]
+    T[Seeded arrivals and marks] --> S
+    S -->|Cardboard fold| F
+    S -->|Snaps or skin| F[Compact emitter delay line]
+    P -->|Bed| F
+    E[Sheet fracture] --> F
+    F -->|Departing wave| A[Compact pressure]
+    S -->|Fixture share| M[Shared velocity at contact]
+    H[Fragment pulse] --> M
+    M -->|Outgoing waves| R[Reflected energy]
+    M -->|Velocity jumps| B[Fixture modes]
+    B -->|Opening velocity| M
+```
+
+The continuous avalanche drive divides measured work between micro-snaps and an independent bed. Their work shares satisfy
 
 \[
 0.9+0.316^2=0.999856\le1,
 \]
 
-where the coefficients describe the input variance. Discrete fracture energies are summed at each sample before forming the square-root macro drive. Splitting coincident records of the same packet leaves that drive unchanged. Measure the energy of the resulting pressure independently because the finite realization can include cross terms between snaps, bed and discrete fractures.
+where the first term funds snap storage and the second funds the continuous bed. Each active sample adds its own work. A Poisson arrival releases a fraction of the accumulated snap storage, with the squared lognormal mark as the integrated release rate. The remainder waits for later arrivals. Discrete fracture energies are summed at each sample before forming the square-root macro drive. Splitting coincident records of the same packet leaves that drive unchanged. For compliant rubbing the signed spatial crossings select the time and polarity of a release from accumulated work. The skin and fixture receive their shares of the same packet.
+
+Cardboard scoring uses the same spatial renewal rule for cellulose folds. Its separate strip release still follows the fracture events.
+
+Each packet-driven compact filter has one delay line in square-root energy units. A fixed spectral impulse and its orthogonal delayed component span the possible release directions. For an incoming signed packet of magnitude \(a\), the preferred direction follows its polarity. When this opposes an existing component of magnitude \(b\), rotate toward the delayed component by \(\arctan(b/a)\), choosing the polarity that reinforces that component. This empirical phase choice keeps an arbitrarily small excitation from reversing a finite wave. For the resulting unit direction \(h\) and pending wave \(x\), the forward jump \(d\) satisfies \(d^2+2d\,h^\top x=a^2\). Only the head sample departs each step. Overlapping packets change the same pending wave before emission and the tail decays through silence. The squared delay-line state represents pending output before radiation efficiency, without identifying a physical elastic store.
+
+At the fixture pickup, use mass coordinates in which a projected velocity \(v\) carries kinetic energy \(v^2\). Each signed incident wave \(a_i\) couples through a dimensionless inertia ratio \(z_i\). The Hertz envelope distributes fragment inertia and work over the contact duration. The empirical rubbing contact matches the pickup inertia at rest and couples in proportion to its incident share of the combined incident and opening kinetic energy. For a simultaneous contact the common midpoint velocity, outgoing waves and jumps obey
+
+\[
+\bar v=\frac{v+\sum_i\sqrt{z_i}a_i}{1+\sum_i z_i},\qquad
+b_i=a_i-2\sqrt{z_i}\bar v,\qquad
+\Delta v_i=\sqrt{z_i}(a_i+b_i).
+\]
+
+Thus each contribution does signed work \(2\bar v\Delta v_i=a_i^2-b_i^2\). Carry free vibration between arrivals, including quiet gaps. The incident packets determine the jumps before any pressure readout or audit. The fixture projects the combined motion through one signed complex radiation gain per mode for reference and listener output. The audit retains the separate inputs for attribution.
 
 ### Auditing a soft realization
 
@@ -627,7 +659,7 @@ Integrate each compact emitter as in [particle sources](#particle-sources). Keep
 
 Fixture and fragment poles receive velocity jumps followed by free decay. For simultaneous jumps use the mean velocity across the combined jump for each input's signed impulse work. Integrate squared velocity through each decay interval and split total damping using the bank's radiation resistance when available. Check the sum of kinetic and elastic storage and integrated damping against work on each bank. Continue mechanical decay through the window even after a finite pressure kernel cuts off. Debit the supplying mechanism once for modal work plus any separate compact emission. A receiver's directional gain and interference between different emitters have no role in this comparison. The replay covers the supplied window only and cannot infer prior storage or validate the empirical calibration.
 
-For porcelain, check each fragment's half of the reflected work at its delayed onset. The fixture shares the other half across its impact drives. Check these internal allocations separately from the parent fracture supply. A fragment still in flight at the end of the window cannot fund an earlier strike.
+For porcelain, check each fragment's half of the reflected work at its delayed onset. The fixture shares the other half across its impact drives. Direct transmission at each physical location feeds one pending wave through the differentiated contact pulse. Overlapping releases at that location share its state before propagation. Check these internal allocations separately from the parent fracture supply. A fragment still in flight at the end of the window cannot fund an earlier strike.
 
 ## Contact geometry inference
 

@@ -380,7 +380,9 @@ The stream core advances each supplied bank through silent samples as well as ac
 | `statistical_friction_*.py` | Pair ledgers, measured activity, bounded material plans, texture generation, source radiation, pending arrivals and listener diagnostics. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
 | `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
-| `soft.py`, `granular.py` | Deformation/fracture and granular-bed mechanisms. |
+| `soft.py`, `soft_fixture.py`, `soft_fragment.py` | Deformation, fracture, direct fragment emission and shared fixture motion. |
+| `soft_energy.py`, `soft_modal.py` | Independent observation and energy integration of soft sources. |
+| `granular.py` | Granular-bed mechanisms. |
 | `assembly.py` | The authored `assembly_impact` entry: the single-group case of the group renderer, one object with no sustained contact. |
 | `group.py` | The `group_impact` entry point for authored N-object timelines: validates group identities, required measured preload coverage for sustained contacts and posed contacts at the render boundary, prepares shared contact pulses once, submits ordered bank jobs for each interval group, routes boundary events to the new interval, sums old and new unfinalized group clips, evaluates direct radiation once for the clip and invokes the shared finalizer once after the linear sum. |
 | `kernels/` | Modal, patch, friction, fluid, grain and deformation radiation kernels. |
@@ -553,13 +555,14 @@ flowchart LR
     EVENTS["measured fracture events"] --> JOULE["coincident event energies<br/>accumulated in joules"]
     JOULE --> MACRO["macro release response"]
     SCALE --> GAIN["physical pressure scale"]
-    SNAP --> GAIN
-    BED --> GAIN
-    MACRO --> GAIN
+    SNAP --> WAVE["Shared pending wave"]
+    BED --> WAVE
+    MACRO --> WAVE
+    WAVE --> GAIN
     GAIN --> PCM["Signed pressure"]
 ```
 
-The continuous shares specify input variance. Sum coincident fracture energies before taking the square root of the discrete drive. Interference between the signed bed, snaps and fracture pulses changes the realized radiation, which must be measured on the sum.
+Each snap releases a portion of work already stored at its onset. Coincident fracture records supply one packet. The bed, snaps and fractures update the same [pending wave](physics.md#causal-packets-and-shared-motion) before its next sample leaves the surface. Measure realized radiation on that signed output.
 
 ## Real-scene modal/statistical composition
 

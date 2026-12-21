@@ -88,6 +88,7 @@ def test_bulk_and_fibres_share_crack_work(monkeypatch):
 
 
 def test_compliant_skin_shares_one_excitation(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import soft_fixture
     from sensetwin.sensors.audio.pbr_engine.render.kernels import soft
 
     obs = CausalSceneObservation(
@@ -97,7 +98,10 @@ def test_compliant_skin_shares_one_excitation(monkeypatch):
     material = resolve_si_material("porcelain")
     monkeypatch.setattr(soft, "_excitation", lambda *a: np.ones(480))
     monkeypatch.setattr(soft, "_skin", lambda o, m, d, x, sr: x**2)
-    monkeypatch.setattr(soft, "driven_modes", lambda x, b, sr: sr * x**2)
+    monkeypatch.setattr(
+        soft_fixture, "solve", lambda b, s, w, f: (w, np.zeros(480)))
+    monkeypatch.setattr(
+        soft_fixture, "fixture_pressure", lambda b, x, sr: sr * x**2)
     result = soft.compliant_rubbing(
         obs, material, obs.power_w_48k, SR, obs.seed, object(), material)
     np.testing.assert_allclose(result, obs.power_w_48k)

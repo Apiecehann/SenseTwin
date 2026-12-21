@@ -4,7 +4,6 @@ from __future__ import annotations
 import math
 import numpy as np
 from ..core.constants import AIR_IMPEDANCE, SR
-from ..physics.bank import ModalBank
 from .kernels.modes import (
     band_filter, listener_anchor, project_source,
 )
@@ -12,7 +11,6 @@ from .kernels.soft import compliant_rubbing
 from .kernels.soft_deform import deforming_pressure
 from .kernels.deform import flexural_release, shell_buckling
 from .kernels.patches import patch_excitation
-from .kernels.grains import render_avalanche
 from .pressure_budget import source_report
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
@@ -143,10 +141,18 @@ def _fragments(obs, moving, event, rng, length):
 def _placed(obs, event):
     if event.position_m is not None:
         return event
-    anchor = listener_anchor(obs, "deforming_surface")
+    anchor = _surface_anchor(obs)
     if anchor is None:
         return event
     return replace(event, position_m=tuple(anchor))
+
+
+def _surface_anchor(obs):
+    scene = obs.scene_bodies.get("deforming_surface", {})
+    anchor = scene.get("center_m")
+    if anchor is None:
+        return listener_anchor(obs, "deforming_surface")
+    return anchor
 
 
 def _strip(obs, moving, stock):
@@ -160,8 +166,14 @@ def _strip(obs, moving, stock):
         max(.10, moving.loss_factor_eta))
 
 
+def _in_window(event, obs):
+    return (event.energy_j > 0 and event.time_s >= 0
+            and round(event.time_s * SR) < obs.n_samples)
+
+
 class SoftMixin:
     _observe_rub = None
+    _observe_direct = None
 
     def _render_soft_deform_fracture(self, obs):
         listener_anchor(obs, "deforming_surface", "board", "support")
@@ -170,6 +182,8 @@ class SoftMixin:
     def _deformation_sources(self, obs):
         sub = obs.soft_submode
         if sub in {"paper_tear", "adhesive_peel"}:
+            from .kernels.avalanche import render_avalanche
+
             pcm, meta = render_avalanche(obs, SR, 1.0)
             return project_source(pcm, obs, "deforming_surface"), meta
         if sub == "polymer_crinkle":
@@ -184,10 +198,11 @@ class SoftMixin:
         wall = resolve_si_material(obs.secondary_material)
         if obs.soft_submode == "porcelain_crush":
             bank = self._fixture_bank(obs, wall)
+            burst, fragments = self._fracture_cascade(obs, moving, wall)
             y = compliant_rubbing(
                 obs, moving, obs.power_w_48k, SR, obs.seed, bank, wall,
-                observe=self._observe_rub)
-            return y + self._fracture_cascade(obs, moving, wall, bank)
+                observe=self._observe_rub, fragments=fragments)
+            return y + burst
         pressure = self._bed_pressure(obs, moving)
         return pressure + self._release(obs, moving, wall)
 
@@ -214,16 +229,21 @@ class SoftMixin:
             self._fixture_bank(obs, wall), obs.events, obs.n_samples,
             obs.mass_kg, moving, wall)
 
-    def _fracture_cascade(self, obs, moving, wall, bank):
-        result = np.zeros(obs.n_samples)
-        rng = np.random.default_rng(obs.seed)
-        for event in obs.events:
-            if event.energy_j > 0.:
-                result += self._fragment_events(
-                    obs, moving, wall, bank, event, rng)
-        return result
+    def _fracture_cascade(self, obs, moving, wall):
+        from .soft_fragment import direct_pressure
 
-    def _fragment_events(self, obs, moving, wall, bank, event, rng):
+        result = np.zeros(obs.n_samples)
+        fragments = []
+        rng = np.random.default_rng(obs.seed)
+        for event in sorted(obs.events, key=lambda e: e.time_s):
+            if _in_window(event, obs):
+                result += self._fragment_events(
+                    obs, moving, wall, fragments, event, rng)
+        result += direct_pressure(
+            fragments, obs.n_samples, self._observe_direct)
+        return result, fragments
+
+    def _fragment_events(self, obs, moving, wall, fragments, event, rng):
         from ..physics.bodies import BodyGeometrySpec
         from ..physics.body import compile_body_resonator
 
@@ -235,23 +255,15 @@ class SoftMixin:
             fragment = BodyGeometrySpec(moving.name, "solid_block", mass, size)
             body = compile_body_resonator(moving, fragment)
             result += self._fragment_pressure(
-                obs, ev, mass, moving, wall, body, bank)
+                obs, ev, mass, moving, wall, body, fragments)
         return result
 
-    def _fragment_pressure(self, obs, event, mass, moving, wall, body, bank):
-        # Only the untransmitted work is available to excite the two banks.
-        impedance = math.sqrt(wall.density_kg_m3 * wall.contact_modulus_pa)
-        reflection = (impedance - AIR_IMPEDANCE) / (impedance + AIR_IMPEDANCE)
-        half = replace(event, energy_j=.5 * event.energy_j * reflection**2)
-        result = np.zeros(obs.n_samples)
-        for target in (body, bank):
-            result += self._render_modal_impacts(
-                target, [half], obs.n_samples, mass, moving, wall,
-                include_direct=False)
-        # Direct transmission is applied once inside the impact renderer.
-        empty = ModalBank(
-            np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0),
-            np.zeros((1, 0)), (), np.zeros(0))
-        direct = self._render_modal_impacts(
-            empty, [_placed(obs, event)], obs.n_samples, mass, moving, wall)
-        return result + direct
+    def _fragment_pressure(self, obs, event, mass, moving, wall, body,
+                           fragments):
+        from .soft_fragment import Fragment
+
+        fragment = Fragment(_placed(obs, event), mass, moving, wall)
+        fragments.append(fragment)
+        return self._render_modal_impacts(
+            body, [fragment.half], obs.n_samples, mass, moving, wall,
+            include_direct=False)

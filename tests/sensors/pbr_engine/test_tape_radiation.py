@@ -15,6 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.render.kernels import avalanche
 from sensetwin.sensors.audio.pbr_engine.render.kernels import grains
 from sensetwin.sensors.audio.pbr_engine.render.kernels.deform import (
     surface_radiation_efficiency,
@@ -31,7 +32,7 @@ def _tape(power, events=(), dims=(.20, .10, .00008)):
 
 def _scales(obs):
     material = resolve_si_material("adhesive_tape")
-    area, frequency = grains._sheet_radiation_scales(
+    area, frequency = avalanche._sheet_radiation_scales(
         obs, material, .00008)
     efficiency = surface_radiation_efficiency(
         material, area, .00008, frequency)
@@ -91,6 +92,20 @@ def test_tape_macro_events_conserve_joules_and_split_invariant():
     np.testing.assert_array_equal(pcm, split_pcm)
 
 
+def test_unresolved_phase_preserves_incident_polarity_across_scales():
+    power = np.zeros(4096)
+    power[0] = .02
+    obs = replace(_tape(power), seed=129)
+    original, meta = grains.render_avalanche(obs, 48000., 1.)
+    scale = 1 + 90.e-15
+    louder = replace(obs, power_w_48k=power * scale)
+    changed, _ = grains.render_avalanche(louder, 48000., 1.)
+    assert meta["micro_snaps"] == 1
+    assert np.any(original)
+    np.testing.assert_allclose(
+        changed, original.astype(float) * np.sqrt(scale), rtol=1.e-7, atol=0.)
+
+
 def test_tape_snaps_receive_ninety_percent_of_continuous_work(monkeypatch):
     obs = _tape(np.full(96000, .008))
     _, _, efficiency = _scales(obs)
@@ -146,16 +161,23 @@ def test_tape_continuous_work_split_matches_analytic_budget(monkeypatch):
                 standard_normal=lambda n: np.ones(n))
 
         monkeypatch.setattr(grains.np.random, "default_rng", fixed_rng)
-        monkeypatch.setattr(grains, "band_filter",
-                            lambda signal, band, sr: signal)
-        monkeypatch.setattr(grains, "surface_radiation_efficiency",
+        monkeypatch.setattr(avalanche, "band_pulse",
+                            lambda band, sr: np.ones(1))
+        monkeypatch.setattr(avalanche, "surface_radiation_efficiency",
                             lambda *args: 1.0)
         pcm, _ = grains.render_avalanche(obs, 48000., mic_gain)
         return _radiated_joules(pcm) / mic_gain ** 2
 
     snap_j = component_joules("snap")
     bed_j = component_joules("bed")
-    assert snap_j == pytest.approx(.9 * work_j, rel=1.e-6)
+    # First onset has one sample. Each later mark releases (1 - exp(-1))
+    # of held work. The final 99 samples have no onset.
+    retained = 1.
+    for _ in range(479):
+        retained = retained / np.e + 100
+    pending = retained / np.e + 99
+    released = work_j * (1 - pending / obs.n_samples)
+    assert snap_j == pytest.approx(.9 * released, rel=1.e-6)
     assert bed_j == pytest.approx(.316 ** 2 * work_j, rel=1.e-6)
     assert .9 + .316 ** 2 == pytest.approx(.999856)
     assert 1.0 - (.9 + .316 ** 2) == pytest.approx(.000144)
@@ -173,9 +195,11 @@ def test_tape_macro_and_micro_work_coexist_and_event_split_is_invariant():
     both_pcm, _ = grains.render_avalanche(both, 48000., 1.0)
     onset = round(event.time_s * 48000.)
     np.testing.assert_array_equal(both_pcm[:onset], micro_pcm[:onset])
-    np.testing.assert_allclose(
-        both_pcm[onset:].astype(float) - micro_pcm[onset:],
-        macro_pcm[onset:], rtol=1.e-6, atol=2.e-7)
+    assert not np.any(macro_pcm[:onset])
+    # The common delay line releases exactly the additional packet work.
+    # Compare integrated energy after the response has left the line.
+    extra = _radiated_joules(both_pcm) - _radiated_joules(micro_pcm)
+    assert extra == pytest.approx(_radiated_joules(macro_pcm), rel=1.e-6)
     _, _, efficiency = _scales(both)
     work_j = float(np.sum(power)) / 48000. + event.energy_j
     assert _radiated_joules(both_pcm) <= efficiency * work_j

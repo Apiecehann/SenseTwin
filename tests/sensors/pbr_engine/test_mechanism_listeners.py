@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.physics.slide import (
     compile_two_body_slide_plan,
 )
-from sensetwin.sensors.audio.pbr_engine.render import listener
+from sensetwin.sensors.audio.pbr_engine.render import listener, soft_fixture
 from sensetwin.sensors.audio.pbr_engine.render.kernels import modes, soft
 from sensetwin.sensors.audio.pbr_engine.render.rigid.pulse import (
     RigidPulseMixin,
@@ -291,7 +291,7 @@ def test_soft_rubbing_projects_diffuse_and_reads_modal_once(monkeypatch):
         return np.ones(obs.n_samples)*.01
 
     monkeypatch.setattr(soft, "project_source", project)
-    monkeypatch.setattr(soft, "driven_modes", modal)
+    monkeypatch.setattr(soft_fixture, "fixture_pressure", modal)
     output = soft.compliant_rubbing(
         obs, material("fabric"), obs.power_w_48k, SR, obs.seed,
         _bank(), material("hardwood"))
