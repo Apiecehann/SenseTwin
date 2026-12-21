@@ -53,3 +53,17 @@ class PbrPortIntervalJob(C.Structure):
         ("n_modes", C.c_int32), ("n_samples", C.c_int32),
         ("n_steps", C.c_int32), ("n_sources", C.c_int32),
     ]
+
+
+class PbrLinearIntervalJob(C.Structure):
+    _fields_ = [
+        ("modes", DoublePtr), ("radiation", DoublePtr),
+        ("initial", DoublePtr), ("forces", DoublePtr),
+        ("lengths", Int32Ptr), ("sizes", Int32Ptr),
+        ("links", DoublePtr), ("opening", DoublePtr),
+        ("prefixes", DoublePtr), ("terminal", DoublePtr),
+        ("motion", DoublePtr), ("traces", DoublePtr),
+        ("n_modes", C.c_int32), ("n_samples", C.c_int32),
+        ("n_steps", C.c_int32), ("n_sources", C.c_int32),
+        ("n_banks", C.c_int32), ("n_links", C.c_int32),
+    ]

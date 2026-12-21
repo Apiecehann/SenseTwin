@@ -54,16 +54,23 @@ def _ports(point, row, registry):
     return tuple(ports[name] for name in members)
 
 
+@dataclass(frozen=True)
+class _Solid:
+    material: object
+    total_mass_kg: float
+
+
 @lru_cache(maxsize=64)
 def _inertia(element, named):
     """Keep only the immutable records from the component build."""
     component = build_component(element, named)
-    return component.modal_inertia, bending_basis(element, component)
+    solid = _Solid(component.material, component.total_mass_kg)
+    return component.modal_inertia, bending_basis(element, component), solid
 
 
 def _metadata(compiled, element):
     named = boundary_names(compiled.spec)
-    return _inertia(element, named.get(element.id, frozenset()))
+    return _inertia(element, named.get(element.id, frozenset()))[:2]
 
 
 def _angular_rows(compiled, element, index, metadata=None):
@@ -159,6 +166,7 @@ class Projection:
     normal: np.ndarray
     rotation: np.ndarray
     sides: tuple
+    refs: tuple = ()
 
     @property
     def event(self):
@@ -221,4 +229,5 @@ def surface_projection(point, position, normal, refs, scene, banks, ports):
         sides.append(_side(point.world, ref, banks, ports, scene.motion,
                            position))
     return Projection(point, np.asarray(position),
-                      normal / np.linalg.norm(normal), rotation, tuple(sides))
+                      normal / np.linalg.norm(normal), rotation, tuple(sides),
+                      tuple(refs))

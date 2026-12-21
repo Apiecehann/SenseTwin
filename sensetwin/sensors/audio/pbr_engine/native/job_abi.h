@@ -3,7 +3,6 @@
 #define SENSETWIN_PBR_JOB_ABI_H
 
 #include <stdint.h>
-
 #include "pbr_moving_job.h"
 
 #ifdef __cplusplus
@@ -42,7 +41,8 @@ typedef enum PbrJobKind {
     PBR_JOB_PORT_WORK = 15,
     PBR_JOB_PORT_INTERVAL = 16,
     PBR_JOB_RECONSTRUCTION = 17,
-    PBR_JOB_KIND_COUNT = 18
+    PBR_JOB_LINEAR_INTERVAL = 18,
+    PBR_JOB_KIND_COUNT = 19
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -260,6 +260,7 @@ typedef union PbrJobData {
     PbrPortWorkJob port_work;
     PbrPortIntervalJob port_interval;
     PbrReconstructionJob reconstruction;
+    PbrLinearIntervalJob linear_interval;
 } PbrJobData;
 
 typedef struct PbrJob {

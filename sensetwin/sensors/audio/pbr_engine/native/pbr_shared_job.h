@@ -48,3 +48,29 @@ typedef struct PbrPortIntervalJob {
     int32_t n_steps;
     int32_t n_sources;
 } PbrPortIntervalJob;
+
+// One connected component. Concatenate banks' modes, then pack initial
+// [q,v], external forces [source,mode,sample], motion [mode,sample,2],
+// terminal [step,2,mode] and prefixes [bank,5+sources+links,sample].
+// Per step and link supply [carry, active samples, k, c, J...]. Opening
+// extension in m is by link. Traces [link,2,sample] give force and dx.
+typedef struct PbrLinearIntervalJob {
+    const double *modes;
+    const double *radiation;
+    const double *initial;
+    const double *forces;
+    const int32_t *lengths;
+    const int32_t *sizes;
+    const double *links;
+    const double *opening;
+    double *prefixes;
+    double *terminal;
+    double *motion;
+    double *traces;
+    int32_t n_modes;
+    int32_t n_samples;
+    int32_t n_steps;
+    int32_t n_sources;
+    int32_t n_banks;
+    int32_t n_links;
+} PbrLinearIntervalJob;

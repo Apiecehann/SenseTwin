@@ -149,30 +149,57 @@ class PointEnergy:
     loss: float = 0.
     stored: float = 0.
     tolerance: float = 0.
+    parameter: float = 0.
+    contact_loss: float = 0.
+    contact_storage: float = 0.
 
     def advance(self, step):
         banks = step.measurement.banks
         opening = dict(step.opening.banks)
         values = tuple(m for _, m in banks)
-        work = tuple(w for m in values for _, w in m.sources)
+        report = getattr(step.measurement, "transmission", None)
+        normal, friction = _external(values, report)
+        parameter, loss, stored = _contacts(report)
+        bound = fsum(_bound(opening[k], m) for k, m in banks)
         return PointEnergy(
-            self.normal + fsum(w.normal_j for w in work),
-            self.friction + fsum(w.friction_j for w in work),
+            self.normal + normal, self.friction + friction,
             self.radiation + fsum(m.radiated_j for m in values),
             self.loss + fsum(m.loss_j for m in values),
             fsum(m.stored_j for m in values),
-            self.tolerance + fsum(_bound(opening[k], m) for k, m in banks))
+            self.tolerance + bound + 2e-11 * max(abs(parameter), loss, stored),
+            self.parameter + parameter, self.contact_loss + loss, stored)
 
     def metrics(self):
         total = self.normal + self.friction
-        residual = fsum((total, -self.radiation, -self.loss, -self.stored))
+        residual = fsum((total, self.parameter, -self.radiation, -self.loss,
+                         -self.stored, -self.contact_loss,
+                         -self.contact_storage))
         return dict(
             input_work_j=total, normal_input_work_j=self.normal,
             friction_input_work_j=self.friction,
+            parameter_work_j=self.parameter,
+            contact_loss_j=self.contact_loss,
+            contact_storage_j=self.contact_storage,
             radiated_energy_j=self.radiation, loss_energy_j=self.loss,
             unradiated_energy_j=self.stored,
             energy_balance_residual_j=residual,
             balance_tolerance_j=self.tolerance)
+
+
+def _external(values, report):
+    if report is not None:
+        rows = report.external.values()
+        return fsum(v for r in rows for v in r[::2, -1]), fsum(
+            v for r in rows for v in r[1::2, -1])
+    work = tuple(w for m in values for _, w in m.sources)
+    return fsum(w.normal_j for w in work), fsum(w.friction_j for w in work)
+
+
+def _contacts(report):
+    if report is None:
+        return 0., 0., 0.
+    stored = fsum(item.energy_j for item in report.closing.values())
+    return report.parameter_j, report.loss_j, stored
 
 
 def _bound(opening, modal):

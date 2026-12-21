@@ -86,12 +86,21 @@ def test_two_hundred_steps_one_call(native_lib, scene, loaded):
     _compare_steps(native_lib, result)
 
 
+def _flat(member):
+    element, = member.spec.elements
+    ports = tuple(replace(p, radius_m=None) for p in element.ports)
+    spec = replace(member.spec, elements=(replace(element, ports=ports),))
+    return replace(member, spec=spec)
+
+
 def test_moving_two_banks_share_dispatch(native_lib, observations):
     batch, calls = _counting(native_lib)
     first, second = map(_record, observations)
     both = first.point_bindings + second.point_bindings
-    obs = replace(first, point_bindings=both)
-    result = render_measured_interval(batch, obs, observation_start_s=0.)
+    members = tuple(map(_flat, first.group_objects))
+    obs = replace(first, point_bindings=both, group_objects=members)
+    result = render_measured_interval(batch, obs, observation_start_s=0.,
+                                      reconstruct=lambda n, i, w: w)
     assert calls == [[24, 24]]
     _compare_steps(native_lib, result)
 

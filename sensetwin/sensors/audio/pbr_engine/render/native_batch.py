@@ -5,7 +5,7 @@ from threading import RLock
 import numpy as np
 from .native_descriptors import (
     DoublePtr, Int32Ptr, PbrPortWorkJob, PbrMovingDistanceJob,
-    PbrSharedWorkJob, PbrPortIntervalJob,
+    PbrSharedWorkJob, PbrPortIntervalJob, PbrLinearIntervalJob,
 )
 from .native_string_job import PbrStringJob
 from .native_reconstruction import PbrReconstructionJob
@@ -19,7 +19,8 @@ class PbrJobKind(IntEnum):
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
     MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
-    PORT_WORK, PORT_INTERVAL, RECONSTRUCTION, KIND_COUNT = 15, 16, 17, 18
+    PORT_WORK, PORT_INTERVAL, RECONSTRUCTION = 15, 16, 17
+    LINEAR_INTERVAL, KIND_COUNT = 18, 19
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -138,20 +139,20 @@ class PbrLugreJob(C.Structure):
         ("slip_vel_m_s", DoublePtr), ("normal_force_n", DoublePtr),
         ("out_audio", DoublePtr), ("n_samples", C.c_int32)]
 
-
 class PbrJobData(C.Union):
     _fields_ = list(zip(
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
          "moving_distance", "shared_work", "string", "port_work",
-         "port_interval", "reconstruction"),
+         "port_interval", "reconstruction", "linear_interval"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
          PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
-         PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob),
+         PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob,
+         PbrLinearIntervalJob),
     ))
 
 class PbrJob(C.Structure):
@@ -166,7 +167,7 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
-    "string port_work port_interval reconstruction").split()))
+    "string port_work port_interval reconstruction linear_interval").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

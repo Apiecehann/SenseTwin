@@ -17,6 +17,7 @@ class IntervalMeasurement(NamedTuple):
     terminal: dict
     motion: dict
     prefixes: dict
+    transmission: object = None
 
 
 @dataclass

@@ -28,6 +28,7 @@ SIZES = {
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
     "PbrStringJob": 48, "PbrPortWorkJob": 80, "PbrPortIntervalJob": 80,
     "PbrReconstructionJob": 40,
+    "PbrLinearIntervalJob": 120,
     "PbrJob": 200, "PbrBatchOptions": 8,
 }
 

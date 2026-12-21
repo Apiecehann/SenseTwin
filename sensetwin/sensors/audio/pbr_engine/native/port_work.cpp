@@ -1,5 +1,6 @@
 // Integrate projected loads once on the shared bank trajectory.
 #include "port_layout.hpp"
+#include "linear_interval.hpp"
 
 namespace pbr {
 namespace {
@@ -148,6 +149,11 @@ int execute_interval(const PbrJob &job, double *const *out, size_t) {
     const int code = advance_all(bank, d);
     if (code) return code;
     return check_motion(d, out);
+}
+
+int execute_linear(const PbrJob &job, double *const *out, size_t) {
+    return linear::Component(job.data.linear_interval, out,
+                             job.sample_rate).run();
 }
 
 }  // namespace pbr

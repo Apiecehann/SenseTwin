@@ -6,6 +6,7 @@ import numpy as np
 
 from ..physics.prefix_balance import Trial, advance
 from .native_interval import measure_interval
+from .native_linear import measure_linear
 from .native_port import _project
 from .point_motion import readout
 from .point_trial import (
@@ -13,6 +14,7 @@ from .point_trial import (
     _projections, _resume, _span,
 )
 from .shared_work import _array
+from .pressure_link import links
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class _Record:
     step: object
     span: slice
     drives: dict
+    links: tuple
 
     @property
     def length(self):
@@ -69,7 +72,8 @@ def _record(normals, index, members, reconstruct):
         members, normals, data)
     loads = _loads(normals, step, projections, span.stop - span.start,
                    reconstruct)
-    return _Record(normals, step, span, _project(projections, loads))
+    coupled = links(normals, step, data, projections, members)
+    return _Record(normals, step, span, _project(projections, loads), coupled)
 
 
 def _located(normals, index, action, *args):
@@ -99,12 +103,25 @@ def _commit(batch, basis, state, initial, record, measurement, previous):
     trial = Trial(step.substep_index, step.end_s, measurement.banks, (),
                   prescribed=True)
     final = advance(state, record.normals.binding, trial)
+    combined = record.drives
+    if measurement.transmission is not None:
+        combined = measurement.transmission.combined(combined)
     audio, pressure, pending, geometry, weighted = readout(
-        batch, basis, record.span, record.drives, initial, measurement,
+        batch, basis, record.span, combined, initial, measurement,
         record.normals.scenes, previous)
     return Verified(record.span, final, measurement, record.drives, basis,
                     audio, pressure, 0., geometry, state, trial, pending,
                     weighted=weighted)
+
+
+def _measure(batch, banks, records, previous):
+    prior = getattr(previous, "measurement", None)
+    report = getattr(prior, "transmission", None)
+    opening = report.closing if report is not None else {}
+    if opening or any(r.links for r in records):
+        return measure_linear(batch, banks, records, opening)
+    return measure_interval(batch, banks, [r.drives for r in records],
+                            [r.length for r in records])
 
 
 def advance_interval(batch, items, previous, reconstruct=None):
@@ -115,8 +132,7 @@ def advance_interval(batch, items, previous, reconstruct=None):
     records = _records(items, members, reconstruct)
     state, initial = _opening(records[0].step, basis, previous)
     banks = _banks(basis, initial)
-    measured = measure_interval(batch, banks, [r.drives for r in records],
-                                [r.length for r in records])
+    measured = _measure(batch, banks, records, previous)
     result = []
     for record, measurement in zip(records, measured, strict=True):
         previous = _located(

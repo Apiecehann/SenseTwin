@@ -216,7 +216,7 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
         return moving_distance_layout(b, j.data.moving_distance);
     },
     shared_layout, string_layout, port_layout, interval_layout,
-    reconstruction_layout,
+    reconstruction_layout, linear_layout,
 }};
 
 }  // namespace

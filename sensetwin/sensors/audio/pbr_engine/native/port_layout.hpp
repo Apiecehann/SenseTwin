@@ -1,6 +1,7 @@
 // Transactional layouts for projected port forces.
 #pragma once
 #include "shared_job.hpp"
+#include "linear_layout.hpp"
 
 namespace pbr {
 

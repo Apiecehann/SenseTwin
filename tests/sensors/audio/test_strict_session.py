@@ -1,6 +1,6 @@
 """Check transaction boundaries around the measured point solver."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from itertools import islice
 import os
 from pathlib import Path
@@ -129,10 +129,19 @@ class RecordedObserver:
                        group_object_frames=frames, microphone_frames=mics)
 
 
+def _recorded_sensor(mic):
+    sensor = Sensor()
+    settings = asdict(mic.model)
+    sensor.cfg = SimpleNamespace(**vars(sensor.cfg),
+                                 microphone_model=settings.pop("model"),
+                                 microphone_overrides=settings)
+    return sensor
+
+
 def _recorded_client(reader, renderer, scene):
     observer = RecordedObserver(reader.cfg, scene)
-    sensors = Sensor(), Sensor()
-    client = OnlinePBR(observer, sensors, 0, renderer)
+    sensors = tuple(map(_recorded_sensor, scene.microphones))
+    client = OnlinePBR(observer, sensors, scene.microphone_seed, renderer)
     observer.boundary = 1
     return client
 
