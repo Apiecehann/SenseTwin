@@ -91,7 +91,7 @@ def _derive_batch(batch, objects, registry, policy, port_context, detector,
                for name, track in tracks.items()}
     if detector is not None:
         detector.process(batch, mapping=mapping)
-    absent_tracks(tracks, mapped, batch, policy, rows, sustained)
+    absent_tracks(tracks, mapped, batch, policy, rows, sustained, detector)
     _sync_impact_tracks(detector, tracks, sustained)
     _advance_tracks(tracks, mapped, batch, policy, rows, sustained, active)
 

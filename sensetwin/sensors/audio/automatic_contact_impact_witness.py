@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from .automatic_contact_run_mapping import matching_runs
+from .automatic_contact_world import fault_pairs
 from .automatic_contact_summary_evidence import (
     summary_occupancy, unloaded_summary,
 )
@@ -114,30 +115,20 @@ def _registered_pair(shapes, registry):
 
 def preserve_unknown(detector, batch, present):
     """Missing observations cannot prove release or confirm a strike."""
-    data = getattr(batch, "contact_points", None)
-    for source in _unobserved(detector, data):
+    detector.unknown = frozenset(_unobserved(detector, batch))
+    for source in detector.unknown:
         state = detector.states.get(source)
         if state is not None:
             state.pending = state.absent_since = state.release_s = None
             present.add(source)
 
 
-def _unobserved(detector, data):
-    if not data:
-        return
-    for i, world in enumerate(data.get("fault_world", ())):
-        yield from _source(detector, data, i, world)
-
-
-def _source(detector, data, i, world):
-    known = (detector._world in (None, world), data["fault_code"][i] != 5)
-    if not all(known):
-        return
-    shapes = data["fault_shape0"][i], data["fault_shape1"][i]
-    pair = _registered_pair(shapes, detector.registry)
-    if pair:
-        a, b = sorted(pair)
-        yield f"automatic:{a}:{b}"
+def _unobserved(detector, batch):
+    for shapes in fault_pairs(batch, detector._world):
+        pair = _registered_pair(shapes, detector.registry)
+        if pair:
+            a, b = sorted(pair)
+            yield f"automatic:{a}:{b}"
 
 
 def _visible_pair(shapes, pair, members, registry):

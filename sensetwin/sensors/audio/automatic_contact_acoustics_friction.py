@@ -80,19 +80,28 @@ def internal_release(row, policy):
     return None
 
 
-def absent_tracks(tracks, mapped, batch, policy, rows, sustained):
+def absent_tracks(tracks, mapped, batch, policy, rows, sustained, detector):
+    unknown = getattr(detector, "unknown", ())
     for source_id in sorted(set(tracks) - set(mapped)):
-        _absent_track(tracks[source_id], batch, policy, rows, sustained)
+        _absent_track(tracks[source_id], batch, policy, rows, sustained,
+                      source_id in unknown)
 
 
-def _absent_track(track, batch, policy, rows, sustained):
+def _absent_track(track, batch, policy, rows, sustained, unknown):
     if track.state not in ("candidate", "sustained"):
         return
-    release = release_time(track, batch, policy)
+    release = _release(track, batch, policy, unknown)
     end = release or batch.time_s
     rows.extend(zero_rows(track, batch.time_s - batch.duration_s, end))
     if release is not None:
         _release_track(track, release, sustained)
+
+
+def _release(track, batch, policy, unknown):
+    if unknown:
+        track.absent_s = 0.
+        return None
+    return release_time(track, batch, policy)
 
 
 def _release_track(track, release, sustained):

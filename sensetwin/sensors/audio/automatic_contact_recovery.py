@@ -1,6 +1,6 @@
 """Transport compatible measured surface loads over short invalid spans."""
 
-from collections import Counter
+from collections import defaultdict
 from dataclasses import replace
 
 import numpy as np
@@ -47,11 +47,42 @@ def _recover_step(step, mapped, data, opening, prior):
 def _predict(step, mapped, data, opening, prior):
     # A partially observed manifold cannot identify the missing load.
     measured = {p.interaction for p in step.points}
-    unknown = Counter(f.interaction for f in step.faults if f.reason != 5)
+    unknown = _unmeasured(step)
     for key in sorted(unknown.keys() - measured):
         sources = _history(opening, prior, key)
-        if len(sources) == unknown[key]:
+        radius = mapped.binding.context.policy.capture_radius_m
+        if _matches(sources, unknown[key], radius, data):
             yield from _transport(sources, data, step, mapped)
+
+
+def _unmeasured(step):
+    groups = defaultdict(list)
+    for fault in step.faults:
+        if fault.reason != 5:
+            groups[fault.interaction].append(fault.ordinal)
+    return groups
+
+
+def _matches(sources, indices, radius, data):
+    """Use any intact local coordinates to reject a different surface."""
+    if len(sources) != len(indices):
+        return False
+    old = np.asarray([s.anchors for s in sources], float)
+    new = np.stack([data[f"fault_point{k}_local_m"][indices]
+                    for k in (0, 1)], axis=1)
+    return _nearby(old, new, radius)
+
+
+def _nearby(old, new, radius):
+    valid = np.isfinite(new)
+    covered = np.zeros(len(new), bool)
+    for row in old:
+        delta = np.where(valid, row - new, 0.)
+        close = np.linalg.norm(delta, axis=-1).max(axis=-1) <= radius
+        if not close.any():
+            return False
+        covered |= close
+    return covered.all()
 
 
 def _history(opening, prior, key):
@@ -63,8 +94,18 @@ def _history(opening, prior, key):
     if "fault_count" not in data:
         return ()
     points = (p for p in prior.points if p.interaction == key)
-    return tuple(_source(opening, prior, data, p)
-                 for p in points if p.participates)
+    sources = tuple(_source(opening, prior, data, p)
+                    for p in points if p.participates)
+    return _stable(opening, key, sources)
+
+
+def _stable(opening, key, sources):
+    # Per-capture generated mesh ports may have been reassigned.
+    scene = opening.scenes.get(key[0])
+    generated = getattr(scene, "bearing_owners", {})
+    if any(not generated.keys().isdisjoint(s.ports) for s in sources):
+        return ()
+    return sources
 
 
 def _source(mapped, step, data, point):
@@ -117,9 +158,8 @@ def _registered(source, context, scene):
     shapes = source.point.shapes
     if tuple(context.shape_body.get(s) for s in shapes) != source.point.bodies:
         return False
-    # Per-capture generated mesh ports may have been reassigned.
-    generated = getattr(scene, "bearing_owners", {})
-    return set(source.ports).isdisjoint(generated)
+    members = tuple(scene.shape_members.get(s) for s in shapes)
+    return members == tuple(port.split(".", 1)[0] for port in source.ports)
 
 
 def _rotation(pose):

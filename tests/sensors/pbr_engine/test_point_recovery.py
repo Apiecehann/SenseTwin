@@ -166,3 +166,26 @@ def test_rejected_input_retries_the_same_prediction(native_lib, scene):
     actual = _render(native, scene, (b, c), prior)
     expected = _render(native, scene, (a, b, c))
     _compare(actual[1].verified, expected[2].verified)
+
+
+def test_mismatched_local_anchor_isolated(native_lib, scene):
+    native = NativeBatch(native_lib)
+    a, b, c = _inputs((8,))
+    b.contact_points["fault_point1_local_m"][0] = (2., 0., 0.)
+    seal(b.contact_points)
+    first, gap, last = _render(native, scene, (a, b, c))
+    assert not gap.verified.drives
+    assert first.verified.drives and last.verified.drives
+
+
+def test_prediction_transports_the_wrench(native_lib, scene):
+    native = NativeBatch(native_lib)
+    a, b, c = _inputs((8,))
+    # Quarter turn about y maps the opening +z direction to +x.
+    q = np.sqrt(.5)
+    b.contact_points["body_pose_pre"][0, :2, 3:] = (0., q, 0., q)
+    seal(b.contact_points)
+    _, gap, _ = _render(native, scene, (a, b, c))
+    item, = gap.normals.binding.clock[0].predictions
+    np.testing.assert_allclose(item.position, (.01, 0., 0.), atol=1e-8)
+    np.testing.assert_allclose(item.wrench[:3], (-1., 0., 0.), atol=1e-8)

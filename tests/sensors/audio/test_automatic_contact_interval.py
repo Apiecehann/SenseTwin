@@ -130,6 +130,7 @@ def test_incomplete_interval_rejected(archive, field):
 
 
 def test_fault_absence_cannot_retrigger_impact():
+    from tests.sensors.audio.test_automatic_contact_acoustics import derive
     gap = [capture(i, member_motion=motion_record(0.)) for i in range(2, 7)]
     for batch in gap:
         batch.contact_points = dict(
@@ -137,3 +138,6 @@ def test_fault_absence_cannot_retrigger_impact():
             fault_count=[1], fault_code=[1])
     events, _ = impact_events(moving(), *gap, moving(7))
     assert len(events) == 1
+    result = derive((moving(), *gap, moving(7)))
+    assert len(result.strikes) == 1
+    assert len({r.segment_id for r in result.friction_sources}) == 1
