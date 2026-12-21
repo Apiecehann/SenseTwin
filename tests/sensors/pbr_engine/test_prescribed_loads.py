@@ -140,13 +140,10 @@ def test_audit_rejects_excess_without_touching_direct_pressure():
         banks=(bank,), direct_transient=transient, direct=True,
         pulses=np.ones((1, 2)), n=2, seating=np.ones(2),
         impact=SimpleNamespace(contacts=(contact,)))
-    direct_audit = replace(
-        empty_audit(), input_work=0.3, radiated=0.3,
-        max_work=0.3, max_radiated=0.3)
     modal_audit = replace(
         empty_audit(), input_work=0.8, radiated=0.8,
         max_work=0.8, max_radiated=0.8)
-    direct = ((0, ((0, 0),), "A", direct_audit, 0.3),)
+    direct = ((0, ((0, 0),), "A", 2, 0.3),)
     results = [(modal_audit, np.array([0.0, 0.8])),
                (empty_audit(), np.array([0.0, 0.0]))]
     owners = OwnerMap(())

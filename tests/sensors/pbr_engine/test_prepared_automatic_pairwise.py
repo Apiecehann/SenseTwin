@@ -133,16 +133,12 @@ def _cpu_modal_audit(bank, drive):
 def _assert_impact_metadata_matches_reference(renderer, impact, actual):
     assert len(impact.banks) == 1
     owners = friction_prepared._owner_map((), (impact,))
-    rows = modal_energy_impacts._direct_audits_many(
-        renderer, (impact,), impact.n, owners, None)
-    owner = rows[0][2] if rows else owners.current_label(tuple(
+    owner = owners.current_label(tuple(
         member.id for member in impact.plan.groups[0].group.members))
-    direct = rows[0][3] if rows else empty_audit()
     bank = impact.banks[0]
     modal = modal_energy.audit_bank(
         renderer, bank, _reference_drive(impact, bank))
-    expected = direct + modal
-    assert actual == {owner: pytest.approx(expected.metadata())}
+    assert actual == {owner: pytest.approx(modal.metadata())}
 
 
 def _assert_render_metadata_matches_reference(renderer, metadata):

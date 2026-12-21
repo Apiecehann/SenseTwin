@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE, SR
+from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
+    ModalEnergyError,
+)
 from sensetwin.sensors.audio.pbr_engine.render.modal_energy_impacts import (
     _debit_direct, _direct_audits_many,
 )
@@ -51,9 +53,14 @@ def test_direct_audit_combines_overlapping_waveforms_once():
     assert len(rows) == 1
     assert rows[0][1] == ((0, 0), (1, 0))
     assert rows[0][2] == "A"
-    assert rows[0][3].samples == 3
+    assert rows[0][3] == 3
     assert rows[0][4] == pytest.approx(6.0 * _SCALE)
-    assert rows[0][3].input_work == rows[0][3].radiated
+
+
+def test_direct_audit_rejects_nonfinite_emission():
+    item = _item("A", 0, np.array([np.nan]))
+    with pytest.raises(ModalEnergyError, match="Nonfinite direct"):
+        _direct_audits_many(_Renderer(), (item,), 1, _owners())
 
 
 def test_nonradiating_contact_does_not_split_an_earlier_tail():
@@ -66,7 +73,7 @@ def test_nonradiating_contact_does_not_split_an_earlier_tail():
     rows = _direct_audits_many(_Renderer(), items, 4, _owners())
     assert len(rows) == 1
     assert rows[0][4] == pytest.approx(6.0 * _SCALE)
-    assert rows[0][3].samples == 3
+    assert rows[0][3] == 3
 
 
 def test_same_owner_overlapping_tail_is_conserved_once():
@@ -76,7 +83,7 @@ def test_same_owner_overlapping_tail_is_conserved_once():
     assert len(rows) == 1
     assert rows[0][1] == ((0, 0), (1, 0))
     assert rows[0][2] == "A"
-    assert rows[0][3].samples == 100
+    assert rows[0][3] == 100
     assert rows[0][4] == pytest.approx(103.0 * _SCALE)
 
 
@@ -103,8 +110,7 @@ def test_mixed_owner_overlap_uses_separate_self_energies():
     assert by_owner["B"][1] == ((1, 0),)
     assert by_owner["A"][4] == pytest.approx(100.0 * _SCALE)
     assert by_owner["B"][4] == pytest.approx(1.0 * _SCALE)
-    assert all(row[3].samples == 100 for row in rows)
-    assert all(row[3].input_work == row[3].radiated for row in rows)
+    assert all(row[3] == 100 for row in rows)
     clusters = [(((0, 0), (1, 0)), 0, 100)]
     debits = [{}]
     for row in rows:

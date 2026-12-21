@@ -37,6 +37,31 @@ def test_v6_physical_acceptance_passes_complete_evidence():
     assert report["policy"] == "v6_physical_acceptance_not_calibration"
 
 
+@pytest.mark.parametrize("prescribed,ok", [
+    (1, True), (0, False), (2, False), (True, False), (1., False),
+])
+def test_empty_cluster_requires_prescribed_evidence(prescribed, ok):
+    result = _v6_result()
+    cluster = result["metrics"]["impact_clusters"]
+    cluster.update(dict.fromkeys(cluster, 0))
+    cluster.update(prescribed_count=prescribed, cap_ok=True)
+    assert acceptance(result, schema="v6")["passed"] is ok
+    cluster["allowance_j"] = 1.
+    assert not acceptance(result, schema="v6")["passed"]
+
+
+def test_mixed_impacts_still_require_generated_clusters():
+    result = _v6_result()
+    result["events_summary"]["impact"] = 2
+    cluster = result["metrics"]["impact_clusters"]
+    cluster["prescribed_count"] = 1
+    assert physical_checks(result, result["wav"])["impact_cluster_caps_ok"]
+    cluster.update(dict.fromkeys(cluster, 0))
+    cluster.update(prescribed_count=1, cap_ok=True)
+    check = physical_checks(result, result["wav"])
+    assert not check["impact_cluster_caps_ok"]
+
+
 @pytest.mark.parametrize("field,value", [
     ("input_work_j", -1.), ("radiated_energy_j", float("nan")),
     ("energy_balance_residual_j", 1000.),
@@ -136,7 +161,9 @@ def test_v5_reports_remain_readable_as_historical_evidence():
 
 
 def test_source_identity_hashes_contents_and_dirty_tree(tmp_path, monkeypatch):
-    from sensetwin.sensors.audio import automatic_contact_provenance as provenance
+    from sensetwin.sensors.audio import (
+        automatic_contact_provenance as provenance,
+    )
 
     source = tmp_path / "scripts/benchmark_sonic_collide_checks.py"
     source.parent.mkdir()

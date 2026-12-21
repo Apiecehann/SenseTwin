@@ -77,10 +77,22 @@ def _cluster_cap_ok(cluster, events):
 
 
 def _has_clusters(cluster, events):
-    count = cluster.get("count")
-    minimum = int(events.get("impact", 0) > 0)
-    return (cluster.get("cap_ok") is True and type(count) is int
-            and count >= minimum)
+    if cluster.get("cap_ok") is not True:
+        return False
+    prescribed = cluster.get("prescribed_count", 0)
+    count = cluster["count"]
+    impacts = events.get("impact", 0)
+    if not all(type(n) is int for n in (count, prescribed, impacts)):
+        return False
+    return _covers_impacts(cluster, prescribed, impacts)
+
+
+def _covers_impacts(cluster, prescribed, impacts):
+    if not 0 <= prescribed <= impacts:
+        return False
+    if prescribed == impacts:
+        return not any(cluster[name] for name in CLUSTER_FIELDS)
+    return 0 < cluster["count"] <= impacts - prescribed
 
 
 def _causal_ok(events, causal):

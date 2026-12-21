@@ -16,7 +16,11 @@ def generated_clusters(groups, records, direct, n_samples):
     if groups and _shared(groups, records):
         _set_work(groups, records, internal)
     debits = tuple(row for row in direct if _generated(row[1], internal))
-    return _require_physical_clusters(internal, debits, n_samples)
+    summary = _require_physical_clusters(internal, debits, n_samples)
+    summary["prescribed_count"] = sum(
+        len(row.valid) - len(generated.valid)
+        for row, generated in zip(records, internal))
+    return summary
 
 
 def _set_work(groups, records, internal):

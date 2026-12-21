@@ -140,7 +140,9 @@ def test_stream_energy_accumulates_impact_once(native_lib):
 
 def test_session_metrics_make_impact_acceptance_applicable(
         native_lib, tmp_path):
-    from scripts.benchmark_sonic_collide_impacts import impact_checks
+    from scripts.benchmark_sonic_collide_impacts import (
+        impact_checks, physical_checks,
+    )
     from scripts.benchmark_sonic_collide_impacts import impact_summary
 
     renderer = _renderer_with_stream(native_lib)
@@ -151,6 +153,10 @@ def test_session_metrics_make_impact_acceptance_applicable(
     session.metrics.add(pcm, 0, session.checksum(),
                         energy=renderer._stream_energy)
     report = session.metrics.as_dict()
+    result = {"metrics": report, "events_summary": {"impact": 1}}
+    assert report["impact_clusters"]["count"] == 0
+    assert report["impact_clusters"]["prescribed_count"] == 1
+    assert physical_checks(result, {})["impact_cluster_caps_ok"]
     row = report["impact_direct"]["A|bench"]
     assert set(row) == {"modal_radiated_j", "modal_reserved_j",
                         "direct_radiated_j", "event_energy_j",

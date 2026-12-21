@@ -52,6 +52,25 @@ def _source(item, joules):
     item.direct = True
 
 
+@pytest.mark.parametrize("measured", [True, False])
+def test_direct_emission_keeps_modal_balance_unchanged(native_lib, measured):
+    renderer = _renderer(native_lib)
+    item = _item([1.], measured=measured)
+    baseline = _audit(renderer, item)
+    _source(item, .2)
+    report = _audit(renderer, item)
+    assert report["modal_energy"] == baseline["modal_energy"]
+    direct = report["impact_direct"]["A"]
+    assert direct["direct_radiated_j"] == pytest.approx(.2)
+    summary = report["impact_clusters"]
+    assert summary["prescribed_count"] == int(measured)
+    assert summary["count"] == int(not measured)
+    expected = 0. if measured else .2
+    assert summary["direct_self_energy_j"] == pytest.approx(expected)
+    total = baseline["impact_clusters"]["total_work_j"] + expected
+    assert summary["total_work_j"] == pytest.approx(total)
+
+
 def test_shared_owner_map_uses_union_of_unequal_extents():
     shared = {"A": {0: 0., 1: 1., 3: 4., 4: 5.}}
     records = [modal_energy_impacts._ModalRecord(item, work=shared)

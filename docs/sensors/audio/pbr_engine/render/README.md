@@ -454,9 +454,9 @@ flowchart LR
     PRESSURE --> MIC["microphone samples<br/>pure readout · no credit"]
     PHYS["compiled projected-body source<br/>contact force"] --> DIRECT["overlapping direct events"]
     DIRECT --> SELF["Direct source radiation"]
-    SELF -.-> META
+    SELF --> EMISSION["Direct emission per stable member"]
     EVENT["Generated collision work"] --> CHECK["Generated source check"]
-    SELF & VIB -.->|Generated events only| CHECK
+    SELF & WORK -.->|Generated events only| CHECK
     DIRECT --> MIC
     OLD["old owner at group switch<br/>continues decay"] --> VIB
     NEW["new owner at group switch<br/>zero initial modal state"] --> VIB
@@ -670,6 +670,8 @@ The report keeps captured friction work, renderer allowance, signed modal input 
 Hard gates cover finite output, strictly non-clipping stereo peaks, positive source energy, explicit funding, event evidence, physical direct impact radiation, active-friction continuity and silence, sample/state continuity, channel independence and artifact provenance. Loudness, full RMS and gated RMS are reported as diagnostics rather than acceptance bands; active-friction RMS and peak are likewise informational. The two canonical channel hashes must differ and their absolute correlation must be below `0.999`, rejecting duplicate, inverted, scaled and near-duplicate channels without requiring a particular stereo width.
 
 Benchmark acceptance evaluates recorded impact scalars separately from synthesis. Current measured transients reserve zero modal energy. At least one owner needs direct energy above the numerical noise floor relative to its event energy. The benchmark checks recorded reservation plus direct energy against each owner's event energy. Missing evidence fails when impacts exist. A scene with zero impacts cannot demonstrate radiation acceptance.
+
+The renderer counts valid prescribed impacts across windows. A run with impacts can report zero generated collision clusters only when that count accounts for every impact and the generated work summary is empty. Mixed runs still require generated collision evidence.
 
 The boundedness gate compares warmed 18 s and 180 s **apply-boundary** evidence with an explicit **64 MiB allocator-noise tolerance**. `apply_peak_rss_bytes` is the process peak observed when apply ends, and `apply_working_set_bytes` is its current RSS at that boundary; long/short peak, working-set variation and each working-set-versus-its-own-peak comparisons allow that tolerance. Render-boundary RSS and the process peak through rendering are reported separately as `render_working_set_bytes` and `render_peak_rss_bytes`, outside the boundedness comparison. Cache bytes must remain within the reported sum of independent per-cache limits. Missing warmup or same-stage evidence fails closed. An older WAV-free apply-only report may supply its report-level peak and working set through an explicit compatibility path; an older full-render report without apply-boundary metrics cannot supply the long side. Successful reports also expose current working-set bytes and warmup-complete evidence at the report resource level.
 

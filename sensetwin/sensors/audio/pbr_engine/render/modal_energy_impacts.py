@@ -56,10 +56,7 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
     result = _metadata(totals, {})
     result["impact_direct"] = transient_audit.transient_ledger(
         prepared_items, direct, totals, owners, records)
-    for _start, _entries, owner, audit, _energy in direct:
-        _accumulate(totals, owners.stable_label(owner.split("|")), audit)
     result["impact_clusters"] = clusters
-    result["modal_energy"] = _metadata(totals, {})["modal_energy"]
     result["impact_diagnostics"] = transient_audit.impact_diagnostics(records)
     return result
 
@@ -223,7 +220,7 @@ def _physical_clusters(records, n_samples, direct=()):
     indexed = tuple(enumerate(record.prepared for record in records))
     rows = _global_forcing_rows(indexed, n_samples, records)
     # Direct sources can outlast their pulses or have no modal drive.
-    for start, entries, _owner, _audit, _energy in direct:
+    for start, entries, _owner, _samples, _energy in direct:
         rows.append((entries, start, start))
     clusters = {}
     for entries, start, stop in rows:
@@ -237,7 +234,7 @@ def _physical_clusters(records, n_samples, direct=()):
 
 
 def _debit_direct(row, clusters, debits, records=None):
-    _start, entries, owner, _audit, energy = row
+    _start, entries, owner, _samples, energy = row
     for cluster, debit in zip(clusters, debits):
         if entries[0] in cluster[0]:
             debit[owner] = debit.get(owner, 0.0) + energy

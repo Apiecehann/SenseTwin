@@ -1,11 +1,11 @@
-"""Local coherent direct-impact energy debits for object ledgers."""
+"""Measure coherent direct-impact radiation per owner and collision."""
 from __future__ import annotations
 
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
 from ..physics.group.components import object_of
-from .modal_energy import ModalEnergyAudit, ModalEnergyError, _finite
+from .modal_energy import ModalEnergyError
 from .modal_energy_objects import OwnerMap
 
 
@@ -29,11 +29,9 @@ def _owner_direct_row(renderer, prepared_items, start, stop, owner, entries):
                                   entries)
     total = float(np.sum(4.0 * np.pi * audio ** 2 /
                          (AIR_IMPEDANCE * SR)))
-    audit = ModalEnergyAudit(
-        input_work=total, radiated=total, max_work=total,
-        max_radiated=total, samples=len(audio))
-    _finite(audit)
-    return start, entries, owner, audit, total
+    if not np.isfinite(total):
+        raise ModalEnergyError("Nonfinite direct impact radiation")
+    return start, entries, owner, len(audio), total
 
 
 def _direct_overlap_clusters(prepared_items, n_samples, records=None):

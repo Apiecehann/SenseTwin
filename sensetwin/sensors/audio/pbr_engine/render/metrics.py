@@ -208,6 +208,8 @@ def _merge_clusters(previous, current):
     if previous is None:
         return dict(current)
     merged = dict(previous)
+    merged["prescribed_count"] = (previous.get("prescribed_count", 0)
+                                  + current.get("prescribed_count", 0))
     for name in ("count", "allowance_j", "modal_work_j",
                  "direct_self_energy_j", "total_work_j"):
         merged[name] += current[name]

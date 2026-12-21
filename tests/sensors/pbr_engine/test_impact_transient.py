@@ -211,10 +211,9 @@ def test_calibration_preserves_the_shared_prepared_render_state():
     assert prepared.direct_transient.events[0].reserved_j == 0.0
 
 
-def test_overlapping_same_owner_pulses_are_attenuated_coherently():
+def test_opposing_same_owner_pulses_cancel_coherently():
     items = []
-    for index in range(2):
-        sign = 1.0 if index == 0 else -1.0
+    for sign in (1., -1.):
         transient = build_impact_transient((_input(pressure=sign*_pressure(
             0.0008)),))
         contact = SimpleNamespace(port_b="A.element.p",
@@ -229,9 +228,9 @@ def test_overlapping_same_owner_pulses_are_attenuated_coherently():
     audio = np.zeros(48000)
     for item in items:
         item.direct_transient.render_into(audio)
-    assert _energy(audio) <= 2.0 * 0.001
+    assert _energy(audio) == 0.
     assert sum(item.direct_transient.events[0].radiated_j
-               for item in items) <= 2.0 * 0.001
+               for item in items) == pytest.approx(2.0 * 0.0008)
 
 
 def test_ledger_reports_physical_efficiency_and_rejects_over_cap():
@@ -245,15 +244,15 @@ def test_ledger_reports_physical_efficiency_and_rejects_over_cap():
     owners = OwnerMap(())
     owners.register(("A",))
     modal = {"A": SimpleNamespace(radiated=0.00002)}
-    audit = SimpleNamespace(radiated=transient.events[0].radiated_j)
-    direct = ((0, ((0, 0),), "A", audit, 0.0),)
+    pulse = transient.events[0]
+    direct = ((0, ((0, 0),), "A", pulse.samples, pulse.radiated_j),)
     row = transient_ledger((prepared,), direct, modal, owners)["A"]
     assert row["modal_radiated_j"] == pytest.approx(0.00002)
     assert row["direct_radiated_j"] == pytest.approx(0.0001)
     assert row["impact_cap_j"] == pytest.approx(0.001)
     assert row["direct_efficiency"] == pytest.approx(0.1)
     assert row["impact_eta"] == pytest.approx(0.12)
-    excessive = ((0, ((0, 0),), "A", SimpleNamespace(radiated=0.00099), 0.0),)
+    excessive = ((0, ((0, 0),), "A", pulse.samples, 0.00099),)
     with pytest.raises(ModalEnergyError, match="event energy"):
         transient_ledger((prepared,), excessive, modal, owners)
 

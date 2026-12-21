@@ -230,7 +230,7 @@ D=\frac{4\pi}{Z_0 f_s}\sum_n p_{1m}[n]^2.
 
 A prescribed event owns its direct emission separately. Generated events share a check only within the same collision pool. Overlapping direct contributions to one owner in that pool sum before squaring. The microphone still hears the signed sum across all sources. The [benchmark](README.md#sonic-collide-setup-and-full-render-benchmark) evaluates direct emission separately from the mechanical solution.
 
-The compatibility owner summary includes direct emission on both sides of its balance. This records the emitted energy but provides no independent measurement of work into the direct source. Use the signed modal work and the direct emission report separately when assessing transfer.
+The owner balance and its streaming totals cover modal motion alone. Pressure measures direct emission but supplies no independent measurement of work into the direct source. The direct emission report and the generated collision check use the same integrated energy once each.
 
 At a group switch, the old bank retains its modal state and continues decaying, while the new bank starts with zero modal state. Cumulative radiated and loss energy are not transferred to a new graph or reset: they remain attached to the stable physical member identity across switches and recontacts. Render reports these quantities as `modal_energy` per object, keyed by its stable modal owner.
 

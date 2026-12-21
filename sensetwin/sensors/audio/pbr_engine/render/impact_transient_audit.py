@@ -117,10 +117,10 @@ def _check_generated_row(row):
 
 def _direct_ledger_rows(direct_rows, modal_totals, owners):
     rows = {}
-    for _start, _entries, owner, audit, _energy in direct_rows:
+    for _start, _entries, owner, _samples, energy in direct_rows:
         stable = owners.stable_label(owner.split("|"))
         row = rows.setdefault(stable, _ledger_row(modal_totals, stable))
-        row["direct_radiated_j"] += float(audit.radiated)
+        row["direct_radiated_j"] += energy
     return rows
 
 

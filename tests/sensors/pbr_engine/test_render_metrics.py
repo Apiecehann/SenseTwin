@@ -63,7 +63,8 @@ def test_sub_clip_delivery_amplitude_and_energy_scale_linearly():
 
 
 def test_cluster_cap_evidence_is_aggregated_without_history():
-    cluster = {"count": 1, "allowance_j": 1., "modal_work_j": .2,
+    cluster = {"count": 1, "prescribed_count": 2,
+               "allowance_j": 1., "modal_work_j": .2,
                "direct_self_energy_j": .1, "total_work_j": .3,
                "max_utilization": .3, "cap_ok": True}
     metrics = MetricsReducer()
@@ -71,6 +72,7 @@ def test_cluster_cap_evidence_is_aggregated_without_history():
     metrics.add(np.zeros((2, 4)), 4, energy={"impact_clusters": cluster})
     report = metrics.as_dict()["impact_clusters"]
     assert report["count"] == 2 and report["cap_ok"]
+    assert report["prescribed_count"] == 4
     assert report["total_work_j"] == pytest.approx(.6)
     assert "events" not in report
 
