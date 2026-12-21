@@ -24,6 +24,7 @@ def _event_law(state, radius, hardness):
         law = compute_two_body_contact_law(
             *dynamic, state.geom_a, state.geom_b, v, m, kd, compliance,
             pair_contact_radius_m=radius)
+    law, m = _match_duration(state, law, m)
     law, indentation, peak_force, patch = _plastic_law(
         state, dynamic, law, v, m, kd, radius, hardness, compliance)
     return law, m, v, dynamic, indentation, peak_force, patch
@@ -32,8 +33,9 @@ def _event_law(state, radius, hardness):
 def _base_law(state, radius):
     """Resolve event mass, speed and the initial Hertz law."""
     incident, v = _work_kinematics(state)
-    state.pulse_mass = _pulse_mass(state, incident)
-    m = incident if state.pulse_mass is None else state.pulse_mass
+    state.pulse_mass = state.pulse_masses[state.i]
+    state.flexible = _flexible_port(state)
+    m = incident if state.flexible else state.pulse_mass or incident
     point_a = state.points_a[state.i]
     kd = _event_damping(state)
     dynamic = (state.mat_a, state.mat_b)
@@ -43,24 +45,22 @@ def _base_law(state, radius):
     return m, v, point_a, kd, dynamic, law
 
 
-def _pulse_mass(state, incident):
-    """Inverse relative acceleration per newton at the point port."""
-    if state.shared_motion or state.ev.measured_load is not None:
-        return None
-    if not any(_panel_port(bank) for bank in state.banks):
-        return None
-    mobility = math.fsum(_inverse_inertia(bank, state.i)
-                         for bank in state.banks)
-    return 1. / (1. / incident + mobility)
+def _flexible_port(state):
+    """An open shell struck locally flexes over the incident approach."""
+    bodies = (state.geom_a, state.geom_b)
+    if _both_shells(state):
+        return False
+    return any(is_shell_contact_model(geom.contact_model)
+               and bank.mass_normalized_drives
+               for geom, bank in zip(bodies, state.banks))
 
 
-def _panel_port(bank):
-    return bank.encloses_air and bank.mass_normalized_drives
-
-
-def _inverse_inertia(bank, index):
-    projection = bank.per_event_pickup_gains[index]
-    return float((projection**2 / bank.mass_kg).sum())
+def _match_duration(state, law, mass):
+    """Match the turning-point duration and compression impulse."""
+    if not state.flexible or not state.pulse_mass:
+        return law, mass
+    stiffness = (law.k_hertz / mass) * state.pulse_mass
+    return law._replace(k_hertz=stiffness), state.pulse_mass
 
 
 def _work_kinematics(state):
@@ -149,7 +149,7 @@ def _body_compliance(state, side, geom, mat, point, tau):
     """
     drive = state.contact_drives[side]
     if drive is not None:
-        if state.pulse_mass is not None:
+        if state.pulse_mass is not None and not state.flexible:
             return 0.
         return _receptance(state.banks[side].frequency_hz, drive[state.i],
                            tau)

@@ -331,32 +331,44 @@ C=\frac{1}{k_c+2\pi Z_c/\tau}
 
 when the pulse is resolved, otherwise \(C=1/k_c\).
 
-A closed box resolves the struck panel through a plate point port. For a generated strike between independent banks involving such an enclosure, the contact law uses the short-pulse limit. An impulse \(J\) excites each initially resting mode by \(J\phi_j/m_j\) in velocity. The same projection \(\phi_j\) returns that motion to the contact. The pulse therefore sees
+Generated strikes at resolved point ports and on fixed supports include recoil through both independent banks. The fixed support has no rigid translation but its modes can still move. An impulse \(J\) excites each initially resting mode by \(J\phi_j/m_j\) in velocity. The same projection \(\phi_j\) returns that motion to the contact. The pulse therefore sees
 
 \[
 Y=\sum_{\text{both banks}}\frac{\phi_j^2}{m_j},\qquad
 m_{\rm pulse}^{-1}=m_{\rm incident}^{-1}+Y .
 \]
 
-The incident mass describes the incoming motion under the participating-mass approximation above. Here the modal coordinates describe deformation relative to that motion. In the impulse limit their kinetic energy is \(J^2Y/2\), the outgoing approach speed is \(v-J/m_{\rm incident}\), and contact dissipation is \(Jv-J^2/(2m_{\rm pulse})\). During a finite pulse the resonators also evolve under their stiffness and damping. The independent audit measures their actual work. This approximation omits modal restoring forces during pulse generation and assumes negligible initial vibration.
+The incident mass describes incoming motion under the participating-mass approximation above. In the impulse limit the modes receive kinetic energy \(J^2Y/2\), the outgoing approach speed is \(v-J/m_{\rm incident}\), and contact dissipation is \(Jv-J^2/(2m_{\rm pulse})\). The recoil estimate assumes negligible initial vibration. The independent audit measures actual work as the modes evolve under their stiffness and damping. An isolated collision of two mobile bodies with calibrated participation and no resolved point port retains its participating mass. A held punch and contacts in a shared group have their own coupled motion.
+
+For simultaneous generated strikes on the same pair of independent banks, the incident coordinates remain independent while the modal motion is shared. The compression impulses \(j\) solve the unilateral contact problem
+
+\[
+A=\mathrm{diag}(1/m_{\rm incident})+\sum_{\rm banks}\Phi M^{-1}\Phi^T,\qquad
+j\ge0,\qquad Aj-v\ge0,\qquad j^T(Aj-v)=0.
+\]
+
+Each row of \(\Phi\) projects one contact onto the bank. A point already separating under the other impulses gets no pulse. If only one point remains loaded, its isolated model applies. For multiple loaded points \(m_{{\rm pulse},i}=j_i/v_i\) gives each compression impulse to the scalar contact integrator. In the elastic impulse limit the total impulse vector \(2j\) conserves the combined incident and modal kinetic energy since \(j^TAj=j^Tv\). Finite contact durations and restitution differences are approximated by evolving the pulses independently after this solve.
 
 ```mermaid
 flowchart LR
-    A[Incoming motion] --> H[Hunt-Crossley pulse]
-    B[Point projections and modal masses] --> H
+    A[Incoming motion] --> C[Compression impulses]
+    B[Point projections and modal masses] --> C
+    C --> H[Hunt-Crossley pulse]
+    B --> D[Surface compliance and duration]
+    D --> H
     H --> R[Modal and direct radiation]
     P[Prescribed force or impulse] --> R
     A --> W[Independent work audit]
     R -->|Modal motion| W
 ```
 
-The pulse calculation counts panel motion once. It omits the panel series compliance and represents plastic recoil through restitution while preserving the reciprocal projection. Elsewhere, including prescribed contact geometry and shared group banks, the mass-normalized point amplitudes \(\psi_j\) still give a bandwidth-dependent series compliance
+The short-pulse model for a sealed panel uses the pulse mass with the local Hertz stiffness. Opposed shells use their local yielding law. At a point on an open vessel the wall or floor can bend throughout loading. As in prescribed contact geometry and shared group banks, the mass-normalized point amplitudes \(\psi_j\) give a bandwidth-dependent series compliance
 
 \[
 C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.
 \]
 
-The assembled modes include coupling through the cavity. Prescribed impulses keep their measured value. A body without a resolved point port uses its local compliance model where available.
+For this flexible contact, two matching conditions approximate the force history. The incident turning-point calculation including series compliance gives the duration. The impulsive point recoil gives the compression impulse. To preserve that duration, the equivalent Hertz oscillator must have the same stiffness per unit mass as the turning-point model because the elastic contact time varies as \((m/k)^{2/5}\) at fixed approach speed. This uses the flexure once to estimate duration. No second series spring acts on the oscillator. Plastic recoil enters restitution at a reciprocal port and leaves the projection unchanged. Prescribed impulses keep their measured value.
 
 ## Measured static pre-resolution
 

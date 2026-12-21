@@ -2,6 +2,8 @@
 from dataclasses import replace
 import math
 
+from .inertia import pulse_masses
+
 
 def _stage_event_banks(state):
     state.contact_drives = tuple(
@@ -13,6 +15,7 @@ def _stage_event_banks(state):
             bank.per_event_pickup_gains.copy())) for bank in state.banks]
     state.ev_kin = [_kinematics(event, state.reduced_mass)
                     for event in state.events]
+    state.pulse_masses = pulse_masses(state)
     state.u_a = _volume(state.geom_a, state.mat_a)
     state.u_b = _volume(state.geom_b, state.mat_b)
 

@@ -38,7 +38,7 @@ class RigidPulseMixin:
         from ...physics.loaded.receiver import held_receiver
         from .batch import impact_job, run
 
-        if any(c.measured_load is not None for c in plan.contacts):
+        if not all(_generate_pulse(c) for c in plan.contacts):
             return self._prescribed(plan, n, seating)
         rows = _contact_rows(plan)
         stride = max(self._contact_pulse_stride(c) for c in plan.contacts)
@@ -85,7 +85,7 @@ class RigidPulseMixin:
         pulses = np.zeros((len(rows), stride))
         derivatives = np.zeros_like(pulses)
         indices = [i for i, c in enumerate(plan.contacts)
-                   if c.measured_load is None]
+                   if _generate_pulse(c)]
         if indices:
             _prepare_hertz(self, rows, indices, pulses, derivatives, n)
         _replace_measured_pulses(plan, pulses, derivatives)
@@ -144,6 +144,11 @@ def _check_gain(name, gain, count):
         raise ValueError(
             f"radiation_gain length mismatch: {np.asarray(gain).shape} "
             f"vs {count}")
+
+
+def _generate_pulse(contact):
+    """An unloaded point keeps its row with zero force and derivative."""
+    return contact.measured_load is None and _pulse_mass(contact) != 0.
 
 
 def _pulse_mass(contact):
