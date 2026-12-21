@@ -33,7 +33,6 @@ from .render.kernels.fluid import (
 )
 from .render.kernels.soft import (
     compliant_rubbing,
-    limit_deformation_work,
     sheet_gauge,
     _pulse_train,
 )
@@ -69,7 +68,6 @@ __all__ = [
     "film_drain",
     "liquid_entry",
     "compliant_rubbing",
-    "limit_deformation_work",
     "sheet_gauge",
     "_pulse_train",
     "deforming_pressure",

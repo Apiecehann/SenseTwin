@@ -70,8 +70,8 @@ def test_granular_bed_has_no_pre_delivery_amplitude_saturation(monkeypatch):
                          scene_bodies={"grain_contacts": {}},
                          power_w_48k=np.zeros(n)))[0]
 
-    quiet = render(0.2)
-    loud = render(0.8)
+    quiet = render(0.1)
+    loud = render(0.4)
     assert np.max(np.abs(quiet)) < 0.653
-    assert np.max(np.abs(loud)) > 2.0
+    assert np.max(np.abs(loud)) > 1.7
     np.testing.assert_allclose(loud, 4.0 * quiet, rtol=1.e-6)

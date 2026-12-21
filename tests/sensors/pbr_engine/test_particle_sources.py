@@ -50,8 +50,38 @@ def test_chunk_replay(row):
     assert first + last == events
     assert {e.process for e in events} == {d.process for d in row.drives()}
     assert np.count_nonzero(wave[:90]) == 0
-    assert _energy(wave) == pytest.approx(row.loss_j * .001)
-    assert sum(e.radiated_j for e in events) == pytest.approx(_energy(wave))
+    nominal = sum(e.nominal_j for e in events)
+    assert nominal == pytest.approx(row.loss_j * .001)
+    assert stream.audit.nominal_j == pytest.approx(nominal)
+    assert stream.audit.radiated_j == pytest.approx(_energy(wave))
+    assert other.audit.radiated_j == pytest.approx(_energy(end))
+    assert other.audit.nominal_j == 0.
+
+
+@pytest.mark.parametrize("polarity", [-1., 1.])
+def test_coincident_tails_measure_interference(polarity):
+    stream = ParticleStream(_refs(GRAIN), "test", 42)
+    pulse = np.array([2., -1., 3.])
+    stream.tails = [(0, pulse), (0, pulse * polarity)]
+    wave, events = stream.render(3, {})
+    assert not events
+    expected = (1 + polarity) * pulse
+    np.testing.assert_array_equal(wave, expected)
+    assert stream.audit.radiated_j == pytest.approx(_energy(expected))
+    assert not stream.audit.nominal_j
+
+
+def test_readout_cannot_control_pressure(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render import particle_stream
+
+    reference = ParticleStream(_refs(GRAIN), "test", 78)
+    expected, _ = reference.render(480, {0: [GRAIN]})
+    monkeypatch.setattr(particle_stream, "radiated_energy", lambda _: 1.e12)
+    stream = ParticleStream(_refs(GRAIN), "test", 78)
+    first, _ = stream.render(120, {0: [GRAIN]})
+    tail, _ = stream.render(360, {})
+    assert stream.audit.radiated_j == 1.e12
+    np.testing.assert_array_equal(np.r_[first, tail], expected)
 
 
 @pytest.mark.parametrize("row", [GRAIN, WALL, SURFACE])

@@ -1,13 +1,14 @@
-"""Empirical sealed tin resonances for a work-bounded particle stream."""
+"""Empirical sealed tin resonances for a signed particle stream."""
 
 from dataclasses import dataclass
 from math import pi, sqrt
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import butter, fftconvolve, sosfilt, sosfreqz
 
-from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
-from .particle_stream import Event, ParticleStream, require
+from ..core.constants import C_AIR, SR
+from .kernels.modes import finite_sum
+from .particle_stream import Event, ParticleStream, pressure_scale, require
 
 
 @dataclass(frozen=True)
@@ -46,37 +47,37 @@ class Tin:
 
 def _response(tin, grain, rng):
     hz, tau = tin.modes(grain)
-    time = np.arange(int(8 * SR * max(tau))) / SR
-    gains = rng.normal(size=len(hz))
-    # Radial radiation weakens below the first efficient shell partial.
-    gains *= hz / np.hypot(hz, 520)
-    gains /= 1 + (hz / (1850 + 1450 * grain)) ** 2
-    gains[-2:] *= (1.35, .72)
-    waves = np.sin(2 * pi * hz[:, None] * time)
-    waves *= np.exp(-time / tau[:, None])
+    n = int(8 * SR * max(tau))
+    w = 2 * pi * hz / SR
+    rate = -2 / (SR * tau)
+    # Expected squared response for independent unit-variance modal draws.
+    dc = finite_sum(rate, n)
+    harmonic = finite_sum(rate + 2j * w, n).real
+    weights = hz / np.hypot(hz, 520)
+    weights /= 1 + (hz / (1850 + 1450 * grain)) ** 2
+    weights[-2:] *= (1.35, .72)
+    variance = np.sum(weights**2 * (dc - harmonic)) / 2
+    gains = rng.normal(size=len(hz)) * weights / sqrt(variance)
+    time = np.arange(n)
+    waves = np.sin(w[:, None] * time)
+    waves *= np.exp(time * rate[:, None] / 2)
     return np.sum(waves * gains[:, None], axis=0)
 
 
-def _contact(mark, grain, rng):
+def _contact(mark, grain, rng, nominal):
     # One tapered tap or a cloud of unresolved delayed taps.
     width = mark.samples
-    tap = np.sin(pi * (np.arange(width) + .5) / width)
+    # The discrete half-sine has area csc(pi / (2 * width)).
+    impulse = pressure_scale(nominal) * np.sin(pi / (2 * width))
+    tap = impulse * np.sin(pi * (np.arange(width) + .5) / width)
     if not grain:
         return tap
     t = np.arange(round(.047 * SR)) / SR
     cloud = rng.normal(size=len(t)) * np.exp(-t / .014)
     cloud *= rng.random(len(t)) < .11
     cloud[0] = 1.
-    return np.convolve(tap, cloud)
-
-
-def _add(tail, pulse, joules):
-    # Solve ||tail + a*pulse||² - ||tail||² = pressure budget.
-    budget = joules * SR * AIR_IMPEDANCE / (4 * pi)
-    pulse /= np.linalg.norm(pulse)
-    cross = tail @ pulse
-    gain = budget / (np.hypot(cross, sqrt(budget)) + abs(cross))
-    tail += np.copysign(gain, cross) * pulse
+    variance = 1 + .11 * (finite_sum(-2 / (.014 * SR), len(t)) - 1)
+    return np.convolve(tap / sqrt(variance), cloud)
 
 
 class TinStream(ParticleStream):
@@ -85,7 +86,6 @@ class TinStream(ParticleStream):
     def __init__(self, references, target, seed, tin):
         super().__init__(references, target, seed)
         self.tin = tin
-        self.pending = np.zeros(0)
 
     def _schedule(self, item, sample, events):
         name, spec, work = item
@@ -98,45 +98,38 @@ class TinStream(ParticleStream):
         grain = name == "grain"
         for _ in range(count):
             mark = self.rng.choice(spec.marks)
-            emitted = spec.efficiency * work / count
-            events.append(Event(sample, name, mark.hz, emitted))
+            nominal = spec.efficiency * work / count
+            events.append(Event(sample, name, mark.hz, nominal))
             response = _response(self.tin, grain, self.rng)
-            force = _contact(mark, grain, self.rng)
+            force = _contact(mark, grain, self.rng, nominal)
             pulse = fftconvolve(response, force)
-            self._queue(sample - self.cursor, pulse, emitted)
-
-    def _queue(self, offset, pulse, emitted):
-        stop = offset + len(pulse)
-        if stop > len(self.pending):
-            self.pending = np.pad(self.pending, (0, stop - len(self.pending)))
-        _add(self.pending[offset:stop], pulse, emitted)
-
-    def _mix(self, samples):
-        block = np.zeros(samples)
-        part = self.pending[:samples]
-        block[:len(part)] = part
-        self.pending = self.pending[samples:].copy()
-        return block
+            self.tails.append((sample - self.cursor, pulse))
 
 
-def _unit(x):
-    return x / np.linalg.norm(x)
+def _variance(band):
+    """Stationary output variance for white unit-variance excitation."""
+    _, transfer = sosfreqz(band, worN=4096)
+    return float(np.mean(abs(transfer)**2))
 
 
-def _bed(tin, diameter, rng):
+def _bed(tin, diameter, rng, nominal):
     # Random contact phases across many parallel sliding tracks.
     t = np.arange(round(.245 * SR)) / SR
     rate = 160 * .08 / diameter
+    probability = -np.expm1(-rate / SR)
     taps = rng.normal(size=t.size)
-    taps *= rng.random(t.size) < -np.expm1(-rate / SR)
-    # A softer, slower rolling bed under a finer, earlier rustle.
-    roll = sosfilt(_ROLL, taps)
-    fine = sosfilt(_FINE, taps)
+    taps *= rng.random(t.size) < probability
+    # Approximate the two decay integrals before exciting the filters.
+    tau = .066
+    duration = tau * (.5 * (1 + .37**2) + 1.65**2 / 3)
+    taps *= pressure_scale(nominal / (SR * duration * probability))
+    roll = sosfilt(_ROLL, taps / sqrt(_variance(_ROLL)))
+    fine = sosfilt(_FINE, taps / sqrt(_variance(_FINE)))
     shell = fftconvolve(taps, _response(tin, True, rng))[:len(t)]
     attack = -np.expm1(-t / .014)
     settling = np.exp(-t / rng.uniform(.052, .080))
-    slide = _unit(roll) + .37 * _unit(shell)
-    texture = slide * settling + 1.65 * _unit(fine) * settling ** 1.5
+    slide = roll + .37 * shell
+    texture = slide * settling + 1.65 * fine * settling ** 1.5
     return texture * attack * np.minimum(1, (.245 - t) / .035)
 
 
@@ -145,7 +138,7 @@ _FINE = butter(4, (1350, 3500), 'bandpass', fs=SR, output='sos')
 
 
 class SandStream(TinStream):
-    """A continuous granular bed fed by each parcel work allowance."""
+    """A rolling texture driven by each parcel."""
 
     def __init__(self, references, target, seed, tin):
         super().__init__(references, target, seed, tin)
@@ -158,32 +151,37 @@ class SandStream(TinStream):
     def _strikes(self, name, spec, work, sample, events, count):
         if name == "bead":
             return super()._strikes(name, spec, work, sample, events, count)
-        # Reproduce v2 RNG consumption for all subsequent resolved strikes.
+        # Preserve v2 draws for all subsequent resolved strikes.
         for _ in range(count):
-            mark = self.rng.choice(spec.marks)
-            _response(self.tin, True, self.rng)
-            _contact(mark, True, self.rng)
-        emitted = spec.efficiency * work
-        events.append(Event(sample, name, spec.marks[0].hz, emitted))
-        self._grain(sample - self.cursor, emitted)
+            self.rng.choice(spec.marks)
+            self.rng.normal(size=len(self.tin.modes(True)[0]))
+            size = round(.047 * SR)
+            self.rng.normal(size=size)
+            self.rng.random(size)
+        nominal = spec.efficiency * work
+        events.append(Event(sample, name, spec.marks[0].hz, nominal))
+        self._grain(sample - self.cursor, nominal)
 
-    def _grain(self, offset, emitted):
-        pulse = _bed(self.tin, self.diameter, self.bed_rng)
-        self._queue(offset, pulse, emitted)
+    def _grain(self, offset, nominal):
+        pulse = _bed(self.tin, self.diameter, self.bed_rng, nominal)
+        self.tails.append((offset, pulse))
 
 
 def _settling():
     time = np.arange(round(.46 * SR)) / SR
     # Empirical transit and settling times of the moving bed.
     taper = np.minimum(1, (.46 - time) / .08)
-    return (time * np.exp(-time / .089) * taper) ** 2
+    # Prescribed envelope. Integral of t² exp(-2t/tau) is tau³/4.
+    tau = .089
+    amplitude = 2 / sqrt(SR * tau**3)
+    return amplitude * time * np.exp(-time / tau) * taper
 
 
 _SETTLING = _settling()
 
 
 class ShearStream(SandStream):
-    """One continuous carrier, with power supplied by closed contacts."""
+    """One continuous carrier modulated by signed contact excitations."""
 
     def __init__(self, references, target, seed, tin):
         super().__init__(references, target, seed, tin)
@@ -192,34 +190,27 @@ class ShearStream(SandStream):
         self.band = butter(3, (1450, cutoff), 'bandpass',
                            fs=SR, output='sos')
         self.state = np.zeros((len(self.band), 2))
-        self.texture = np.empty(0)
-        self.power = np.empty(0)
+        self.signs = np.random.default_rng(
+            np.random.SeedSequence(seed).spawn(2)[1])
+        self.drive = np.empty(0)
+        self.texture_gain = 1 / sqrt(_variance(self.band))
 
-    def _extend(self, stop):
-        if stop <= len(self.texture):
-            return
-        size = stop - len(self.texture)
-        noise = self.bed_rng.standard_normal(size)
-        part, self.state = sosfilt(self.band, noise, zi=self.state)
-        self.texture = np.concatenate((self.texture, part))
-        self.power = np.pad(self.power, (0, size))
-
-    def _grain(self, offset, emitted):
+    def _grain(self, offset, nominal):
         stop = offset + len(_SETTLING)
-        self._extend(stop)
-        region = slice(offset, stop)
-        budget = emitted * SR * AIR_IMPEDANCE / (4 * pi)
-        weight = np.sum(_SETTLING * self.texture[region] ** 2)
-        self.power[region] += _SETTLING * (budget / weight)
+        if stop > len(self.drive):
+            self.drive = np.pad(self.drive, (0, stop - len(self.drive)))
+        phase = self.signs.choice((-1., 1.))
+        excitation = phase * pressure_scale(nominal)
+        self.drive[offset:stop] += excitation * _SETTLING
 
     def _mix(self, samples):
-        bead = super()._mix(samples)
-        self._extend(samples)
-        sand = self.texture[:samples] * np.sqrt(self.power[:samples])
-        self.texture = self.texture[samples:]
-        self.power = self.power[samples:]
-        dominant = np.where(abs(sand) > abs(bead), sand, bead)
-        return np.copysign(np.hypot(sand, bead), dominant)
+        pressure = super()._mix(samples)
+        noise = self.bed_rng.standard_normal(samples) * self.texture_gain
+        carrier, self.state = sosfilt(self.band, noise, zi=self.state)
+        drive = self.drive[:samples]
+        pressure[:len(drive)] += carrier[:len(drive)] * drive
+        self.drive = self.drive[samples:]
+        return pressure
 
 
 def _selection(rows):

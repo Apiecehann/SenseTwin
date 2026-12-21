@@ -23,13 +23,16 @@ flowchart LR
     G[Wall contacts] --> S[Representative grain statistics]
     G --> D[Resolved bead impacts and rolling]
     W & F & B & S & D --> C[Independent reference fit within observed ranges]
-    C --> E[Seeded events and normalized pressure tails]
-    E --> R[One metre pressure and event history]
+    C --> E[Seeded excitations and carried pressure tails]
+    E --> R[Signed one metre pressure]
+    R --> A[Realized radiated energy]
+    C --> N[Nominal yields by event]
+    E --> N
 ```
 
 For each interval use mean relative velocity during impulse transfer. Dissipative normal and tangential work come from opposing impulse projections. Rolling uses separately measured resisting angular impulse and angular velocity. A shared loss bound rejects duplicate work. Slosh follows successive wall and surface transfers as the liquid reverses direction. It has no extra energy source. Split measured surface impact loss by the fraction of crossing volume entrained as air, a modeling assumption that requires validation.
 
-Pool work at a common time before sampling. Keep physical grain radius independent of solver parcel size. For each mechanism, independent observations supply the acoustic yield, events per joule and paired distributions of ringing frequency and duration. Resolved impacts emit one pulse per collision. Other processes use Poisson counts. Each active batch divides its acoustic allowance among realized pulses and carries pressure tails forward using the engine's independent power convention. A zero count spends nothing. This bounds energy but understates mean yield in sparse intervals.
+Pool work at a common time before sampling. Keep physical grain radius independent of solver parcel size. For each mechanism, independent observations supply the acoustic yield, events per joule and paired distributions of ringing frequency and duration. Resolved impacts emit one pulse per collision. Other processes use Poisson counts. Each active batch distributes its nominal radiation yield over the scheduled excitations. A zero count excites nothing. The pressure of every tail retains its sign and timing across calls. For a compact one-metre source, integrate the square of the sum over the emitted samples and multiply by \(4\pi/(Z_0 f_s)\) to obtain joules. This includes interference within the realization. Count the result once before receiver propagation, including blocks with tails alone. The event history gives nominal yields separately. It cannot establish measured radiation, mechanical storage, or a closed work balance for these empirical models.
 
 The model uses empirical bubble spectra because [Langlois et al.](https://research.cs.cornell.edu/Sound/bubbles/bubbles.pdf) show geometry-dependent departures from isolated spherical resonance. [Farin et al.](https://www.ipgp.fr/~mangeney/farin-etal-jgr-2018.pdf) motivate separating normal grain motion from shear. Neither study supplies a calibration for these systems. Independent recording identifiers and observed operating ranges are necessary checks. The caller must verify recording independence and matching fluid, wall, geometry and contact regime. No real acoustic validation is implied.
 
@@ -533,7 +536,7 @@ Film drainage detaches Rayleigh–Plateau drops of radius \(r_d=1.89r_t\) from a
 
 The diffuse bed is band-limited to \(120\) Hz and to \(650\) or \(850\) Hz scaled by \(\sqrt{2m}\), where \(m=1/(1+Oh)\) is the mobility. Slosh coupling is \(\sqrt{1-\mathrm{cup\_mix}+\mathrm{cup\_mix}\,w^2}\), and an object drop is attenuated by \(e^{-\pi d/R}\).
 
-The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their source-domain amplitude uses the one-metre reference for budget and regression, in the same class as a porous layer. Listener projection instead starts from a required physical anchor and the true microphone pose. The source scheduler assigns independent phases only to independently scheduled random-event processes and combines their expected powers; tracks linked by one stable shared-event identity keep a common phase and combine coherently. Independently owned granular processes use a phase-free power envelope: their squared pressures add and the dominant instantaneous track supplies the sign, so a single realization preserves the summed track energy without coherent cancellation. Equal timestamps and equal event roles do not establish shared identity. Additive `grain_axis` remains the default ordering, and neither waveform addition nor per-sample RSS establishes statistical independence.
+The shear and bubble voices are phase-free statistical sources. The SDT flow and bubble stream carries the spectrum, and `SHEAR_SOURCE_AMP`/`BUBBLE_SOURCE_AMP` set its source strength; they are not per-voice microphone gains. The engine does not resolve individual vortices or bubbles, so their source-domain amplitude uses the one-metre reference for budget and regression, in the same class as a porous layer. Listener projection instead starts from a required physical anchor and the true microphone pose. Each statistical source draws its phase before superposition. Shared events preserve their coherent response. The renderer adds signed pressure, including cancellation, across granular, liquid, slide and joint tracks. Independent zero-mean sources add in power only in expectation. The reference report integrates the realized sum separately from receiver measurements. Credit estimates for continuous and discrete work have no influence on synthesis.
 
 ## Soft deformation and fracture
 
@@ -554,7 +557,7 @@ The radiated efficiency is
 p=\sqrt{\frac{Z_0\eta}{4\pi}}\,\mathrm{band}(x\sqrt{P}).
 \]
 
-When a compliant skin backs onto a wall, the point-mobility share \(Z_{\mathrm{skin}}/(Z_{\mathrm{skin}}+Z_{\mathrm{wall}})\) is removed from the local pressure and drives the wall bank instead.
+When a compliant skin backs onto a wall, split the excitation by the point-mobility share \(Z_{\mathrm{skin}}/(Z_{\mathrm{skin}}+Z_{\mathrm{wall}})\) before synthesis. The wall receives that fraction of the drive energy and the skin receives the remainder. Reference and spatial readouts share this partition. A split wooden stock divides crack energy equally between bulk bending and the fibre cascade in the absence of measured partition data. Fragment contacts send the direct transmission fraction to air once and split the remaining work between fragment and fixture.
 
 A released strip radiates bending modes
 
@@ -602,7 +605,7 @@ The continuous avalanche drive divides measured work between micro-snaps and an 
 0.9+0.316^2=0.999856\le1,
 \]
 
-leaving **0.000144** relative work headroom before \(\eta_{\mathrm{sheet}}\). Thus continuous radiated energy is bounded by \(0.999856\,\eta_{\mathrm{sheet}}W_c\), where \(W_c=\sum_nP[n]/f_s\). Discrete fracture energies are summed in joules at each sample before forming the square-root macro drive; splitting coincident events leaves that drive unchanged. Macro radiated energy is bounded by \(\eta_{\mathrm{sheet}}\sum_jE_j\), and continuous plus discrete radiated energy remains bounded by \(\eta_{\mathrm{sheet}}(W_c+\sum_jE_j)\).
+where the coefficients describe the input variance. Discrete fracture energies are summed at each sample before forming the square-root macro drive. Splitting coincident records of the same packet leaves that drive unchanged. Measure the energy of the resulting pressure independently because the finite realization can include cross terms between snaps, bed and discrete fractures.
 
 ## Contact geometry inference
 
@@ -639,6 +642,8 @@ t_{\mathrm{transit}}=\frac{2\sqrt{Lh}}{c_0},\qquad
 t_{\mathrm{grain}}=\frac{2r}{c_g},\qquad
 f_{\mathrm{corner}}=\frac{1}{t_{\mathrm{transit}}+t_{\mathrm{grain}}+2\tau_c}.
 \]
+
+The receiver drive partitions energy across modal weights before applying each mode's finite damped-sine response. A common forcing can produce coherent cross terms among modes. The band filter uses its response to unit white excitation to set a fixed input coefficient. Neither coefficient depends on a rendered pressure trace.
 
 The receiver's Kirchhoff plate frequency is \(f_p=\pi c_f/(2L^2)\). Modes are selected below \(0.45f_s\) and above \(1.5/t_{\mathrm{transit}}\), then reduced to four representative frequencies.
 

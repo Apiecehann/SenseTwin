@@ -69,15 +69,13 @@ def project_source(strength, obs, *names, event=None):
     )
 
 
-def statistical_power_sum(tracks):
-    """Add independent track powers, retaining the dominant track's sign."""
-    values = np.asarray(tuple(tracks), dtype=np.float64)
-    if values.ndim != 2 or not len(values):
-        return np.zeros(0, dtype=np.float64)
-    dominant = np.argmax(np.abs(values), axis=0)
-    sign = np.take_along_axis(
-        np.sign(values), dominant[np.newaxis, :], axis=0)[0]
-    return sign * np.sqrt(np.sum(values ** 2, axis=0))
+def signed_pressure(tracks):
+    """Superpose simultaneous pressure without changing phase or gain."""
+    iterator = iter(tracks)
+    result = np.array(next(iterator, ()), dtype=np.float64, copy=True)
+    for track in iterator:
+        result += track
+    return result
 
 
 def _driven_channels(source, bank, sr):
@@ -127,63 +125,74 @@ def _read_modal(bank, channels, n):
     return np.sum(channels * gain, axis=0)
 
 
-def band_filter(signal, band, sr, order=3):
-    """Causal bandpass with unit energy for a unit-variance white source."""
-    lo, hi = float(band[0]), float(band[1])
-    if not (0.0 < lo < hi < 0.5 * sr):
-        raise ValueError(f"Invalid bandpass edges {band!r} for sample rate {sr}")
-    sos = butter(order, (lo, hi), btype="bandpass", fs=sr, output="sos")
-    # Integrate impulse response until pole-based residual tail energy < 1e-10
-    # so narrowband filters never truncate early and blow up normalization.
+def _filter_duration(sos, sr, lo):
+    # Integrate until the slowest pole's energy falls below 1e-10.
     _, poles, _ = sos2zpk(sos)
-    r_max = float(np.max(np.abs(poles))) if len(poles) else 0.0
-    chunk = max(256, min(4096, int(math.ceil(12.0 * sr / lo))))
-    n_pole = int(math.ceil(math.log(1.0e10) / max(-2.0 * math.log(min(r_max, 1.0 - 1.0e-12)), 1.0e-12))) if r_max > 0.0 else chunk
-    max_samples = min(max(chunk, n_pole), int(60 * sr))
-    zi = np.zeros((sos.shape[0], 2), dtype=np.float64)
-    cum_e = 0.0
-    done = 0
-    first_chunk = True
-    while done < max_samples:
-        step = min(chunk, max_samples - done)
-        buf = np.zeros(step, dtype=np.float64)
-        if first_chunk:
-            buf[0] = 1.0
-            first_chunk = False
-        h, zi = sosfilt(sos, buf, zi=zi)
-        chunk_e = float(np.dot(h, h))
-        cum_e += chunk_e
-        done += step
-        if cum_e > 0.0 and chunk_e <= 1.0e-10 * cum_e and done >= max(64, int(math.ceil(12.0 * sr / lo))):
-            break
-    norm = math.sqrt(cum_e) if cum_e > 0.0 else 1.0
-    return sosfilt(sos, signal) / norm
+    radius = np.clip(np.max(abs(poles)), 1.e-12, 1 - 1.e-12)
+    length = math.ceil(math.log(1.e-10) / (2 * math.log(radius)))
+    chunk = max(256, min(4096, math.ceil(12 * sr / lo)))
+    return min(max(chunk, length), int(60 * sr)), chunk
+
+
+def _filter_variance(sos, sr, lo):
+    duration, chunk = _filter_duration(sos, sr, lo)
+    state = np.zeros((sos.shape[0], 2))
+    energy = 0.
+    for start in range(0, duration, chunk):
+        impulse = np.zeros(min(chunk, duration - start))
+        impulse[0] = float(start == 0)
+        response, state = sosfilt(sos, impulse, zi=state)
+        energy += float(response @ response)
+    return energy
+
+
+def band_filter(signal, band, sr, order=3):
+    """Calibrate the drive against white noise before filtering."""
+    lo, hi = map(float, band)
+    if not 0. < lo < hi < .5 * sr:
+        raise ValueError(f"Invalid bandpass edges {band!r} for rate {sr}")
+    sos = butter(order, (lo, hi), btype="bandpass", fs=sr, output="sos")
+    variance = _filter_variance(sos, sr, lo)
+    return sosfilt(sos, np.asarray(signal) / math.sqrt(variance))
+
+
+def finite_sum(exponent, samples):
+    """Sum a geometric train from sample zero through samples - 1."""
+    return np.expm1(samples * exponent) / np.expm1(exponent)
+
+
+def _mode_response(omega, rate, time):
+    # Sum the finite geometric series for exp(-rate*n) sin²(omega*n).
+    n = len(time)
+    dc = finite_sum(-rate, n)
+    pole = -rate + 2j * omega
+    term = finite_sum(pole, n)
+    power = (dc - term.real) / 2
+    valid = power > 0
+    gain = np.ones_like(power)
+    gain[valid] = 1 / np.sqrt(power[valid])
+    modes = gain * np.sin(omega * time) * np.exp(-rate * time / 2)
+    modes[~valid[:, 0], :] = 0.
+    modes[~valid[:, 0], 0] = 1.
+    return modes
+
 
 def modal_kernel(freq, rt, weights, sr):
-    """Unit-energy modal impulse response safe against empty bands and sub-sample decay."""
-    f = np.asarray(freq, dtype=np.float64).ravel()
-    r = np.asarray(rt, dtype=np.float64).ravel()
-    w = np.asarray(weights, dtype=np.float64).ravel()
-    valid = np.isfinite(f) & np.isfinite(r) & np.isfinite(w) & (f > 0.0) & (f < 0.5 * sr) & (r > 0.0) & (w > 0.0)
+    """Partition a unit drive before coherent modal superposition."""
+    f = np.asarray(freq, dtype=float).ravel()
+    r = np.asarray(rt, dtype=float).ravel()
+    w = np.asarray(weights, dtype=float).ravel()
+    valid = (np.isfinite(f) & np.isfinite(r) & np.isfinite(w)
+             & (f > 0.) & (f < .5 * sr) & (r > 0.) & (w > 0.))
     if not np.any(valid):
-        return np.array([1.0], dtype=np.float64)
+        return np.array([1.])
     f, r, w = f[valid], r[valid], w[valid]
-    n_t = max(2, int(math.ceil(sr * float(np.max(r)))))
-    t = np.arange(n_t, dtype=np.float64) / sr
-    modes = np.sin(2.0 * np.pi * np.outer(f, t)) * np.exp(-math.log(1000.0) * t / r[:, None])
-    norms = np.linalg.norm(modes, axis=1)
-    # Guard sub-sample decay where sin(0)=0 and t[1] has already decayed to zero.
-    for i, nm in enumerate(norms):
-        if nm <= 1.0e-30 or not math.isfinite(nm):
-            modes[i] = 0.0
-            modes[i, 0] = 1.0
-            norms[i] = 1.0
-    modes /= norms[:, None]
-    kernel = w @ modes
-    k_norm = float(np.linalg.norm(kernel))
-    if k_norm <= 1.0e-30 or not math.isfinite(k_norm):
-        return np.array([1.0], dtype=np.float64)
-    return kernel / k_norm
+    time = np.arange(max(2, math.ceil(sr * float(np.max(r)))))
+    omega = 2 * math.pi * f[:, None] / sr
+    rate = 2 * math.log(1000.) / (r[:, None] * sr)
+    inputs = w / math.sqrt(w @ w)
+    return inputs @ _mode_response(omega, rate, time)
+
 
 def modal_overlap_factor(bank):
     """Normalize the summed variance of junction-driven damped modes."""

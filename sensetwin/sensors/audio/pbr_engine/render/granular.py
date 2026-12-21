@@ -7,19 +7,15 @@ from ..core.constants import AIR_IMPEDANCE, SR
 from typing import Any
 from ..core.observation import CausalSceneObservation
 from .kernels.tracks import grain_impacts
+from .pressure_budget import radiated_energy, source_report
 from .kernels.phases import event_phases
 from .kernels.modes import (
     current_listener, listener_anchor, project_source,
-    statistical_power_sum,
+    signed_pressure,
 )
 from .kernels.grain_render import render_grains
 from dataclasses import replace
 from ..material.si.catalog import resolve_si_material
-
-
-def _statistical_power_sum(tracks):
-    """Combine independently owned phase-free tracks without cancellation."""
-    return statistical_power_sum(tracks)
 
 
 def _plunge_events(obs):
@@ -51,8 +47,8 @@ class GranularMixin:
             obs, "grain_contacts", "specimen", "support", "liquid", "vessel")
         if (obs.granular_submode == "water_plunge"
                 and "grain_contacts" not in obs.scene_bodies):
-            return self._render_water_plunge(obs)
-        return self._render_granular_bed(obs)
+            return source_report(obs, *self._render_water_plunge(obs))
+        return source_report(obs, *self._render_granular_bed(obs))
 
     def _render_water_plunge(self, obs):
         n = obs.n_samples
@@ -79,7 +75,7 @@ class GranularMixin:
             slap = project_source(
                 slap, obs, "liquid", "vessel",
                 event=_first_position(wet))
-        pressure = _statistical_power_sum((fluid, dry_track, slap))
+        pressure = signed_pressure((fluid, dry_track, slap))
         return pressure.astype(np.float32), {
             "mechanism": "granular_water_plunge",
             "dry_cup_grains": len(dry),
@@ -116,23 +112,24 @@ class GranularMixin:
         n = obs.n_samples
         bed, grains, grain_meta = render_grains(obs, SR, 1.0)
         setdown, setdown_count = self._setdown_track(obs, n)
-        grain_energy = float(np.sum(grains ** 2)) / float(SR)
-        bed_energy = float(np.sum(bed ** 2)) / float(SR)
-        # The bed, impact stream and container process have no shared phase.
-        if current_listener() is not None:
+        if current_listener() is None:
+            grain_meta = {
+                **grain_meta,
+                "grain_track_energy": radiated_energy(grains),
+                "bed_track_energy": radiated_energy(bed),
+            }
+        else:
             bed = project_source(bed, obs, "grain_contacts", "support")
             grains = project_source(
                 grains, obs, "grain_contacts", "support",
                 event=next((ev for ev in obs.events
                             if ev.event_role == "grain"
                             and ev.position_m is not None), None))
-        pressure = _statistical_power_sum((bed, grains, setdown))
+        pressure = signed_pressure((bed, grains, setdown))
         return pressure.astype(np.float32), {
             "mechanism": f"granular_{obs.granular_submode}",
             **grain_meta,
             "setdown_impacts": setdown_count,
-            "grain_track_energy": grain_energy,
-            "bed_track_energy": bed_energy,
         }
 
     def _setdown_track(self, obs, n):

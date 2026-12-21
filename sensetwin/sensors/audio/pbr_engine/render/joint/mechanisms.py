@@ -5,10 +5,7 @@ import numpy as np
 from ...core.constants import RHO_AIR, SR
 from ...evidence.vessels import bearing_radius
 from ..kernels.soft import compliant_rubbing
-from ..kernels.modes import (
-    current_listener, project_source,
-    statistical_power_sum,
-)
+from ..kernels.modes import project_source
 from ..kernels.patches import joint_panel_pressure, patch_excitation
 from scipy.signal import lfilter
 from ...evidence.materials import material_name
@@ -53,11 +50,8 @@ def _has_loaded_joint(state):
 
 
 def _add_joint_statistical(state, track):
-    """Keep independently owned diffuse joint processes as power tracks."""
-    if current_listener() is None:
-        state.y += track
-    else:
-        state.statistical.append(track)
+    """Add projected pressure with its realized polarity."""
+    state.y += track
 
 
 def _render_spring_latch(self, state):
@@ -186,8 +180,6 @@ def _update_joint_mass(self, state):
 
 def _stage_joint_finalize(self, state):
     """Finish the joint render."""
-    if current_listener() is not None and state.statistical:
-        state.y = statistical_power_sum((state.y, *state.statistical))
     impacts = self._render_modal_impacts(state.bank,state.events,state.n,state.mass,state.moving,state.wall)
     if state.sub == "ratchet_pawl" and state.obs.specimen_dims_m:
         # Hertz strain energy divides in proportion to contact compliance.

@@ -114,6 +114,7 @@ class Mixer:
                          for i in range(len(calibration.paths))]
         self.stop = 0
         self.events = []
+        self.radiation = []
 
     def admit(self, point, measured):
         require(self.stop < point.end_sample <= self.stop + WIDTH,
@@ -136,6 +137,7 @@ class Mixer:
         for channel in self.channels:
             block, events = channel.render(self.stop)
             self.events.extend(events)
+            self.radiation.append(channel.source.audit)
             pressure[:, 0] += block
         require(np.isfinite(pressure).all(), "invalid receiver pressure")
         return pressure

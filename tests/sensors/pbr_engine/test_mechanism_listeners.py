@@ -287,7 +287,6 @@ def test_soft_rubbing_projects_diffuse_and_reads_modal_once(monkeypatch):
 
     monkeypatch.setattr(soft, "project_source", project)
     monkeypatch.setattr(soft, "driven_modes", modal)
-    monkeypatch.setattr(soft, "current_listener", lambda: object())
     output = soft.compliant_rubbing(
         obs, material("fabric"), obs.power_w_48k, SR, obs.seed,
         _bank(), material("hardwood"))

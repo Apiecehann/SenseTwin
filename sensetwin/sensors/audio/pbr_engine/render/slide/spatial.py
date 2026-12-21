@@ -11,7 +11,7 @@ from ...core.constants import C_AIR, SR
 from ...evidence.selectors import contact_pair_names
 from ..kernels.modes import (
     current_listener, listener_anchor, modal_overlap_factor, project_source,
-    statistical_power_sum, traction_modes,
+    signed_pressure, traction_modes,
 )
 from ..kernels.patches import patch_traction, spatial_renewal
 
@@ -238,7 +238,7 @@ def spatial_slide(mix, obs, plan, speed, power, travel, seed):
     if current_listener() is None:
         pressure = texture + modal + pulse
     else:
-        pressure = statistical_power_sum((
+        pressure = signed_pressure((
             project_source(texture, obs, "specimen", "support"),
             modal,
             project_source(pulse, obs, "specimen", "support"),

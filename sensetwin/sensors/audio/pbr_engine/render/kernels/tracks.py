@@ -13,7 +13,8 @@ from .fluid import liquid_entry
 from .grain_impact import grain_impacts
 from .grains import _bed_compression, _bed_scatter, grain_response
 from .soft import _pulse_train
-from .statistical import component_key, statistical_sum
+from .statistical import component_key, component_phase
+from .modes import signed_pressure
 
 
 def _grain_surfaces(obs, props, grain, wall, cup, tool):
@@ -131,10 +132,11 @@ def _surface_impacts(obs, strikes, surfaces, grain, sr, mic_gain):
     if not groups:
         return np.zeros(obs.n_samples)
     tracks = (
-        _surface_component(obs, roles, grain, sr, mic_gain)
-        for roles in groups.values()
+        component_phase(obs.seed, key)
+        * _surface_component(obs, roles, grain, sr, mic_gain)
+        for key, roles in groups.items()
     )
-    return statistical_sum(tracks)
+    return signed_pressure(tracks)
 
 
 def _cavity_bands(strikes, grain, liquid, radius):
@@ -183,10 +185,11 @@ def _water_slap_impacts(obs, strikes, grain, radius, sr, mic_gain):
     if not groups:
         return np.zeros(obs.n_samples)
     tracks = (
-        _water_component(obs, bands, grain, liquid, capillary, sr, mic_gain)
-        for bands in groups.values()
+        component_phase(obs.seed, key) * _water_component(
+            obs, bands, grain, liquid, capillary, sr, mic_gain)
+        for key, bands in groups.items()
     )
-    return statistical_sum(tracks)
+    return signed_pressure(tracks)
 
 
 def _grain_meta(strikes, surfaces):
@@ -231,6 +234,6 @@ def _resolved_grain_tracks(obs, props, sr, mic_gain):
     strikes = _strike_roles(obs)
     impact_tracks = _impact_tracks(
         obs, props, strikes, surfaces, grain, wall, cup, sr, mic_gain)
-    impacts = statistical_sum(impact_tracks)
+    impacts = signed_pressure(impact_tracks)
     bed = _bed_tracks(obs, props, grain, wall, cup, tool, sr, mic_gain)
     return bed, impacts, _grain_meta(strikes, surfaces)

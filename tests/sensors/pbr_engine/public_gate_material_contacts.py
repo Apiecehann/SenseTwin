@@ -14,7 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
-    _radiated_energy,
+    radiated_energy,
 )
 from sensetwin.sensors.audio.pbr_engine.si_materials import (
     resolve_si_material,
@@ -64,7 +64,7 @@ def _input_work(obs):
 
 def assert_work_bounded(audio, obs):
     assert np.all(np.isfinite(audio))
-    assert _radiated_energy(audio) <= _input_work(obs)*(1. + 1.e-12)
+    assert radiated_energy(audio) <= _input_work(obs)*(1. + 1.e-12)
 
 
 def _silent_after_work(y, gate):

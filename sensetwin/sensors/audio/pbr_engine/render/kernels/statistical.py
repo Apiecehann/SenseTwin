@@ -1,9 +1,12 @@
-"""Shared-event identity and phase-free statistical track combination."""
-from __future__ import annotations
+"""Physical event identity for grouping coherent sources."""
 
-import numpy as np
 
-from .modes import statistical_power_sum
+from random import Random
+
+
+def component_phase(seed, key):
+    """A deterministic sign that cannot shift with later packet counts."""
+    return Random(f"{seed}:{key!r}").choice((-1., 1.))
 
 
 def component_key(event, fallback):
@@ -12,8 +15,3 @@ def component_key(event, fallback):
     if shared is not None:
         return "shared", shared
     return "independent", fallback
-
-
-def statistical_sum(tracks) -> np.ndarray:
-    """Add independent track powers while retaining a deterministic sign."""
-    return statistical_power_sum(tracks)

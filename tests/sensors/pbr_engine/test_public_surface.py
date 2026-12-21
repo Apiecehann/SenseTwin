@@ -88,7 +88,7 @@ def test_renderer_keeps_mechanism_entry_points():
         "_render_joint_lugre_and_seal",
         "_render_fluid_basin_stir",
         "_render_granular_flow",
-        "_budget_pressure",
+        "_finalize_pressure",
         "_porous_breath",
         "_call_lugre_c",
         "_call_fluid_c",

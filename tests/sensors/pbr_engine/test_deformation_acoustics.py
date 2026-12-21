@@ -8,14 +8,16 @@ from scipy.signal import welch
 from scipy.stats import kurtosis
 
 from sensetwin.sensors.audio.pbr_engine.deformation_evidence import cutting_contact, surface_properties
-from sensetwin.sensors.audio.pbr_engine.distributed_contact import limit_deformation_work, sheet_gauge
+from sensetwin.sensors.audio.pbr_engine.distributed_contact import sheet_gauge
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation,
     DiscreteStrikeEvent,
 )
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
-from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
+from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
+    PressureBudgetMixin,
+)
 from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material
 from physical_fixtures import renderer
 
@@ -278,12 +280,14 @@ def test_free_fold_ignores_fixture_damping(renderer):
     np.testing.assert_array_equal(first, fixed)
 
 
-def test_deformation_work_stays_within_budget():
+def test_deformation_work_is_an_independent_observation():
     obs = observation("paper_tear", "paper")
     y = np.ones(SR, dtype=np.float32)
     obs.power_w_48k[:1000] = 0.
-    out = limit_deformation_work(y, obs, SR, GLOBAL_MIC_GAIN)
-    assert not np.any(out[:1000])
-    energy = 4*math.pi*np.cumsum(out.astype(float)**2)/(
-        SR*AIR_IMPEDANCE*GLOBAL_MIC_GAIN**2)
-    assert np.max(energy-np.cumsum(obs.power_w_48k)/SR) < 1.e-12
+    out, meta = PressureBudgetMixin()._finalize_pressure(y, obs)
+    np.testing.assert_array_equal(out, y)
+    audit = meta["pressure_budget"]
+    assert audit["source_reference_energy_j"] == pytest.approx(
+        4 * math.pi / AIR_IMPEDANCE)
+    assert audit["credited_work_j"] == pytest.approx(
+        obs.power_w_48k.sum() / SR)

@@ -32,36 +32,20 @@ def pressure_samples(pressure) -> np.ndarray:
     return samples
 
 
+def source_report(obs, pressure, metadata):
+    """Measure the reference sum once before spatial listener processing."""
+    samples = pressure_samples(pressure)
+    if active_listener.get() is not None:
+        return samples, metadata
+    return samples, {**metadata, **_budget_metadata(obs, samples)}
+
+
 class PressureBudgetMixin:
     """Finalize linear pressure and retain contact-credit diagnostics."""
 
     @staticmethod
-    def _budget_pressure(pressure, credit):
-        """Limit cumulative squared pressure to credited work per sample."""
-        pressure, credit = _budget_arrays(pressure, credit)
-        if active_listener.get() is not None:
-            return PressureBudgetMixin._budget_pressure_scaled(
-                pressure, credit)
-        return _budget_pressure_legacy(pressure, credit)
-
-    @staticmethod
-    def _budget_pressure_scaled(pressure, credit):
-        """Homogeneous fallback that avoids overflow for extreme amplitudes."""
-        scale = max(float(np.max(np.abs(pressure), initial=0.0)),
-                    float(np.sqrt(np.max(credit, initial=0.0))), 1.0)
-        active = np.flatnonzero((pressure != 0.0) | (credit != 0.0))
-        limited = np.zeros_like(pressure)
-        if not len(active):
-            return limited
-        start, stop = int(active[0]), int(active[-1]) + 1
-        values = pressure[start:stop] / scale
-        allowance = credit[start:stop] / scale / scale
-        limited[start:stop] = _limit_budget(values, allowance)
-        return limited * scale
-
-    @staticmethod
     def _contact_credit(obs):
-        """The pressure squared this microphone channel may carry."""
+        """Geometry-adjusted source credit for diagnostics only."""
         if getattr(obs, "friction_sources", ()):
             from .friction import friction_credit
             return _event_credit(obs, friction_credit(obs))
@@ -84,35 +68,6 @@ class PressureBudgetMixin:
     def _finalize_pressure(self, pressure, obs):
         samples = pressure_samples(pressure)
         return samples, _budget_metadata(obs, samples)
-
-
-def _budget_arrays(pressure, credit):
-    pressure = np.asarray(pressure, dtype=float)
-    credit = np.asarray(credit, dtype=float)
-    finite = np.all(np.isfinite(pressure)) and np.all(np.isfinite(credit))
-    if not finite:
-        raise ValueError("Pressure and credit must be finite")
-    return pressure, credit
-
-
-def _budget_pressure_legacy(pressure, credit):
-    """Retain the original vectorized limiter's floating-point order.
-
-    For nonnegative credit this is the exact-arithmetic equivalent of the
-    sequential limiter: cumulative spend is cumulative cost minus the running
-    maximum positive deficit. Subtracting nearly equal cumulative values can
-    lose tiny credit, so the listener path uses _limit_budget's stable form.
-    """
-    with np.errstate(over="ignore", invalid="ignore"):
-        cost = pressure**2
-    if not np.all(np.isfinite(cost)):
-        return PressureBudgetMixin._budget_pressure_scaled(pressure, credit)
-    deficit = np.cumsum(cost - credit)
-    excess = np.diff(
-        np.maximum.accumulate(np.maximum(deficit, 0.)), prepend=0.)
-    return np.where(
-        excess > 0, np.copysign(
-            np.sqrt(np.maximum(0., cost-excess)), pressure), pressure)
 
 
 def _event_credit(obs, credit):
@@ -149,10 +104,18 @@ def _listener_event_credit(obs, credit):
 
 def _power_channel(obs):
     """A sample-aligned non-negative power channel, zero when unstated."""
-    power = np.asarray(obs.power_w_48k, dtype=float)
+    power = _power_samples(obs.power_w_48k, obs.n_samples)
+    if getattr(obs, "mechanism_kind", "") in {
+            "granular_flow", "soft_deform_fracture", "fluid_basin_stir"}:
+        power += _power_samples(obs.aux_power_w_48k, obs.n_samples)
+    return power
+
+
+def _power_samples(values, count):
+    power = np.asarray(values, dtype=float)
     if not power.size:
-        return np.zeros(obs.n_samples)
-    if power.shape != (obs.n_samples,):
+        return np.zeros(count)
+    if power.shape != (count,):
         raise ValueError("power_w_48k must be sample-aligned")
     return np.maximum(power, 0.).copy()
 
@@ -179,7 +142,7 @@ def _budget_metadata(obs, pcm) -> dict:
     return {
         "pressure_budget": {
             "credited_work_j": _credited_work(obs),
-            "source_reference_energy_j": _radiated_energy(pcm),
+            "source_reference_energy_j": radiated_energy(pcm),
             "clipped": False,
         },
     }
@@ -189,7 +152,7 @@ def _listener_budget_metadata(obs, pcm, credit) -> dict:
     """Listener-channel energy and geometry-corrected event/power credit."""
     return {
         "pressure_budget": {
-            "listener_energy_j": _radiated_energy(pcm),
+            "listener_energy_j": radiated_energy(pcm),
             "listener_credit_work_j": float(np.sum(credit))
             / FULL_FIELD_CREDIT_SCALE,
             "clipped": False,
@@ -197,7 +160,7 @@ def _listener_budget_metadata(obs, pcm, credit) -> dict:
     }
 
 
-def _radiated_energy(pcm) -> float:
+def radiated_energy(pcm) -> float:
     """Full-space joules represented by the pressure samples."""
     pressure = pcm.astype(float)
     return float(
@@ -207,30 +170,3 @@ def _radiated_energy(pcm) -> float:
 def _require_finite(pcm) -> None:
     if not np.all(np.isfinite(pcm)):
         raise ValueError("Rendered pressure must be finite")
-
-
-def _limit_budget(values, allowance):
-    """Vectorized prefix limiting without subtracting large near-equals.
-
-    A sample is limited only when its deficit exceeds all earlier deficits.
-    At that record, spend equals cumulative credit; between records, spend is
-    that credited base plus intervening cost. This is the legacy prefix-max
-    rule, but room is formed from credited bases rather than cost - deficit.
-    """
-    if not len(values):
-        return values.copy()
-    cost = values**2
-    cost_prefix = np.concatenate(([0.], np.cumsum(cost)))
-    credit_prefix = np.concatenate(([0.], np.cumsum(allowance)))
-    deficit = cost_prefix[1:] - credit_prefix[1:]
-    peak = np.maximum.accumulate(np.maximum(deficit, 0.))
-    prior_peak = np.concatenate(([0.], peak[:-1]))
-    record = deficit > prior_peak
-    positions = np.where(record, np.arange(1, len(values) + 1), 0)
-    latest = np.maximum.accumulate(positions)
-    previous = np.concatenate(([0], latest[:-1]))
-    spent_before = credit_prefix[previous] + (
-        cost_prefix[:-1] - cost_prefix[previous])
-    room = credit_prefix[1:] - spent_before
-    magnitude = np.sqrt(np.maximum(0., np.minimum(cost, room)))
-    return np.where(record, np.copysign(magnitude, values), values)

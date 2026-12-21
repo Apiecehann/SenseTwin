@@ -26,7 +26,7 @@ from granular_fixtures import fixture, solve
 
 def render(obs):
     renderer = object.__new__(PBRPhysicalRenderer)
-    pcm, _ = renderer.render_stream_window(obs)
+    pcm, meta = renderer.render_stream_window(obs)
     budget = np.zeros(len(pcm))
     for track in (obs.power_w_48k, obs.aux_power_w_48k):
         budget += track/SR
@@ -34,7 +34,10 @@ def render(obs):
         budget[round(e.time_s*SR)] += e.energy_j
     radiated = 4*math.pi*pcm.astype(float)**2/(SR*AIR_IMPEDANCE)
     assert np.max(np.cumsum(radiated-budget)) < 1.e-10
-    assert np.isfinite(pcm).all() and GLOBAL_MIC_GAIN * max(abs(pcm)) < .90
+    assert np.isfinite(pcm).all()
+    report = meta["pressure_budget"]
+    assert not report["clipped"]
+    assert report["source_reference_energy_j"] == pytest.approx(radiated.sum())
     return pcm
 
 

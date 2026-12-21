@@ -84,7 +84,8 @@ class Particles:
         rows = [room.process(wave, self.source, pose, scene)
                 for room, pose in zip(self.rooms, self.poses)]
         keys = {("interval", x) for x in self.stream.seen - before}
-        return np.stack(rows).T, tuple(events), keys
+        evidence = (self.stream.audit, tuple(events))
+        return np.stack(rows).T, evidence, keys
 
 
 class Patch:

@@ -10,7 +10,7 @@ from ...physics.body import compile_body_resonator
 from ...evidence.selectors import contact_pair_names
 from ..kernels.patches import joint_panel_pressure
 from ..kernels.modes import (
-    current_listener, project_source, statistical_power_sum,
+    project_source, signed_pressure,
 )
 from ...evidence.materials import material_name
 from dataclasses import replace
@@ -24,34 +24,45 @@ def _stage_joint_setup(self, state):
     """Resolve joint submode materials and fixture bank."""
     state.n = state.obs.n_samples
     state.sub = state.obs.joint_submode
-    state.statistical = []
-    if state.sub in {"wood_drawer", "tape_measure"}:
-        tool = "strip" if state.sub == "tape_measure" else "planar"
-        guide = replace(state.obs, mechanism_kind="planar_guided_slide", slide_submode=tool)
-        if state.sub=="wood_drawer" and state.obs.specimen_dims_m and len(state.obs.slip_speed_48k)==state.n and len(state.obs.load_n_48k)==state.n:
-            state.moving = resolve_si_material(state.obs.primary_material)
-            power = state.obs.contact_mu*state.obs.load_n_48k*np.abs(state.obs.slip_speed_48k)
-            panel_fraction = state.obs.contact_mu**2/(1+state.obs.contact_mu**2)
-            if len(state.obs.power_w_48k)==state.n:
-                power = np.minimum(power, np.maximum(state.obs.power_w_48k, 0.))
-            rail_work = (1-panel_fraction)*power
-            guide = replace(guide, power_w_48k=rail_work)
-            signal, meta = self._render_principled_rigid_contact(guide)
-            power *= panel_fraction
-            panel = joint_panel_pressure(
-                state.obs, state.moving,
-                resolve_si_material(state.obs.secondary_material), power, SR)
-            panel = project_source(
-                panel, state.obs, "specimen", "support")
-            if current_listener() is None:
-                combined = signal.astype(np.float64) + panel
-            else:
-                combined = statistical_power_sum((signal, panel))
-            signal = pressure_samples(combined)
-        else:
-            signal, meta = self._render_principled_rigid_contact(guide)
-        meta["mechanism"] = "joint_" + state.sub
-        raise StageFinished((np.asarray(signal, dtype=np.float32), meta))
+    if state.sub not in {"wood_drawer", "tape_measure"}:
+        return
+    guide = _slide_guide(state)
+    if _has_panel(state):
+        signal, meta = _drawer_pressure(self, state, guide)
+    else:
+        signal, meta = self._render_principled_rigid_contact(guide)
+    meta["mechanism"] = "joint_" + state.sub
+    raise StageFinished((np.asarray(signal, dtype=np.float32), meta))
+
+
+def _slide_guide(state):
+    tool = "strip" if state.sub == "tape_measure" else "planar"
+    return replace(
+        state.obs, mechanism_kind="planar_guided_slide", slide_submode=tool)
+
+
+def _has_panel(state):
+    obs = state.obs
+    return all((state.sub == "wood_drawer", obs.specimen_dims_m,
+                len(obs.slip_speed_48k) == state.n,
+                len(obs.load_n_48k) == state.n))
+
+
+def _drawer_pressure(self, state, guide):
+    obs = state.obs
+    state.moving = resolve_si_material(obs.primary_material)
+    power = obs.contact_mu * obs.load_n_48k * np.abs(obs.slip_speed_48k)
+    panel_fraction = obs.contact_mu**2 / (1 + obs.contact_mu**2)
+    if len(obs.power_w_48k) == state.n:
+        power = np.minimum(power, np.maximum(obs.power_w_48k, 0.))
+    rail_work = (1 - panel_fraction) * power
+    guide = replace(guide, power_w_48k=rail_work)
+    signal, meta = self._render_principled_rigid_contact(guide)
+    panel = joint_panel_pressure(
+        obs, state.moving, resolve_si_material(obs.secondary_material),
+        power * panel_fraction, SR)
+    panel = project_source(panel, obs, "specimen", "support")
+    return pressure_samples(signed_pressure((signal, panel))), meta
 
 
 def _stage_joint_beams(self, state):

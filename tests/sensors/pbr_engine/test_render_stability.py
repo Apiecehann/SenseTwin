@@ -474,18 +474,26 @@ def test_seam_panels_use_their_own_friction(renderer):
     assert float(np.sqrt(np.mean(y_0_35[n // 2 + 1200 :] ** 2))) > 1.0e-3
 
 
-def test_hot_glass_grain_packet_respects_delivery_ceiling(renderer):
+def test_hot_glass_grain_packet_is_linear_above_full_scale(renderer):
     obs_hot = CausalSceneObservation(
         "granular_flow", 0.15, 7200, 5, granular_submode="shake_pour",
         primary_material="glass", secondary_material="hardwood",
         support_dims_m=(0.12, 0.108, 0.001),
         events=[DiscreteStrikeEvent(0.02, 0.2, 2.0, event_role="grain")],
     )
-    y_hot, _ = renderer.render_stream_window(obs_hot)
+    y_hot, meta = renderer.render_stream_window(obs_hot)
+    quiet = replace(obs_hot.events[0], energy_j=.05)
+    y_low, _ = renderer.render_stream_window(replace(obs_hot, events=[quiet]))
     peak = max(float(np.max(np.abs(y_hot))),
                float(np.max(np.abs(resample_poly(y_hot, 1, 2)))))
     assert np.isfinite(y_hot).all()
-    assert GLOBAL_MIC_GAIN * peak <= 1.0 + 1.0e-6
+    assert GLOBAL_MIC_GAIN * peak > 1.
+    np.testing.assert_allclose(y_hot, 2 * y_low, rtol=1.e-6)
+    radiated = 4 * math.pi * np.sum(y_hot.astype(float)**2)
+    energy = radiated / (SR * AIR_IMPEDANCE)
+    assert 0 < energy < obs_hot.events[0].energy_j
+    assert meta["pressure_budget"]["source_reference_energy_j"] == (
+        pytest.approx(energy))
 
 
 def test_late_withdrawal_preserves_earlier_film_drain():

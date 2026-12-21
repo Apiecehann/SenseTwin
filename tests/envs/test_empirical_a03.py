@@ -58,6 +58,11 @@ def test_empirical_replay():
     replay = replay_fill(payload, digest, WIDTH, model.reference)
     actual, = replay
     np.testing.assert_array_equal(actual, blocks[0].pressure_pa)
+    report, = drive.mixer.radiation
+    assert report.radiated_j > 0
+    gain = model.paths[0].taps[-1]
+    assert report.radiated_j >= np.sum(actual**2) * (
+        4 * np.pi / (SR * AIR_IMPEDANCE * gain**2))
     delay = len(model.paths[0].taps) - 1
     assert np.flatnonzero(actual)[0] == WIDTH // 2 + delay
 
@@ -78,21 +83,25 @@ def _overlap(width, stream=TinStream):
     groups = {120: [Impact("a", bead), Impact("b", bead)],
               125: [Impact("c", replace(sand, work_j=2e-6))]}
     first, events = source.render(width, groups)
+    start = source.audit
     tail, more = source.render(SR - width, {})
+    measured = start.radiated_j + source.audit.radiated_j
+    assert source.audit.nominal_j == 0
     assert not more
-    return np.r_[first, tail], events
+    return np.r_[first, tail], events, measured
 
 
 @pytest.mark.parametrize("stream", [TinStream, SandStream, ShearStream])
-def test_overlap_budget_and_decay(stream):
-    x, events = _overlap(WIDTH, stream)
+def test_overlap_radiation_and_decay(stream):
+    x, events, measured = _overlap(WIDTH, stream)
     assert {e.process for e in events} == {"bead", "grain"}
     assert not np.any(x[:120])
     assert np.any(x[WIDTH:2 * WIDTH])
     assert not np.any(x[SR // 2:])
     energy = (x @ x) * 4 * np.pi / (SR * AIR_IMPEDANCE)
-    budget = sum(e.radiated_j for e in events)
-    assert energy == pytest.approx(budget, rel=1e-12, abs=0)
+    nominal = sum(e.nominal_j for e in events)
+    assert energy == pytest.approx(measured, rel=1e-12, abs=0)
+    assert energy != pytest.approx(nominal, rel=1e-6, abs=0)
     np.testing.assert_array_equal(_overlap(126, stream)[0], x)
     power = abs(np.fft.rfft(x)) ** 2
     assert power[4000:].sum() < .04 * power.sum()
@@ -160,3 +169,15 @@ def test_exclusions_preserve_later_strikes():
     assert not x[:SR // 2].any()
     assert original[:SR // 2].any()
     np.testing.assert_array_equal(x[SR // 2:], original[SR // 2:])
+
+
+def test_tin_strike_gain_ignores_ringing_tail():
+    model = factory(None)
+    args = model.references, model.target, 31, TIN
+    _, bead = map(_drive, extract(summary()))
+    pair = {0: [Impact("a", bead)], 5: [Impact("b", bead)]}
+    both, _ = TinStream(*args).render(SR, pair)
+    first, _ = TinStream(*args).render(SR, {0: pair[0]})
+    skipped = {0: [Impact("a", bead, True)], 5: pair[5]}
+    second, _ = DiagnosticStream(*args).render(SR, skipped)
+    np.testing.assert_array_equal(both, first + second)

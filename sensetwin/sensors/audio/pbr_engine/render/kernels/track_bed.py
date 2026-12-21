@@ -9,8 +9,7 @@ from ...core.constants import AIR_IMPEDANCE
 from ...material.si.catalog import resolve_si_material
 from ...physics.modal.plate import plate_work_fraction
 from .grains import grain_response
-from .modes import band_filter
-from .statistical import statistical_sum
+from .modes import band_filter, signed_pressure
 
 def _upstream_panel(obs, props):
     part = "funnel" if obs.granular_submode == "fine_funnel" else "cup"
@@ -134,4 +133,4 @@ def _bed_tracks(obs, props, grain, wall, cup, tool, sr, mic_gain):
     active = [track for track in tracks if track is not None]
     if not active:
         return np.zeros(obs.n_samples)
-    return statistical_sum(active)
+    return signed_pressure(active)

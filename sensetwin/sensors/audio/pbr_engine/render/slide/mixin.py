@@ -9,7 +9,7 @@ from ..kernels.patches import asperity_excitation
 from scipy.signal import lfilter, sosfilt
 from ..kernels.modes import (
     current_listener, listener_anchor, project_source,
-    statistical_power_sum, traction_modes,
+    signed_pressure, traction_modes,
 )
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material
@@ -103,7 +103,7 @@ def _mix_slide(obs, plan, tex, drive, body):
     if current_listener() is None:
         return scale * (diffuse * tex * drive + modal * body)
     texture = scale * diffuse * tex * drive
-    return statistical_power_sum((
+    return signed_pressure((
         project_source(texture, obs, "specimen", "support"),
         scale * modal * body,
     ))

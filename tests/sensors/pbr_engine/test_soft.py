@@ -59,4 +59,45 @@ def test_soft_finalize_does_not_apply_a_second_pressure_limiter():
         power_w_48k=np.zeros(len(source)))
     pcm, meta = _Renderer()._render_soft_deform_fracture(obs)
     np.testing.assert_array_equal(pcm, source)
-    assert meta is metadata
+    assert meta["mechanism"] == metadata["mechanism"]
+    report = meta["pressure_budget"]
+    assert report["credited_work_j"] == 0.
+    assert report["source_reference_energy_j"] > 0.
+
+
+def test_bulk_and_fibres_share_crack_work(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.core.observation import (
+        DiscreteStrikeEvent,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render import soft
+
+    work = []
+
+    def release(events, *args, **kwargs):
+        work.append(sum(e.energy_j for e in events))
+        return np.zeros(480)
+
+    monkeypatch.setattr(soft, "flexural_release", release)
+    obs = CausalSceneObservation(
+        "soft_deform_fracture", .01, 480, 11, contact_mu=.35,
+        soft_submode="wood_cleave", primary_material="hardwood",
+        events=[DiscreteStrikeEvent(0., .02)])
+    _, report = SoftMixin()._render_soft_deform_fracture(obs)
+    assert work == pytest.approx([.01, .01])
+    assert report["pressure_budget"]["credited_work_j"] == pytest.approx(.02)
+
+
+def test_compliant_skin_shares_one_excitation(monkeypatch):
+    from sensetwin.sensors.audio.pbr_engine.render.kernels import soft
+
+    obs = CausalSceneObservation(
+        "soft_deform_fracture", .01, 480, 11, contact_mu=.35,
+        soft_submode="porcelain_crush",
+        power_w_48k=np.ones(480))
+    material = resolve_si_material("porcelain")
+    monkeypatch.setattr(soft, "_excitation", lambda *a: np.ones(480))
+    monkeypatch.setattr(soft, "_skin", lambda o, m, d, x, sr: x**2)
+    monkeypatch.setattr(soft, "driven_modes", lambda x, b, sr: sr * x**2)
+    result = soft.compliant_rubbing(
+        obs, material, obs.power_w_48k, SR, obs.seed, object(), material)
+    np.testing.assert_allclose(result, obs.power_w_48k)

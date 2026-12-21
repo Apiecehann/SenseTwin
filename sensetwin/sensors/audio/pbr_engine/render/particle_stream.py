@@ -6,8 +6,10 @@ from math import fsum, pi, sqrt
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
+from .kernels.modes import finite_sum
 from .particle_calibration import fit, independent
 from .particle_sources import require
+from .pressure_budget import radiated_energy
 
 
 @dataclass(frozen=True)
@@ -15,7 +17,21 @@ class Event:
     sample: int
     process: str
     hz: float
+    nominal_j: float
+
+
+@dataclass(frozen=True)
+class Radiation:
+    """One-metre emission over one block, including earlier tails."""
+
+    start: int
+    stop: int
     radiated_j: float
+    nominal_j: float
+
+
+def pressure_scale(joules):
+    return sqrt(joules * SR * AIR_IMPEDANCE / (4 * pi))
 
 
 def _group(rows, references):
@@ -41,11 +57,16 @@ def _collect(drive, spec, pools, batches):
 
 
 def _pulse(mark, joules, rng):
-    t = np.arange(mark.samples)
-    envelope = np.exp(-t / mark.samples)
-    shape = envelope * np.cos(2 * pi * mark.hz * t / SR)
-    scale = sqrt(joules * SR * AIR_IMPEDANCE / (4 * pi))
-    return rng.choice((-1., 1.)) * scale * shape / np.linalg.norm(shape)
+    # Integrate exp(-2t/N) cos²(wt) analytically before excitation.
+    n = mark.samples
+    rate = -2. / n
+    w = 2 * pi * mark.hz / SR
+    dc = finite_sum(rate, n)
+    harmonic = finite_sum(rate + 2j * w, n).real
+    scale = pressure_scale(2 * joules / (dc + harmonic))
+    amplitude = rng.choice((-1., 1.)) * scale
+    t = np.arange(n)
+    return amplitude * np.exp(-t / n) * np.cos(w * t)
 
 
 def _events(batch, sample, rng):
@@ -89,6 +110,7 @@ class ParticleStream:
         self.cursor = 0
         self.seen = set()
         self.tails = []
+        self.audit = Radiation(0, 0, 0., 0.)
 
     def render(self, samples, groups):
         require(type(samples) is int and samples > 0, "invalid chunk")
@@ -100,6 +122,9 @@ class ParticleStream:
             for item in items:
                 self._schedule(item, sample, events)
         pressure = self._mix(samples)
+        self.audit = Radiation(
+            self.cursor, end, radiated_energy(pressure),
+            fsum(event.nominal_j for event in events))
         self.cursor = end
         self.seen.update(ids)
         return pressure, events
@@ -110,17 +135,12 @@ class ParticleStream:
             self.tails.append((sample - self.cursor, pulse))
 
     def _mix(self, samples):
-        # Accumulate power in event order, retaining the strongest sign.
-        power = np.zeros(samples)
-        dominant = np.zeros(samples)
+        pressure = np.zeros(samples)
         tails = []
         for offset, pulse in self.tails:
-            part = pulse[:samples - offset]
-            region = slice(offset, offset + len(part))
-            power[region] += part ** 2
-            old = dominant[region]
-            old[:] = np.where(np.abs(part) > np.abs(old), part, old)
-            if len(part) < len(pulse):
-                tails.append((0, pulse[len(part):]))
+            count = max(0, min(samples - offset, len(pulse)))
+            pressure[offset:offset + count] += pulse[:count]
+            if count < len(pulse):
+                tails.append((max(0, offset - samples), pulse[count:]))
         self.tails = tails
-        return np.sign(dominant) * np.sqrt(power)
+        return pressure

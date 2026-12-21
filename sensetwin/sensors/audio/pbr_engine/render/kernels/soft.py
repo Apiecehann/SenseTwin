@@ -7,128 +7,110 @@ from ...core.constants import AIR_IMPEDANCE
 from ...physics.modal.plate import plate_work_fraction
 
 from .modes import (
-    band_filter, current_listener, driven_modes, project_source,
+    band_filter, driven_modes, project_source,
 )
 from .patches import asperity_excitation, patch_excitation
 
 
-def _listener_rubbing(obs, material, power, pressure, source, sr, bank, wall):
-    """Project diffuse rubbing and retain the bank's resolved modal readout."""
-    diffuse = project_source(
-        np.where(power > 0, pressure, 0.0), obs,
-        "deforming_surface", "specimen")
-    if bank is None or wall is None:
-        return diffuse
-    skin_z = material.density_kg_m3*material.wave_speed_m_s
-    wall_z = wall.density_kg_m3*wall.wave_speed_m_s
-    share = skin_z/(skin_z+wall_z)
-    return diffuse + driven_modes(source*np.sqrt(share*power/sr), bank, sr)
+def _wall_fraction(material, wall, bank):
+    if wall is None or bank is None:
+        return 0.
+    skin_z = material.density_kg_m3 * material.wave_speed_m_s
+    wall_z = wall.density_kg_m3 * wall.wave_speed_m_s
+    return skin_z / (skin_z + wall_z)
+
+
+def _porous_corner(material, span):
+    slow = material.wave_speed_m_s * math.sqrt(1 - material.porosity_fibrous)
+    if material.category == "fabric":
+        return slow / (math.sqrt(2 * (1 + material.poisson)) * math.pi * span)
+    return slow / (2 * span)
+
+
+def _rubbing_corner(material, dims):
+    span = math.sqrt(material.surface_roughness_m * min(dims))
+    porous = material.category in {"fabric", "porous_soft"}
+    if porous and material.porosity_fibrous > .5:
+        return _porous_corner(material, span)
+    return _solid_corner(material, span, max(dims))
+
+
+def _solid_corner(material, span, length):
+    if material.category == "fabric":
+        shear = material.wave_speed_m_s / math.sqrt(2 * (1 + material.poisson))
+        return shear / (8 * length)
+    if material.category == "elastomer":
+        length = span
+    return material.wave_speed_m_s / (4 * length)
+
+
+def _speed(obs, power):
+    work_speed = power / max(obs.mass_kg * 9.81 * obs.contact_mu,
+                             np.finfo(float).eps)
+    if len(obs.slip_speed_48k) != len(power):
+        return work_speed
+    slip = np.abs(obs.slip_speed_48k)
+    if obs.soft_submode in {"open_cell_foam", "fabric_fold", "fabric_drape",
+                            "dough_roll", "yarn_creak"}:
+        return np.where(slip > 0, slip, work_speed)
+    return slip
+
+
+def _excitation(obs, speed, cell, dims, sr, seed):
+    if (obs.soft_submode == "slice_board_sweep"
+            or obs.joint_submode == "cork_bottle"):
+        span = np.clip(math.sqrt(cell * min(dims)), 50.e-6, 300.e-6)
+        return patch_excitation(speed, span, sorted(dims)[1], sr, seed)
+    return asperity_excitation(speed, cell, sr, seed)
+
+
+def _skin(obs, material, dims, drive, sr):
+    corner = np.clip(_rubbing_corner(material, dims), 30., sr / 4)
+    band = (corner / math.sqrt(2), corner * math.sqrt(2))
+    texture = band_filter(drive, band, sr)
+    loss = -math.expm1(-math.pi * material.loss_factor_eta)
+    efficiency = loss * (1 - material.porosity_fibrous) / 3
+    efficiency *= plate_work_fraction(
+        material, min(dims), obs.contact_kd or 0.)
+    pressure = texture * math.sqrt(AIR_IMPEDANCE * efficiency / (4 * math.pi))
+    return project_source(pressure, obs, "deforming_surface", "specimen")
 
 
 def compliant_rubbing(obs, material, power, sr, seed, bank=None, wall=None):
-    """Contact renewals drive damped frame and pore motion in a deforming face."""
-    if not len(power) or not np.any(power > 0):
+    """Partition one signed renewal drive before either readout."""
+    if not np.any(power > 0):
         return np.zeros(obs.n_samples)
-    volume = obs.mass_kg/material.density_kg_m3
-    dims = obs.specimen_dims_m or (volume**(1/3),)*3
-    depth = min(dims)
-    cell = material.surface_roughness_m
-    phi = material.porosity_fibrous
-    if material.category in {'fabric','porous_soft'} and phi > .5:
-        # Slow frame motion spreads from a pore mouth through a layer of
-        # finite depth. Both faces of a yarn can move, a backed foam has one.
-        span = math.sqrt(cell*depth)
-        slow = material.wave_speed_m_s*math.sqrt(1-phi)
-        if material.category == 'fabric':
-            # Transverse displacement of a woven loop of diameter span.
-            corner = slow/(math.sqrt(2*(1+material.poisson))*math.pi*span)
-        else:
-            corner = slow/(2*span)
-    elif material.category == 'fabric':
-        # Torsional wave along the outgoing and returning yarn in a loop.
-        shear_speed = material.wave_speed_m_s/math.sqrt(2*(1+material.poisson))
-        corner = shear_speed/(8*max(dims))
-    else:
-        # A local deformation wave traverses the contact patch. Its
-        # transverse extent spreads from the summit through the soft layer.
-        corner = material.wave_speed_m_s/(4*math.sqrt(depth*cell)) if material.category=="elastomer" else material.wave_speed_m_s/(4*max(dims))
-    corner = np.clip(corner, 30., sr/4)
-    force = obs.mass_kg*9.81
+    volume = obs.mass_kg / material.density_kg_m3
+    dims = obs.specimen_dims_m or (volume**(1/3),) * 3
     power = np.maximum(power, 0.)
-    work_speed = power / max(force * obs.contact_mu, np.finfo(float).eps)
-    # Tangential rubbing modes gate on slip_speed_48k; normal/volumetric deformation
-    # modes (foam compression, drape, fold, dough, yarn) stay driven by deformation work even at zero tangential slip.
-    normal_deform = obs.soft_submode in {"open_cell_foam", "fabric_fold", "fabric_drape", "dough_roll", "yarn_creak"}
-    if len(obs.slip_speed_48k) == len(power):
-        slip_abs = np.abs(obs.slip_speed_48k)
-        speed = np.where(slip_abs > 0.0, slip_abs, work_speed) if normal_deform else slip_abs
-    else:
-        speed = work_speed
-    if obs.soft_submode=="slice_board_sweep" or obs.joint_submode=="cork_bottle":
-        correlation = np.clip(math.sqrt(cell*min(dims)),50.e-6,300.e-6)
-        source = patch_excitation(speed,correlation,sorted(dims)[1],sr,seed)
-    else:
-        source = asperity_excitation(speed,cell,sr,seed)
-    # Loss broadens the local resonance. Each renewal deposits its allotted
-    # work into the causal band impulse response.
-    texture = band_filter(source*np.sqrt(power), (corner/math.sqrt(2),corner*math.sqrt(2)), sr)
-    efficiency = (1-math.exp(-math.pi*material.loss_factor_eta))*(1-phi)
-    # For disordered pore/frame motion one of three velocity components
-    # is normal to the radiating face.
-    efficiency /= 3
-    efficiency *= plate_work_fraction(material,depth,obs.contact_kd or 0.)
-    pressure = texture*math.sqrt(AIR_IMPEDANCE*efficiency/(4*math.pi))
-    if current_listener() is not None:
-        return _listener_rubbing(
-            obs, material, power, pressure, source, sr, bank, wall)
-    if bank is not None and wall is not None:
-        # Point mobility separates energy entering the compliant skin and
-        # its backing. Only the latter excites receiver bending.
-        skin_z = material.density_kg_m3*material.wave_speed_m_s
-        wall_z = wall.density_kg_m3*wall.wave_speed_m_s
-        share = skin_z/(skin_z+wall_z)
-        pressure *= math.sqrt(1-share)
-        pressure += driven_modes(source*np.sqrt(share*power/sr),bank,sr)
-    return np.where(power>0,pressure,0.)
+    source = _excitation(
+        obs, _speed(obs, power), material.surface_roughness_m, dims, sr, seed)
+    share = _wall_fraction(material, wall, bank)
+    drive = source * np.sqrt(power)
+    pressure = _skin(obs, material, dims, drive * math.sqrt(1 - share), sr)
+    if share:
+        pressure += driven_modes(drive * math.sqrt(share / sr), bank, sr)
+    return pressure
 
-def limit_deformation_work(pcm, obs, sr, mic_gain):
-    """Radiated joules cannot exceed delivered work at any sample prefix."""
-    budget = np.zeros(len(pcm))
-    for power in (obs.power_w_48k, obs.aux_power_w_48k):
-        if len(power):
-            budget += np.maximum(power, 0.)/sr
-    for ev in obs.events:
-        i = round(ev.time_s*sr)
-        if 0 <= i < len(pcm):
-            budget[i] += max(0., ev.energy_j)
-    joules_per_fs2 = 4*math.pi/(AIR_IMPEDANCE*sr*mic_gain**2)
-    demand = pcm.astype(np.float64)**2*joules_per_fs2
-    deficit = np.cumsum(demand-budget)
-    # Reflection at zero stored energy. Only the increment of a new high
-    # water mark is unpaid; energy left by earlier samples remains available.
-    reflected = np.maximum.accumulate(np.maximum(0.,deficit))
-    hit = np.diff(reflected, prepend=0.) > 0.
-    if np.any(hit):
-        balance_before = np.r_[0., (reflected-deficit)[:-1]]
-        permitted = np.sqrt((budget[hit]+balance_before[hit])/joules_per_fs2)
-        pcm = pcm.copy()
-        pcm[hit] = np.copysign(permitted*(1.-np.finfo(np.float32).eps), pcm[hit])
-    return pcm
 
 def sheet_gauge(obs, material):
-    """Identify a flat sheet, excluding grippers and the bounding box of a crumple."""
+    """Identify flat stock using the resolved sheet gauge."""
     dims = sorted(obs.specimen_dims_m or ())
-    # Office stock basis weight is 80 grams per square metre. Only use it when the active
-    # sheet has no resolved through-thickness dimension.
+    # Unresolved office stock has a basis weight of 80 g per square metre.
     nominal = .080 / material.density_kg_m3
-    gauge = dims[0] if dims and dims[0] < .025*dims[1] else nominal
+    gauge = dims[0] if _flat(dims) else nominal
     props = obs.scene_bodies.get("deforming_surface", {})
     return props.get("thickness_m", gauge*props.get("stock_scale", 1.))
+
+
+def _flat(dims):
+    return len(dims) > 1 and dims[0] < .025 * dims[1]
+
 
 def _pulse_train(events, n, sr):
     joules = np.zeros(n)
     for event in events:
         i = round(event.time_s*sr)
-        if 0 <= i < n and event.energy_j > 0:
-            joules[i] += event.energy_j
+        if 0 <= i < n:
+            joules[i] += max(0., event.energy_j)
     return np.sqrt(sr*joules)
