@@ -70,7 +70,7 @@ Absolute sample positions tolerate up to 0.1 ns of endpoint rounding from cumula
 
 ### Incremental normal evidence
 
-A completed substep owns the measured normal impulse of each participating point once. The point retains signed work through compression and restitution. An eligible point without a friction lifecycle contributes only its normal channel. An ignored interaction or replay context contributes nothing. The point identity combines the capture, absolute substep interval and original ordinal. Contact continuity follows consecutive occupied steps of the same physical interaction.
+A completed substep owns the measured normal impulse of each participating point once. The point retains signed work through compression and restitution. An eligible point without a friction lifecycle contributes only its normal channel. An ignored interaction or replay context contributes nothing. The point identity combines the capture, absolute substep interval and original ordinal. Contact continuity follows consecutive occupied steps of the same physical interaction. The interaction retains its first occupied time separately from [first compression eligibility](../../README.md#point-ownership-adapter), which is shared by all points at the opening of a substep.
 
 ```mermaid
 flowchart LR

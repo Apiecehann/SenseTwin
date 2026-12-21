@@ -12,6 +12,7 @@ class NormalIncrement:
     onset_s: float
     point: BoundPoint
     impulse_ns: float
+    unloaded_before: bool
 
     @property
     def identity(self):

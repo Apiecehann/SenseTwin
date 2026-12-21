@@ -232,7 +232,8 @@ def _mixed_entries(data, item, pair):
     data["signed_gap_m"][:2] = 1.
     for i in rng.permutation(len(data["pose0"])):
         point = replace(item.point, ordinal=int(i))
-        varied = replace(item, point=point, onset_s=-float(i % 2))
+        varied = replace(item, point=point, onset_s=-float(i % 2),
+                         unloaded_before=not i % 2)
         yield varied, (8 + i % 6) / 48000, pair
 
 

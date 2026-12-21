@@ -40,7 +40,7 @@ def still(face):
 
 
 def fresh(item):
-    return item.start_s == item.onset_s and _eligible(item)
+    return item.unloaded_before and _eligible(item)
 
 
 def smooth(data, indices):

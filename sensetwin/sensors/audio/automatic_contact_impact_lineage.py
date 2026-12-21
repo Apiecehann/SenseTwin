@@ -63,25 +63,25 @@ def _reserved(previous):
 
 def _steps(binding, history, unloaded):
     data = binding.contact_points()
-    carry, end = _opening(binding, history)
+    carry, blocked, end = _opening(binding, history)
     count = 0
     for step in binding.clock:
         _validate(step, end, count)
-        points = tuple(_measure(binding, data, step, p, carry)
+        points = tuple(_measure(binding, data, step, p, carry, blocked)
                        for p in step.points
                        if p.participates or p.ordinal in unloaded)
         unknown = _unknown(step, carry)
         completed = CompletedStep(step.start_s, step.end_s, points, unknown)
         yield completed
-        carry = _carry(completed)
+        carry, blocked = _carry(completed)
         count += len(step.points)
         end = step.end_s
 
 
 def _opening(binding, history):
     if not history:
-        return {}, binding.clock[0].start_s
-    return _carry(history[-1]), history[-1].end_s
+        return {}, set(), binding.clock[0].start_s
+    return *_carry(history[-1]), history[-1].end_s
 
 
 def _validate(step, end, count):
@@ -93,8 +93,12 @@ def _validate(step, end, count):
 
 
 def _carry(step):
+    # Resolve the entire manifold before consuming the first compression.
     known = {i.point.interaction: i.onset_s for i in step.increments}
-    return dict(step.unknown) | known
+    blocked = {i.point.interaction for i in step.increments
+               if i.impulse_ns > 0. or not i.unloaded_before}
+    unknown = dict(step.unknown)
+    return unknown | known, blocked | unknown.keys()
 
 
 def _unknown(step, carry):
@@ -105,7 +109,7 @@ def _unknown(step, carry):
                  for key in sorted(identities))
 
 
-def _measure(binding, data, step, point, carry):
+def _measure(binding, data, step, point, carry, blocked):
     index = point.ordinal
     force = data["force_on_body0_world_n"][index]
     normal = data["normal_a_to_b"][index]
@@ -114,9 +118,10 @@ def _measure(binding, data, step, point, carry):
     impulse = load * float(dt)
     if not isfinite(impulse):
         raise ValueError("invalid measured normal impulse")
+    key = point.interaction
     return NormalIncrement(
         binding.sample_index, step.start_s, step.end_s,
-        carry.get(point.interaction, step.start_s), point, impulse)
+        carry.get(key, step.start_s), point, impulse, key not in blocked)
 
 
 def _link(event, steps, reserved):

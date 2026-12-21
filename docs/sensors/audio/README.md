@@ -205,7 +205,9 @@ flowchart LR
     Step -->|Original loads| Mapping
 ```
 
-The automatic impact adapter accepts an explicit set of eligible physical interactions independent of later strike classification. It carries forward occupied interactions across captures and releases them at a gap. It emits [normal increments](pbr_engine/core/README.md#incremental-normal-evidence) from original point forces at each completed substep. Its classification check retains one preceding capture because the detector can defer confirmation by one capture. Each contributing shape pair keeps its own rise interval. Missing measurements, inconsistent impulse totals or duplicate rise claims fail before cursor publication.
+The automatic impact adapter emits [normal increments](pbr_engine/core/README.md#incremental-normal-evidence) from original point forces at each completed substep for eligible physical interactions. Unloaded proximity preserves occupancy while leaving the first compression eligible for [pulse reconstruction](pbr_engine/render/intervals.md). All points of an interaction share that first positive substep. A subsequent zero load or invalid measurement preserves the onset across captures. After an unknown interval, the adapter requires evidence of separation before allowing a new pulse.
+
+Classification is independent of reconstruction. The adapter retains one preceding capture because the detector can defer confirmation by one capture. Each contributing shape pair keeps its own rise interval. Missing measurements, inconsistent impulse totals or duplicate rise claims fail before cursor publication.
 
 ```mermaid
 flowchart LR
@@ -216,6 +218,7 @@ flowchart LR
     U & M --> N[Eligible normal observations]
     B -->|Friction owned| N
     N --> I[Completed substeps]
+    I -->|First compression after separation| P[Eligible for pulse reconstruction]
     I --> H[Current and previous references]
     D[Motion detector] --> R[Original shape rises and capture of confirmation]
     H & R --> V[Verified classification only]

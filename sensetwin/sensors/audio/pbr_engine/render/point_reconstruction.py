@@ -65,9 +65,8 @@ def _approach(data, index, speed):
 
 def _pulse(item, data, samples, axial, faces, radius):
     v, post = axial
-    fresh = item.start_s == item.onset_s
     inverse = sum(side.inverse_mass for side in faces)
-    if not all((fresh, v > 0., post < v, inverse > 0.)):
+    if not all((item.unloaded_before, v > 0., post < v, inverse > 0.)):
         return 0., 0.
     onset = _approach(data, item.point.ordinal, v)
     if onset * SR >= samples:
