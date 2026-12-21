@@ -17,7 +17,7 @@ from .statistical_friction_commit import (
     PendingArrivals, commit_pressure, emissions,
 )
 from .statistical_friction_energy import (
-    FrictionEnergyLedger, source_radiation, texture_efficiency,
+    FrictionEnergyLedger, TextureEnergy, acoustic_input, texture_efficiency,
     texture_pressure_per_sqrt_w,
 )
 from .statistical_friction_geometry import geometry_dicts, pair_geometry_audit
@@ -93,7 +93,7 @@ class StatisticalFrictionRenderer:
         geom_a, geom_b = geometry_dicts(self.objects, evidence)
         if not np.any(activity_mask(tracks)):
             self._record(
-                contact, evidence, tracks, 0.0, 0.0,
+                contact, evidence, tracks, TextureEnergy(),
                 {"self_j": 0.0, "cross_j": 0.0, "total_j": 0.0},
                 None, start, stop)
             return
@@ -105,11 +105,11 @@ class StatisticalFrictionRenderer:
         if not entry.owns(start + self._sample_origin,
                           stop + self._sample_origin):
             return
-        expected, source_j, pressure = self._fragments(
+        energy, pressure = self._fragments(
             contact, evidence, tracks, key, geom_a, geom_b, start, entry)
         listener = self._receive(contact, tracks, entry, pressure, pcm,
                                  pending)
-        self._record(contact, evidence, tracks, expected, source_j,
+        self._record(contact, evidence, tracks, energy,
                      listener, entry, start, stop)
 
     def _plan(self, key, geom_a, geom_b, tracks):
@@ -121,8 +121,7 @@ class StatisticalFrictionRenderer:
 
     def _fragments(self, contact, evidence, tracks, key, geom_a, geom_b,
                    start, entry):
-        expected = 0.0
-        source_j = 0.0
+        energy = TextureEnergy()
         mask = activity_mask(tracks)
         pressure = np.zeros(len(mask))
         for first, stop, absolute in contact_runs(
@@ -131,17 +130,19 @@ class StatisticalFrictionRenderer:
                 continue
             plan = self._plan(key, geom_a, geom_b, slice_tracks(
                 tracks, first, stop))
-            work = float(np.sum(tracks["P"][first:stop])) / self.sample_rate
+            power = tracks["P"][first:stop]
             amplitude = texture_pressure_per_sqrt_w(plan)
-            expected += texture_efficiency(plan) * work
-            values = _fragment_texture(
-                self, contact, evidence, plan, tracks, absolute, first,
-                stop, amplitude)
-            source_j += source_radiation(
-                values, tracks["P"][first:stop], self.sample_rate)
-            pressure[first:stop] = values
+            texture = _fragment_texture(
+                self, contact, evidence, plan, tracks, absolute, first, stop)
+            incident = acoustic_input(
+                texture, power, amplitude, self.sample_rate)
+            pressure[first:stop] = _source_pressure(texture, power, amplitude)
+            energy.measure(incident, pressure[first:stop], power,
+                           self.sample_rate)
+            work = float(np.sum(power)) / self.sample_rate
+            energy.expected_j += texture_efficiency(plan) * work
         self.energy.update_plan(entry, plan)
-        return expected, source_j, pressure
+        return energy, pressure
 
     def _receive(self, contact, tracks, entry, pressure, pcm, pending):
         start, stop = contact.start_sample, contact.stop_sample
@@ -162,7 +163,7 @@ class StatisticalFrictionRenderer:
         return self.energy.listener_energy(
             key, values, self.sample_rate, absolute, absolute + len(pressure))
 
-    def _record(self, contact, evidence, tracks, expected, source_j,
+    def _record(self, contact, evidence, tracks, energy,
                  listener, entry, start, stop):
         mask = activity_mask(tracks)
         active = bool(np.any(mask))
@@ -177,9 +178,8 @@ class StatisticalFrictionRenderer:
             starts_run = active and not (
                 entry.previous_active
                 and entry.previous_stop == absolute_start)
-            entry.add(captured, source_j, _zero_forced(tracks), allowance,
+            entry.add(captured, energy, _zero_forced(tracks), allowance,
                       active, starts_run, listener)
-            entry.expected_j += expected
             entry.covered_stop = absolute_stop
             entry.previous_active = active
             entry.previous_stop = absolute_stop
@@ -188,7 +188,7 @@ class StatisticalFrictionRenderer:
                 self.objects, evidence), "captured_j": captured,
             "P_eq_0_F_nonzero_samples": _zero_forced(tracks),
             "active": active, "active_runs": int(starts_run),
-            "source_radiated_j": source_j,
+            "source_radiated_j": energy.radiated_j, **energy.audit(),
             "listener_diagnostic": listener})
 
     def _listeners(self):
@@ -226,16 +226,20 @@ class StatisticalFrictionRenderer:
 
 
 def _fragment_texture(renderer, contact, evidence, plan, tracks, start,
-                      first, stop, amplitude):
+                      first, stop):
     seed = source_seed(
         contact.source_id, contact.segment_id, evidence.member_a,
         evidence.member_b, evidence.port_a, evidence.port_b) ^ renderer.seed
     cutoff = _texture_cutoff(plan, tracks["cutoff"][first])
     origin = renderer._sample_origin
-    values = texture_window(
+    return texture_window(
         seed, start + origin, start + origin + stop - first,
         cutoff, renderer.sample_rate)
-    return amplitude * math.sqrt(float(tracks["P"][first])) * values
+
+
+def _source_pressure(texture, power, amplitude):
+    """One signed pressure run at constant measured power."""
+    return amplitude * math.sqrt(float(power[0])) * texture
 
 
 def _texture_cutoff(plan, cutoff=0.0):

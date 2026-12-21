@@ -491,17 +491,22 @@ flowchart LR
     TRACKS["window-varying measured<br/>power · load · traction"] --> GATE["Powered motion"]
     CAL --> TEXTURE["statistical texture excitation"]
     GATE --> TEXTURE
-    TEXTURE --> PCM["Microphone projection"]
-    TEXTURE -.-> ENERGY["Measure source radiation"]
+    TEXTURE --> PRESSURE["Signed pressure at one metre"]
+    PRESSURE --> PCM["Microphone projection"]
+    TEXTURE -.-> INPUT["Acoustic input from radial velocity and impedance"]
+    PRESSURE -.-> ENERGY["Measure source radiation"]
+    INPUT & ENERGY -.-> CHECK["Check each outgoing wave sample"]
     WORK["Measured power"] --> GATE
     CAL & WORK -.-> EXPECT["Expected radiation"]
-    ENERGY & EXPECT -.-> REPORT["Pair diagnostics"]
+    CHECK & EXPECT -.-> REPORT["Pair diagnostics"]
     PCM -.-> LISTENER["Listener measurements"]
     click COMPILE href="physics.md#material-pair-pressure-calibration-and-allowance"
     click PCM href="physics.md#statistical-friction-ledger-and-activity"
 ```
 
-The scalar pair report retains active captured work, full measured work and emitted energy separately. Accumulated metrics keep the mechanical balance scoped to modal motion. Statistical loss and residual remain unknown because a pressure realization supplies no measurement of internal losses. Listener energy is a diagnostic and cannot alter the source or set pressure gain.
+The [realization audit](intervals.md#independent-energy-audit) covers the outgoing wave at the one-metre reference sphere. The calibrated radial velocity follows from the signed texture, measured power and air impedance before pressure generation. Integrate impedance times squared velocity over area and time for the modeled acoustic input. Independently integrate squared source pressure divided by impedance for radiation. This memoryless transfer stores and dissipates no energy. Compare each sample within 64 double-precision epsilons relative to the larger energy and retain failures across fragments so opposite errors cannot cancel. This diagnostic never changes pressure or state.
+
+The scalar pair report separates active captured work, full measured work, modeled acoustic input, emitted energy and expected radiation. This checks consistency of the calibrated wave model. It cannot establish how much friction work went to heat or storage. Mechanical loss and residual remain unavailable for statistical friction. Accumulated mechanical metrics cover modal motion alone. Listener energy is a diagnostic and cannot alter the source or set pressure gain.
 
 Measured activity follows the powered mechanism. Rolling and spin can contribute with zero slip. Keep nonzero force at zero power visible to the audit. Release and contiguous-run accounting remain the responsibility of the incremental render-session metrics. Active-friction acceptance requires at least two active windows, one contiguous active run and an active-window digital-silence fraction no greater than 0.25. Active RMS and peak are reported for diagnosis without loudness bands; these are engineering evidence gates, not absolute-pressure calibration.
 

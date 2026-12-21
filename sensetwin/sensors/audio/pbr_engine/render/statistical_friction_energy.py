@@ -20,16 +20,49 @@ def texture_efficiency(plan):
     return 4.0 * math.pi * pressure ** 2 / AIR_IMPEDANCE
 
 
-def source_radiation(pressure, power, sample_rate):
-    """Audit one owned source run at one metre, excluding filter context."""
-    from .modal_energy import check_generated_work
+def acoustic_input(texture, power, calibration, sample_rate):
+    """Modeled outgoing wave energy per sample on the one-metre sphere."""
+    velocity = texture * (calibration / AIR_IMPEDANCE) * np.sqrt(power)
+    return (4 * math.pi * AIR_IMPEDANCE / sample_rate) * velocity ** 2
 
-    values = np.asarray(pressure, dtype=float)
-    scale = 4 * math.pi / (AIR_IMPEDANCE * sample_rate)
-    emitted = values * values * scale
-    check_generated_work(emitted, power, sample_rate,
-                         "Texture radiation exceeds captured work")
-    return float(np.sum(emitted))
+
+@dataclass
+class TextureEnergy:
+    """Independent input and emission integrals for one realization."""
+
+    input_j: float = 0.
+    radiated_j: float = 0.
+    expected_j: float = 0.
+    mismatch_samples: int = 0
+
+    def measure(self, incident, pressure, power, sample_rate):
+        """Retain conversion errors separately from work admission."""
+        from .modal_energy import check_generated_work
+
+        values = np.asarray(pressure, dtype=float)
+        scale = 4 * math.pi / (AIR_IMPEDANCE * sample_rate)
+        emitted = values * values * scale
+        check_generated_work(emitted, power, sample_rate,
+                             "Texture radiation exceeds captured work")
+        tolerance = 64 * np.finfo(float).eps * np.maximum(incident, emitted)
+        matches = np.abs(incident - emitted) <= tolerance
+        self.mismatch_samples += int(np.count_nonzero(
+            ~(matches & np.isfinite(incident))))
+        self.input_j += float(np.sum(incident))
+        self.radiated_j += float(np.sum(emitted))
+
+    def add(self, fragment):
+        self.input_j += fragment.input_j
+        self.radiated_j += fragment.radiated_j
+        self.expected_j += fragment.expected_j
+        self.mismatch_samples += fragment.mismatch_samples
+
+    def audit(self):
+        return {
+            "acoustic_input_j": self.input_j,
+            "acoustic_mismatch_samples": self.mismatch_samples,
+            "expected_radiation_j": self.expected_j,
+        }
 
 
 def radiated_pcm_energy(values, sample_rate):
@@ -98,10 +131,9 @@ class PairEnergy:
     structural_share: float
     click_share: float
     normal_pressure_per_sqrt_w: float
-    expected_j: float = 0.0
+    texture: TextureEnergy = field(default_factory=TextureEnergy)
     captured_j: float = 0.0
     allowance_j: float = 0.0
-    texture_j: float = 0.0
     zero_power_forced_samples: int = 0
     active_windows: int = 0
     active_runs: int = 0
@@ -122,7 +154,7 @@ class PairEnergy:
     def add(self, captured, texture, forced_zero, allowance,
             active=False, starts_run=False, listener=None):
         self.captured_j += captured
-        self.texture_j += texture
+        self.texture.add(texture)
         self.allowance_j += allowance
         self.zero_power_forced_samples += int(forced_zero)
         self.active_windows += int(active)
@@ -140,7 +172,7 @@ class PairEnergy:
             "port_a": self.port_a, "port_b": self.port_b,
             "W_captured": self.captured_j,
             "W_allowance": self.allowance_j,
-            "eta": self.eta, "expected_radiation_j": self.expected_j,
+            "eta": self.eta, **self.texture.audit(),
             "pressure_per_sqrt_w": self.pressure_per_sqrt_w,
             "contact_mu": self.contact_mu,
             "reference_load_n": self.reference_load_n,
@@ -148,7 +180,7 @@ class PairEnergy:
             "click_share": self.click_share,
             "normal_pressure_per_sqrt_w": self.normal_pressure_per_sqrt_w,
             "pressure_provenance": "CompiledSlidePlan.texture_branch",
-            "R_tex": self.texture_j, "I_mod": 0.0, "R_mod": 0.0,
+            "R_tex": self.texture.radiated_j, "I_mod": 0.0, "R_mod": 0.0,
             "L_mod": 0.0, "V_mod": 0.0,
             "statistical_loss_j": None, "energy_balance_residual_j": None,
             "zero_power_forced_samples": self.zero_power_forced_samples,
@@ -230,6 +262,10 @@ def _statistical_totals(rows):
         "statistical_captured_j": math.fsum(r["W_captured"] for r in rows),
         "statistical_expected_j": math.fsum(
             r["expected_radiation_j"] for r in rows),
+        "statistical_acoustic_input_j": math.fsum(
+            r["acoustic_input_j"] for r in rows),
+        "statistical_acoustic_mismatch_samples": sum(
+            r["acoustic_mismatch_samples"] for r in rows),
         "statistical_radiated_j": math.fsum(r["R_tex"] for r in rows),
     }
 
