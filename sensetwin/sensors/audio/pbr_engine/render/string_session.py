@@ -2,12 +2,14 @@
 
 from copy import deepcopy
 from dataclasses import dataclass
+from math import fsum
 
 import numpy as np
 
 from ..core.constants import SR
 from ..physics.cavity_modes import CavityState
 from ..physics.exterior_fit import ExteriorState
+from ..physics.mechanical_audit import MechanicalAudit
 from ..physics.string_bridge import Bridge, Interval, Load
 from ..physics.string_mesh import array, require
 from .exterior_field import ExteriorField
@@ -20,6 +22,10 @@ class Balance:
     cavity_j: tuple[float, ...]
     exterior_j: float
     radiated_j: float
+
+    @property
+    def stored_j(self):
+        return fsum((self.mechanical_j, *self.cavity_j, self.exterior_j))
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,18 @@ class StringBlock:
     @property
     def start_s(self):
         return self.start_sample / SR
+
+    def audit(self):
+        """Nut travel changes tension through signed actuator work."""
+        steps = self.intervals
+        return MechanicalAudit(
+            self.opening.stored_j, self.closing.stored_j,
+            fsum(s.pick_work_j for s in steps),
+            fsum(s.tuning_work_j for s in steps),
+            fsum(s.damping_j + s.sliding_j for s in steps),
+            self.closing.radiated_j - self.opening.radiated_j,
+            all(min(s.damping_j, s.sliding_j) >= 0 for s in steps),
+        )
 
 
 @dataclass

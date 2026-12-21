@@ -42,16 +42,26 @@ def describe(signal, starts):
     )
 
 
-def energy(rows):
+def balance(block, report=None):
+    audit = report or block.audit()
+    return (
+        audit.contact_j, audit.actuator_j, audit.dissipated_j,
+        block.closing.radiated_j, audit.closing_j,
+    )
+
+
+def energy(rows, *, initial=(0., 0.)):
+    """Summarize work relative to the initial radiation and storage."""
     pick, tune, heat, emitted, stored = rows.T
-    residual = np.cumsum(pick + tune - heat) - emitted - stored
-    error = np.abs(residual).max()
     require(np.isfinite(rows).all(), "nonfinite solve")
-    require(error < 1e-10, "unbalanced solve")
-    require(min(pick.sum(), emitted[-1]) > 0, "silent solve")
+    radiated = emitted - initial[0]
+    residual = np.cumsum(pick + tune - heat) - radiated - (stored - initial[1])
+    error = np.abs(residual).max()
+    passive = min(heat.min(), np.diff(radiated, prepend=0).min()) >= 0
     return dict(
         max_abs_energy_residual_j=error, pick_work_j=pick.sum(),
-        shaft_work_j=tune.sum(), radiated_j=emitted[-1],
+        shaft_work_j=tune.sum(), radiated_j=radiated[-1],
+        cumulative_balance_ok=bool(passive and error < 1e-10),
     )
 
 

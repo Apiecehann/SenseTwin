@@ -156,6 +156,13 @@ def verify(blocks, payload, digest, count):
     np.testing.assert_allclose(tips[-1], [0.0, 0.004, 0.001], atol=1e-14)
     expected = replay.render(0, nuts, tips)
     history = expected.intervals
+    report = expected.audit()
+    assert report.balanced
+    parts = [block.audit() for block in blocks]
+    assert all(part.balanced for part in parts)
+    assert sum(p.actuator_j for p in parts) == pytest.approx(report.actuator_j)
+    assert sum(p.radiated_j for p in parts) == pytest.approx(report.radiated_j)
+    assert expected.closing == blocks[-1].closing
     assert sum(x.pick_work_j for x in history) > 0
     assert sum(x.tuning_work_j for x in history) > 0
     assert any(expected.tension_n[:6] != 41.0)

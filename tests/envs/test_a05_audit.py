@@ -110,7 +110,19 @@ def test_audit_frame_against_live(monkeypatch, tmp_path):
     report = trace.save(path, 2)
     alignment(path, recording.payload)
     assert report["max_button_overlap_m"] == pytest.approx(0.001)
+    assert report["frames_balanced"]
+    assert report["cumulative_balance_ok"]
+    assert report["continuous"]
     check_rows(path, blocks)
+
+
+def test_quiet_unwinding_after_checkpoint():
+    from tests.envs.compare_a05 import energy
+
+    row = np.array([[0., -.25, 0., .125, -.125]])
+    assert energy(row, initial=(.125, .125))["cumulative_balance_ok"]
+    row[0, 1] = 0.
+    assert not energy(row, initial=(.125, .125))["cumulative_balance_ok"]
 
 
 def check_rows(path, blocks):

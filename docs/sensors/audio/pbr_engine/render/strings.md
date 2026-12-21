@@ -2,6 +2,24 @@
 
 The archive preserves transverse strain rate loss, pick flexure law and normal dissipation alongside the mechanical model. Missing legacy contributions default to zero additional resistance and linear flexure.
 
+## Work during tuning
+
+The [energy audit](intervals.md#independent-energy-audit) uses the force on the string times the unloaded tip displacement and the axial actuator effort times nut travel. Either motion can return energy. The mesh evolves tension from strain with fixed material properties and preload. Nut motion already accounts for this change, so adding a stiffness correction would charge tuning twice. A change of settled preload requires a new model.
+
+```mermaid
+flowchart LR
+    Tip[Tip work] --> Joint[Pick, strings and bridge]
+    Nut[Nut work] --> Joint
+    Joint <--> Air[Cavities and exterior storage]
+    Joint --> Heat[Structural and contact heat]
+    Air --> Out[Outgoing radiation]
+    Tip & Nut & Joint & Air & Heat & Out -.-> Report[Read-only block balance]
+```
+
+Storage is relative to the settled mechanical preload. It can decrease below that reference when unwinding. The opening balance includes initial cavity motion and all carried state. Internal transfers, including sympathetic vibration of unpicked strings, cancel within the combined system. Each block reports the increase in cumulative radiation once across all listeners. A quiet retune can do work without a pluck or any audible output.
+
+## String and bridge sessions
+
 `string_session.py` advances the [string and bridge model](../physics/assembly_graph.md#time-domain-string-and-bridge-model) and observes its [exterior load](../physics/radiation.md#coupled-exterior-load) through the fixed receiver filters in `exterior_field.py`.
 
 ```mermaid

@@ -8,6 +8,7 @@ import numpy as np
 from ..core.point_binding import BoundPoint
 from .exterior import require
 from .exterior_fit import ExteriorState
+from .mechanical_audit import MechanicalAudit
 from .prefix_balance import Check, Infeasible, Work
 from .robot_drive import reference, vector
 
@@ -15,7 +16,7 @@ from .robot_drive import reference, vector
 def _funded(*terms):
     excess, tolerance = Check(terms, strict=False).evaluate()
     if not excess <= tolerance:
-        raise Infeasible("unfunded robot work")
+        raise Infeasible("unfunded motor vibration work")
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,16 @@ class Interval:
     drives_j: dict  # joint -> magnetic, switching, mesh, bearing
     loss_j: float
     radiated_j: float
+    opening_j: float
+    closing_j: float
+
+    def audit(self):
+        return MechanicalAudit(
+            self.opening_j, self.closing_j,
+            fsum(map(fsum, self.pairs_j.values())),
+            fsum(map(fsum, self.drives_j.values())),
+            self.loss_j, self.radiated_j, self.loss_j >= 0,
+        )
 
 
 def _drives(motors, model, dt, benchmark):
@@ -161,9 +172,13 @@ class Robot:
         dx = speed * dt_s
         pair_j, active_j = _work(dx, pairs, drives)
         surface = self.trace @ speed
+        stored = self.stored_j
         opening = self.air.radiated_j
         self.air.advance(surface, dt_s)
         self.q += dx
         self.v = 2 * speed - self.v
-        return Interval(surface, speed, pair_j, active_j,
-                        dx @ self.c @ speed, self.air.radiated_j - opening)
+        return Interval(
+            surface, speed, pair_j, active_j,
+            dx @ self.c @ speed, self.air.radiated_j - opening,
+            stored, self.stored_j,
+        )

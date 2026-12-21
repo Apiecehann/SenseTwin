@@ -19,7 +19,7 @@ from sensetwin.envs.sim2real_bench.sim26_tasks_audio import (
 from sensetwin.envs.sim2real_bench.strict_audio import Receiver, configure
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH, require
 
-from .compare_a05 import SR, energy
+from .compare_a05 import SR, balance, energy
 from .compare_flex_a05 import windows
 from .pitch_a05 import fundamental
 
@@ -46,17 +46,6 @@ def pose(ctx, tip, angle, time):
         result[key] = read(entity.data.body_link_pose_w)
         result[key + "_q"] = read(entity.data.joint_pos)
     return result
-
-
-def balance(block):
-    state = block.closing
-    return [
-        sum(i.pick_work_j for i in block.intervals),
-        sum(i.tuning_work_j for i in block.intervals),
-        sum(i.damping_j + i.sliding_j for i in block.intervals),
-        state.radiated_j,
-        state.mechanical_j + state.exterior_j + sum(state.cavity_j),
-    ]
 
 
 def contacts(solver, names):
@@ -166,7 +155,12 @@ class Trace:
         def capture(receiver, block):
             require(len(block.intervals) == WIDTH, "incomplete frame")
             append(receiver, block)
-            self.append(energy_j=balance(block))
+            report = block.audit()
+            self.append(
+                energy_j=balance(block, report),
+                opening_j=(block.opening.radiated_j, report.opening_j),
+                residual_j=report.residual_j, balanced=report.balanced,
+            )
 
         return capture
 
@@ -199,7 +193,11 @@ class Trace:
                 overlaps, "/Soundbox/", "/Robot"
             ),
             **grip_summary(trace["pad_n"], trace["clutch"]),
-            **energy(trace["energy_j"]),
+            frames_balanced=bool(trace["balanced"].all()),
+            continuous=bool(np.array_equal(
+                trace["opening_j"][1:], trace["energy_j"][:-1, 3:],
+            )),
+            **energy(trace["energy_j"], initial=trace["opening_j"][0]),
         )
 
 

@@ -94,6 +94,33 @@ def test_active_passive_joint_work_and_rollback():
     assert total == pytest.approx(active + contact, rel=1e-12)
 
 
+def test_reaction_and_motor_audit_are_independent():
+    state = robot()
+    control = robot()
+    unknown = replace(HIT, point=replace(HIT.point, signed_work_j=None))
+    drive = motor(20.)
+    observed = state.advance(DT, [unknown], [drive])
+    audit = observed.audit()
+    speed = observed.body_m_s
+    reaction = speed[0] * HIT.normal_ns[0]
+    motor_work = DT * (speed[1] - speed[2]) * (9 + 2.4 + 30 + 48)
+    assert audit.contact_j == pytest.approx(reaction)
+    assert audit.actuator_j == pytest.approx(motor_work)
+    assert audit.balanced
+    assert not replace(audit, actuator_j=0.).balanced
+    control.advance(DT, [HIT], [drive])
+    reverse = replace(HIT, normal_ns=(-.005, 0., 0.))
+    returned = state.advance(DT, [reverse]).audit()
+    control.advance(DT, [reverse])
+    assert returned.opening_j == audit.closing_j
+    assert returned.contact_j < 0
+    assert returned.balanced
+    np.testing.assert_array_equal(state.v, control.v)
+    np.testing.assert_array_equal(state.q, control.q)
+    assert state.stored_j == control.stored_j
+    assert state.air.radiated_j == control.air.radiated_j
+
+
 def test_hold_and_power_off():
     state = robot()
     drive = motor()

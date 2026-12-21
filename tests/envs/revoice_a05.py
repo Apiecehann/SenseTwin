@@ -15,6 +15,7 @@ from sensetwin.envs.sim2real_bench.strict_recording import (
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     Shaft, restore, shaft_rate,
 )
+from tests.envs.compare_a05 import balance
 
 
 def trajectory(model, shaft):
@@ -24,18 +25,6 @@ def trajectory(model, shaft):
         np.linspace(a, b, shaft.stride + 1)[1:]
         for a, b in zip(positions[:-1], positions[1:], strict=True)
     ])
-
-
-def balance(block):
-    steps = block.intervals
-    end = block.closing
-    return (
-        sum(i.pick_work_j for i in steps),
-        sum(i.tuning_work_j for i in steps),
-        sum(i.damping_j + i.sliding_j for i in steps),
-        end.radiated_j,
-        end.mechanical_j + end.exterior_j + sum(end.cavity_j),
-    )
 
 
 def render(data, tips):
