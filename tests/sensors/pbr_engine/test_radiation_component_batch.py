@@ -234,8 +234,10 @@ def test_current_window_keeps_pcm_and_constant_submission_count(
     # Historical playback applied gain before rounding to float32.
     audio = playback(raw).astype(np.float32)
     digest = hashlib.sha256(np.ascontiguousarray(audio, "<f8").tobytes())
+    # Full group pickups change sub-PCM detail only. The original int16
+    # hashes below independently pin both delivered channels.
     assert digest.hexdigest() == (
-        "6d4910b9a85a5065a4008b26ce3510e22e2cb7b202eed2c80a83b83b33117db4")
+        "4003a5dfd761b7be1e7e953759e9151143f78c7775235ad1e28f2db95e330b17")
     pcm = np.asarray(np.clip(np.rint(audio * 32767), -32768, 32767), "<i2")
     assert [hashlib.sha256(np.ascontiguousarray(channel).tobytes()).hexdigest()
              for channel in pcm] == [

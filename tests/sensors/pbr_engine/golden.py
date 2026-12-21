@@ -13,9 +13,10 @@ import subprocess
 
 import numpy as np
 
-GOLDEN_VERSION = "11"
-GOLDEN_SUPERSEDES = "10"
-GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v11.npz"
+GOLDEN_VERSION = "12"
+GOLDEN_SUPERSEDES = "11"
+GOLDEN_PATH = Path(__file__).resolve().parent / "data" / "golden_v12.npz"
+GOLDEN_V11_PATH = Path(__file__).resolve().parent / "data" / "golden_v11.npz"
 GOLDEN_V10_PATH = Path(__file__).resolve().parent / "data" / "golden_v10.npz"
 GOLDEN_V9_PATH = Path(__file__).resolve().parent / "data" / "golden_v9.npz"
 GOLDEN_V8_VERSION = "8"
@@ -45,7 +46,7 @@ def _git_commit() -> str:
 
 
 def playback_canary(renderer, obs):
-    """Observe Pa before float32 rounding for exact v11 PCM regression."""
+    """Observe Pa before float32 rounding for exact playback regression."""
     from unittest.mock import patch
     from audio_metrics import playback
     from sensetwin.sensors.audio.pbr_engine.render import pressure_budget
@@ -65,7 +66,9 @@ def playback_canary(renderer, obs):
         samples = renderer.render_stream_window(obs)[0]
     pressure = captured[0]
     np.testing.assert_array_equal(samples, pressure.astype(np.float32))
-    return np.clip(playback(pressure).astype(np.float32), -1., 1.)
+    audio = playback(pressure)
+    assert np.max(np.abs(audio)) < 1., "canary exceeds playback headroom"
+    return audio.astype(np.float32)
 
 
 def render_canaries(renderer) -> dict[str, np.ndarray]:
@@ -123,13 +126,7 @@ def load_golden(path: Path = GOLDEN_PATH):
     return arrays, meta
 
 
-def compare(
-    actual: dict[str, np.ndarray],
-    expected: dict[str, np.ndarray],
-    *,
-    atol: float = ATOL,
-    rtol: float = RTOL,
-) -> dict[str, float]:
+def _check_names(actual, expected):
     actual_names = set(actual)
     expected_names = set(expected)
     if actual_names != expected_names:
@@ -138,26 +135,50 @@ def compare(
             f"missing={sorted(expected_names - actual_names)}, "
             f"extra={sorted(actual_names - expected_names)}"
         )
+
+
+def _check_samples(name, got, want, atol, rtol):
+    if got.shape != want.shape:
+        raise AssertionError(f"{name}: shape {got.shape} != {want.shape}")
+    if not (np.isfinite(got).all() and np.isfinite(want).all()):
+        raise AssertionError(f"{name}: waveform contains non-finite samples")
+    return _check_difference(name, got, want, atol, rtol)
+
+
+def _check_difference(name, got, want, atol, rtol):
+    diff = float(np.max(np.abs(got - want), initial=0.))
+    scale = float(np.max(np.abs(want), initial=0.))
+    limit = atol + rtol * scale
+    if diff > limit:
+        raise AssertionError(
+            f"{name}: max_abs_diff={diff:.3e} > {limit:.3e} "
+            f"(peak={scale:.3e})"
+        )
+    return diff
+
+
+def _measure(actual, expected, atol, rtol):
     worst = {}
     failures = []
     for name in sorted(expected):
         got = np.asarray(actual[name], dtype=np.float64)
         want = np.asarray(expected[name], dtype=np.float64)
-        if got.shape != want.shape:
-            failures.append(f"{name}: shape {got.shape} != {want.shape}")
-            continue
-        if not (np.isfinite(got).all() and np.isfinite(want).all()):
-            failures.append(f"{name}: waveform contains non-finite samples")
-            continue
-        diff = float(np.max(np.abs(got - want))) if got.size else 0.0
-        scale = float(np.max(np.abs(want))) if want.size else 0.0
-        limit = atol + rtol * scale
-        worst[name] = diff
-        if diff > limit:
-            failures.append(
-                f"{name}: max_abs_diff={diff:.3e} > {limit:.3e} "
-                f"(peak={scale:.3e})"
-            )
+        try:
+            worst[name] = _check_samples(name, got, want, atol, rtol)
+        except AssertionError as exc:
+            failures.append(str(exc))
+    return worst, failures
+
+
+def compare(
+    actual: dict[str, np.ndarray],
+    expected: dict[str, np.ndarray],
+    *,
+    atol: float = ATOL,
+    rtol: float = RTOL,
+) -> dict[str, float]:
+    _check_names(actual, expected)
+    worst, failures = _measure(actual, expected, atol, rtol)
     if failures:
         raise AssertionError(
             f"canary PCM differs from {GOLDEN_PATH.name}:\n  "

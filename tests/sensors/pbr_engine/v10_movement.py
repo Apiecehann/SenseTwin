@@ -6,11 +6,7 @@ rather than introducing a global gain or spectrum transformation.
 """
 from __future__ import annotations
 
-import math
-
-import numpy as np
-
-from debt_metrics import db, metrics
+from debt_metrics import assert_movement
 
 MOVED = {
     "cup": {
@@ -36,16 +32,4 @@ MOVED = {
 
 def assert_record(name: str, pcm, old_pcm) -> None:
     """The measured move must match the approved v9-to-v10 record."""
-    entry = MOVED[name]
-    old = metrics(old_pcm)
-    new = metrics(pcm)
-    np.testing.assert_allclose(old, entry["old"], rtol=1.0e-12)
-    np.testing.assert_allclose(new, entry["new"], rtol=1.0e-12)
-    assert math.isclose(db(new[0], old[0]),
-                        db(entry["new"][0], entry["old"][0]), abs_tol=1.0e-9)
-    assert math.isclose(db(new[1], old[1]),
-                        db(entry["new"][1], entry["old"][1]), abs_tol=1.0e-9)
-    difference = np.max(np.abs(np.asarray(pcm, dtype=float)
-                               - np.asarray(old_pcm, dtype=float)))
-    assert math.isclose(float(difference), entry["max_abs_diff"],
-                        rel_tol=1.0e-9, abs_tol=1.0e-12)
+    assert_movement(MOVED[name], pcm, old_pcm)

@@ -1,9 +1,7 @@
 """Exact PCM regression gates for the physical canary set.
 
-Every canary must match ``golden_v11`` sample-for-sample. The baseline follows
-the current branch's approved piston-impedance and authored-sheet radiation
-repairs. The debt ledger must stay empty; a listed canary fails directly and
-never becomes an expected failure.
+Every canary must match the current golden sample-for-sample. The debt
+ledger must stay empty. A listed canary fails directly.
 """
 from __future__ import annotations
 
@@ -13,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from audio_metrics import playback
 from fixtures import golden_observations, make_renderer, rail_observation
 from golden import (
     GOLDEN_PATH,
@@ -106,11 +105,11 @@ def test_debt_ledger_stays_empty():
 
 def test_the_guide_canary_uses_the_measured_contact_contract():
     """Telemetry without measured preloads renders as two coherent banks."""
-    pcm, meta = make_renderer().render_stream_window(rail_observation())
+    pressure, meta = make_renderer().render_stream_window(rail_observation())
     assert meta["contact_plan"] == "two_bank"
     assert meta["two_bank_reason"] == "missing_measured_preloads"
-    assert np.all(np.isfinite(pcm))
-    assert float(np.max(np.abs(pcm))) < 1.0
+    assert np.all(np.isfinite(pressure))
+    assert 0. < np.max(np.abs(playback(pressure))) < 1.0
 
 
 def test_render_is_deterministic():

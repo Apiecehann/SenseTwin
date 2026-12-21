@@ -57,7 +57,9 @@ The legacy/statistical authored `group_impact` path has a separate representatio
 
 The shared comparator checks `max |actual - want| <= atol + rtol * max |want|` for each buffer. [test_golden_regression.py](../../../../tests/sensors/pbr_engine/test_golden_regression.py) adds exact float32 equality and strict peak-headroom checks for ordinary canaries. [test_golden_debt.py](../../../../tests/sensors/pbr_engine/test_golden_debt.py) rejects unrecorded movement and stale debt. [test_dependency_pins.py](../../../../tests/sensors/pbr_engine/test_dependency_pins.py) checks that the declared pins, golden metadata and tolerance constants agree.
 
-An intentional physics change must be measured with `scripts/acoustic_shift.py` and explained before a new baseline is recorded. `scripts/acoustic_golden.py --update` is the re-record entry; it does not replace movement review. Retained older golden and movement assets are test fixtures, not documentation history.
+Measure an intentional physics change with `scripts/acoustic_shift.py` and explain it before recording a new baseline with `scripts/acoustic_golden.py --update`. Both commands use the [historical playback scale and rounding order](render/physics.md). Check headroom before clipping. The pressure returned by the renderer is in pascals and may exceed one pascal. Retain earlier golden buffers and measured movements as test fixtures.
+
+The box, vessel and guide strikes exercise [point recoil](physics/physics.md#surface-compliance). Strike location changes the effective pulse mass through the participating modes. The guide also checks the mechanical work of an unheld punch independently by summing force times board displacement over each sample and accounting for the outgoing motion. The moving two-channel window checks the shared group drive without a second pickup scale and pins both playback samples and quantized output.
 
 ## Verification layers
 

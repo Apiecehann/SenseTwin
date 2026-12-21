@@ -20,33 +20,8 @@ for entry in (ROOT, ROOT / "tests" / "sensors" / "pbr_engine"):
         sys.path.insert(0, str(entry))
 
 from fixtures import golden_observations, make_renderer  # noqa: E402
-from golden import GOLDEN_PATH, load_golden  # noqa: E402
-
-SR = 48000
-
-
-def _metrics(pcm) -> tuple[float, float, float]:
-    y = np.asarray(pcm, dtype=float)
-    peak = _peak(y)
-    rms = _rms(y)
-    power = np.abs(np.fft.rfft(y)) ** 2
-    frequency = np.fft.rfftfreq(len(y), 1 / SR)
-    centroid = _centroid(frequency, power)
-    return peak, rms, centroid
-
-
-def _peak(values):
-    return float(np.max(np.abs(values))) if values.size else 0.0
-
-
-def _rms(values):
-    return float(np.sqrt(np.mean(values ** 2))) if values.size else 0.0
-
-
-def _centroid(frequency, power):
-    if not power.sum():
-        return 0.0
-    return float(np.average(frequency, weights=power))
+from golden import GOLDEN_PATH, load_golden, playback_canary  # noqa: E402
+from debt_metrics import SR, metrics  # noqa: E402
 
 
 def _bounded_audio(renderer, observation):
@@ -54,7 +29,7 @@ def _bounded_audio(renderer, observation):
         raise ValueError(
             "acoustic_shift accepts only bounded diagnostic windows; "
             "use the streaming benchmark for full episodes")
-    audio, _metadata = renderer.render_stream_window(observation)
+    audio = playback_canary(renderer, observation)
     return audio[0] if audio.ndim == 2 else audio
 
 
@@ -77,8 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     print(header)
     for name, obs in golden_observations().items():
         pcm = _bounded_audio(renderer, obs)
-        new = _metrics(pcm)
-        old = _metrics(expected[name])
+        new = metrics(pcm)
+        old = metrics(expected[name])
         print(f"{name:12} {old[0]:9.2e} {new[0]:9.2e} {_db(new[0], old[0])} "
               f"{old[1]:9.2e} {new[1]:9.2e} {_db(new[1], old[1])} "
               f"{old[2]:8.1f} {new[2]:8.1f}")

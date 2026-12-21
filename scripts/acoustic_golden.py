@@ -6,13 +6,9 @@ Run this with the pinned acoustic environment:
     python scripts/acoustic_golden.py --check
     python scripts/acoustic_golden.py --check-known
 
-``--check-known`` accepts recorded debt plus approved movement records and
-nothing else; it never writes a baseline. The current baseline is v11 after
-the reviewed piston-impedance and authored-sheet radiation corrections; v10
-remains the immediate movement reference. ``--update`` records the reviewed
-stage baseline and retains the previous golden file. Failure output labels
-the metadata commit as the original recorded commit; documented historical
-in-place replacements are recorded in regression.md.
+``--check-known`` accepts recorded debt plus approved movement records.
+Use ``--update`` after reviewing movement and advancing the version in
+golden.py so the previous file remains available.
 """
 from __future__ import annotations
 
@@ -40,11 +36,14 @@ from v10_movement import MOVED as V10_MOVED  # noqa: E402
 from v10_movement import assert_record as assert_v10_record  # noqa: E402
 from v11_movement import MOVED as V11_MOVED  # noqa: E402
 from v11_movement import assert_record as assert_v11_record  # noqa: E402
+from v12_movement import MOVED as V12_MOVED  # noqa: E402
+from v12_movement import assert_record as assert_v12_record  # noqa: E402
 
 MOVEMENT_RECORDS = {
     "5": (MOVED, assert_record),
     "9": (V10_MOVED, assert_v10_record),
     "10": (V11_MOVED, assert_v11_record),
+    "11": (V12_MOVED, assert_v12_record),
 }
 
 
@@ -111,6 +110,10 @@ def main(argv: list[str] | None = None) -> int:
     expected, meta = load_golden(args.path)
     if args.check_known:
         return _report_known(actual, expected, meta)
+    return _report_comparison(actual, expected, meta)
+
+
+def _report_comparison(actual, expected, meta):
     try:
         worst = compare(actual, expected)
     except AssertionError as exc:
