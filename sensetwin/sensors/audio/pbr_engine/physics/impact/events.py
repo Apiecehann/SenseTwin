@@ -2,10 +2,10 @@
 from dataclasses import replace
 import math
 
-from .inertia import pulse_masses
-
 
 def _stage_event_banks(state):
+    from .inertia import pulse_masses
+
     state.contact_drives = tuple(
         bank.per_event_pickup_gains if bank.mass_normalized_drives else None
         for bank in state.banks)

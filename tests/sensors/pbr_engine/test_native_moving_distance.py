@@ -285,7 +285,7 @@ def test_native_rejects_nonunit_quaternion_without_commit(native_batch):
 
 def test_moving_descriptor_matches_c_abi_layout():
     assert int(abi.PbrJobKind.MOVING_DISTANCE) == 12
-    assert int(abi.PbrJobKind.KIND_COUNT) == 19
+    assert int(abi.PbrJobKind.KIND_COUNT) == 20
     assert C.sizeof(abi.PbrMovingDistanceJob) == 104
     assert (C.sizeof(abi.PbrJob), C.sizeof(abi.PbrJobData)) == (200, 184)
     assert abi.PbrJobData.moving_distance.offset == 0

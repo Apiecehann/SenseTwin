@@ -38,6 +38,7 @@ set(PBR_KERNEL_SOURCES
   moving_distance.cpp
   moving_pose.cpp
   port_work.cpp
+  reconstruction.cpp
   principled_kernel.cpp
   principled_pulse_internal.cpp
   contact_pulse.cpp
