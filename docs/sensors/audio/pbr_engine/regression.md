@@ -239,6 +239,55 @@ main(reference=old)
 
 The [rim-support fixture](../../../../tests/sensors/pbr_engine/test_support_footprint.py) took 270 ms per 100 ms plate render at both 10³ and 10⁸ N/m. For each stiffness, create a fresh reference renderer and observation, warm one render, then take the median of five sets of five stream-window calls on that observation. This includes the entire reference render with CUDA radiation. Neither isolated fixture establishes the incremental cost of adding a support or micro-opening to Collide.
 
+## Collide sliding cost
+
+Run `python -m tests.sensors.pbr_engine.benchmark_collide_slide` from the project root with the Release native library on PATH and one OpenBLAS and OpenMP thread. The [benchmark](../../../../tests/sensors/pbr_engine/benchmark_collide_slide.py) sets the specimen's initial velocity to 0.52 m/s along the table's Y axis after the seed 42 reset. This gives a short sliding segment without the scripted robot approach. The smooth control retains impact pulses and omits spatial texture. Reject a comparison without moving, modulated contacts and distinct stereo pressure in each measured interval.
+
+```mermaid
+flowchart LR
+    C[Controller] --> N[Newton and contact capture]
+    N --> L[Live sensor read including one audio session]
+    L --> D[CUDA drain and stop full timer]
+    D --> S[Advance other audio session]
+    N -->|Identical completed batch| S
+    L --> A[Paired online audio times]
+    S --> A
+```
+
+Alternate which session is live in balanced blocks. Report direct elapsed step times separately from paired estimates. For each estimate use the measured full step less its live audio time as the common base, then add each measured online audio time separately. Neither denominator includes both sessions. Report uncertainty against the 2% full-step and 5% online audio budgets. The short segment cannot establish throughput over an entire scripted episode.
+
+Use a fresh scratch directory for the logs and runtime artifacts. In PowerShell 7, set `$scratch` to that directory before running these commands from the repository root. The benchmark requires psutil.
+
+```powershell
+$env:PATH = "$PWD/build/native/Release;$env:PATH"
+$env:PYTHONPATH = $PWD.Path
+$env:OMP_NUM_THREADS = $env:OPENBLAS_NUM_THREADS = "1"
+$python = "$PWD/.venv/Scripts/python.exe"
+$bench = "tests.sensors.pbr_engine.benchmark_collide_slide"
+Push-Location -LiteralPath $scratch
+try {
+    & $python -u -m $bench --reverse > run1.txt
+    & $python -u -m $bench > run2.txt
+    & $python -u -m $bench --reverse > run3.txt
+    & $python -u -m $bench > run4.txt
+    & $python -m $bench --summarize run1.txt run2.txt run3.txt run4.txt
+} finally {
+    Pop-Location
+}
+```
+
+### Sliding baseline
+
+The `243fb1dd` point renderer and strict session ran on a Core Ultra 7 265K, RTX 5070 and Warp 1.20.0. Each fresh process used a Panda, OVRTX 64 × 64 scene RGB and depth, no tactile, 30 Hz control, 6 kHz solved substeps and 48 kHz stereo through ADC and Mel. The first two steps warmed both sessions. First-step times ranged from 4.76 to 5.60 s, excluding environment setup. Each of the next eight steps used the same solved batch for both sessions. Across four processes these 32 steps contained 59,000 captured points and 4,676 modulated sliding loads. Peak slip per interval ranged from 0.083 to 0.445 m/s. Peak absolute stereo differences ranged from 3.02 to 19.31 mPa. There were no impact pulses. Fresh solves varied slightly between processes.
+
+| Wall time per control interval | Smooth mean / P95 (s) | Rough mean / P95 (s) | Overhead | Approximate 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Direct full step, 16 per mode | 4.008 / 4.819 | 4.080 / 4.998 | +1.80% | Different live solves |
+| Paired full-step estimate | 4.040 / 4.822 | 4.110 / 4.830 | +1.72% | −3.45% to +6.89% |
+| Paired online audio | 3.893 / 4.678 | 3.962 / 4.682 | +1.79% | −3.58% to +7.15% |
+
+**Both budgets remain unconfirmed.** Direct overhead compares pooled means. Paired overhead averages the four within-process ratios of total times, with a Student t interval across processes. Paired full-step changes were −0.42%, +4.39%, −1.69% and +4.62% in run order. The dependence on session order limits inference from four runs. Preparing contact envelopes added 60.8 ms per step on average, about 1.5% of smooth full-step time. Profile that stage before optimizing. The two-session harness peaked at 5.28 GiB process working set and 70.9 MiB PyTorch allocations. Device-wide usage sampled after each pair reached 3.41 GiB. These figures include both sessions and cannot isolate incremental memory.
+
 ## A05 timing
 
 Run `python -m tests.envs.benchmark_a05 OUTPUT solve` with the [seed 42 interval fixture](../../../../tests/envs/a05_interval.py) installed. Use separate processes with `off`, `on` and `camera` in place of `solve` for the scripted prefix. Compare the first observation and subsequent control steps separately. Keep deep verification outside the online budget.
