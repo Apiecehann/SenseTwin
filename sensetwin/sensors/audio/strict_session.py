@@ -11,14 +11,21 @@ from .audio_entry import require_omni
 from .automatic_contact_point_scene import render_measured_interval
 from .pbr_engine.core.constants import SR
 from .pbr_engine.render.session import RenderSession
+from .transfer_audit import TransferAudit, TransferWindow
 
 
 @dataclass(frozen=True)
 class StrictRenderer:
-    """Share only the NativeBatch between independent episode sessions."""
+    """Share only the NativeBatch between independent episode sessions.
+
+    For an isolated event set debug_transfer=TransferWindow(start, stop).
+    After publication call session.renderer.check_transfer(event) with an
+    independent MechanicalEvent for those absolute session samples.
+    """
 
     batch: object
     rigid_work: str = 'off'
+    debug_transfer: TransferWindow | None = None
 
 
 def acquisition_input(source, pressure):
@@ -45,7 +52,8 @@ def _configure(source, models):
 
 def session_renderer(renderer):
     if isinstance(renderer, StrictRenderer):
-        return PointHistory(renderer.batch, renderer.rigid_work)
+        return PointHistory(renderer.batch, renderer.rigid_work,
+                            renderer.debug_transfer)
     return renderer
 
 
@@ -57,9 +65,18 @@ class PointHistory:
     energy = None
     models = ()
 
-    def __init__(self, batch, level='off'):
+    def __init__(self, batch, level='off', debug_transfer=None):
         self.report = rigid_work.begin(level)
         self.batch = batch
+        self.transfer = None
+        if debug_transfer is not None:
+            self.transfer = TransferAudit(debug_transfer, PointEnergy())
+
+    def check_transfer(self, evidence=None):
+        """Explicit post-commit debug assertion on an isolated event."""
+        if self.transfer is None:
+            return dict(available=False, reason="disabled")
+        return self.transfer.check(evidence)
 
     def render(self, window, position, channels):
         obs = window.observation
@@ -76,13 +93,15 @@ class PointHistory:
         self.acquisition_pa = _signal(
             obs, self.models, steps, keys, pressure, position)
         self.energy = _energy(self.energy, steps, position)
-        self._record(obs)
+        self._record(obs, steps)
         self.previous = steps[-1]
         return pressure
 
-    def _record(self, obs):
+    def _record(self, obs, steps):
         if self.report is not None:
             self.report = self.report.advance(obs.point_bindings)
+        if self.transfer is not None:
+            self.transfer = self.transfer.advance(steps)
 
 
 def _indices(obs, models):
@@ -161,19 +180,21 @@ class PointEnergy:
         normal, friction = _external(values, report)
         parameter, loss, stored = _contacts(report)
         bound = fsum(_bound(opening[k], m) for k, m in banks)
+        contact_bound = 2e-11 * max(abs(parameter), loss, stored)
         return PointEnergy(
             self.normal + normal, self.friction + friction,
             self.radiation + fsum(m.radiated_j for m in values),
             self.loss + fsum(m.loss_j for m in values),
             fsum(m.stored_j for m in values),
-            self.tolerance + bound + 2e-11 * max(abs(parameter), loss, stored),
+            self.tolerance + bound + contact_bound,
             self.parameter + parameter, self.contact_loss + loss, stored)
 
-    def metrics(self):
+    def metrics(self, opening_modal_j=0., opening_contact_j=0.):
         total = self.normal + self.friction
         residual = fsum((total, self.parameter, -self.radiation, -self.loss,
                          -self.stored, -self.contact_loss,
-                         -self.contact_storage))
+                         -self.contact_storage, opening_modal_j,
+                         opening_contact_j))
         return dict(
             input_work_j=total, normal_input_work_j=self.normal,
             friction_input_work_j=self.friction,
