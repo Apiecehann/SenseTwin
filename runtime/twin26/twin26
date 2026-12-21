@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd -P)
+case "${1:-help}" in
+    help|--help|-h)
+        cat <<'HELP'
+SenseTwin Benchmark | D / T / A / O
+  twin26 tasks
+  twin26 check
+  twin26 a02-preview
+  twin26 data [--sha]
+  twin26 parity [D01 T01 A01 O01 ...]
+  twin26 train CODE --root NEW_DIRECTORY [--variants rgb main] [--mode smoke|train]
+  twin26 verify DIRECTORY [--allow-smoke] [--sha256 HEX] [--metadata-only]
+  twin26 probe DIRECTORY VARIANT [--steps 4]
+Use DT_DEVICE to select one free GPU. Default training is an 8-step smoke run.
+HELP
+        exit 0;;
+    tasks) exec python3.12 -B - "$here" <<'PYTHON'
+import sys
+sys.path.insert(0,sys.argv[1])
+from paths import A02_ROOT, sealed_codes
+import json
+q = sealed_codes()
+for k in "DTAO":
+    print(k,' '.join(c for c in q if c.startswith(k)))
+if 'A02' not in q:
+    progress = A02_ROOT/'progress.json'
+    status = 'pending seal'
+    if progress.is_file():
+        counts = json.loads(progress.read_bytes())
+        status += f", {counts['accepted']}/100 accepted, {counts['rejected']} rejected"
+        if (A02_ROOT/'pause').is_file():
+            status += ', paused'
+    print(f'A02  integrated ({status}, a02-preview only)')
+PYTHON
+        ;;
+    a02-preview) script=check_a02.py;;
+    check) exec bash "$here/check.sh";;
+    data) script=verify_data.py;;
+    train) script=train.py;;
+    verify) script=verify_group.py;;
+    probe) script=native_probe.py;;
+    parity) script=parity.py;;
+    *) echo "Unknown command $1" >&2;exit 2;;
+esac
+shift
+if [[ "$script" == train.py && "${1:-}" == A02 ]]; then
+    # Fail before allocating a GPU or creating the experiment directory.
+    PYTHONPATH="$here" python3.12 -B -c 'from paths import sources; sources("A02")'
+fi
+if [[ "$script" != verify_data.py && " $* " != *" --metadata-only "* && " $* " != *" --help "* ]]; then
+    # Shared train/probe lock for this deployment. Never evict an existing process.
+    slot=${DT_DEVICE:-}
+    if [[ -z "$slot" ]]; then
+        slot=$(nvidia-smi --query-gpu=index --format=csv,noheader,nounits)
+    fi
+    found=0
+    for i in $slot; do
+        [[ "$i" =~ ^[0-9]+$ ]] || continue
+        exec 9>>"/tmp/twin26-$UID-$i.lock"
+        flock -n 9 || continue
+        free=$(nvidia-smi -i "$i" --query-gpu=memory.free --format=csv,noheader,nounits)
+        pids=$(nvidia-smi -i "$i" --query-compute-apps=pid --format=csv,noheader)
+        if [[ -z "$pids" && "$free" -gt 46080 ]];then
+            export DT_DEVICE="$i"
+            found=1
+            break
+        fi
+    done
+    ((found)) || { echo 'No available GPU' >&2;exit 3; }
+fi
+set +u
+source "$here/activate.sh" encoder
+exec python -Bu "$here/$script" "$@"

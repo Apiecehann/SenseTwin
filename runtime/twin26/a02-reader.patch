@@ -1,0 +1,101 @@
+--- a/sensetwin/learning/twin26/goals.py
++++ b/sensetwin/learning/twin26/goals.py
+@@ -9,7 +9,7 @@
+ # Keep label order compatible with both the L40 prompt encoding and existing shards.
+ STEEL = "aud_02_steel_bead_dosing"
+ PAIRED_GOALS = {
+-    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,5)},
++    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,4)},
+     BOOK: {
+         "lower": "Put the book upright in the empty space on the bottom shelf.",
+         "upper": "Put the book upright in the empty space on the top shelf.",
+@@ -33,7 +33,7 @@
+         label = str(label)
+     for i, (name, command) in enumerate(PAIRED_GOALS[task_id].items()):
+         if text in (command, _SHORT[task_id][name]) and label in (None, name):
+-            return command, name, tuple(float(j == i) for j in range(len(PAIRED_GOALS[task_id])))
++            return command, name, tuple(float(j == i) for j in range(4 if task_id == STEEL else len(PAIRED_GOALS[task_id])))
+     raise ValueError(f"Missing or inconsistent paired instruction for {task_id}")
+ 
+ 
+@@ -62,7 +62,7 @@
+     if not isinstance(row, Mapping):
+         raise ValueError("Invalid paired episode specification")
+     label = row.get("target", row.get("goal"))
+-    if task_id == STEEL: label = str(label)
++    if task_id == STEEL: label = str(row.get("target_count", label))
+     command = row.get("instruction", PAIRED_GOALS[task_id].get(label))
+     command, label, hot = public_goal(task_id, command, label)
+     return dict(instruction=command, goal=label, goal_onehot=hot)
+--- a/configs/twin26/tasks_twin26.json
++++ b/configs/twin26/tasks_twin26.json
+@@ -237,12 +237,13 @@
+       },
+       {
+         "code": "A02",
++        "eval_max_steps": 784,
+         "task_id": "aud_02_steel_bead_dosing",
+         "embodiment": "franka_robotiq",
+         "handoff_step": 45,
+         "sim2real_tier": "sim_only",
+-        "version": "A02-Iteration-7",
+-        "build": "7e10b12a8c0d077efd582a8809d7dafcf60e7c236f4536fea097fcd28d169c8a",
++        "version": "A02-RoundHeld-3Goals-v1",
++        "build": "d64bf2f8f1fc7c8541e84b79cffa6a508b7d76af0febb7733aaefa0fcd626fc5",
+         "scope": "Audio Engine V2, physical sound and original task scorer",
+         "mode": "simulate"
+       },
+--- a/sensetwin/learning/twin26/dataset_protocol.py
++++ b/sensetwin/learning/twin26/dataset_protocol.py
+@@ -181,8 +181,17 @@
+                         instruction_for(code) if self.manifest.track == "omni" else instructions(code)
+                     )
+                 self.episodes.append(episode)
+-                # For post_action HDF5 rows (o_{t+1}, a_t), drop t == T-1 which has zero future actions a_{t+1..}!
+-                usable_T = (T - 1) if self.observation_phase == "post_action" else T
++                # A02 Audio48 stores reset separately, before the first action.
++                held = self.manifest.task_id == "aud_02_steel_bead_dosing"
++                if held:
++                    from a02_index import check_metadata
++                    from a02_reset import validate_reset
++                    meta = json.loads(grp.attrs["meta"])
++                    check_metadata(json.loads(hf.attrs["manifest"]), meta, meta["goal"])
++                    if self.observation_phase != "post_action" or "reset" not in grp:
++                        raise ValueError("A02 requires a separate reset")
++                    validate_reset(grp["reset"], "A02")
++                usable_T = (T - 1) if self.observation_phase == "post_action" and not held else T
+                 for t in range(usable_T):
+                     self.index_map.append((ep_idx, t))
+ 
+@@ -253,7 +262,13 @@
+                         jaw_force_6d=jaw_force_6d if jaw_force_6d is not None else np.zeros((T, 6), dtype=np.float32),
+                         contact_aux=contact_aux,
+                     )
++                    if held:
++                        from a02_reset import install_reset
++                        install_reset(episode, grp["reset"])
++                        train_states[-1] = episode["state"]
+                     continue
++                if held:
++                    raise ValueError("Unexpected A02 tactile data")
+                 tactile_raw = np.stack(tac_pads_raw, axis=1)
+                 tactile_diff = np.stack(tac_pads_diff, axis=1)
+                 td_float = (tactile_diff.astype(np.float32) - 128.0) / 128.0
+@@ -302,7 +317,7 @@
+         t_prev2 = max(0, t - 2)
+ 
+         # Post-action alignment: row t holds o_{t+1} (after a_t), so next command to execute is ac_all[t + 1]!
+-        action_start = (t + 1) if self.observation_phase == "post_action" else t
++        action_start = (t + 1) if self.observation_phase == "post_action" and not ep.get("has_reset") else t
+         actions = np.zeros((self.chunk_size, ac_all.shape[1]), dtype=np.float32)
+         is_pad = np.ones((self.chunk_size,), dtype=bool)
+         end_t = min(T, action_start + self.chunk_size)
+@@ -369,6 +384,8 @@
+         for name in AUDIO_LAYOUT:
+             values = ep.get(name if name != "audio:mic" else "audio_mel")
+             sample[name] = audio_window(name, None if values is None else values[:t+1], self.history_steps)
++            if name == "audio:pitch_narrow" and ep.get("has_reset") and t+1 < self.history_steps:
++                sample[name][:self.history_steps-t-1] = -16
+ 
+         # 4-step causal sequence for PlayItByEar LSTM (offsets [-45, -30, -15, 0] @ 30 Hz)
+         pibe_steps = [max(0, t - 45), max(0, t - 30), max(0, t - 15), t]

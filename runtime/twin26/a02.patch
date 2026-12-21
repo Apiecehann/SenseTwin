@@ -1,0 +1,714 @@
+--- a/api/configs/twin26/tasks_twin26.json
++++ b/api/configs/twin26/tasks_twin26.json
+@@ -238,13 +238,13 @@
+       },
+       {
+         "code": "A02",
+-        "eval_max_steps": 1347,
++        "eval_max_steps": 784,
+         "task_id": "aud_02_steel_bead_dosing",
+         "embodiment": "franka_robotiq",
+         "handoff_step": 45,
+         "sim2real_tier": "sim_only",
+-        "version": "A02-Iteration-7",
+-        "build": "7e10b12a8c0d077efd582a8809d7dafcf60e7c236f4536fea097fcd28d169c8a",
++        "version": "A02-RoundHeld-3Goals-v1",
++        "build": "d64bf2f8f1fc7c8541e84b79cffa6a508b7d76af0febb7733aaefa0fcd626fc5",
+         "scope": "Audio Engine V2, physical sound and original task scorer",
+         "mode": "simulate"
+       },
+--- a/api/sensetwin/learning/twin26/audio_protocol.py
++++ b/api/sensetwin/learning/twin26/audio_protocol.py
+@@ -68,7 +68,7 @@
+             r.get("pairing_coverage_rate")) != (50, 50, 0, 0, 1.0):
+         return False
+     for seed, t in zip(TEST_SEEDS, trials):
+-        expected = audio_goal(CODES[task_id], 1 + seed % 4)
++        expected = audio_goal(CODES[task_id], 1 + (seed - 10000) % 3)
+         if not isinstance(t, dict) or type(t.get("seed")) is not int or t["seed"] != seed:
+             return False
+         if (t.get("mode") != mode or t.get("intervention") != "clean"
+@@ -117,7 +117,7 @@
+ def audio_summary(code, trials):
+     if code == "A02":
+         buckets = {}
+-        for n in range(1, 5):
++        for n in range(1, 4):
+             rows = [t for t in trials if t["goal"] == str(n)]
+             buckets[str(n)] = {"n": len(rows), "successes": sum(t["success"] for t in rows)}
+         return {"per_goal": buckets}
+--- a/api/sensetwin/learning/twin26/evaluation/audio.py
++++ b/api/sensetwin/learning/twin26/evaluation/audio.py
+@@ -23,15 +23,17 @@
+         self.task_id=task_id
+         self.code=native_task_code(task_id)
+         if self.code not in ('A01','A02','A03','A04','A05'):raise ValueError('Audio48 L40 task/device mismatch')
+-        if target_count is not None and (self.code!='A02' or type(target_count)!=int or not 1<=target_count<=4):raise ValueError('invalid goal')
++        if target_count is not None and (self.code!='A02' or type(target_count)!=int or not 1<=target_count<=3):raise ValueError('invalid goal')
+         self.gpu=visible_gpu(device)
+         self.target=target_count
+         self.process=None
+         self.base=Path(os.environ.get('TWIN26_AUDIO48_ROOT',Path(__file__).resolve().parents[5]))
+     def reset(self,*,seed=0):
+         require_episode(self.task_id,seed)
+-        if seed in TEST_SEEDS and self.target is not None and self.target != 1+seed%4:
++        if seed in TEST_SEEDS and self.target is not None and self.target != 1+(seed-10000)%3:
+             raise ValueError("Wrong A02 test target")
++        if self.code=='A02' and seed not in TEST_SEEDS and self.target is None:
++            raise ValueError('A02 non-test episodes require explicit target_count')
+         self.close()
+         root=self.base
+         name=f'Online48_{self.code}_{seed}_{uuid.uuid4().hex[:8]}'
+@@ -39,7 +41,7 @@
+         logs.mkdir(parents=True,exist_ok=True)
+         self.log=logs/(name+'.log')
+         self.channel,child=Pipe()
+-        target=self.target if self.target is not None else 1+seed%4
++        target=self.target if self.target is not None else 1+(seed-10000)%3
+         self.goal=audio_goal(self.code,target)
+         self.goal['goal_onehot']=np.asarray(self.goal['goal_onehot'],dtype=np.float32)
+         try:
+--- a/api/sensetwin/learning/twin26/goals.py
++++ b/api/sensetwin/learning/twin26/goals.py
+@@ -9,7 +9,7 @@
+ # Keep label order compatible with both the L40 prompt encoding and existing shards.
+ STEEL = "aud_02_steel_bead_dosing"
+ PAIRED_GOALS = {
+-    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,5)},
++    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,4)},
+     BOOK: {
+         "lower": "Put the book upright in the empty space on the bottom shelf.",
+         "upper": "Put the book upright in the empty space on the top shelf.",
+@@ -33,7 +33,7 @@
+         label = str(label)
+     for i, (name, command) in enumerate(PAIRED_GOALS[task_id].items()):
+         if text in (command, _SHORT[task_id][name]) and label in (None, name):
+-            return command, name, tuple(float(k == i) for k in range(len(PAIRED_GOALS[task_id])))
++            return command, name, tuple(float(k == i) for k in range(4 if task_id == STEEL else len(PAIRED_GOALS[task_id])))
+     raise ValueError(f"Missing or inconsistent paired instruction for {task_id}")
+ 
+ 
+--- a/work/Audio48_ProdRC3/boundary3.py
++++ b/work/Audio48_ProdRC3/boundary3.py
+@@ -18,7 +18,7 @@
+     assert plan['replacements']==[]
+     assert all(set(r)=={'seed'} for pool in plan['reserve'].values() for r in pool)
+     for r in plan['test']:
+-        a=audio_goal(c,1+r['seed']%4)
++        a=audio_goal(c,1+(r['seed']-10000)%3)
+         assert a==audio_goal(c,None if c!='A02' else r['group'])
+     p=P('checks/pilot')/(c+'v1.h5')
+     ev=read(p.with_suffix('.json'))
+--- a/work/Audio48_ProdRC3/configs/twin26/tasks_twin26.json
++++ b/work/Audio48_ProdRC3/configs/twin26/tasks_twin26.json
+@@ -238,13 +238,13 @@
+       },
+       {
+         "code": "A02",
+-        "eval_max_steps": 1347,
++        "eval_max_steps": 784,
+         "task_id": "aud_02_steel_bead_dosing",
+         "embodiment": "franka_robotiq",
+         "handoff_step": 45,
+         "sim2real_tier": "sim_only",
+-        "version": "A02-Iteration-7",
+-        "build": "7e10b12a8c0d077efd582a8809d7dafcf60e7c236f4536fea097fcd28d169c8a",
++        "version": "A02-RoundHeld-3Goals-v1",
++        "build": "d64bf2f8f1fc7c8541e84b79cffa6a508b7d76af0febb7733aaefa0fcd626fc5",
+         "scope": "Audio Engine V2, physical sound and original task scorer",
+         "mode": "simulate"
+       },
+--- a/work/Audio48_ProdRC3/main/configs/twin26/tasks_twin26.json
++++ b/work/Audio48_ProdRC3/main/configs/twin26/tasks_twin26.json
+@@ -238,13 +238,13 @@
+       },
+       {
+         "code": "A02",
+-        "eval_max_steps": 1347,
++        "eval_max_steps": 784,
+         "task_id": "aud_02_steel_bead_dosing",
+         "embodiment": "franka_robotiq",
+         "handoff_step": 45,
+         "sim2real_tier": "sim_only",
+-        "version": "A02-Iteration-7",
+-        "build": "7e10b12a8c0d077efd582a8809d7dafcf60e7c236f4536fea097fcd28d169c8a",
++        "version": "A02-RoundHeld-3Goals-v1",
++        "build": "d64bf2f8f1fc7c8541e84b79cffa6a508b7d76af0febb7733aaefa0fcd626fc5",
+         "scope": "Audio Engine V2, physical sound and original task scorer",
+         "mode": "simulate"
+       },
+--- a/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/audio_protocol.py
++++ b/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/audio_protocol.py
+@@ -68,7 +68,7 @@
+             r.get("pairing_coverage_rate")) != (50, 50, 0, 0, 1.0):
+         return False
+     for seed, t in zip(TEST_SEEDS, trials):
+-        expected = audio_goal(CODES[task_id], 1 + seed % 4)
++        expected = audio_goal(CODES[task_id], 1 + (seed - 10000) % 3)
+         if not isinstance(t, dict) or type(t.get("seed")) is not int or t["seed"] != seed:
+             return False
+         if (t.get("mode") != mode or t.get("intervention") != "clean"
+@@ -117,7 +117,7 @@
+ def audio_summary(code, trials):
+     if code == "A02":
+         buckets = {}
+-        for n in range(1, 5):
++        for n in range(1, 4):
+             rows = [t for t in trials if t["goal"] == str(n)]
+             buckets[str(n)] = {"n": len(rows), "successes": sum(t["success"] for t in rows)}
+         return {"per_goal": buckets}
+--- a/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/evaluation/audio.py
++++ b/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/evaluation/audio.py
+@@ -23,21 +23,25 @@
+         self.task_id=task_id
+         self.code=native_task_code(task_id)
+         if self.code not in ('A01','A02','A03','A04','A05'):raise ValueError('Audio48 L40 task/device mismatch')
+-        if target_count is not None and (self.code!='A02' or type(target_count)!=int or not 1<=target_count<=4):raise ValueError('invalid goal')
++        if target_count is not None and (self.code!='A02' or type(target_count)!=int or not 1<=target_count<=3):raise ValueError('invalid goal')
+         self.gpu=visible_gpu(device)
+         self.target=target_count
+         self.process=None
+         self.base=Path(os.environ.get('TWIN26_AUDIO48_ROOT',Path(__file__).resolve().parents[5]))
+     def reset(self,*,seed=0):
+         require_episode(self.task_id,seed)
+-        if seed in TEST_SEEDS and self.target is not None and self.target != 1+seed%4:
++        if seed in TEST_SEEDS and self.target is not None and self.target != 1+(seed-10000)%3:
+             raise ValueError("Wrong A02 test target")
++        if self.code=='A02' and seed not in TEST_SEEDS and self.target is None:
++            raise ValueError('A02 non-test episodes require explicit target_count')
+         self.close()
+         root=self.base
+         name=f'Online48_{self.code}_{seed}_{uuid.uuid4().hex[:8]}'
+-        self.log=root/'logs'/(name+'.log')
++        logs=Path(os.environ["TWIN26_WORK"])/"audio/logs"
++        logs.mkdir(parents=True,exist_ok=True)
++        self.log=logs/(name+'.log')
+         self.channel,child=Pipe()
+-        target=self.target if self.target is not None else 1+seed%4
++        target=self.target if self.target is not None else 1+(seed-10000)%3
+         self.goal=audio_goal(self.code,target)
+         self.goal['goal_onehot']=np.asarray(self.goal['goal_onehot'],dtype=np.float32)
+         try:
+--- a/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/goals.py
++++ b/work/Audio48_ProdRC3/main/sensetwin/learning/twin26/goals.py
+@@ -9,7 +9,7 @@
+ # Keep label order compatible with both the L40 prompt encoding and existing shards.
+ STEEL = "aud_02_steel_bead_dosing"
+ PAIRED_GOALS = {
+-    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,5)},
++    STEEL: {str(n): f"Pour exactly {n} steel bead{'s' if n > 1 else ''} into the receiving cup." for n in range(1,4)},
+     BOOK: {
+         "lower": "Put the book upright in the empty space on the bottom shelf.",
+         "upper": "Put the book upright in the empty space on the top shelf.",
+@@ -33,7 +33,7 @@
+         label = str(label)
+     for i, (name, command) in enumerate(PAIRED_GOALS[task_id].items()):
+         if text in (command, _SHORT[task_id][name]) and label in (None, name):
+-            return command, name, tuple(float(k == i) for k in range(len(PAIRED_GOALS[task_id])))
++            return command, name, tuple(float(k == i) for k in range(4 if task_id == STEEL else len(PAIRED_GOALS[task_id])))
+     raise ValueError(f"Missing or inconsistent paired instruction for {task_id}")
+ 
+ 
+--- a/work/Audio48_ProdRC3/physical_audit.py
++++ b/work/Audio48_ProdRC3/physical_audit.py
+@@ -33,7 +33,7 @@
+         reject('airborne',dict(r,water=b))
+     elif code=='A02':
+         assert r['steel_motion'].shape==(len(t)*32,6,3)
+-        reject('wrong_goal',r,target=1+kw['target']%4)
++        reject('wrong_goal',r,target=1+kw['target']%3)
+         reject('guard',dict(r,**{'N_pair:guard_bead':np.ones(len(t))}))
+         seen=np.argwhere(r['steel_ticks'][:,:,0]>=0)
+         assert len(seen)==kw['target']
+--- a/work/Audio48_ProdRC3/plan48.py
++++ b/work/Audio48_ProdRC3/plan48.py
+@@ -4,14 +4,14 @@
+ import numpy as np,json
+ from audio40 import initial
+ TASKS=['A01','A02','A03','A04','A05']
+-GOALS={'A01':[0,15,30],'A02':[1,2,3,4],'A03':[''.join(map(str,p)) for p in permutations(range(3))],'A04':['medium'],'A05':['flat','sharp']}
++GOALS={'A01':[0,15,30],'A02':[1,2,3],'A03':[''.join(map(str,p)) for p in permutations(range(3))],'A04':['medium'],'A05':['flat','sharp']}
+ def group(c,s,goal=None):
+     rng=np.random.default_rng(s)
+     if c=='A01':
+         rng.uniform(-.012,.012,4)
+         return int(rng.choice([0,15,30]))
+     if c=='A02':
+-        if goal not in GOALS[c]:raise ValueError(goal)
++        if type(goal) is not int or goal not in GOALS[c]:raise ValueError(goal)
+         return goal
+     if c=='A03':
+         for _ in range(3):rng.uniform(-.008,.008,2);rng.uniform(-np.pi,np.pi)
+@@ -30,6 +30,14 @@
+ 
+ def schedule(c):
+     # Independent test cases are never eligible as training replacements.
++    if c=="A02":
++        # Keep the original 16 attempts with supported instructions, including two failures.
++        # Fresh seeds start after the entire old prefix, including all four-bead trials.
++        seeds=[300000+i for i in range(21) if i%4!=3]+list(range(300021,300105))
++        train=[dict(split="train",code=c,index=i,group=1+i%3,seed=s) for i,s in enumerate(seeds)]
++        test=[dict(index=i,seed=10000+i,group=1+i%3) for i in range(50)]
++        spare={str(k+1):[dict(seed=300300+3*j+k) for j in range(100)] for k in range(3)}
++        return dict(train=train,test=test,reserve=spare)
+     base=950000 if c=="A01" else 200000+int(c[-1])*50000
+     goals=GOALS[c]
+     pools={g:[] for g in goals}
+--- a/work/Audio48_ProdRC3/resume48.py
++++ b/work/Audio48_ProdRC3/resume48.py
+@@ -63,7 +63,7 @@
+     check(c in TASKS and split in ('train','test','pilot') and 'reuse' not in row,'unapproved shard role')
+     check(type(seed) is int and type(slot) is int and slot>=0,'bad slot')
+     check((10000<=seed<10050)==(split=='test'),'split leakage')
+-    if split=='test':check(seed==10000+slot and (c!='A02' or row['group']==1+seed%4),'wrong test goal/seed')
++    if split=='test':check(seed==10000+slot and (c!='A02' or row['group']==1+(seed-10000)%3),'wrong test goal/seed')
+     if split!='pilot':
+         check(out==root/'Twin26'/c/split/f'{slot:04d}.h5' and out.resolve()==out.absolute(),'wrong shard path')
+         check(slot<(100 if split=='train' else 50),'bad production slot')
+--- a/work/Audio48_ProdRC3/run
++++ b/work/Audio48_ProdRC3/run
+@@ -1,5 +1,6 @@
+ #!/bin/bash
+ set -eu
++if [[ "$2" == A02 && ! "$4" =~ ^[123]$ ]]; then echo "A02 requires 1, 2 or 3" >&2; exit 2; fi
+ base="$(cd "$(dirname "$0")/../.." && pwd -P)"
+ work="$PWD"
+ release="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+--- a/work/Audio48_ProdRC3/score_checks.py
++++ b/work/Audio48_ProdRC3/score_checks.py
+@@ -31,7 +31,7 @@
+         check('lost_particle',False,{'water':x})
+         check('missing_grasp',False,{'N_pair:left_handle':np.zeros(len(x)),'N_pair:right_handle':np.zeros(len(x))})
+     if c=='A02':
+-        for t in range(1,5):check('goal_'+str(t),t==kw['target'],target=t)
++        for t in range(1,4):check('goal_'+str(t),t==kw['target'],target=t)
+     if c=='A03':
+         x=kw['contents']
+         check('wrong_mats',False,contents=[x[2],x[1],x[0]])
+--- a/work/Audio48_ProdRC3/scripts/assemble.py
++++ b/work/Audio48_ProdRC3/scripts/assemble.py
+@@ -77,7 +77,7 @@
+         with np.load(p/'replay.npz') as r:
+             check(np.array_equal(ep['state'],r['state']) and np.array_equal(ep['action'],r['actions']),'aggregate action')
+             check(set(ep['images'])==set(m['cameras']) and data.goals[i]==m['goal'],'input contract')
+-            if code=='A02':check(set(ep['images'])=={'scene'} and 1<=data.goals[i]['target_count']<=4,'A02 goal')
++            if code=='A02':check(set(ep['images'])=={'scene'} and 1<=data.goals[i]['target_count']<=3,'A02 goal')
+             err=max(err,data.layout.roundtrip_max_error(ep['action']))
+         rows=[j for j,(k,t) in enumerate(data.base.index_map) if k==i]
+         indices.extend([rows[0],rows[len(rows)//2],rows[-1]])
+--- a/work/Audio48_ProdRC3/scripts/diagnose.py
++++ b/work/Audio48_ProdRC3/scripts/diagnose.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/expanded_A03.py
++++ b/work/Audio48_ProdRC3/scripts/expanded_A03.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/live40.py
++++ b/work/Audio48_ProdRC3/scripts/live40.py
+@@ -339,7 +339,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/masked_A01.py
++++ b/work/Audio48_ProdRC3/scripts/masked_A01.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/physical40.py
++++ b/work/Audio48_ProdRC3/scripts/physical40.py
+@@ -56,7 +56,7 @@
+             stats.update(retained_ml=t,net_ml=net,spill_ml=spill,air=int(w[-1,1]))
+             need(pour_passed(t,net,spill,w[-1,1],stop,not h[-1].any(),upright,len(lift),stable),'pour/return')
+         elif code=='A02':
+-            need(target in (1,2,3,4),'missing dose')
++            need(type(target) is int and target in (1,2,3),'missing dose')
+             beads=np.stack([r[f'pose_bead_{j}'][:,:3] for j in range(6)],axis=1)
+             z=v.steel_stats(beads,container,r['pose_steel_cup'],r['state'][:,7],target=int(target))
+             hits={str(j):int(k[0]) for j in range(6) if len(k:=np.flatnonzero(r[f'N_pair:hit_{j}']>0))}
+--- a/work/Audio48_ProdRC3/scripts/qa_live.py
++++ b/work/Audio48_ProdRC3/scripts/qa_live.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/qa_live_v2.py
++++ b/work/Audio48_ProdRC3/scripts/qa_live_v2.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/raw_water_capture.py
++++ b/work/Audio48_ProdRC3/scripts/raw_water_capture.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/repeat_A01.py
++++ b/work/Audio48_ProdRC3/scripts/repeat_A01.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/reset40.py
++++ b/work/Audio48_ProdRC3/scripts/reset40.py
+@@ -56,10 +56,10 @@
+             if sub==6:ctx.continuum_water.step_and_render(ctx)
+         c.on_contact_substep=pbf
+     elif code=='A02':
+-        from twin26_l40_steel import poise_ready_joints,READY_Q
++        from twin26_l40_steel import reset_held_bottle
+         from steel48 import attach
++        reset_held_bottle(c)
+         attach(c)
+-        poise_ready_joints(c,[('robot',c.servo,READY_Q,.039)],steps=30)
+     elif code in ('A03','A04'):
+         flat=top_down_franka(yaw=0.,device=c.device)
+         if code=='A03':poise_ready(c,[(c.servo,(.46,-.09,.165),flat,.039)])
+--- a/work/Audio48_ProdRC3/scripts/signal40.py
++++ b/work/Audio48_ProdRC3/scripts/signal40.py
+@@ -13,7 +13,7 @@
+ def goal(code,request):
+     if code=='A02':
+         count=request.get('target_count')
+-        if type(count)!=int or not 1<=count<=4:raise ValueError('A02 requires integer dose')
++        if type(count)!=int or not 1<=count<=3:raise ValueError('A02 requires integer dose')
+         return np.eye(4,dtype='f')[count-1]
+     return np.zeros(4,'f')
+ 
+--- a/work/Audio48_ProdRC3/scripts/sort40.py
++++ b/work/Audio48_ProdRC3/scripts/sort40.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/state_scored.py
++++ b/work/Audio48_ProdRC3/scripts/state_scored.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/twin26_l40_dosing.py
++++ b/work/Audio48_ProdRC3/scripts/twin26_l40_dosing.py
+@@ -30,16 +30,16 @@
+             ctx.episode_end_step = fault["frame"]
+ 
+ 
+-ROUND_FRAMES = 111
+-MAX_ROUNDS = 8
+-SINGLE_FRAMES = 570
++ROUND_FRAMES = 85
++MAX_ROUNDS = 5
++SINGLE_FRAMES = 359 + ROUND_FRAMES
+ MAX_FRAMES = SINGLE_FRAMES + (MAX_ROUNDS - 1) * ROUND_FRAMES
+ LIP_CLEAR = 0.1195 + 0.008
+ 
+ 
+ def bead_target(value):
+-    if type(value) is not int or not 1 <= value <= 4:
+-        raise ValueError("A02 requires an integer target of 1 to 4 beads")
++    if type(value) is not int or not 1 <= value <= 3:
++        raise ValueError("A02 requires an integer target of 1 to 3 beads")
+     return value
+ 
+ 
+@@ -53,21 +53,26 @@
+ 
+ def advance_stroke(ctx, step, height, *, retract):
+     """Return to ready after the requested exits, or rock a blocked neck once."""
+-    # Full inversion takes 50 frames and retraction needs 22 of the 111 frames.
++    # If a bead is still feeding through the shoulder, complete the rock
++    # before pulling the lip out. Otherwise use the earlier reversal.
++    if step == ROUND_FRAMES - 23:
++        ctx.late_feed = height >= .072 and not retract
++    late = getattr(ctx, "late_feed", False)
++    return_ticks = 20 if late else 23
+     if not ctx.tipped:
+-        if retract or step >= 86:
++        if retract or step >= ROUND_FRAMES - return_ticks:
+             ctx.tipped = True
+             ctx.reverse_step = int(step)
+-        elif step >= 53 and not ctx.rocked and height < 0.080:
++        elif step >= 34 and not ctx.rocked and height < 0.080:
+             ctx.rocked = True
+             ctx.rocking = True
+     if ctx.tipped:
+-        delta = -0.047
++        delta = -.050 if late else -.047
+     elif ctx.rocking and ctx.flow > 0.65:
+-        delta = -0.031
++        delta = -0.036
+     else:
+         ctx.rocking = False
+-        delta = 0.020
++        delta = 0.032
+     ctx.flow = float(np.clip(ctx.flow + delta, 0, 1))
+ 
+ 
+@@ -75,6 +80,7 @@
+     """Control the wrist only. Use previous-frame first contacts to decide on another round."""
+     step = k % ROUND_FRAMES
+     if step == 0:
++        ctx.late_feed = False
+         ctx.tipped = ctx.rocked = ctx.rocking = False
+         ctx.flow = 0.0
+         ctx.reverse_step = None
+--- a/work/Audio48_ProdRC3/scripts/twin26_l40_live.py
++++ b/work/Audio48_ProdRC3/scripts/twin26_l40_live.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/twin26_l40_live_v2.py
++++ b/work/Audio48_ProdRC3/scripts/twin26_l40_live_v2.py
+@@ -413,7 +413,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/twin26_l40_steel.py
++++ b/work/Audio48_ProdRC3/scripts/twin26_l40_steel.py
+@@ -56,7 +56,9 @@
+     [1.5520421, -1.083001, -2.2586013, -2.7873693, 2.3374299, 1.8299332, 1.2659764],
+     [1.6015636, -1.0537421, -2.2842315, -2.7960025, 2.2959673, 1.7576933, 1.0830528],
+ ])
+-READY_Q = tuple(KNOTS[0])
++KNOTS[6:15,0] -= np.array([.004,.014,.026,.036,.040,.036,.026,.014,.004])
++READY_Q = tuple(KNOTS[5])
++HOLD_HALF_WIDTH = .018
+ START = (0.47, -0.112)
+ CUP_TILT = 52.0
+ CUP_YAW = 3.0
+@@ -280,6 +282,43 @@
+     return EpisodeSpec(seed=seed, entity_poses=poses)
+ 
+ 
++def reset_held_bottle(ctx):
++    """Seat the original free bottle on the table with physical bilateral contact at t=0."""
++    from sensetwin.robots.robotiq import angle_for_width
++    from sensetwin.sim.backends.newton_pair_force import PairNormalForce
++    arm = ctx.servo
++    robot = arm.robot
++    # Begin at the calibrated grasp pose with 1.75 mm clearance per jaw.
++    # Settle the free spheres and load the driver joints before starting any clocks.
++    poise_ready_joints(ctx, [("robot", arm, READY_Q, 0.026)], steps=18)
++    pads = [PairNormalForce(ctx.sim.physics_manager, ("/" + k + "_pad/",),
++                            ("/DosingBottle/Collision/wall_",), 1, str(ctx.device))
++            for k in ("left", "right")]
++    q = robot.data.joint_pos.torch.clone()
++    q[:, arm.arm_ids] = q.new_tensor(READY_Q)
++    q[:, arm.driver_ids] = float(angle_for_width(HOLD_HALF_WIDTH))
++    robot.set_joint_position_target(q)
++    arm.reset_filter(HOLD_HALF_WIDTH)
++    count = round(ctx.dt / ctx.sim.get_physics_dt())
++    samples = []
++    for i in range(24):
++        ctx.scene.write_data_to_sim()
++        for _ in range(count):
++            ctx.sim.step(render=False)
++            ctx.scene.update(ctx.dt / count)
++        if i >= 20:
++            samples.append([float(probe.read()[0].item()) for probe in pads])
++    loads = np.asarray(samples)
++    p = np.asarray(obj_pos(ctx, "pill_bottle"))
++    if (not np.isfinite(loads).all() or loads.min() <= .025
++            or not np.isfinite(p).all() or abs(p[2]) >= .003
++            or np.linalg.norm(p[:2] - START) > .003):
++        raise RuntimeError(f"Invalid A02 held reset {p}, pad forces {loads}")
++    ctx.held_reset = dict(pad_loads_n=samples, bottle_m=p.tolist())
++    print("A02_HELD_RESET", ctx.held_reset, flush=True)
++
++
++
+ def dosing(root, target=3):
+     target = policy.bead_target(target)
+ 
+@@ -337,7 +376,7 @@
+         c.arrived = set()
+         c.guard_contact = None
+         c.holding = False
+-        c.gap = 0.021
++        c.gap = HOLD_HALF_WIDTH
+         c.impacts = []
+         c.target = target
+         c.rounds = []
+@@ -345,7 +384,7 @@
+         # Roll by pi about the jaw approach to keep the D405 above the table.
+         flat = side_franka(yaw=math.radians(16), pitch=math.radians(15.0), device=c.device)
+         flat = flat @ torch.diag(flat.new_tensor([-1.0, -1.0, 1.0]))
+-        poise_ready_joints(c, [("robot", c.servo, READY_Q, 0.039)], steps=30)
++        reset_held_bottle(c)
+ 
+         def measure(s):
+             # Cradle and hand collisions never produce a cup impact or qualify as a clean pour.
+@@ -359,7 +398,7 @@
+             if s.phase == "close" and not s.holding and both > 0.025:
+                 # Only the jaw command changes. The bottle remains a free body.
+                 s.holding = True
+-                s.gap = 0.018
++                s.gap = HOLD_HALF_WIDTH
+             if s.holding and s.phase == "release":
+                 s.holding = False
+             for i in range(6):
+@@ -396,12 +435,9 @@
+             if not s.holding:
+                 raise RuntimeError("Missing bottle contact")
+ 
+-        def fingers(s, k, opening=False):
+-            # Match the physical pad displacement during closing and release.
+-            u = min(1.0, k / (12 if opening else 14))
+-            if opening:
+-                u = 1 - u
+-            command(s, KNOTS[4] + (KNOTS[5] - KNOTS[4]) * u)
++        def release_grip(s, k):
++            u = min(1.0, k / 12)
++            command(s, KNOTS[5] + (KNOTS[4] - KNOTS[5]) * u)
+ 
+         def dose(s, k):
+             from scipy.spatial.transform import Rotation
+@@ -425,9 +461,8 @@
+ 
+         return FrankaWaypointController(
+             [
+-                pt("approach", tip, 0.039, 18, on_step=segment(side, 0, 0, 1)),
+-                pt("descend", tip, 0.039, 55, on_step=segment(side, 0, 4, 43)),
+-                pt("close", tip, gap, 28, on_step=fingers),
++                # Keep one loaded control tick to verify contact before lift.
++                pt("close", tip, gap, 1, on_step=segment(carry, 0, 0, 1)),
+                 pt("lift", tip, gap, 52, on_enter=require_grip, on_step=segment(carry, 0, 5, 42)),
+                 pt("align", tip, gap, 85, on_step=segment(carry, 5, 10, 75)),
+                 pt(
+@@ -440,7 +475,7 @@
+                 ),
+                 pt("return", tip, gap, 86, on_step=segment(carry, 10, 5, 75)),
+                 pt("place", tip, gap, 60, on_step=segment(carry, 5, 0, 49)),
+-                pt("release", tip, 0.039, 18, on_step=lambda s, k: fingers(s, k, True)),
++                pt("release", tip, 0.039, 18, on_step=release_grip),
+                 pt("retract", tip, 0.039, 38, on_step=segment(side, 4, 0, 33)),
+             ]
+         )
+@@ -467,6 +502,7 @@
+             and up > 0.98
+             and not c.holding
+         ), dict(
++            held_reset=c.held_reset,
+             in_cup=in_cup,
+             in_bottle=inside,
+             first_impacts=c.impacts,
+--- a/work/Audio48_ProdRC3/scripts/vision_A01.py
++++ b/work/Audio48_ProdRC3/scripts/vision_A01.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/scripts/vision_A03.py
++++ b/work/Audio48_ProdRC3/scripts/vision_A03.py
+@@ -409,7 +409,7 @@
+     parser.add_argument(
+         "--miss-mm", type=float, choices=[0.0, 80.0], default=0.0, help="A01 lateral miss control"
+     )
+-    parser.add_argument("--target", type=int, choices=range(1, 5), help="A02 bead count (default 3)")
++    parser.add_argument("--target", type=int, choices=range(1, 4), help="A02 bead count (default 3)")
+     parser.add_argument("--mill", type=Path)
+     parser.add_argument("--audio-root", type=Path)
+     args = parser.parse_args()
+--- a/work/Audio48_ProdRC3/test_audio48.py
++++ b/work/Audio48_ProdRC3/test_audio48.py
+@@ -28,7 +28,7 @@
+  rejects(lambda:validate_suite_config(dict(j,causal_interventions=['mute_audio'])))
+  for c,tid in AUDIO_IDS.items():
+   ts=[dict(seed=s,terminal=True,success=(s%2==0),mode="full_episode",intervention="clean",
+-           is_synthetic_env=False,paired_valid=True,steps=ap.horizon(tid),execute_steps=4,replans=(ap.horizon(tid)+3)//4,**audio_goal(c,1+s%4))
++           is_synthetic_env=False,paired_valid=True,steps=ap.horizon(tid),execute_steps=4,replans=(ap.horizon(tid)+3)//4,**audio_goal(c,1+(s-10000)%3))
+            for s in ap.TEST_SEEDS]
+   report=dict(task_id=tid,max_steps=ap.horizon(tid),mode="full_episode",results_by_intervention=dict(clean=dict(
+    trials=ts,episodes_attempted=50,paired_matched_episodes=50,unpaired_excluded_episodes=0,
+@@ -55,7 +55,7 @@
+    r=report['results_by_intervention']['clean']
+    old=r[key];r[key]=value;assert not ap.check_audio_report(report);r[key]=old
+   if c=='A02':
+-   assert [b['n'] for b in ap.audio_summary(c,ts)['per_goal'].values()]==[13,13,12,12]
++   assert [b['n'] for b in ap.audio_summary(c,ts)['per_goal'].values()]==[17,17,16]
+  print('PASS protocol guards and actual DAG; official model gates intact',flush=True)
+ 
+ def scoring():
+--- a/work/Audio48_ProdRC3/test_driver.py
++++ b/work/Audio48_ProdRC3/test_driver.py
+@@ -6,7 +6,7 @@
+   def reset(self,seed):
+    self.i=0
+    self.seed=seed
+-   self.goal=audio_goal(c,1+seed%4)
++   self.goal=audio_goal(c,1+(seed-10000)%3)
+    self.commands=[]
+    return self.obs()
+   def obs(self):
