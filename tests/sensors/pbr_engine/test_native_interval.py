@@ -79,7 +79,7 @@ def test_two_hundred_steps_one_call(native_lib, scene, loaded):
     batch, calls = _counting(native_lib)
     rows = tuple(_batch(i, i * 8, 8, "valid" if i < loaded else "quiet")
                  for i in range(200))
-    result = _render(batch, scene, rows)
+    result = _render(batch, scene, rows, reconstruct=lambda n, i, w: w)
     assert calls == [[200]]
     assert len(result) == 200
     assert result[-1].verified.span.stop == 1600

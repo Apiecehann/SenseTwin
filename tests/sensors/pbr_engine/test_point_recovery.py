@@ -86,14 +86,15 @@ def _inputs(gaps):
     return tuple(batches)
 
 
-def _render(native, scene, batches, prior=None):
+def _render(native, scene, batches, prior=None, *, reconstruct=None):
     ctx = _observation(scene, _data()).point_bindings[0].context
     ctx.shape_body = batches[0].shape_body
     bindings = bind_window(batches, (), {"point_stream": 3})
     rows = tuple(replace(b, context=ctx) for b in bindings)
     obs = SimpleNamespace(point_bindings=rows)
     return render_point_interval(
-        native, obs, {0: _mics(scene)}, previous=prior)
+        native, obs, {0: _mics(scene)}, previous=prior,
+        reconstruct=reconstruct)
 
 
 def _saved(batches):
