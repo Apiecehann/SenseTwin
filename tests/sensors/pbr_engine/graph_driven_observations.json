@@ -1,0 +1,20 @@
+{
+  "case": "A05 seed 42 sympathetic graph, 48000 Hz, FP64",
+  "host": "Windows x64, Intel Core Ultra 7 265K",
+  "compiler": "MSVC 19.52.37029 Release /O2 /W3 /EHsc /fp:strict /Qvec-report:2",
+  "commands": [
+    "cmake -S sensetwin/sensors/audio/pbr_engine/native -B C:/temp/SenseTwin/coupled -DPBR_BUILD_GRAPH_BENCH=ON -DPBR_ENABLE_TBB=OFF",
+    "cmake --build C:/temp/SenseTwin/coupled --config Release --target graph_bench",
+    ".venv/Scripts/python -m tests.sensors.pbr_engine.graph_driven_trials C:/temp/SenseTwin/coupled/Release/graph_bench.dll 1 2 4 8 16"
+  ],
+  "measurement": "Single run, including render, receiver and original StringBlock.audit, excluding construction. Stop refined runs at first failed block. Peak metrics cover only rendered samples.",
+  "block_samples": 4800,
+  "episode_samples": 1056000,
+  "runs": [
+    {"parts":1,"samples":1056000,"seconds":15.125,"first_failed_start":172800,"failed_blocks":132,"peak_pa":0.0010059040351469801,"peak_residual_j":5.323112769709841e-8},
+    {"parts":2,"samples":244800,"seconds":3.860,"first_failed_start":240000,"failed_blocks":1,"peak_pa":0.0005557808356491513,"peak_residual_j":1.4870041782483072e-12},
+    {"parts":4,"samples":249600,"seconds":6.859,"first_failed_start":244800,"failed_blocks":1,"peak_pa":0.0005557830433287692,"peak_residual_j":9.252680663329823e-13},
+    {"parts":8,"samples":254400,"seconds":12.610,"first_failed_start":249600,"failed_blocks":1,"peak_pa":0.0005557835836585721,"peak_residual_j":1.6951120213038755e-13},
+    {"parts":16,"samples":1056000,"seconds":153.109,"first_failed_start":null,"failed_blocks":0,"peak_pa":0.0010059196846948402,"peak_residual_j":7.648209518696879e-13}
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "episode": "A05 seed42, shared bridge, 13 spans each, FP64",
+  "input": "same shaft and tip samples, fine grid linearly interpolated",
+  "receiver_hz": 48000,
+  "samples": 1056000,
+  "block_samples": 4800,
+  "candidate": "16 force-gradient steps, contact and air at 48 kHz",
+  "production": "48 kHz coupled solver",
+  "reference": "768 kHz coupled solver including contact and air, mean exterior velocity before 48 kHz receiver",
+  "analysis": "20-22 s tail, 0.5 s Hann from fine releases, phase relative to denominator at its A-band peak",
+  "release_samples": [
+    226703,
+    423444,
+    626701,
+    823432
+  ],
+  "audits": {
+    "candidate": {
+      "blocks_passed": 220,
+      "peak_block_residual_j": 7.648209518696879e-13
+    },
+    "production": {
+      "blocks_passed": 220,
+      "peak_block_residual_j": 3.057386642074255e-17
+    },
+    "fine": {
+      "blocks_passed": 220,
+      "peak_block_residual_j": 1.3703274652456213e-16
+    }
+  },
+  "candidate_vs_fine": {
+    "relative_l2": 0.0007143265942859311,
+    "peak_error_pa": 4.907596805551334e-07,
+    "tail_relative_l2": 0.26062679343687073,
+    "tail_peak_error_pa": 1.2962680980170478e-09,
+    "peak_delta_cents": [
+      0.001940310263211133,
+      0.0019203895179752577,
+      0.0019129729286704944,
+      0.0018853711133279072
+    ],
+    "phase_delta_rad": [
+      0.0007225862599687861,
+      0.0006047450134028611,
+      0.0007801328857182424,
+      0.0006233001911556593
+    ]
+  },
+  "production_vs_fine": {
+    "relative_l2": 0.09787730346722799,
+    "peak_error_pa": 3.0893999454341924e-05,
+    "tail_relative_l2": 0.3786367301058896,
+    "tail_peak_error_pa": 2.954666785683825e-09,
+    "peak_delta_cents": [
+      -0.4972405143237513,
+      -0.4931324756323462,
+      -0.48996734066599934,
+      -0.4842166933444647
+    ],
+    "phase_delta_rad": [
+      -0.16546789962732,
+      -0.16333453761595315,
+      -0.15867608186240167,
+      -0.16590088704808773
+    ]
+  },
+  "candidate_vs_production": {
+    "relative_l2": 0.09823109490866164,
+    "peak_error_pa": 3.098173054514458e-05,
+    "tail_relative_l2": 0.3750634035073135,
+    "tail_peak_error_pa": 2.374729901659071e-09,
+    "peak_delta_cents": [
+      0.4991808245867673,
+      0.49505286515017183,
+      0.4918803135949787,
+      0.4861020644580342
+    ],
+    "phase_delta_rad": [
+      0.16616463066837509,
+      0.16386870969908668,
+      0.15908762893930944,
+      0.16679820487255276
+    ]
+  }
+}

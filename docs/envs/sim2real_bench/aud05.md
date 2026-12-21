@@ -28,6 +28,24 @@ The model spaces the upper pair of idle tuners and the lower row of posts 34 mm 
 
 The string drive samples the mounted blade and shaft after each scene update. It projects the blade into a right-handed frame at the material node of the tapered A string, with the first axis running from nut to saddle. The measured tension change per radian and the speaking length compliance determine the effective take-up relative to the settled shaft. The shaft is a prescribed boundary. The robot receives no reaction from the string solver.
 
+## Instrument graph
+
+The empirical provider `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` keeps one compensated A string. Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:shared_bridge` to add B with the same opening preload and 3% higher linear density. B labels a passive element, with no prescribed musical pitch. Both use the same bridge trace. Neither provider supplies measured calibration.
+
+A custom provider can add sympathetic strings through the same [element and junction declarations](../../sensors/audio/pbr_engine/physics/assembly_graph.md#connected-time-domain-elements). Their nuts remain fixed and the pick never drives them directly. The mechanical task and its scoring still track A. The single installed string in the robot scene alone provides no calibration for extra acoustic elements.
+
+```mermaid
+flowchart LR
+    Tip[One blade] --> A[Active A string]
+    Shaft[Tuner] --> A
+    A <-->|Saddle| Body[Shared three-axis bridge and dry body]
+    Fixed[Fixed nuts] --> Passive[Passive strings]
+    Passive <-->|Saddles| Body
+    Body <--> Air[Cavity and exterior]
+```
+
+For the archived seed 42 drive, follow the [replay and refinement procedure](../../sensors/audio/pbr_engine/render/string_trials.md#episode-reproduction). Check a new configuration with a pluck from rest at fixed tuning. A coupled passive string can acquire energy through the bridge with zero direct boundary work. Disconnect its bridge transfer as a control and verify it stays at rest. Repeat with different string counts and declaration orders to check that connections determine the response.
+
 ## Measured string audio
 
 ```mermaid
@@ -57,7 +75,7 @@ The provider supplies the actual installed strings at settled preload, measured 
 
 ## Empirical preview
 
-Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` for an uncalibrated preview. The nylon substitute preserves the episode's nominal pitch curve by scaling tension and shaft sensitivity with linear density. The scorer still uses the installed string law. The compliant blade drives a dissipative string and a damped wooden top. Soundhole air inertia and the top share cavity pressure. A single equivalent disk radiates their combined volume flow toward the Bench microphone. This approximation omits room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
+Both [empirical configurations](#instrument-graph) use the same preview model. The nylon substitute preserves the episode's nominal pitch curve by scaling tension and shaft sensitivity with linear density. The scorer still uses the installed string law. The compliant blade drives a dissipative string and a damped wooden top. Soundhole air inertia and the top share cavity pressure. A single equivalent disk radiates their combined volume flow toward the Bench microphone. This approximation omits room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
 
 ```mermaid
 flowchart LR

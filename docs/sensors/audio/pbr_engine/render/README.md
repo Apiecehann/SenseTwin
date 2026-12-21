@@ -1,5 +1,17 @@
 # Pressure rendering
 
+## Connected assembly execution
+
+The string session receives [compiled assembly data](../physics/README.md#time-domain-assemblies) and measured boundary trajectories. The session owns [block advancement and replay](strings.md#connected-solve-and-precision-trials). Advance all strings on the shared body in one coupled step. `string_records.py` preserves their identities for replay. The [numerical trials](string_trials.md) run separately from production. Return completed pressure blocks, work and replay evidence to the [Bench recorder](../../../../envs/sim2real_bench/README.md#a05-ukulele-tuning).
+
+```mermaid
+flowchart LR
+    G[Compiled port maps] --> S[Session]
+    D[Boundary trajectories] --> S
+    S --> J[Coupled native job] --> S
+    S --> B[Completed blocks and archive]
+```
+
 ## Interval execution
 
 The [interval design](intervals.md) specifies how render advances [measured intervals](../core/README.md#interval-evidence) using [compiled models](../physics/README.md#interval-models) and returns pressure and reports to the [engine](../README.md#interval-synthesis). Separate trial paths below have their own admission checks.

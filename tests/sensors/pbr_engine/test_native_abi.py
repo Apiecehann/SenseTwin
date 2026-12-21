@@ -17,7 +17,7 @@ EXPECTED_KINDS = (
     ("SHARED_WORK", 13), ("STRING", 14),
     ("PORT_WORK", 15), ("PORT_INTERVAL", 16),
     ("RECONSTRUCTION", 17), ("LINEAR_INTERVAL", 18),
-    ("NONLINEAR_INTERVAL", 19), ("KIND_COUNT", 20))
+    ("NONLINEAR_INTERVAL", 19), ("STRINGS", 20), ("KIND_COUNT", 21))
 
 
 def _header_block(marker):
@@ -49,7 +49,7 @@ def test_payload_names_match_native_union():
         "modal_energy forced_energy forced_summary forced_checkpoints fluid "
         "lugre forced_sparse_summary moving_distance shared_work "
         "string port_work port_interval reconstruction "
-        "linear_interval nonlinear_interval".split())
+        "linear_interval nonlinear_interval strings".split())
     assert all(getattr(abi.PbrJobData, name).offset == 0 for name in native)
 
 

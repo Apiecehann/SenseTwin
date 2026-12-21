@@ -54,16 +54,20 @@ Use a dry body and traceable separated losses. Match outward velocity rows, impe
 
 Each pressure column is one receiver in pascals. The field is a readout of energy already debited at the load. Applying another direct flight path or charging a second radiation loss would double count the exterior. The session operates on supplied SI trajectories independently of task extraction and archive persistence.
 
+## Connected solve and precision trials
+
+All attached strings exchange work through one body in the same trial step. A trajectory advances in sample order. The [precision and integration trials](string_trials.md) use a separate test library. Production retains the strict FP64 discrete-gradient midpoint solve.
+
 ## Coupled block execution
 
-The native path in `native_string.py` handles a single string with one cavity and one exterior port feeding a single receiver. It condenses the cavity coupling into body coordinates and factors the constant midpoint system once per block. The native solver advances all coupled coordinates in double precision in time order. The batch scheduler can run independent trajectories concurrently. Receiver filtering uses the accepted outward speeds and preserves pending arrivals across blocks.
+The native path in `native_string.py` handles one or more strings, one standard pick, one cavity and one exterior port feeding a single receiver. It condenses the cavity coupling into body coordinates and factors the constant midpoint system once per block. The native solver advances all coupled coordinates in double precision in time order. The batch scheduler can run independent trajectories concurrently. Receiver filtering uses the accepted outward speeds and preserves pending arrivals across blocks.
 
 For new sessions, choose a fixed decimal scale for each mechanical coordinate from the square root of its midpoint diagonal, rounded to the nearest power of ten in log space. This diagonal represents the local relation between generalized velocity and effort. The resulting diagonal matrix $D$ puts the diagonal of $D^{-1} A D^{-1}$ between 0.1 and 10. For the empirical A05 nylon model at 48 kHz the four mass-normalized body coordinates use $10^2$ and the 36 interior string coordinates use $10^0$.
 
 ```mermaid
 flowchart LR
     SI[Midpoint matrix in SI] --> Choice{Native factorization}
-    Choice -->|New sessions and v2| Scale[Divide rows and columns by D]
+    Choice -->|New sessions, v2 and v3| Scale[Divide rows and columns by D]
     Scale --> Factor[Cholesky factor]
     Factor --> Fold[Multiply factor rows by D]
     Choice -->|v1 replay| Original[Original Cholesky factor]
@@ -72,11 +76,19 @@ flowchart LR
 
 If the scaled matrix factors as $L L^T$, the native job receives $D L$, a factor of the original matrix. Only factorization uses scaled coordinates. The Python reference retains its direct solve. Both paths keep displacement relative to the settled configuration, signed work from consecutive endpoints, and energy sums in FP64. Decimal scaling can improve conditioning but cannot add significant bits to normal FP32 values or recover small increments lost before subtraction. In particular, subtract shaft angles in FP64 before rounding any local travel for a precision experiment.
 
-The session checks the configured native library for string support before submitting a trajectory. An explicit library selection must load successfully. A missing default library, an older job set or a different topology selects the Python reference. The reference also handles models beyond the fixed workspace of 96 dynamic mechanical coordinates, 256 cavity modes, 512 exterior poles or one second of propagation delay. A failed solve publishes no partial state. Both paths retain the same time step, iteration limit and convergence threshold. Matrix factorization and reduction order can change floating-point rounding between backends. Keep the same backend for exact replay.
+The session checks the configured native library for string support before submitting a trajectory. An explicit library selection must load successfully. A missing default library, an unavailable [job kind](../README.md#native-execution-architecture), rejected batch preflight or a different topology selects the Python reference. A failed native solve aborts the block. The reference also handles models beyond the fixed workspace of 96 dynamic mechanical coordinates, 256 cavity modes, 512 exterior poles or one second of propagation delay. A failed solve publishes no partial state. Both paths retain the same time step, iteration limit and convergence threshold. Matrix factorization and reduction order can change floating-point rounding between backends. Keep the same backend for exact replay.
 
 ## Episode evidence
 
-New string archives use version 2. The reader accepts version 1 and selects the original native factorization for those replays, including resumed checkpoints. Older readers require an upgrade to consume version 2. The version belongs to the string model inside a recording and is independent of the enclosing microphone format.
+The string evidence version is independent of the microphone format and the empirical provider revision. Recorders with a named graph write v3. Recorders supplied only compiled strings write v2. Replay uses the archived instrument even if the scene has changed.
+
+| Evidence | Single string when native support is available | Multiple strings |
+| --- | --- | --- |
+| v1 compiled | Original factorization | Python reference |
+| v2 compiled | Scaled factorization | Python reference during capture and replay |
+| v3 named graph | Scaled factorization | Scaled native solve when supported, otherwise Python |
+
+For v3, preserve string declaration order, named pick, bridge traces, saddle frames, solver identity and precision. Capture checks the resolved graph against the supplied model. Restore rejects unknown solver or precision labels and recompiles the archived connections. Older readers need an upgrade for v3. Live sessions without a recorder can use the native multi-string path directly.
 
 ```mermaid
 flowchart LR

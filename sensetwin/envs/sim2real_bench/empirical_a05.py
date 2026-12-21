@@ -15,32 +15,45 @@ from sensetwin.sensors.audio.pbr_engine.physics.exterior import piston
 from sensetwin.sensors.audio.pbr_engine.physics.exterior_fit import (
     ExteriorState,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.instrument import (
+    BridgePort,
+    InstrumentGraph,
+    PickContact,
+    Saddle,
+    StringElement,
+    compile_instrument,
+)
 
 from .aud05_instrument import TOP
 from .aud05_sensing import LINE_DENSITY, ORIGIN, SCALE, TENSION_PER_RAD
-from .aud05_strings import Body, Instrument, Load, LossSource, Pick, String
+from .aud05_strings import Body, Instrument, Load, LossSource
 from .collector_audio_scene import MIC
 
 REFERENCE = "empirical A05 v2, uncalibrated nylon and vented wooden top"
 FLEX = "empirical A05 v3, uncalibrated nylon and progressive pick"
 COMPENSATED = "empirical A05 v4, uncalibrated compensated nylon preload"
+SYMPATHETIC = COMPENSATED + ", shared bridge with passive B (+3% mass/m)"
 RADIUS = 0.00033
 AREA = math.pi * RADIUS**2
 NYLON = 1140 * AREA
 RATIO = NYLON / LINE_DENSITY
 
 
-def _string(preload):
-    rigidity = 2.6e9 * AREA
+def _bridge():
     # Bridge displacement per mass-normalized mode, hole moves air only.
     bridge = np.array([
         [0.05, 0.08, -0.03, 0.0],
         [1.8, -1.1, 0.9, 0.0],
         [5.0, 3.0, -2.0, 0.0],
     ])
-    return String(
-        SCALE, NYLON, preload, rigidity, rigidity * RADIUS**2 / 4,
-        decay_per_s=2.3, spans=13, bridge=bridge, relaxation_s=6e-7,
+    return BridgePort("bridge", bridge)
+
+
+def _string(preload):
+    rigidity = 2.6e9 * AREA
+    return StringElement(
+        "A", SCALE, NYLON, preload, rigidity, rigidity * RADIUS**2 / 4,
+        decay_per_s=2.3, spans=13, relaxation_s=6e-7,
     )
 
 
@@ -51,38 +64,51 @@ def _air():
     # Effective neck including end corrections, mass-normalized.
     neck = 1 / math.sqrt(1.2 * 0.0016 * 0.045)
     ports = np.array([[4.0, 1.7, -1.0, 0], [0, 0, 0, neck]])
-    trace = (modes.area_m2 @ ports / 0.01)[None, :]
-    return Load(CavityState(modes), -ports), trace
+    return Load(CavityState(modes), -ports)
 
 
 def nylon(nominal_preload, *, progressive=False):
     """Scale tension with line mass to retain nominal pitch."""
-    center = ORIGIN + [0, 0.16, TOP]
-    paths = np.array([[np.linalg.norm(center - MIC)]])
-    cavity, trace = _air()
-    disk = piston(
-        np.linspace(150, 1500, 32), 0.1 / math.sqrt(math.pi), paths[:, 0]
-    )
+    reference = FLEX if progressive else REFERENCE
+    graph = _graph((_string(nominal_preload * RATIO),), progressive)
+    return _build(graph, reference)
+
+
+def _graph(strings, progressive):
     body = Body(
         2 * math.pi * np.array([365, 638, 970, 0]),
         np.array([115., 170., 235., 105.]),
     )
-    reference = FLEX if progressive else REFERENCE
-    pick = Pick(0, 9, 0.001 + RADIUS, 360.0, 0.14, 0.05)
+    pick = PickContact("A", 9, 0.001 + RADIUS, 360.0, 0.14, 0.05)
     if progressive:
         pick = replace(pick, progressive_m=40e-6, damping_s_m=1.0)
+    saddles = tuple(Saddle(s.name, "bridge", np.eye(3)) for s in strings)
+    return InstrumentGraph(body, strings, (_bridge(),), saddles, pick,
+                           (_air(),))
+
+
+def _build(graph, reference):
+    center = ORIGIN + [0, 0.16, TOP]
+    paths = np.array([[np.linalg.norm(center - MIC)]])
+    disk = piston(
+        np.linspace(150, 1500, 32), 0.1 / math.sqrt(math.pi), paths[:, 0]
+    )
+    compiled = compile_instrument(graph)
+    cavity, = compiled.loads
+    area = cavity.state.modes.area_m2
+    trace = (area @ -cavity.trace / 0.01)[None, :]
     return Instrument(
         reference,
         TENSION_PER_RAD * RATIO,
-        body,
-        (_string(nominal_preload * RATIO),),
-        pick,
-        (cavity,),
+        compiled.body,
+        compiled.strings,
+        compiled.pick,
+        compiled.loads,
         disk,
         (LossSource("structural", reference, False),),
         trace,
         paths,
-        direct_source_m=tuple(center),
+        direct_source_m=tuple(center), graph=graph,
     )
 
 
@@ -115,8 +141,7 @@ def _compensation(model, hz):
     return fixed * (1 + 2 * fixed * _compliance(model, omega) / SCALE)
 
 
-def instrument(ctx):
-    """Build independent loads with no stored energy for each attempt."""
+def _opening_preload(ctx):
     angle = ctx.scene["ukulele"].data.joint_pos.torch[0, 0].item()
     angle -= getattr(ctx, "shaft_zero", 0.0)
     initial = ctx.target_hz * 2 ** (ctx.initial_cents / 1200)
@@ -124,10 +149,28 @@ def instrument(ctx):
     model = nylon(tension + angle * TENSION_PER_RAD, progressive=True)
     wire = model.driven()
     hz = math.sqrt(wire.preload_n / NYLON) / (2 * SCALE)
-    preload = _compensation(model, hz)
-    return replace(
-        model,
-        reference=COMPENSATED,
-        strings=(replace(wire, preload_n=preload),),
-        sources=(replace(model.sources[0], reference=COMPENSATED),),
-    )
+    return _compensation(model, hz)
+
+
+def settled_graph(preload_n, *, sympathetic=False):
+    """Use an already compensated A preload, including the opening angle."""
+    active = _string(preload_n)
+    if sympathetic:
+        passive = replace(active, name="B", kg_per_m=1.03 * NYLON)
+        return _graph((active, passive), True)
+    return _graph((active,), True)
+
+
+def settled(preload_n, *, sympathetic=False):
+    graph = settled_graph(preload_n, sympathetic=sympathetic)
+    return _build(graph, SYMPATHETIC if sympathetic else COMPENSATED)
+
+
+def instrument(ctx):
+    """Build independent loads with no stored energy for each attempt."""
+    return settled(_opening_preload(ctx))
+
+
+def shared_bridge(ctx):
+    """Hold the passive nut fixed at the opening preload throughout."""
+    return settled(_opening_preload(ctx), sympathetic=True)

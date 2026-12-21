@@ -12,3 +12,7 @@ class PbrStringJob(C.Structure):
         ("modes", C.c_int32), ("spans", C.c_int32),
         ("air", C.c_int32), ("poles", C.c_int32),
         ("node", C.c_int32), ("samples", C.c_int32)]
+
+
+class PbrStringsJob(C.Structure):
+    _fields_ = PbrStringJob._fields_ + [("strings", C.c_int32)]

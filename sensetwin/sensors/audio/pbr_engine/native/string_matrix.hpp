@@ -5,12 +5,12 @@
 
 namespace pbr::strings {
 
-constexpr int width = max_dof + 3;
+constexpr int width = max_dof + max_strings;
 
 struct Rows {
     const double *data;
     int stride;
-    uint8_t columns[width][width], count[width]{};
+    uint8_t columns[3*max_spans][width], count[3*max_spans]{};
 
     Rows(const double *values, int rows, int size)
         : data(values), stride(size) {

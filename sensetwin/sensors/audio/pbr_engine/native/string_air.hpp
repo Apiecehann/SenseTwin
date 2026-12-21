@@ -22,7 +22,7 @@ struct Air {
     double *real, *imag, *x, *v, *radiated;
     double mid[max_poles], bias;
 
-    Air(const PbrStringJob &d, Cursor<const double> &in,
+    Air(const PbrStringsJob &d, Cursor<const double> &in,
         Cursor<double> &state)
         : m(d.modes), count(d.air), poles(d.poles),
           cosine(in.take(count)), sine(in.take(count)),

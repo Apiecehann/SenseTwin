@@ -147,6 +147,7 @@ constexpr Executor kExecutors[] = {
     execute_fluid, execute_lugre, execute_sparse_summary, execute_moving,
     execute_shared, execute_string, execute_port, execute_interval,
     execute_reconstruction, execute_linear, execute_nonlinear,
+    execute_string,
 };
 
 }  // namespace

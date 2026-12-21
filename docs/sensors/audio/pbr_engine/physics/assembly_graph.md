@@ -84,6 +84,22 @@ The arrows to wall, aperture and exterior dynamics describe the caller's couplin
 
 Both bases assume homogeneous stationary air and rigid boundaries away from the driven patches. The box uses [rigid-wall separation](https://jontalle.web.engr.illinois.edu/uploads/473.F18/Lectures/Chapter_9.pdf). The mesh uses the [Helmholtz weak form](https://docs.fenicsproject.org/dolfinx/v0.1.0/python/demos/helmholtz2D/demo_helmholtz_2d.py.html) with consistent mass. Supply a valid non-overlapping mesh of one connected interior. Check mesh and modal convergence over the required band before using the result. The dense mesh eigensolve is intended for small offline models.
 
+## Connected time-domain elements
+
+An instrument graph describes one shared dry modal body, named nonlinear strings with prescribed nuts, one pick at an interior node and optional acoustic loads. Supply the dry modes directly or derive them from a linear assembly with the radiation resistance removed before attaching the exterior. The instrument compiler resolves each string to one saddle on a named three-axis bridge port. Different saddles can sample different positions and orientations of the same modes.
+
+```mermaid
+flowchart LR
+    N[Nut boundary] --> S[Named string element]
+    P[Pick] <-->|Material contact| S
+    S <-->|Saddle| J[Local bridge frame]
+    J <-->|Three components| M[Shared dry modes]
+    O[Other strings and saddles] <--> M
+    M <--> A[Cavity and exterior loads]
+```
+
+String declaration order fixes the nut drive columns and interior coordinate ranges. Saddle order has no effect. Reject duplicate names within a family, missing or repeated saddles, unused ports, unknown references and repeated acoustic states. Multiple saddles may share a port. Supply a right-handed orthonormal frame for each saddle with its first axis from nut to bridge. Compose each bridge trace with the string frame. The resulting map projects body velocity onto all three local axes. Its transpose returns local force to the same generalized coordinates, preserving power even when strings have different orientations. A shared mode has one state regardless of how many junctions use it.
+
 ## Time-domain string and bridge model
 
 The [physics module](README.md) provides a nonlinear solver for individual steps and [causal rendering](../render/strings.md). `string_mesh.py` constructs the mechanical system, `string_pick.py` evaluates compliant contact and `string_bridge.py` advances the coupled state, reporting mean structural velocity and interval work. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.

@@ -60,6 +60,7 @@ class _State:
     field: ExteriorField
     sample: int = 0
     legacy_factor: bool = False
+    legacy_group: bool = False
 
     def balance(self):
         *inside, outside = self.bridge.loads
@@ -118,6 +119,7 @@ class StringSession:
                  outward_trace, distances_m, cavities=()):
         initial = _initial(body, strings, pick, tip_m, exterior, sources,
                            outward_trace, distances_m, tuple(cavities))
+        self.graph = None
         self._state = deepcopy(initial)
 
     @property

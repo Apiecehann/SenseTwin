@@ -44,7 +44,8 @@ typedef enum PbrJobKind {
     PBR_JOB_RECONSTRUCTION = 17,
     PBR_JOB_LINEAR_INTERVAL = 18,
     PBR_JOB_NONLINEAR_INTERVAL = 19,
-    PBR_JOB_KIND_COUNT = 20
+    PBR_JOB_STRINGS = 20,
+    PBR_JOB_KIND_COUNT = 21
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -219,6 +220,7 @@ typedef union PbrJobData {
     PbrReconstructionJob reconstruction;
     PbrLinearIntervalJob linear_interval;
     PbrNonlinearIntervalJob nonlinear_interval;
+    PbrStringsJob strings;
 } PbrJobData;
 
 typedef struct PbrJob {

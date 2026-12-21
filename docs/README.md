@@ -11,6 +11,24 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Time-domain instrument assemblies
+
+```mermaid
+flowchart LR
+    B[Bench instrument] -->|Named elements and junctions| P[Physics graph compiler]
+    B -->|Boundary motion and exterior calibration| R[Render session]
+    P -->|Dry modes and resolved string maps| R
+    R -->|Coupled steps| N[Engine native jobs]
+    N -->|Motion and work| R
+    R -->|Pressure and episode evidence| B
+    click B href "envs/sim2real_bench/"
+    click P href "sensors/audio/pbr_engine/physics/"
+    click R href "sensors/audio/pbr_engine/render/"
+    click N href "sensors/audio/pbr_engine/"
+```
+
+The [A05 configuration](envs/sim2real_bench/aud05.md#instrument-graph) is one use of the [assembly extension](sensors/audio/pbr_engine/physics/README.md#time-domain-assemblies). The [session contract](sensors/audio/pbr_engine/render/README.md#connected-assembly-execution) separates production execution from numerical trials.
+
 ## Contact intervals across modules
 
 Newton retains sole control of the 6 kHz mechanical trajectory. The [strict point session](sensors/audio/README.md#approved-interval-boundary) consumes ordered substeps at observation boundaries. Its [transfer balance](sensors/audio/README.md#session-balance-and-debug-comparison) is independent of microphone count. The [acceptance gates](sensors/audio/pbr_engine/render/intervals.md#acceptance-gates) identify what must be verified for each supported path.

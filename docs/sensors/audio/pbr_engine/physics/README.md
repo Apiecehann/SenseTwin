@@ -1,5 +1,17 @@
 # Physics compilation
 
+## Time-domain assemblies
+
+The [instrument compiler](assembly_graph.md#connected-time-domain-elements) in `graph/instrument.py` belongs to the existing graph compiler and string mechanics. It receives named elements, material properties, port geometry and junctions from an instrument description. Resolve identities and frames once, reject ambiguous or incompatible connections and emit linear modes, contiguous coordinate maps and coupling data for [connected assembly execution](../render/README.md#connected-assembly-execution).
+
+```mermaid
+flowchart LR
+    G[Assembly graph] --> L[Linear subassemblies] --> M[Modal compiler]
+    G --> T[Time-domain elements]
+    M & T --> P[Resolve saddle maps on one body]
+    P --> R[Render]
+```
+
 ## Interval models
 
 The strict point session uses [core measurements](../core/README.md#interval-evidence) to compile a load-dependent mechanical graph for [interval execution](../render/README.md#interval-execution). Select the linear model for ordinary contacts. Only a specified physical mechanism with a nonlinear constitutive law requires the incremental nonlinear solve. A change in load alone can change the linear graph.

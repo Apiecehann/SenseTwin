@@ -245,4 +245,12 @@ The A03 sorting, motion and fill sources own the [physical fills and expert](aud
 
 ## A05 ukulele tuning
 
-The A05 instrument, tuning, motion and sensing sources own [the passive tuner, expert and pitch evaluation](aud05.md).
+The A05 instrument, tuning, motion and sensing sources own [the passive tuner, expert and pitch evaluation](aud05.md). The optional [instrument graph](aud05.md#instrument-graph) supplies instrument connections to [physics](../../sensors/audio/pbr_engine/physics/README.md#time-domain-assemblies) and measured motion to [render](../../sensors/audio/pbr_engine/render/README.md#connected-assembly-execution). The strict microphone consumes completed blocks at the observation deadline. The recorder preserves the graph when supplied.
+
+```mermaid
+flowchart LR
+    I[Instrument] --> P[Physics]
+    M[Measured motion] --> R[Render]
+    P --> R --> B[Bench recorder]
+    B --> O[Observation and archive]
+```

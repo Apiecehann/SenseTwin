@@ -8,7 +8,7 @@ from .native_descriptors import (
     PbrSharedWorkJob, PbrPortIntervalJob, PbrLinearIntervalJob,
     PbrNonlinearIntervalJob, PbrFluidJob, PbrLugreJob,
 )
-from .native_string_job import PbrStringJob
+from .native_string_job import PbrStringJob, PbrStringsJob
 from .native_reconstruction import PbrReconstructionJob
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
@@ -21,7 +21,8 @@ class PbrJobKind(IntEnum):
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
     MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
     PORT_WORK, PORT_INTERVAL, RECONSTRUCTION = 15, 16, 17
-    LINEAR_INTERVAL, NONLINEAR_INTERVAL, KIND_COUNT = 18, 19, 20
+    LINEAR_INTERVAL, NONLINEAR_INTERVAL = 18, 19
+    STRINGS, KIND_COUNT = 20, 21
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -120,14 +121,14 @@ class PbrJobData(C.Union):
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
          "moving_distance", "shared_work", "string", "port_work",
          "port_interval", "reconstruction", "linear_interval",
-         "nonlinear_interval"),
+         "nonlinear_interval", "strings"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
          PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
          PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob,
-         PbrLinearIntervalJob, PbrNonlinearIntervalJob),
+         PbrLinearIntervalJob, PbrNonlinearIntervalJob, PbrStringsJob),
     ))
 
 class PbrJob(C.Structure):
@@ -143,7 +144,7 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
     "string port_work port_interval reconstruction "
-    "linear_interval nonlinear_interval").split()))
+    "linear_interval nonlinear_interval strings").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

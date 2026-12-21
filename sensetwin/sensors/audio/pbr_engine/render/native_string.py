@@ -1,4 +1,4 @@
-"""Prepare and commit one native, coupled single-string trajectory."""
+"""Prepare and commit one native, coupled string trajectory."""
 
 import ctypes
 from functools import lru_cache
@@ -48,8 +48,8 @@ def _supported(state):
         return False
     inside, outside = b.loads
     return all((
+        not state.legacy_group,
         type(b.pick) is Pick,
-        len(b.mesh.preload) == 1,
         b.mesh.ndof <= 96,
         state.field._shape == (1, 1),
         state.field._paths[0][2] <= SR,
@@ -68,6 +68,13 @@ def _factor(matrix, legacy):
     return scale[:, None] * np.linalg.cholesky(balanced)
 
 
+def _wires(mesh):
+    if len(mesh.preload) == 1:
+        return (mesh.preload, mesh.ea, mesh.h[:1])
+    return (mesh.preload, mesh.preload[mesh.owner],
+            mesh.ea[mesh.owner], mesh.h)
+
+
 def _model(b, legacy):
     mesh = b.mesh
     n, m = mesh.ndof, mesh.modes
@@ -78,8 +85,7 @@ def _model(b, legacy):
     matrix, _ = b._system(DT, b.q[n:], ports)
     order = np.roll(np.arange(n), -m)
     lower = _factor(matrix[np.ix_(order, order)], legacy)
-    wire = (mesh.preload[0], mesh.ea[0], mesh.h[0])
-    return (blade, wire, mesh.k, mesh.gradient, mesh.resistance,
+    return (blade, *_wires(mesh), mesh.k, mesh.gradient, mesh.resistance,
             np.tril(lower, -1), lower.diagonal(), mesh.drag,
             2 * mesh.mass / DT, *_air(b, ports))
 
@@ -107,15 +113,19 @@ def _job(b, nuts, tips, legacy=False):
     cavity, exterior = (load.state for load in b.loads)
     coordinates = _coordinates(b)
     size = 1 + sum(x.size for x in coordinates)
-    result = np.empty(size + len(nuts) * (11 + b.mesh.modes))
+    count = len(b.mesh.preload)
+    result = np.empty(size + len(nuts) * (10 + count + b.mesh.modes))
+    node = b.pick.node + sum(map(len, b.mesh.nodes[:b.pick.string]))
+    extra = {"strings": count} if count > 1 else {}
     parts = (*_model(b, legacy), *coordinates, exterior.radiated_j,
              np.column_stack((nuts, tips)))
     job = make_job(
-        PbrJobKind.STRING, sample_rate=SR,
+        PbrJobKind.STRINGS if extra else PbrJobKind.STRING,
+        sample_rate=SR, **extra,
         input=np.concatenate(parts, axis=None), result=result,
         inputs=sum(np.size(x) for x in parts), outputs=result.size,
         modes=b.mesh.modes, spans=len(b.mesh.h), air=cavity._x.size,
-        poles=exterior._w.size, node=b.pick.node, samples=len(nuts),
+        poles=exterior._w.size, node=node, samples=len(nuts),
     )
     return job, result[:size], result[size:].reshape(len(nuts), -1)
 
@@ -128,8 +138,9 @@ def _commit(b, terminal):
     b.loads[-1].state.radiated_j = float(terminal[-1])
 
 
-def _interval(row):
-    return Interval(row[:3], row[3:4], row[4:-7], *row[-7:-3],
+def _interval(row, modes):
+    split = len(row) - 7 - modes
+    return Interval(row[:3], row[3:split], row[split:-7], *row[-7:-3],
                     tuple(row[-3:-1]))
 
 
@@ -156,18 +167,45 @@ def _pressure(field, speeds):
 def _submit(batch, job):
     try:
         batch.run([job])
+    except ValueError:
+        # Preflight (including the batch scratch budget) published nothing.
+        return False
     except RuntimeError as exc:
         raise ValueError("invalid string solve, slack or pick step") from exc
+    return True
 
 
-def run(state, nuts, tips):
+@lru_cache(maxsize=2)
+def _supports_group(batch):
+    try:
+        batch.run([make_job(PbrJobKind.STRINGS, sample_rate=SR)])
+    except ValueError:
+        return False
+    return True
+
+
+def _available(batch, mesh):
+    if batch is None:
+        return False
+    return len(mesh.preload) == 1 or _supports_group(batch)
+
+
+def _backend(state):
     if not _supported(state):
         return None
     batch = _batch()
+    return batch if _available(batch, state.bridge.mesh) else None
+
+
+def run(state, nuts, tips):
+    batch = _backend(state)
     if batch is None:
         return None
     job, terminal, rows = _job(state.bridge, nuts, tips, state.legacy_factor)
-    _submit(batch, job)
+    if not _submit(batch, job):
+        return None
     _commit(state.bridge, terminal)
     state.sample += len(nuts)
-    return _pressure(state.field, rows[:, -1]), tuple(map(_interval, rows))
+    intervals = tuple(_interval(row, state.bridge.mesh.modes)
+                      for row in rows)
+    return _pressure(state.field, rows[:, -1]), intervals

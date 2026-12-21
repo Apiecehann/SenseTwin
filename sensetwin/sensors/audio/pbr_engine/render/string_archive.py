@@ -1,6 +1,6 @@
 """Lossless, sample-zero evidence for a complete string episode."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from zipfile import BadZipFile
@@ -12,20 +12,12 @@ from ..physics.cavity_modes import CavityModes, CavityState, Port
 from ..physics.exterior import Exterior
 from ..physics.exterior_fit import LossSource
 from ..physics.string_bridge import Load
-from ..physics.string_mesh import Body, String, array, require
-from ..physics.string_pick import Pick
+from ..physics.string_mesh import Body, array, require
+from .string_records import (
+    _group, _indices, _integer, _put, _record, _records,
+    check_wires, put_wires, wires,
+)
 from .string_session import StringSession
-
-
-def _put(data, prefix, record):
-    for field in fields(record):
-        data[prefix + field.name] = getattr(record, field.name)
-
-
-def _group(data, prefix, records):
-    data[prefix + "count"] = len(records)
-    for i, record in enumerate(records):
-        _put(data, f"{prefix}{i}.", record)
 
 
 def _cavity(data, prefix, load):
@@ -38,55 +30,16 @@ def _cavity(data, prefix, load):
 
 
 def _snapshot(body, strings, pick, tip, exterior, sources, trace, paths,
-              cavities):
+              cavities, graph):
     data = dict(version=2, sample_rate=SR, tip_m=tip, outward_trace=trace,
                 distances_m=paths, cavity_count=len(cavities))
     _put(data, "body.", body)
-    _put(data, "pick.", pick)
+    put_wires(data, strings, pick, graph)
     _put(data, "exterior.", exterior)
-    _group(data, "string.", strings)
     _group(data, "loss.", sources)
     for index, load in enumerate(cavities):
         _cavity(data, f"cavity.{index}.", load)
     return {k: np.array(v, copy=True) for k, v in data.items()}
-
-
-def _scalar(data, key):
-    value = data.pop(key)
-    require(value.ndim == 0, f"expected scalar {key}")
-    return value.item()
-
-
-def _integer(data, key):
-    value = _scalar(data, key)
-    require(type(value) is int, f"expected integer {key}")
-    return value
-
-
-def _indices(data, key):
-    n = _integer(data, key)
-    require(0 <= n <= len(data), f"invalid count {key}")
-    return range(n)
-
-
-def _field(data, prefix, field):
-    key = prefix + field.name
-    if field.type is np.ndarray:
-        return data.pop(key)
-    if field.type is int:
-        return _integer(data, key)
-    return _scalar(data, key)
-
-
-def _record(data, prefix, cls):
-    if cls is String:
-        data.setdefault(prefix + "relaxation_s", np.array(0.0))
-    return cls(**{f.name: _field(data, prefix, f) for f in fields(cls)})
-
-
-def _records(data, prefix, cls):
-    rows = _indices(data, prefix + "count")
-    return [_record(data, f"{prefix}{i}.", cls) for i in rows]
 
 
 def _load(data, prefix, modes):
@@ -104,23 +57,23 @@ def _load(data, prefix, modes):
 
 def _session(data):
     version = _integer(data, "version")
-    require(version in (1, 2), "unsupported string evidence")
+    require(version in (1, 2, 3), "unsupported string evidence")
     require(_integer(data, "sample_rate") == SR, "wrong string clock")
     body = _record(data, "body.", Body)
-    strings = _records(data, "string.", String)
-    data.setdefault("pick.progressive_m", np.array(0.0))
-    data.setdefault("pick.damping_s_m", np.array(0.0))
-    pick = _record(data, "pick.", Pick)
     exterior = _record(data, "exterior.", Exterior)
     sources = _records(data, "loss.", LossSource)
     indices = _indices(data, "cavity_count")
     loads = [_load(data, f"cavity.{i}.", body.omega.size) for i in indices]
+    strings, pick, graph = wires(data, version, body, loads)
     session = StringSession(
         body, strings, pick, data.pop("tip_m"), exterior=exterior,
         sources=sources, outward_trace=data.pop("outward_trace"),
         distances_m=data.pop("distances_m"), cavities=loads,
     )
+    session.graph = graph
     session._state.legacy_factor = version == 1
+    # Both recording and replay use the original multi-string reductions.
+    session._state.legacy_group = version < 3 and len(strings) > 1
     require(not data, "unexpected string evidence")
     return session, strings, pick
 
@@ -133,12 +86,30 @@ def _numeric(key, value):
     require(np.isfinite(value).all(), f"nonfinite {key}")
 
 
+def _graph_text(key):
+    return key.endswith(".string") or key in ("algorithm", "precision")
+
+
+def _validate_field(key, value, graph):
+    text = key.endswith((".kind", ".reference", ".name", ".port"))
+    named = graph and _graph_text(key)
+    if text or named:
+        require(value.dtype.kind == "U", f"invalid provenance {key}")
+        return
+    _validate_number(key, value)
+
+
+def _validate_number(key, value):
+    if key.endswith(".includes_exterior"):
+        require(value.dtype.kind == "b", f"invalid provenance {key}")
+        return
+    _numeric(key, value)
+
+
 def _validate(data):
+    graph = _integer(data.copy(), "version") == 3
     for key, value in data.items():
-        if key.endswith((".kind", ".reference", ".includes_exterior")):
-            require(value.dtype.kind in "Ub", f"invalid provenance {key}")
-            continue
-        _numeric(key, value)
+        _validate_field(key, value, graph)
 
 
 def _coverage(count, expected):
@@ -194,16 +165,23 @@ class StringRecorder:
     """Retain detached inputs only after each block succeeds."""
 
     def __init__(self, body, strings, pick, tip_m, *, exterior, sources,
-                 outward_trace, distances_m, cavities=()):
+                 outward_trace, distances_m, cavities=(), graph=None):
+        strings = tuple(strings)
         loads = tuple(cavities)
         unique = {id(load.state) for load in loads}
         require(len(unique) == len(loads), "duplicate acoustic state")
         self._initial = _snapshot(
-            body, tuple(strings), pick, tip_m, exterior, tuple(sources),
-            outward_trace, distances_m, loads,
+            body, strings, pick, tip_m, exterior, tuple(sources),
+            outward_trace, distances_m, loads, graph,
         )
         _validate(self._initial)
-        self._live, wires, _ = _session(self._initial.copy())
+        self._live, wires, contact = _session(self._initial.copy())
+        if graph is not None:
+            require(body is graph.body, "graph body mismatch")
+            require(all(a is b for a, b in zip(loads, graph.loads,
+                                               strict=True)),
+                    "graph load mismatch")
+            check_wires(strings, pick, wires, contact)
         self._width = len(wires)
         self._blocks = []
 

@@ -1,0 +1,265 @@
+{
+  "episode": "A05 seed42, shared bridge, 13 spans each, FP64",
+  "receiver_hz": 48000,
+  "samples": 1056000,
+  "blocks": 220,
+  "reference_hz": 768000,
+  "release_samples": [
+    226703,
+    423444,
+    626701,
+    823432
+  ],
+  "analysis": "0.5 s Hann after each release at fine peak, tail 20-22 s",
+  "passive_energy": "B including bridge strain every 100 ms",
+  "pick_work": "signed tip work before sliding and normal loss",
+  "input": "linear between archived drive samples, no retuning",
+  "receiver": "mean substep exterior velocity before 48 kHz transfer",
+  "grids_hz": {
+    "48000": {
+      "pressure": {
+        "relative_l2": 0.0978773034672276,
+        "peak_error_pa": 3.0893999454341924e-05,
+        "tail_relative_l2": 0.37863673010588944,
+        "tail_peak_error_pa": 2.954666785683825e-09,
+        "peak_delta_cents": [
+          -0.4972405143237513,
+          -0.4931324756323462,
+          -0.48996734066599934,
+          -0.4842166933444647
+        ],
+        "phase_delta_rad": [
+          -0.16546789962732,
+          -0.16333453761595315,
+          -0.15867608186240167,
+          -0.16590088704808773
+        ]
+      },
+      "exterior_speed_relative_l2": 0.08964639819834427,
+      "force_relative_l2": 0.00033480621466047493,
+      "release_delta_samples": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pick_work_j": [
+        2.6704050925310457e-05,
+        2.2502368586917527e-05,
+        2.8001732011838005e-05,
+        2.1081130692072233e-05
+      ],
+      "sliding_j": [
+        2.4786915189371365e-05,
+        2.1383166039584966e-05,
+        2.598645946462995e-05,
+        2.0071450375535804e-05
+      ],
+      "max_abs_relative_pick_sliding": [
+        1.8534967100025668e-06,
+        1.4000318931950417e-06
+      ],
+      "passive_energy_relative_l2": 0.001237372763143417,
+      "passive_energy_peak_error_j": 4.3969204449252373e-13,
+      "passive_peak_j": 2.9784986947781923e-10,
+      "radiated_j": 1.333867834107163e-10,
+      "peak_block_residual_j": 3.057386642074255e-17
+    },
+    "96000": {
+      "pressure": {
+        "relative_l2": 0.024267016211040018,
+        "peak_error_pa": 7.705047660341163e-06,
+        "tail_relative_l2": 0.08024832450148299,
+        "tail_peak_error_pa": 8.716284067882214e-10,
+        "peak_delta_cents": [
+          -0.12288380595988245,
+          -0.12185990674219385,
+          -0.12108677098669818,
+          -0.11966204833670276
+        ],
+        "phase_delta_rad": [
+          -0.04089186437017732,
+          -0.04036409967632253,
+          -0.03918558712976727,
+          -0.041035083164911515
+        ]
+      },
+      "exterior_speed_relative_l2": 0.02220400161891313,
+      "force_relative_l2": 0.0002112532619116777,
+      "release_delta_samples": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pick_work_j": [
+        2.6704067991567028e-05,
+        2.2502400230068395e-05,
+        2.8001755641151425e-05,
+        2.1081151892244503e-05
+      ],
+      "sliding_j": [
+        2.478694062251758e-05,
+        2.1383175239640922e-05,
+        2.5986484482973767e-05,
+        2.007144778702484e-05
+      ],
+      "max_abs_relative_pick_sliding": [
+        4.472850885228752e-07,
+        3.7396187158034166e-07
+      ],
+      "passive_energy_relative_l2": 0.0003004229394224704,
+      "passive_energy_peak_error_j": 1.0705650346925097e-13,
+      "passive_peak_j": 2.9791700857241655e-10,
+      "radiated_j": 1.3335336369955897e-10,
+      "peak_block_residual_j": 3.771109630394465e-16
+    },
+    "192000": {
+      "pressure": {
+        "relative_l2": 0.005807585684898516,
+        "peak_error_pa": 1.92118015928007e-06,
+        "tail_relative_l2": 0.05339532298766673,
+        "tail_peak_error_pa": 5.837896172534188e-10,
+        "peak_delta_cents": [
+          -0.02926092584312795,
+          -0.029015017108552657,
+          -0.028824011035321492,
+          -0.028494484390426764
+        ],
+        "phase_delta_rad": [
+          -0.009735408513046676,
+          -0.009611316581097595,
+          -0.00932729978882844,
+          -0.009774770767345314
+        ]
+      },
+      "exterior_speed_relative_l2": 0.0052883295998410575,
+      "force_relative_l2": 0.0001308903404457209,
+      "release_delta_samples": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pick_work_j": [
+        2.670407349375529e-05,
+        2.250240580257699e-05,
+        2.8001763135288948e-05,
+        2.1081155415109778e-05
+      ],
+      "sliding_j": [
+        2.478694836297933e-05,
+        2.138317663046716e-05,
+        2.5986492475785512e-05,
+        2.0071446739519894e-05
+      ],
+      "max_abs_relative_pick_sliding": [
+        1.9964456821064402e-07,
+        6.29087457681976e-08
+      ],
+      "passive_energy_relative_l2": 7.060355464982513e-05,
+      "passive_energy_peak_error_j": 2.5095015328010065e-14,
+      "passive_peak_j": 2.979285045208824e-10,
+      "radiated_j": 1.3334528651869654e-10,
+      "peak_block_residual_j": 1.0453374540200015e-15
+    },
+    "384000": {
+      "pressure": {
+        "relative_l2": 0.001257104916990434,
+        "peak_error_pa": 5.134643321315011e-07,
+        "tail_relative_l2": 0.061934812434042114,
+        "tail_peak_error_pa": 6.629058797053872e-10,
+        "peak_delta_cents": [
+          -0.005852029443879526,
+          -0.0058031085755502415,
+          -0.005763645950935147,
+          -0.005694587089349741
+        ],
+        "phase_delta_rad": [
+          -0.0019472156473544107,
+          -0.0019221681638778008,
+          -0.0018646615493677395,
+          -0.0019533813607740696
+        ]
+      },
+      "exterior_speed_relative_l2": 0.001057659776555425,
+      "force_relative_l2": 5.419903606899049e-05,
+      "release_delta_samples": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pick_work_j": [
+        2.6704073841695525e-05,
+        2.2502410168278684e-05,
+        2.8001763786352156e-05,
+        2.108115947011567e-05
+      ],
+      "sliding_j": [
+        2.4786949362951736e-05,
+        2.1383177983989758e-05,
+        2.5986493323821167e-05,
+        2.007144725575019e-05
+      ],
+      "max_abs_relative_pick_sliding": [
+        2.054982883858969e-08,
+        2.3240189994666594e-08
+      ],
+      "passive_energy_relative_l2": 1.3744813568817293e-05,
+      "passive_energy_peak_error_j": 4.852569151129276e-15,
+      "passive_peak_j": 2.979307751452955e-10,
+      "radiated_j": 1.3334303542256972e-10,
+      "peak_block_residual_j": 1.4351447747869782e-16
+    },
+    "768000": {
+      "pressure": {
+        "relative_l2": 0.0,
+        "peak_error_pa": 0.0,
+        "tail_relative_l2": 0.0,
+        "tail_peak_error_pa": 0.0,
+        "peak_delta_cents": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "phase_delta_rad": [
+          0.0,
+          -8.195180255517045e-18,
+          0.0,
+          0.0
+        ]
+      },
+      "exterior_speed_relative_l2": 0.0,
+      "force_relative_l2": 0.0,
+      "release_delta_samples": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pick_work_j": [
+        2.6704074205982132e-05,
+        2.2502410295060977e-05,
+        2.800176436178362e-05,
+        2.1081159494154117e-05
+      ],
+      "sliding_j": [
+        2.478694989189175e-05,
+        2.138317797565607e-05,
+        2.5986493927752223e-05,
+        2.007144712945383e-05
+      ],
+      "max_abs_relative_pick_sliding": [
+        0.0,
+        0.0
+      ],
+      "passive_energy_relative_l2": 0.0,
+      "passive_energy_peak_error_j": 0.0,
+      "passive_peak_j": 2.9793175537980823e-10,
+      "radiated_j": 1.3334253876503596e-10,
+      "peak_block_residual_j": 1.3703274652456213e-16
+    }
+  }
+}

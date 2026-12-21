@@ -11,6 +11,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.exterior import Exterior
 from sensetwin.sensors.audio.pbr_engine.physics.exterior_fit import (
     LossSource,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.instrument import (
+    InstrumentGraph,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.string_bridge import Load
 from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import (
     Body,
@@ -53,9 +56,12 @@ class Instrument:
     distances_m: np.ndarray
     direct_source_m: tuple[float, float, float] | None = None
 
+    graph: InstrumentGraph | None = None
+
     def driven(self):
         required = vars(self).copy()
         required.pop("direct_source_m")
+        required.pop("graph")
         require(all(v is not None for v in required.values()), MISSING)
         require(self.reference.strip(), MISSING)
         require(0 < self.tension_n_rad < math.inf, MISSING)
@@ -77,6 +83,7 @@ class Instrument:
             outward_trace=self.outward_trace,
             distances_m=self.distances_m,
             cavities=self.cavities,
+            **({"graph": self.graph} if retain else {}),
         )
 
 
