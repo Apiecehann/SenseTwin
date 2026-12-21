@@ -229,7 +229,17 @@ def _rebase(batch, origin):
         batch, time_s=batch.time_s - origin,
         member_motion=_motion(batch.member_motion, origin),
         substep_forces=_shift(batch.substep_forces, origin),
-        contact_points=_shift(batch.contact_points, origin))
+        contact_points=_shift_points(batch.contact_points, origin))
+
+
+def _shift_points(data, origin):
+    from .automatic_contact_solve import seal, validate_solve
+    if data is None:
+        return None
+    validate_solve(data, int(data["point_count"].sum()))
+    shifted = _shift(data, origin)
+    seal(shifted)
+    return shifted
 
 
 def _motion(record, origin):

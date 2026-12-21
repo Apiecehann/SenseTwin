@@ -59,6 +59,13 @@ class AutomaticContactReader:
         duration = math.fsum(b.duration_s for b in self.iter_batches())
         _validate_duration(duration, n_samples, sample_rate)
 
+    def require_interval_evidence(self):
+        """Require raw two-sided evidence before interval playback."""
+        from .automatic_contact_interval_schema import VERSION
+        self.require_replay_evidence()
+        if self.manifest.get("point_stream") != VERSION:
+            raise ValueError("interval replay unavailable, recapture required")
+
     def require_replay_evidence(self):
         if "point_stream" not in self.manifest:
             raise ValueError("missing point_stream, recapture required")
@@ -96,10 +103,10 @@ class AutomaticContactReader:
                 for item in batches:
                     batch = self._read_batch(
                         item, previous, cursors, lookahead)
-                    batch = _attach_sidecar(batch, sidecar)
+                    batch = _attach_sidecar(points.attach(batch), sidecar)
                     _account_batch(batch, first, last, totals)
                     previous = item
-                    yield points.attach(batch)
+                    yield batch
                 points.finish()
                 self._finish(lookahead, totals, first, last)
             if sidecar is not None:
@@ -193,7 +200,11 @@ def _close_sidecar(sidecar):
 def _attach_sidecar(batch, sidecar):
     if sidecar is None:
         return batch
-    return replace(batch, substep_forces=sidecar.take(batch))
+    forces = sidecar.take(batch)
+    if batch.contact_points is not None:
+        from .automatic_contact_point_io import check_pairs
+        check_pairs(batch.contact_points, forces)
+    return replace(batch, substep_forces=forces)
 
 
 def _account_batch(batch, first, last, totals):

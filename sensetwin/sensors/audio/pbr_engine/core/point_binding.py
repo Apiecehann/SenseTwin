@@ -99,6 +99,40 @@ class Face:
 
 
 @dataclass(frozen=True, slots=True)
+class InputFault:
+    """One invalid row indexed independently of measured ordinals."""
+
+    ordinal: int
+    reason: int
+    interaction: tuple[int, tuple[int, int]]
+
+
+@dataclass(frozen=True, slots=True)
+class SurfaceLoad:
+    """Last measured wrench in the opening frame of the first surface."""
+
+    point: BoundPoint
+    sample_index: int
+    end_s: float
+    ports: tuple[str, str]
+    anchors: tuple[tuple, tuple]
+    normal: tuple
+    force: tuple
+    couple: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Prediction:
+    """A prescribed drive for a prefix of this step, never a measurement."""
+
+    source: SurfaceLoad
+    stop_s: float
+    position: tuple
+    normal: tuple
+    wrench: tuple
+
+
+@dataclass(frozen=True, slots=True)
 class Step:
     substep_index: int
     start_s: float
@@ -106,6 +140,8 @@ class Step:
     points: tuple[BoundPoint, ...]
     coupled_solves: tuple[CoupledSolve, ...] = ()
     faces: tuple[Face, ...] = ()
+    faults: tuple[InputFault, ...] = ()
+    predictions: tuple[Prediction, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

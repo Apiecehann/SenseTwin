@@ -6,11 +6,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .automatic_contact_interval_schema import interval_clock
 from .automatic_contact_point_io import expected_steps
 from .automatic_contact_points import POINT_IDS, validate_increment
 from .automatic_contact_solve import loaded_points, with_solves
 from .pbr_engine.core.point_binding import (
-    Binding, BoundPoint, Column, Lifecycle, OriginalRow, PairClaim, Step,
+    Binding, BoundPoint, Column, Lifecycle, OriginalRow,
+    PairClaim,
 )
 
 
@@ -104,7 +106,7 @@ def bind_increment(batch, rows, *, sample_index, start_s, substeps,
         raise ValueError("missing point for occupied shape pair")
     points = tuple(_point(data, i, key, owners, funding)
                    for i, key in enumerate(keys))
-    clock = tuple(_clock(counts, edges, points))
+    clock = tuple(interval_clock(data, edges, points))
     columns = tuple(_freeze(k, v) for k, v in data.items())
     return with_solves(Binding(
         sample_index, batch.capture_sequence, columns, clock,
@@ -126,14 +128,6 @@ def _freeze(name, array):
     if array.dtype.hasobject:
         raise ValueError("expected numeric contact column")
     return Column(name, array.dtype.str, array.shape, array.tobytes())
-
-
-def _clock(counts, edges, points):
-    first = 0
-    for index, count in enumerate(counts):
-        stop = first + int(count)
-        yield Step(index, edges[index], edges[index + 1], points[first:stop])
-        first = stop
 
 
 def _edge(edges, time):

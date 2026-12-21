@@ -38,6 +38,8 @@ def validate_increment(batch, *, sample_index, start_s, substeps):
     from .automatic_contact_pose_track import validate_track
     validate_track(batch, data, substeps)
     validate_solve(data, count)
+    from .automatic_contact_interval_schema import validate_interval
+    validate_interval(data, count, substeps)
     return batch
 
 

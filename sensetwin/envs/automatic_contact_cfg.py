@@ -6,6 +6,33 @@ import math
 from sensetwin.sim.backends import configclass
 
 
+def recorder_options(cfg, *, work=False, capacity=262144):
+    """Request fault isolation only for automatic audio substeps."""
+    capture = getattr(cfg, "capture_substeps", False)
+    options = dict(
+        summary_capacity=getattr(cfg, "summary_capacity", 4096),
+        impact_run_capacity=getattr(cfg, "impact_run_capacity", 4096),
+        capture_substeps=work or capture,
+        substep_force_capacity=getattr(cfg, "substep_force_capacity",
+                                       capacity))
+    if capture:
+        options["tolerate_invalid"] = True
+    return options
+
+
+def configure_recorder(sim, cfg):
+    """Register before model construction fires PHYSICS_READY."""
+    from sensetwin.sim.backends.newton_contact_force import configure
+    from sensetwin.sim.backends.newton_contact_snapshot import (
+        LatestContactRecorder,
+    )
+
+    physics = getattr(sim, "physics", None)
+    if physics is not None:
+        sim.physics = configure(physics)
+    return LatestContactRecorder(**recorder_options(cfg))
+
+
 @configclass
 class AutomaticContactCfg:
     """Declare contact identities by scene label, before model ids exist.

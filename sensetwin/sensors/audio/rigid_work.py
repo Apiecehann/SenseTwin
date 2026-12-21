@@ -57,7 +57,8 @@ class Report:
             history = history, rows
         else:
             _reduce(data, work, totals, range(len(data["world"])))
-        ready = all((self.available, work is not None))
+        missing = _invalid(data, totals)
+        ready = all((self.available, work is not None, not missing))
         return Report(self.level, totals, history, ready,
                       self.samples + 1, float(ends[-1]))
 
@@ -138,6 +139,7 @@ def _pair(key, value):
 def _trace(data, work, totals, sample, ends):
     loaded = loaded_points(data)
     first = 0
+    invalid = 0
     rows = []
     for i, count in enumerate(data["point_count"]):
         stop = first + int(count)
@@ -146,6 +148,7 @@ def _trace(data, work, totals, sample, ends):
                       zero_load=not loaded[ids].any(),
                       contact=_contact(data, ids))
                  for key, (ids, value) in groups.items()]
+        invalid = _missing(data, i, invalid, pairs)
         rows.append(dict(sample_index=sample, substep=i,
                          end_s=float(ends[i]), pairs=pairs))
         first = stop
@@ -155,12 +158,42 @@ def _trace(data, work, totals, sample, ends):
 def _contact(data, ids):
     # A missing row or zero force alone cannot certify separation.
     gap = data.get("signed_gap_m")
-    if not _valid_gap(gap, data["shape0"].shape, ids):
+    if not _valid_gap(data, gap, ids):
         return "unknown"
     return "separated" if np.all(gap[ids] > 0) else "contact"
 
 
-def _valid_gap(gap, shape, ids):
+def _identity(data, i):
+    a, b = data["fault_shape0"][i], data["fault_shape1"][i]
+    return int(data["fault_world"][i]), (int(a), int(b))
+
+
+def _invalid(data, totals):
+    count = len(data.get("fault_code", ()))
+    for i in range(count):
+        if data["fault_code"][i] != 5:
+            totals[_identity(data, i)] = None
+    return count
+
+
+def _missing(data, step, first, pairs):
+    if "fault_count" not in data:
+        return first
+    stop = first + int(data["fault_count"][step])
+    for i in range(first, stop):
+        row = _pair(_identity(data, i), None)
+        pairs.append(dict(row, contact="unknown",
+                          fault_code=int(data["fault_code"][i])))
+    return stop
+
+
+def _valid_gap(data, gap, ids):
+    if "gap_valid" in data and not data["gap_valid"][ids].all():
+        return False
+    return _finite_gap(gap, data["shape0"].shape, ids)
+
+
+def _finite_gap(gap, shape, ids):
     if getattr(gap, "shape", None) != shape:
         return False
     return gap.dtype.kind == "f" and np.isfinite(gap[ids]).all()

@@ -18,7 +18,8 @@ from .automatic_contact_impact_motion import (
     momentum_matches, pair_motion, pair_roles, telemetry,
 )
 from .automatic_contact_impact_witness import (
-    SilentMotionWitness, select_detector_world, unloaded_motion_witnesses,
+    SilentMotionWitness, preserve_unknown, select_detector_world,
+    unloaded_motion_witnesses,
 )
 
 
@@ -55,6 +56,7 @@ class MotionImpactDetector:
             batch, self.objects, self.registry) if row.source_id not in mapped)
         select_detector_world(self, batch, mapping, witnesses)
         present = mapped | {row.source_id for row in witnesses}
+        preserve_unknown(self, batch, present)
         self._expire(batch.time_s, present)
         for row in mapping.rows + witnesses:
             self._observe(row, motion, batch)

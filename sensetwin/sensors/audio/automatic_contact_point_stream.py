@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 from .automatic_contact_impact_lineage import ImpactCursor
 from .automatic_contact_normal_ports import NormalPorts, map_normals
+from .automatic_contact_recovery import recover
 from .newton_contact import GroupFrame
 from .pbr_engine.render.point_patch import advance_point
 from .pbr_engine.render.point_trial import Verified
@@ -44,11 +45,14 @@ def _interval(batch, bindings, scenes, previous, confirmations, trajectory,
     cursor, opening = _resume(previous)
     pending = dict(confirmations or {})
     result = []
+    prior = getattr(previous, "normals", None)
     for binding in bindings:
         events = pending.pop(binding.sample_index, ())
         steps = trajectory(binding)
         mapped = _map(binding, scenes, cursor, events, steps)
+        mapped = recover(mapped, prior)
         opening = _render(batch, mapped, opening, result, steps, patches)
+        prior = mapped
     if pending:
         raise ValueError("confirmation outside core interval")
     return tuple(result)

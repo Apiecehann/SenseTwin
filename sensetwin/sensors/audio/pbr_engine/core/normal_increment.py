@@ -23,6 +23,7 @@ class CompletedStep:
     start_s: float
     end_s: float
     increments: tuple[NormalIncrement, ...]
+    unknown: tuple[tuple[tuple, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

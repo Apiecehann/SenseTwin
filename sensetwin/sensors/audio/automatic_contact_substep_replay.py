@@ -154,6 +154,9 @@ def _validate_substep_clock(row, control, summary):
     dt = control.duration_s / summary.substep_count
     index = int(row["substep_index"])
     expected = control.time_s - control.duration_s + (index + 1) * dt
+    points = getattr(control, "contact_points", None)
+    if points is not None and "fault_count" in points:
+        expected = points["substep_time_s"][index]
     if not np.isclose(row["substep_time_s"], expected, rtol=0.0,
                       atol=_TIME_TOLERANCE_S):
         raise ValueError("substep timestamp disagrees with control clock")

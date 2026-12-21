@@ -238,23 +238,8 @@ class ManagerTaskEnv(TaskEnv, ManagerBasedRLEnvWarp):
         self._audio_source_adapter = None
         recorder = None
         if automatic_cfg is not None:
-            from sensetwin.sim.backends.newton_contact_force import configure
-            from sensetwin.sim.backends.newton_contact_snapshot import (
-                LatestContactRecorder,
-            )
-
-            physics = getattr(cfg.sim, "physics", None)
-            if physics is not None:
-                cfg.sim.physics = configure(physics)
-            # Register before super(): model construction fires PHYSICS_READY.
-            recorder = LatestContactRecorder(summary_capacity=getattr(
-                automatic_cfg, "summary_capacity", 4096),
-                impact_run_capacity=getattr(
-                    automatic_cfg, "impact_run_capacity", 4096),
-                capture_substeps=getattr(
-                    automatic_cfg, "capture_substeps", False),
-                substep_force_capacity=getattr(
-                    automatic_cfg, "substep_force_capacity", 262144))
+            from .automatic_contact_cfg import configure_recorder
+            recorder = configure_recorder(cfg.sim, automatic_cfg)
             self._automatic_contact_recorder = recorder
         try:
             self.preflight = preflight_launch(

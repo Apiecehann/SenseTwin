@@ -16,7 +16,7 @@ from .point_readout import _verify  # noqa: F401
 from .point_motion import Motion, readout
 from .modal_energy_native import _resistance
 from .point_wrench import (
-    original_rows, paired_projection, projection,
+    original_rows, paired_projection, projection, surface_projection,
 )
 from .rigid.pulse import _native_modes
 from .native_port import evaluate
@@ -163,7 +163,16 @@ def _projections(binding, step, rows, scenes, members, normals, data):
             continue
         result[point.ordinal] = _located_projection(
             point, data, originals, scenes, members, ports, refs)
+    _predicted(step, scenes, members, ports, result)
     return result
+
+
+def _predicted(step, scenes, members, ports, result):
+    for i, item in enumerate(step.predictions, 1):
+        point = item.source.point
+        result[-i] = surface_projection(
+            point, item.position, item.normal, item.source.ports,
+            scenes[point.world], members, ports)
 
 
 def _located_projection(point, *args):
@@ -196,10 +205,28 @@ def _check(state, binding, step, projections, measure, samples, family):
         fraction, final, result = solve(state, binding, index, family, measure)
         trial = Trial(index, step.end_s, result.banks, family.contacts)
         return fraction, final, result, trial
-    loads = held_loads(step, binding, samples) if projections else {}
+    loads = _prescribed(step, binding, samples) if projections else {}
     result = measure(loads)
     trial = Trial(index, step.end_s, result.banks, (), prescribed=True)
     return 0., advance(state, binding, trial), result, trial
+
+
+def _prescribed(step, binding, samples):
+    if not step.predictions:
+        return held_loads(step, binding, samples)
+    loads = _measured(step, binding, samples)
+    for i, item in enumerate(step.predictions, 1):
+        count = _sample(item.stop_s) - _sample(step.start_s)
+        load = np.zeros((6, samples))
+        load[:, :count] = np.asarray(item.wrench)[:, None]
+        loads[-i] = load
+    return loads
+
+
+def _measured(step, binding, samples):
+    if any(p.participates for p in step.points):
+        return held_loads(step, binding, samples)
+    return {}
 
 
 def _require_family(projections, family):
@@ -227,10 +254,11 @@ def fixed_step(batch, binding, index, rows, scenes, *, previous, normals=None,
                           initial[k]) for k, c in basis.items()}
     projections = _projections(
         binding, step, rows, scenes, members, normals, data)
+    fixed = family is None and not step.predictions
 
     def measure(loads):
         return _Candidate(*evaluate(
-            batch, banks, samples, projections, loads, fixed=family is None))
+            batch, banks, samples, projections, loads, fixed=fixed))
 
     fraction, final, selected, trial = _check(
         state, binding, step, projections, measure, samples, family)

@@ -112,6 +112,34 @@ def _registered_pair(shapes, registry):
     return pair
 
 
+def preserve_unknown(detector, batch, present):
+    """Missing observations cannot prove release or confirm a strike."""
+    data = getattr(batch, "contact_points", None)
+    for source in _unobserved(detector, data):
+        state = detector.states.get(source)
+        if state is not None:
+            state.pending = state.absent_since = state.release_s = None
+            present.add(source)
+
+
+def _unobserved(detector, data):
+    if not data:
+        return
+    for i, world in enumerate(data.get("fault_world", ())):
+        yield from _source(detector, data, i, world)
+
+
+def _source(detector, data, i, world):
+    known = (detector._world in (None, world), data["fault_code"][i] != 5)
+    if not all(known):
+        return
+    shapes = data["fault_shape0"][i], data["fault_shape1"][i]
+    pair = _registered_pair(shapes, detector.registry)
+    if pair:
+        a, b = sorted(pair)
+        yield f"automatic:{a}:{b}"
+
+
 def _visible_pair(shapes, pair, members, registry):
     return not (any(shape in registry.ignored_shapes for shape in shapes)
                 or any(name not in members for name in pair))

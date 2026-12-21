@@ -22,6 +22,27 @@ At each observation, consume the elapsed [simulation batches](../../sim/README.m
 
 Publish observations to [environments](../../envs/README.md#interval-observations), evidence to [recording](../../learning/recording/README.md#contact-evidence) and optional diagnostic results to [runtime](../../runtime/README.md#contact-audio-lifecycle). The [energy audit](pbr_engine/render/intervals.md#independent-energy-audit) has no control path into synthesis. Existing rigid work reports below describe only the macro side.
 
+### Point continuity
+
+Automatic audio substep capture uses point stream version 3. The raw stream includes both surface anchors and their solver frames, optional gap evidence with explicit availability, and separately partitioned invalid rows. Version 2 remains readable for legacy point playback. Interval replay requires version 3.
+
+```mermaid
+flowchart LR
+    B[Validated clock and raw point evidence] --> D[Archive]
+    B --> C[Point binding]
+    C --> M[Measured loads and lifecycle]
+    C --> F[Invalid contacts]
+    M --> H[Last compatible measured surface state]
+    H --> P[Short prediction]
+    F --> P
+    P -->|Up to 1 ms| S[Prescribed load renderer]
+    M --> S
+    S --> R[Accepted continuation]
+    R --> H
+```
+
+Prediction transports the last compatible wrench with the moving surface and updates its application point from the two material anchors. Ambiguous histories and expired predictions supply no drive. A valid separation ends continuity. Unknown intervals preserve a continuing contact's onset without contributing measured impulse or rigid work. The renderer advances stored vibration and other sources throughout. A failed observation leaves the opening available for retry.
+
 ## Contact audio
 
 Grouped contact replay uses measured interval boundaries to align observation windows and publish audio. A capture index identifies the interval, while elapsed time comes from the capture clock so unequal durations preserve the same audio boundaries as individual replay.

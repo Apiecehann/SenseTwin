@@ -94,14 +94,9 @@ class BenchmarkEnv(_LifecycleMixin, _ActionsMixin, _EpisodesMixin):
     def _recorder(factory, automatic_cfg, fill, work):
         if fill:
             return factory(capture_substeps=True)
-        return factory(summary_capacity=getattr(
-            automatic_cfg, "summary_capacity", 4096),
-            impact_run_capacity=getattr(
-                automatic_cfg, "impact_run_capacity", 4096),
-            capture_substeps=work or getattr(
-                automatic_cfg, "capture_substeps", False),
-            substep_force_capacity=getattr(
-                automatic_cfg, "substep_force_capacity", 16384))
+        from ..automatic_contact_cfg import recorder_options
+        return factory(**recorder_options(
+            automatic_cfg, work=work, capacity=16384))
 
     def _start_automatic_contacts(self, automatic_cfg, recorder) -> None:
         if recorder is None:

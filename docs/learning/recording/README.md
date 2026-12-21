@@ -20,6 +20,8 @@ flowchart LR
 
 ### Interval archive
 
+The [audio point stream](../../sensors/audio/README.md#point-continuity) stores measured and invalid rows separately. An older point stream remains available for legacy playback. Its missing interval evidence requires recapture for interval replay.
+
 The Stage 0 target requires a distinct evidence version for the [audio interval boundary](../../sensors/audio/README.md#approved-interval-boundary). Preserve the raw timeline, surface references, validity and lifecycle through storage. Do not synthesize absent measurements from legacy events, inferred zeros or predictions. If a recording cannot supply the required evidence, report interval replay as unavailable.
 
 ```mermaid

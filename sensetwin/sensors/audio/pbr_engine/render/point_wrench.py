@@ -206,9 +206,16 @@ def projection(point, data, row, scene, banks, ports):
 
 
 def paired_projection(point, data, refs, scene, banks, ports):
+    i = point.ordinal
+    return surface_projection(point, data["point_world_m"][i],
+                              data["normal_a_to_b"][i], refs, scene,
+                              banks, ports)
+
+
+def surface_projection(point, position, normal, refs, scene, banks, ports):
     rotation = _rotation(scene.frame)
-    normal = rotation @ data["normal_a_to_b"][point.ordinal]
-    position = scene.frame.point(data["point_world_m"][point.ordinal])
+    normal = rotation @ normal
+    position = scene.frame.point(position)
     sides = []
     for ref in refs:
         sides.append(_side(point.world, ref, banks, ports, scene.motion,

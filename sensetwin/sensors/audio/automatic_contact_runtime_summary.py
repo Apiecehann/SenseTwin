@@ -18,11 +18,21 @@ def summary_batch(batch, summary, cfg):
 def _reject_incomplete(summary):
     _check_substeps(summary)
     count = getattr(summary, "invalid_contact_normals", 0)
-    if count:
+    if count and not _partitioned(summary):
         _reject_invalid_normals(summary, count)
-    if (summary.overflowed or summary.dropped_impact_runs
-            or summary.dropped_contact_rows):
+    if _overflow(summary):
         raise RuntimeError("acoustic pair acquisition capacity exceeded")
+
+
+def _overflow(summary):
+    return (summary.overflowed or summary.dropped_impact_runs
+            or summary.dropped_contact_rows)
+
+
+def _partitioned(summary):
+    rows = getattr(summary, "substep_forces", None)
+    points = getattr(rows, "contact_points", None)
+    return points is not None and "fault_count" in points
 
 
 def _check_substeps(summary):

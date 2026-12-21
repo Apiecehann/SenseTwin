@@ -109,6 +109,7 @@ def _prescribed(state, binding, step, trial, coupled):
     validate_faces(binding, coupled, step.faces)
     unique(tuple((p.ordinal, p) for p in step.points))
     sources = {event: {} for event in participants(step)}
+    sources.update((p.source.point.interaction, {}) for p in step.predictions)
     banks = _modal(state, trial, sources, {}, {})
     if not all(sources.values()):
         raise ValueError("missing prescribed source")

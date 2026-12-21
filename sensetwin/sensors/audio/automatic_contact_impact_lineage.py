@@ -70,7 +70,8 @@ def _steps(binding, history, unloaded):
         points = tuple(_measure(binding, data, step, p, carry)
                        for p in step.points
                        if p.participates or p.ordinal in unloaded)
-        completed = CompletedStep(step.start_s, step.end_s, points)
+        unknown = _unknown(step, carry)
+        completed = CompletedStep(step.start_s, step.end_s, points, unknown)
         yield completed
         carry = _carry(completed)
         count += len(step.points)
@@ -92,7 +93,16 @@ def _validate(step, end, count):
 
 
 def _carry(step):
-    return {i.point.interaction: i.onset_s for i in step.increments}
+    known = {i.point.interaction: i.onset_s for i in step.increments}
+    return dict(step.unknown) | known
+
+
+def _unknown(step, carry):
+    if not step.faults:
+        return ()
+    identities = {f.interaction for f in step.faults if f.reason != 5}
+    return tuple((key, carry.get(key, step.start_s))
+                 for key in sorted(identities))
 
 
 def _measure(binding, data, step, point, carry):
