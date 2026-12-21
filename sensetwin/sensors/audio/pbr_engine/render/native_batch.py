@@ -1,5 +1,4 @@
 """Synchronous ctypes binding for the unified native PBR job ABI."""
-from __future__ import annotations
 import ctypes as C
 from enum import IntEnum
 from threading import RLock
@@ -9,6 +8,7 @@ from .native_descriptors import (
     PbrSharedWorkJob, PbrPortIntervalJob,
 )
 from .native_string_job import PbrStringJob
+from .native_reconstruction import PbrReconstructionJob
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
 PBR_JOB_ABI_VERSION = 2
@@ -19,7 +19,7 @@ class PbrJobKind(IntEnum):
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
     MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
-    PORT_WORK, PORT_INTERVAL, KIND_COUNT = 15, 16, 17
+    PORT_WORK, PORT_INTERVAL, RECONSTRUCTION, KIND_COUNT = 15, 16, 17, 18
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -145,13 +145,13 @@ class PbrJobData(C.Union):
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
          "moving_distance", "shared_work", "string", "port_work",
-         "port_interval"),
+         "port_interval", "reconstruction"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
          PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
-         PbrPortWorkJob, PbrPortIntervalJob),
+         PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob),
     ))
 
 class PbrJob(C.Structure):
@@ -166,7 +166,7 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
-    "string port_work port_interval").split()))
+    "string port_work port_interval reconstruction").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

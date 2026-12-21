@@ -27,6 +27,7 @@ SIZES = {
     "PbrFluidJob": 184, "PbrSharedWorkJob": 64,
     "PbrLugreJob": 144, "PbrMovingDistanceJob": 104,
     "PbrStringJob": 48, "PbrPortWorkJob": 80, "PbrPortIntervalJob": 80,
+    "PbrReconstructionJob": 40,
     "PbrJob": 200, "PbrBatchOptions": 8,
 }
 
@@ -41,6 +42,7 @@ def _declarations():
     text = HEADER.read_text(encoding="utf-8") + "\n"
     text += (HEADER.parent / "pbr_moving_job.h").read_text(encoding="utf-8")
     text += (HEADER.parent / "pbr_shared_job.h").read_text(encoding="utf-8")
+    text += (HEADER.parent / "reconstruction_job.h").read_text()
     text += (HEADER.parent / "string_job.h").read_text(encoding="utf-8")
     return {name: _fields(body) for name, body in BLOCK.findall(text)}
 

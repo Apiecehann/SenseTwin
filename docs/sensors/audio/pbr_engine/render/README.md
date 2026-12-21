@@ -6,6 +6,14 @@ The [interval design](intervals.md) specifies how render advances [measured inte
 
 `point_interval.py` assembles prescribed records on a fixed modal basis. `native_interval.py` packs the projected loads for one transactional native batch per observation. Motion and receiver geometry may change at each substep. Readout uses the resulting trajectory directly, including delayed emissions from earlier observations. The explicit patch trial still uses its separate solver.
 
+`point_reconstruction.py` prepares the automatic renderer's default drive. The native reconstruction job evaluates independent completed point intervals together before projection. Each uses only its own opening and closing motion, recorded surface geometry, material priors and causal onset history. A caller-supplied reconstruction replaces this stage. Predictions and legacy holds pass through unchanged.
+
+For a new compressive contact with decelerating approach, the renderer approximates Hertz indentation with a half sine over the elastic contact duration. A measured positive opening gap delays the pulse by its closing time. Otherwise the first loaded substep supplies the onset. Only overlap with this completed step contributes. A later confirmation never replays the strike.
+
+Tangential motion sweeps each opposing anchor over a seeded spatial field fixed to its own surface. The renderer integrates the linearly varying relative velocity in the opening frames. Each material's roughness and friction determine the height and spacing of the field. The loaded aperture filters short wavelengths. Height fluctuations perturb elastic indentation before unilateral Hertz loading. No slip means no roughness fluctuation.
+
+Both mechanisms share one nonnegative envelope with unit mean over the substep. Applying it to the entire participating wrench preserves its impulse and free couple at the captured point. This constraint uses the measured load alone and precedes any work calculation. Without an applicable elastic material pair or stated curvature, retain the measured hold.
+
 ```mermaid
 flowchart LR
     A[Bound observations] --> B[Recover and reconstruct point wrenches]
@@ -99,7 +107,7 @@ One-sentence responsibility: render `48 kHz` listener pressure directly at true 
 
 ## Detached trial continuity
 
-For a [continuous point interval](../../README.md#point-ownership-adapter), advance every bank through loaded and quiet substeps. Use the measured hold unless the caller supplies a causal reconstruction for the same points and times. Carry bank state and [delayed arrivals](../physics/listener.md#stationary-point-arrivals) across captures. Verify the solver's [acoustic balance](../physics/README.md#joint-event-feasibility) before publication. Independent comparisons against rigid motion never alter the drive or the result.
+For a [continuous point interval](../../README.md#point-ownership-adapter), advance every bank through loaded and quiet substeps using the [interval drive](#interval-execution). Carry bank state and [delayed arrivals](../physics/listener.md#stationary-point-arrivals) across captures. Verify the solver's [acoustic balance](../physics/README.md#joint-event-feasibility) before publication. Independent comparisons against rigid motion never alter the drive or the result.
 
 The detached trial locates both endpoints on the absolute sample grid within the capture clock's absolute tolerance. Each measured duration must independently span that whole number of samples.
 

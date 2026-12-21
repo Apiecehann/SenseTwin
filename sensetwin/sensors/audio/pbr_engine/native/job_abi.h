@@ -12,6 +12,7 @@ extern "C" {
 
 #include "pbr_export.h"
 #include "pbr_shared_job.h"
+#include "reconstruction_job.h"
 #include "string_job.h"
 
 #ifndef PBR_FIXED_PARALLELISM
@@ -40,7 +41,8 @@ typedef enum PbrJobKind {
     PBR_JOB_STRING = 14,
     PBR_JOB_PORT_WORK = 15,
     PBR_JOB_PORT_INTERVAL = 16,
-    PBR_JOB_KIND_COUNT = 17
+    PBR_JOB_RECONSTRUCTION = 17,
+    PBR_JOB_KIND_COUNT = 18
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -257,6 +259,7 @@ typedef union PbrJobData {
     PbrStringJob string;
     PbrPortWorkJob port_work;
     PbrPortIntervalJob port_interval;
+    PbrReconstructionJob reconstruction;
 } PbrJobData;
 
 typedef struct PbrJob {

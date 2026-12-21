@@ -26,6 +26,7 @@ endif()
 set(PBR_KERNEL_SOURCES
   continuous_bank.cpp
   port_work.cpp
+  reconstruction.cpp
   forced_bank.cpp
   forced_energy.cpp
   forced_summary.cpp
