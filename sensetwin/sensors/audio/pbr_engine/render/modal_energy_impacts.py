@@ -6,7 +6,6 @@ import math
 
 import numpy as np
 
-from ..core.constants import SR
 from . import impact_transient_audit as transient_audit
 from .modal_energy import ModalEnergyError, _accumulate, _metadata
 from .modal_energy_batch import run_audits
@@ -31,6 +30,8 @@ class _ModalRecord:
     owners: set = field(default_factory=set)
     valid: dict[int, float] = field(default_factory=dict)
     diagnostics: list = field(default_factory=list)
+    contributions: dict = field(default_factory=dict)
+
 
 def audit_impact(renderer, prepared, n_samples: int, owners=None) -> dict:
     """Compatibility wrapper for one prepared impact."""
@@ -54,7 +55,7 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
     clusters = generated_clusters(groups, records, direct, n_samples)
     result = _metadata(totals, {})
     result["impact_direct"] = transient_audit.transient_ledger(
-        prepared_items, direct, totals, owners)
+        prepared_items, direct, totals, owners, records)
     for _start, _entries, owner, audit, _energy in direct:
         _accumulate(totals, owners.stable_label(owner.split("|")), audit)
     result["impact_clusters"] = clusters
@@ -87,7 +88,7 @@ def _append_impact_groups(groups, prepared, index, extents, owners):
         owners.register(members)
         owner = owners.current_label(members)
         key = (owner, _bank_identity(bank), _bank_signature(bank))
-        _add_impact_group(groups, key, bank, (index, extents))
+        _add_impact_group(groups, key, bank, (index, extents, bank))
 
 
 def _record_extents(record):
@@ -124,7 +125,7 @@ def _register_events(record, owners):
 def _register_group_events(record, compiled, bank, owners):
     members = tuple(member.id for member in compiled.group.members)
     owners.register(members)
-    owner = owners.label(members)
+    owner = owners.current_label(members)
     record.owners.add(owner)
     for event in record.valid:
         if np.any(bank.per_event_pickup_gains[event] != 0.0):
@@ -163,10 +164,11 @@ def _store_group_result(owner, bank, segments, records, owners, work_by_owner,
 
 
 def _group_spec(bank, segments, records):
-    local = [(min((item[0] for item in extents.values()), default=0),
-              _event_drive(bank, records[index].prepared, extents))
-             for index, extents in segments]
-    drive = _segment_drive(bank, local)
+    parts = [(min((item[0] for item in extents.values()), default=0),
+              _event_drive(local[0] if local else bank,
+                           records[index].prepared, extents))
+             for index, extents, *local in segments]
+    drive = _segment_drive(bank, parts)
     points = _group_checkpoints(bank, segments, records)
     return bank, drive, None, 0, points
 
@@ -187,15 +189,16 @@ def _event_drive(bank, prepared, extents):
 
 
 def _checkpoint_start(segments):
-    return min((item[0] for _index, extents in segments
+    return min((item[0] for _index, extents, *_local in segments
                 for item in extents.values()), default=0)
 
 
 def _group_checkpoints(bank, segments, records):
     start = _checkpoint_start(segments)
     points = {0}
-    for _index, extents in segments:
-        points.update(_event_checkpoints(bank, extents, start))
+    for _index, extents, *local in segments:
+        active = local[0] if local else bank
+        points.update(_event_checkpoints(active, extents, start))
     return tuple(sorted(points))
 
 
@@ -219,52 +222,28 @@ _require_global_clusters = _require_physical_clusters
 def _physical_clusters(records, n_samples, direct=()):
     indexed = tuple(enumerate(record.prepared for record in records))
     rows = _global_forcing_rows(indexed, n_samples, records)
-    clusters = [(entries, start, stop,
-                 {_entry_pool(records, entry) for entry in entries})
-                for entries, start, stop in rows]
+    # Direct sources can outlast their pulses or have no modal drive.
     for start, entries, _owner, _audit, _energy in direct:
-        pools = {_entry_pool(records, entry) for entry in entries}
-        stop = max(_pulse_extent(records[index].prepared.pulses[event],
-                                 _event_onset(records[index].prepared, event),
-                                 records[index].prepared.n)[1]
-                   for index, event in entries)
-        clusters.append((entries, start, stop, pools))
-    return _merge_pool_clusters(clusters)
-
-
-def _merge_pool_clusters(clusters):
-    merged = []
-    for entries, start, stop, pools in clusters:
-        _merge_pool_row(merged, entries, start, stop, pools)
-    return tuple((tuple(entries), start, stop, pools)
-                 for entries, start, stop, pools in merged)
-
-
-def _merge_pool_row(merged, entries, start, stop, pools):
-    matches = [item for item in merged if item[3].intersection(pools)
-               and start < item[2] and item[1] < stop]
-    if not matches:
-        merged.append([list(entries), start, stop, set(pools)])
-        return
-    first = matches[0]
-    for item in matches[1:]:
-        first[0].extend(item[0])
-        first[3].update(item[3])
-        merged.remove(item)
-    first[0].extend(entries)
-    first[1], first[2] = min(first[1], start), max(first[2], stop)
-    first[3].update(pools)
+        rows.append((entries, start, start))
+    clusters = {}
+    for entries, start, stop in rows:
+        key = _entry_pool(records, entries[0])
+        previous, first, last, pools = clusters.get(
+            key, ({}, start, stop, {key}))
+        previous.update(dict.fromkeys(entries))
+        clusters[key] = (previous, min(start, first), max(stop, last), pools)
+    return tuple((tuple(entries), first, last, pools)
+                 for entries, first, last, pools in clusters.values())
 
 
 def _debit_direct(row, clusters, debits, records=None):
     _start, entries, owner, _audit, energy = row
-    pools = ({_entry_pool(records, entry) for entry in entries}
-             if records is not None else set())
-    matches = [index for index, cluster in enumerate(clusters)
-               if len(cluster) == 3 or pools.intersection(cluster[3])]
-    if matches:
-        debit = debits[matches[0]]
-        debit[owner] = debit.get(owner, 0.0) + energy
+    for cluster, debit in zip(clusters, debits):
+        if entries[0] in cluster[0]:
+            debit[owner] = debit.get(owner, 0.0) + energy
+            return
+    raise ModalEnergyError("Direct impact has no matching collision")
+
 
 def _require_global_cluster(records, entries, start, stop, direct_energy):
     allowance = _cluster_allowance(records, entries)

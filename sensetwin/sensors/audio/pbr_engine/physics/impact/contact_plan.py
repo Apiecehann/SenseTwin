@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import replace
 
 from .events import _stage_event_banks
 from .fields import ImpactEvent
@@ -33,17 +32,7 @@ def compile_contact_plan(mat_a, mat_b, geom_a, geom_b, bank_a, bank_b,
     state.scale_bank_pickups = bool(scale_bank_pickups)
     _stage_contact_fields(state)
     _stage_event_kinematics(state)
-    state.banks = _supplied_banks(
-        bank_a, bank_b, state.scale_bank_pickups)
-    if not state.scale_bank_pickups:
-        state.bound_pickups = lambda: None
+    state.banks = [bank_a, bank_b]
     _stage_event_banks(state)
     from .assembly import _stage_plan_assembly
     return _stage_plan_assembly(state)
-
-
-def _supplied_banks(bank_a, bank_b, scale_pickups: bool):
-    if scale_pickups:
-        return [bank_a, bank_b]
-    return [replace(bank, per_event_pickup_gains=(
-        bank.per_event_pickup_gains.copy())) for bank in (bank_a, bank_b)]

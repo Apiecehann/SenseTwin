@@ -10,7 +10,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import compile_group_plan
 from sensetwin.sensors.audio.pbr_engine.render.group import render_group_plan
 from sensetwin.sensors.audio.pbr_engine.render.native_batch import PbrJobKind
 from test_group_plan import measured_preloads
-from test_group_render import _bounded, _impact, _split_groups
+from test_group_render import driven_pickups, _impact, _split_groups
 
 
 @pytest.fixture
@@ -26,11 +26,14 @@ def _native_calls(renderer):
     class BatchSpy:
         def run(self, jobs):
             for job in jobs:
-                if job.kind == PbrJobKind.PREPARE_IMPACT_PULSES:
-                    seen["prepare"].append(job.data.prepare_pulses)
-                elif job.kind == PbrJobKind.PULSE_BANK:
-                    seen["banks"].append(job.data.pulse_bank)
+                self.record(job)
             return batch.run(jobs)
+
+        def record(self, job):
+            if job.kind == PbrJobKind.PREPARE_IMPACT_PULSES:
+                seen["prepare"].append(job.data.prepare_pulses)
+            if job.kind == PbrJobKind.PULSE_BANK:
+                seen["banks"].append(job.data.pulse_bank)
 
     renderer.native_batch = BatchSpy()
     return seen
@@ -67,7 +70,7 @@ def test_two_disconnected_groups_share_pulses(renderer):
     plan = compile_group_plan(
         objects, holds, events, preloads=measured_preloads(objects, holds))
     impact = _impact((0.01, 0.02))
-    rows = _bounded(plan, impact)
+    rows = driven_pickups(plan, impact)
     seen = _native_calls(renderer)
     _, meta = render_group_plan(renderer, plan, impact, 9600, seed=3)
     pulses, derivatives = _assert_shared(seen, 2)
@@ -90,7 +93,7 @@ def test_one_group_uses_one_preparation_and_one_additive_bank(renderer):
     plan = compile_group_plan(
         objects, holds, (event,), preloads=measured_preloads(objects, holds))
     impact = _impact((0.01,))
-    rows = _bounded(plan, impact)
+    rows = driven_pickups(plan, impact)
     seen = _native_calls(renderer)
     _, meta = render_group_plan(renderer, plan, impact, 4800, seed=1)
     _assert_shared(seen, 1)

@@ -1,20 +1,18 @@
-"""Prepare event kinematics and bound generated collision pickups."""
+"""Prepare event kinematics and surface receptance."""
 from dataclasses import replace
 import math
-from types import SimpleNamespace
-
 
 
 def _stage_event_banks(state):
     state.contact_drives = tuple(
-        bank.per_event_pickup_gains.copy()
-        if bank.mass_normalized_drives else None
+        bank.per_event_pickup_gains if bank.mass_normalized_drives else None
         for bank in state.banks)
+    # Plastic recoil only changes the event-local excitation.
+    if state.scale_bank_pickups:
+        state.banks = [replace(bank, per_event_pickup_gains=(
+            bank.per_event_pickup_gains.copy())) for bank in state.banks]
     state.ev_kin = [_kinematics(event, state.reduced_mass)
                     for event in state.events]
-    state.bound_pickups = lambda: _bound(state)
-    if state.events and not state.rail_punch:
-        state.bound_pickups()
     state.u_a = _volume(state.geom_a, state.mat_a)
     state.u_b = _volume(state.geom_b, state.mat_b)
 
@@ -36,18 +34,3 @@ def _kinematics(event, mass):
     speed = max(speed, math.sqrt(2 * event.energy_j / mass))
     mass = 2 * event.energy_j / speed**2
     return mass, speed, event.energy_j, mass * speed
-
-
-def _bound(state):
-    from ..group.drive import bounded_pickups
-
-    pickups = {i: b.per_event_pickup_gains.copy()
-               for i, b in enumerate(state.banks)}
-    masses = {i: b.mass_kg for i, b in enumerate(state.banks)}
-    rows = tuple(SimpleNamespace(
-        time_s=e.time_s, measured_load=e.measured_load,
-        mass_eff_kg=k[0], velocity_m_s=k[1])
-        for e, k in zip(state.events, state.ev_kin))
-    bounded = bounded_pickups(pickups, masses, rows)
-    for i, bank in enumerate(state.banks):
-        state.banks[i] = replace(bank, per_event_pickup_gains=bounded[i])

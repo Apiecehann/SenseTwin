@@ -17,7 +17,7 @@ from ..listener_geometry import retarded_geometry
 def render_modal_impacts(bank, events, n_samples, moving_mass, material,
                           receiver, *, include_direct: bool = True,
                           seating=None):
-    """Excite a bank with energy-bounded SI velocity pickups."""
+    """Excite a bank with SI velocity pickups."""
     out = np.zeros(n_samples)
     if n_samples <= 0:
         return out
@@ -51,7 +51,7 @@ def _render_event(bank, event, index, params):
         _accumulate_direct(
             params["out"], event, pulse, at, params["air"],
             params["transmission"])
-    _render_modal_event(bank, event, index, at, pulse, impulse, params)
+    _render_modal_event(bank, index, at, pulse, impulse, params)
 
 
 def _direct_event(event, params, impulse):
@@ -114,11 +114,19 @@ def _seating_values(seating, n_samples):
     if seating is None:
         return None
     values = np.asarray(seating, dtype=float)
-    if values.shape != (n_samples,) or not np.all(np.isfinite(values)):
+    if not _aligned(values, n_samples):
         raise ValueError("seating decay must align with rendered samples")
+    _check_decay(values)
+    return values
+
+
+def _check_decay(values):
     if np.any(values < 0.0) or np.any(values > 1.0):
         raise ValueError("seating decay must remain in [0, 1]")
-    return values
+
+
+def _aligned(values, n_samples):
+    return values.shape == (n_samples,) and np.all(np.isfinite(values))
 
 
 def _hertz_tau(event, params, speed):
@@ -126,7 +134,7 @@ def _hertz_tau(event, params, speed):
         params["moving_mass"], params["radius"], params["stiffness"], speed)
 
 
-def _render_modal_event(bank, event, index, at, pulse, impulse, params):
+def _render_modal_event(bank, index, at, pulse, impulse, params):
     if not len(bank.frequency_hz):
         return
     pickups = params["pickups"]
@@ -134,8 +142,7 @@ def _render_modal_event(bank, event, index, at, pulse, impulse, params):
     if not rows:
         return
     row = _pickup_row(pickups, index, rows)
-    effort = _bounded_impulse(bank, row, impulse, event)
-    _accumulate_modes(bank, row, effort, at, pulse, params)
+    _accumulate_modes(bank, row, impulse, at, pulse, params)
 
 
 def _pickup_rows(pickups):
@@ -144,16 +151,6 @@ def _pickup_rows(pickups):
 
 def _pickup_row(pickups, index, rows):
     return pickups[index] if index < rows else pickups[0]
-
-
-def _bounded_impulse(bank, row, impulse, event):
-    if getattr(event, "measured_load", None) is not None:
-        return impulse
-    total = float(np.sum(row ** 2 / bank.mass_kg))
-    if total <= 0.0:
-        return 0.0
-    bound = math.sqrt(2 * event.energy_j / total)
-    return min(impulse, bound)
 
 
 def _mode_active(pickup, gain, track):
@@ -179,10 +176,13 @@ def _accumulate_modes(bank, row, impulse, at, pulse, params):
         response = _readout_response(
             gain, track, index, at, size, velocity, accel, pulse_norm)
         contribution = impulse * pickup / mass * response
-        seating = params["seating"]
-        if seating is not None:
-            contribution *= seating[at:at + size]
-        out[at:at + size] += contribution
+        _add_mode(out[at:at + size], contribution, params["seating"], at)
+
+
+def _add_mode(target, contribution, seating, at):
+    if seating is not None:
+        contribution *= seating[at:at + len(target)]
+    target += contribution
 
 
 def _readout_response(gain, track, index, at, size, velocity, accel,
@@ -210,15 +210,17 @@ def _mode_response(hz, rt, size):
 
 
 def _modal_gain_track(bank, n: int):
-    if not len(bank.frequency_hz):
-        return None
     listener = active_listener.get()
-    if listener is None:
+    if not _has_listener(bank, listener):
         return None
     if listener.moving:
         return listener_gain_track(bank, n)
     gains = np.asarray(listener_gain(bank), dtype=complex)
     return np.repeat(gains[:, None], n, axis=1)
+
+
+def _has_listener(bank, listener):
+    return len(bank.frequency_hz) and listener is not None
 
 
 def _accumulate_direct(out, event, pulse, at, air, transmission):
@@ -236,9 +238,7 @@ def _accumulate_direct(out, event, pulse, at, air, transmission):
 
 
 def _event_listener_source(source, event):
-    position = getattr(event, "position_m", None)
-    if position is None:
-        raise ValueError("A spatial direct event needs position_m")
+    position = _event_position(event)
     register_source_position(position, event.time_s)
     listener = active_listener.get()
     distance, retarded = retarded_geometry(
@@ -255,3 +255,10 @@ def _event_listener_source(source, event):
     direction = listener.positions - np.asarray(position)
     cosine = np.sum(direction * axis, axis=1) / (norm * distance)
     return delayed * cosine / distance
+
+
+def _event_position(event):
+    position = getattr(event, "position_m", None)
+    if position is None:
+        raise ValueError("A spatial direct event needs position_m")
+    return position

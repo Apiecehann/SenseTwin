@@ -34,15 +34,6 @@ class PreparedImpact:
             raise ValueError(
                 "Held receiver and rail-punch microphone geometry "
                 "is unsupported")
-        from .enclosure import prescribed_enclosure, render_enclosure
-
-        if prescribed_enclosure(self.plan):
-            render_enclosure(renderer, self, self.plan, self.radiation,
-                             _render_banks, audio)
-            return
-        self._render_local(renderer, audio)
-
-    def _render_local(self, renderer, audio):
         from ...physics.loaded.receiver import held_receiver
         from .mixin import _apply_radiation_events
 
@@ -50,8 +41,6 @@ class PreparedImpact:
         if self.plan.punch_mass_kg > 0.0:
             held_receiver(audio, self.plan, self.pulses, SR)
         _apply_radiation_events(renderer, audio, self.plan, self.radiation)
-        if self.plan.enclosure_work_j:
-            renderer._bound_enclosure_pressure(audio, self.plan)
 
 
 @dataclass

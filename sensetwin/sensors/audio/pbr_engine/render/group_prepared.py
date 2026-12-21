@@ -35,19 +35,14 @@ class PreparedGroupRender:
 
     def render_raw_into(self, renderer, audio) -> dict:
         """Add local impact windows to one caller-owned final channel."""
-        from .rigid.enclosure import prescribed_enclosure, render_enclosure
-
-        if self.radiation and prescribed_enclosure(self.impact):
-            plan, events = self.radiation
-            render_enclosure(renderer, self, plan, events,
-                             _render_banks_into, audio)
-            return dict(self.meta)
         _render_banks_into(renderer, self, audio)
         _render_radiation(renderer, self, audio)
         return dict(self.meta)
 
 
 def _render_banks_into(renderer, prepared, audio):
+    if not prepared.banks:
+        return
     unit = _unit_seating(prepared)
     if prepared.forced:
         _render_forced_banks_into(renderer, prepared, audio, unit)
@@ -74,8 +69,6 @@ def _render_forced_banks_into(renderer, prepared, audio, unit):
     if not unit:
         raise ModalEnergyError(
             "Impact energy audit requires unit seating decay")
-    if not prepared.banks:
-        return
     extents = _pulse_extents(prepared)
     first = min((item[0] for item in extents), default=0)
     last = max((item[1] for item in extents), default=0)
@@ -118,8 +111,6 @@ def _render_legacy_radiation(renderer, prepared, audio):
         return
     plan, events = prepared.radiation
     _apply_radiation_events(renderer, audio, plan, events)
-    if not prepared.forced and plan.enclosure_work_j:
-        renderer._bound_enclosure_pressure(audio, plan)
 
 
 def _render_transient_radiation(renderer, prepared, audio):
@@ -200,8 +191,8 @@ def _prepare_timeline(renderer, obs, forced):
 
 def prepare_group_render(renderer, plan, impact, n, *, seed, seating=None,
                          direct=True, forced=False) -> PreparedGroupRender:
-    """Compile one shared pulse table and each group's bounded pickup bank."""
-    from .group import _bounded, _check_contacts, _meta
+    """Compile one shared pulse table and each group's pickup bank."""
+    from .group import _check_contacts, _meta, driven_pickups
 
     meta = _meta(plan)
     envelope = _prepare_seating(seating, n, forced)
@@ -210,7 +201,7 @@ def prepare_group_render(renderer, plan, impact, n, *, seed, seating=None,
             plan, impact, n, seed, direct, (), None, None, None,
             envelope, None, meta, forced)
     _check_contacts(plan, impact)
-    pickups = _bounded(plan, impact)
+    pickups = driven_pickups(plan, impact)
     rows, pulses, derivatives = renderer._prepare_principled_pulses(
         impact, n, envelope)
     banks = tuple(
@@ -246,6 +237,8 @@ def _prepare_radiation(renderer, plan, impact, pulses, derivatives, n, seed,
     indices = list(rows)
     events = build_radiation_events(
         renderer, radiation, pulses[indices], derivatives[indices], n, seed)
+    events = tuple(replace(event, event_index=rows[event.event_index])
+                   for event in events)
     _readonly_events(events)
     return radiation, events
 

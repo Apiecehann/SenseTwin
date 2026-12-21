@@ -56,7 +56,8 @@ class ImpactTransient:
         """Record modal debit without changing measured direct radiation."""
         values = tuple(reserved_j)
         if len(values) != len(self.events):
-            raise ValueError("reserved energy must align with transient events")
+            raise ValueError(
+                "reserved energy must align with transient events")
         return replace(self, events=tuple(
             _debited(event, reserved)
             for event, reserved in zip(self.events, values)))
@@ -144,8 +145,7 @@ def _calibrated(event: ImpactTransientEvent,
 
 def _debited(event: ImpactTransientEvent,
              reserved: float) -> ImpactTransientEvent:
-    energy = event.source.energy_j
-    reserve = min(energy, _nonnegative(reserved, "reserved energy"))
+    reserve = _nonnegative(reserved, "reserved energy")
     return replace(event, reserved_j=reserve,
                    radiated_j=_source_energy(event.pressure))
 
@@ -196,13 +196,17 @@ def _add_listener(audio, event, listener, base: int) -> None:
     delayed = np.interp(retarded - round(event.source.time_s * SR) + base,
                         axis, event.pressure, left=0.0, right=0.0)
     direction = listener.positions[first:stop] - position
+    directivity = _directivity(event, direction, distance)
+    audio[first:stop] += delayed * directivity / distance
+    if not np.all(np.isfinite(audio[first:stop])):
+        raise ValueError("propagated impact pressure must be finite")
+    register_source_position(position, event.source.time_s)
+
+
+def _directivity(event, direction, distance):
     normal = np.asarray(event.source.normal, dtype=np.float64)
     norm = float(np.linalg.norm(normal))
     if norm <= 0.0:
         raise ValueError("contact normal must be nonzero")
     cosine = np.sum(direction * normal, axis=1) / norm
-    directivity = cosine / distance
-    audio[first:stop] += delayed * directivity / distance
-    if not np.all(np.isfinite(audio[first:stop])):
-        raise ValueError("propagated impact pressure must be finite")
-    register_source_position(position, event.source.time_s)
+    return cosine / distance

@@ -25,7 +25,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group.contact_law import (
     compile_group_contact_law,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group.drive import (
-    bounded_pickups,
+    driven_pickups,
 )
 from sensetwin.sensors.audio.pbr_engine.render.group_prepared import (
     prepare_group_render,
@@ -50,14 +50,15 @@ def test_measured_group_impulse_ignores_rigid_energy(native_lib, impulse):
     assert bool(np.any(pcm)) == bool(impulse)
 
 
-def test_simultaneous_generated_pickup_bound_excludes_external():
-    contact = _single()[2].contacts[0]
+def test_simultaneous_pickups_preserve_full_amplitude():
+    contact = replace(_single()[2].contacts[0], drive_scale=1.)
     measured = replace(contact, measured_load=(1., .01, 200.))
-    gains = {"a": np.full((2, 1), 100.)}
-    masses = {"a": np.ones(1)}
-    rows = bounded_pickups(gains, masses, [measured, contact])["a"]
-    assert rows[0, 0] == 100.
-    assert 0. < rows[1, 0] < 100.
+    gains = np.full((2, 1), 100.)
+    group = SimpleNamespace(group=SimpleNamespace(id="a"), pickups=gains)
+    plan = SimpleNamespace(groups=(group,))
+    impact = SimpleNamespace(contacts=(measured, contact))
+    rows = driven_pickups(plan, impact)["a"]
+    np.testing.assert_array_equal(rows, np.full((2, 1), 100.))
 
 
 @pytest.mark.parametrize("signed", [True, False])

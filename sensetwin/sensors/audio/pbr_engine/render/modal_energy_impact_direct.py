@@ -1,10 +1,6 @@
 """Local coherent direct-impact energy debits for object ledgers."""
 from __future__ import annotations
 
-from dataclasses import is_dataclass, replace
-import math
-from types import SimpleNamespace
-
 import numpy as np
 
 from ..core.constants import AIR_IMPEDANCE, SR
@@ -102,80 +98,33 @@ def _valid_radiating_events(prepared, valid):
 
 
 def _direct_cluster_audio(renderer, prepared_items, start, stop, entries):
-    from .listener import active_listener
-    selected = _selected_events(prepared_items, start, stop, entries)
-    if not selected:
-        return np.zeros(0, dtype=np.float64)
-    base = start
-    audio = np.zeros(stop - base, dtype=np.float64)
-    token = active_listener.set(None)
-    try:
-        for prepared in prepared_items:
-            _apply_prepared(renderer, audio, prepared, selected, base, stop)
-    finally:
-        active_listener.reset(token)
-    return audio[start - base:stop - base]
+    """Integrate the emitted tracks directly at their exact sample offsets."""
+    audio = np.zeros(stop - start, dtype=np.float64)
+    for index, event in entries:
+        prepared = prepared_items[index]
+        offset = _event_onset(prepared, event) - start
+        _add_sources(audio, offset, _sources(prepared, event))
+    return audio
 
 
-def _selected_events(prepared_items, start, stop, entries):
-    selected = []
-    for prepared_index, prepared in enumerate(prepared_items):
-        selected.extend(_prepared_selection(prepared_index, prepared, start,
-                                            stop, entries))
-    return selected
-
-
-def _prepared_selection(prepared_index, prepared, start, stop, entries):
-    return [(prepared, index, _radiation_event(prepared, index))
-            for index in _radiating_events(prepared)
-            if (prepared_index, index) in entries and _event_overlaps(
-                prepared, index, start, stop)]
-
-
-def _prepared_events(prepared, selected, base, stop):
-    return tuple(_shifted_event(event, base, stop)
-                 for item, _index, event in selected if item is prepared)
-
-
-def _apply_prepared(renderer, audio, prepared, selected, base, stop):
-    from .rigid.mixin import _apply_radiation_events
-    if getattr(prepared, "direct_transient", None) is not None:
-        indices = {index for item, index, _event in selected
-                   if item is prepared}
-        prepared.direct_transient.render_into(audio, base, sorted(indices))
-        return
-    events = _prepared_events(prepared, selected, base, stop)
-    if events:
-        plan, _events = prepared.radiation
-        _apply_radiation_events(renderer, audio, plan, events)
-
-
-def _event_overlaps(prepared, event, start, stop):
-    onset = _event_onset(prepared, event)
-    return onset < stop and _event_end(prepared, event, stop) > start
+def _add_sources(audio, offset, sources):
+    for source in sources:
+        size = min(len(source), len(audio) - offset)
+        audio[offset:offset + size] += source[:size]
 
 
 def _event_end(prepared, event, n_samples):
     onset = _event_onset(prepared, event)
-    source_end = _direct_source_end(prepared, event, onset)
-    return min(n_samples, source_end)
+    size = max(map(len, _sources(prepared, event)), default=0)
+    return min(n_samples, onset + size)
 
 
-def _direct_source_end(prepared, event, onset):
-    radiation = _radiation_event(prepared, event)
-    sources = radiation.sources if radiation is not None else ()
-    source_end = onset + max((len(source) for source in sources), default=0)
+def _sources(prepared, index):
     transient = getattr(prepared, "direct_transient", None)
     if transient is not None:
-        source_end = max(source_end, onset + transient.events[event].samples)
-    return source_end
-
-
-def _radiation_event(prepared, event_index):
-    if prepared.radiation is None:
-        return None
-    return next(event for event in prepared.radiation[1]
-                if event.event_index == event_index)
+        return (transient.events[index].pressure,)
+    return next(event.sources for event in prepared.radiation[1]
+                if event.event_index == index)
 
 
 def _radiating_events(prepared, valid=None):
@@ -202,21 +151,10 @@ def _is_radiating(prepared, event, valid):
     return bool(event.sources)
 
 
-def _shifted_event(event, base, stop):
-    contact = event.contact
-    shifted = _shifted(contact, time_s=contact.time_s - base / SR)
-    available = max(0, stop - int(np.floor(contact.time_s * SR)))
-    sources = tuple(source[:available] for source in event.sources)
-    return _shifted(event, contact=shifted, sources=sources)
-
-
-def _shifted(value, **changes):
-    if is_dataclass(value):
-        return replace(value, **changes)
-    return SimpleNamespace(**(vars(value) | changes))
-
-
 def _event_onset(prepared, event: int) -> int:
+    transient = getattr(prepared, "direct_transient", None)
+    if transient is not None:
+        return round(transient.events[event].source.time_s * SR)
     contact = prepared.impact.contacts[event]
     return int(np.floor(float(contact.time_s) * SR))
 
@@ -225,21 +163,18 @@ def _cluster_owner_entries(prepared_items, entries, owners: OwnerMap,
                            records=None):
     grouped = {}
     for index, event in entries:
-        for owner in _event_direct_owners(prepared_items, index, event,
-                                          owners, records):
-            grouped.setdefault(owner, []).append((index, event))
+        member = prepared_items[index].plan.events[event]
+        owner = _direct_owner(member, owners)
+        if records is not None:
+            owner = _current_owner(member, records[index], owner)
+        grouped.setdefault(owner, []).append((index, event))
     return {owner: tuple(group) for owner, group in grouped.items()}
 
 
-def _event_direct_owners(prepared_items, index, event, owners, records):
-    data = prepared_items[index].plan.events[event]
+def _current_owner(data, record, fallback):
     member = object_of(getattr(data, "contact", data).port_b)
-    if records is not None:
-        current = tuple(owner for owner in records[index].event_owners.get(
-            event, ()) if member in owner.split("|"))
-        if current:
-            return current
-    return (_direct_owner(data, owners),)
+    return next((owner for owner in record.owners
+                 if member in owner.split("|")), fallback)
 
 
 def _direct_owner(event, owners: OwnerMap) -> str:

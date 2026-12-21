@@ -5,7 +5,6 @@ import math
 
 import numpy as np
 
-from ..core.constants import SR
 from .modal_energy import ModalEnergyError
 
 
@@ -54,24 +53,39 @@ def accumulate_cluster_summary(summary, records, entries, start, stop,
 
 
 def _modal_cluster_work(records, entries, start, stop, owner) -> float:
-    """Sum independent work maps once, including later prepared records."""
-    from . import modal_energy_impacts as impacts
+    """Count each event's signed contribution or each checkpoint span once."""
+    attributed = [records[i].contributions.get(event, {})
+                  for i, event in set(entries)]
+    if any(attributed):
+        return math.fsum(values.get(owner, 0.) for values in attributed)
+    return _checkpoint_work(records, entries, start, stop, owner)
+
+
+def _checkpoint_work(records, entries, start, stop, owner):
+    from .modal_energy_impact_drives import _pulse_extent, _event_onset
+
+    maps = {}
+    for index, event in entries:
+        record = records[index]
+        values = record.work.get(owner, {})
+        item = record.prepared
+        first, last = _pulse_extent(item.pulses[event],
+                                    _event_onset(item, event), item.n)
+        spans = maps.setdefault(id(values), (values, []))[1]
+        spans.append((max(start, first), min(stop, last)))
+    return math.fsum(_span_work(*row) for row in maps.values())
+
+
+def _span_work(values, spans):
     from .modal_energy_impact_drives import _work_between
 
-    seen = set()
-    total = 0.0
-    for index, event in entries:
-        values = records[index].work.get(owner, {})
-        if id(values) in seen:
-            continue
-        seen.add(id(values))
-        first, last = impacts._pulse_extent(
-            records[index].prepared.pulses[event],
-            math.floor(records[index].prepared.impact.contacts[
-                event].time_s * SR), records[index].prepared.n)
-        first, last = max(start, first), min(stop, last)
+    end = 0
+    total = 0.
+    for first, last in sorted(spans):
+        first = max(first, end)
         if last > first:
             total += _work_between(values, first, last)
+            end = last
     return total
 
 
@@ -81,10 +95,11 @@ def calibrate_transients(prepared_items, modal_totals, owners):
     return tuple(prepared_items)
 
 
-def transient_ledger(prepared_items, direct_rows, modal_totals, owners):
+def transient_ledger(prepared_items, direct_rows, modal_totals, owners,
+                     records=None):
     """Expose modal/direct radiation separately and enforce their joint cap."""
     rows = _direct_ledger_rows(direct_rows, modal_totals, owners)
-    _event_rows(prepared_items, rows, owners, modal_totals)
+    _event_rows(prepared_items, rows, owners, modal_totals, records)
     for row in rows.values():
         _check_generated_row(row)
         energy = row["event_energy_j"]
@@ -124,35 +139,44 @@ def _modal_radiated(modal_totals, owner):
     return max(0.0, float(audit.radiated)) if audit is not None else 0.0
 
 
-def _event_rows(prepared_items, rows, owners, modal_totals):
-    for prepared in prepared_items:
-        _prepared_event_rows(prepared, rows, owners, modal_totals)
+def _event_rows(prepared_items, rows, owners, modal_totals, records):
+    for index, prepared in enumerate(prepared_items):
+        valid = None if records is None else records[index].valid
+        _prepared_event_rows(prepared, rows, owners, modal_totals, valid)
 
 
-def _prepared_event_rows(prepared, rows, owners, modal_totals):
+def _prepared_event_rows(prepared, rows, owners, modal_totals, valid):
     from .modal_energy_impact_direct import _direct_owner
     from .modal_energy_impact_drives import _event_energy
 
     transient = getattr(prepared, "direct_transient", None)
     if transient is None:
         return
-    owner = _direct_owner(prepared.plan.events[0], owners)
-    stable = owners.stable_label(owner.split("|"))
-    row = rows.setdefault(stable, _ledger_row(modal_totals, stable))
-    for index, event in enumerate(transient.events):
-        row["prescribed"] = (row.get("prescribed", False)
-                             or getattr(event.source, "prescribed", False))
+    indices = _selected_events(transient, valid)
+    for index in indices:
+        owner = _direct_owner(prepared.plan.events[index], owners)
+        stable = owners.stable_label(owner.split("|"))
+        row = rows.setdefault(stable, _ledger_row(modal_totals, stable))
         energy = _event_energy(prepared, index)
-        row["event_energy_j"] += energy
-        row["impact_cap_j"] += energy
-        row["modal_reserved_j"] += event.reserved_j
-        row["events"].append({
-            "energy_j": energy,
-            "modal_reserved_j": event.reserved_j,
-            "direct_radiated_j": event.radiated_j,
-            "direct_efficiency": event.efficiency,
-            "samples": event.samples,
-        })
+        _append_transient(row, transient.events[index], energy)
+
+
+def _selected_events(transient, valid):
+    return range(len(transient.events)) if valid is None else valid
+
+
+def _append_transient(row, event, energy):
+    row["prescribed"] = row.get("prescribed", False) or event.source.prescribed
+    row["event_energy_j"] += energy
+    row["impact_cap_j"] += energy
+    row["modal_reserved_j"] += event.reserved_j
+    row["events"].append({
+        "energy_j": energy,
+        "modal_reserved_j": event.reserved_j,
+        "direct_radiated_j": event.radiated_j,
+        "direct_efficiency": event.efficiency,
+        "samples": event.samples,
+    })
 
 
 def _require_cap(row):

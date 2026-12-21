@@ -1,37 +1,49 @@
-"""Keep prescribed pressure outside generated enclosure credit."""
-from dataclasses import replace
+"""Opt-in mechanical work check for isolated native rigid impacts."""
+import math
 
 import numpy as np
 
-
-def prescribed_enclosure(plan):
-    return bool(plan.enclosure_work_j) and any(
-        c.measured_load is not None for c in plan.contacts)
+from ...core.constants import SR
+from ..modal_energy import ModalEnergyError
 
 
-def render_enclosure(renderer, prepared, plan, events, render, audio):
-    """Render each class of pulses with its corresponding direct sources."""
-    external = np.array([c.measured_load is not None for c in plan.contacts])
-    _partition(renderer, prepared, plan, events, render, external, audio)
-    if not np.all(external):
-        local = np.zeros_like(audio)
-        _partition(renderer, prepared, plan, events, render, ~external, local)
-        renderer._bound_enclosure_pressure(local, _generated(plan))
-        audio += local
+def audit_isolated_impact(plan, pulse, seating):
+    """Check a complete generated strike, excluding unmatched rigid work."""
+    if len(plan.contacts) != 1 or plan.punch_mass_kg > 0.:
+        return None
+    contact = plan.contacts[0]
+    start = math.floor(contact.time_s * SR)
+    if contact.measured_load is not None:
+        return None
+    return _check_complete(plan, contact, pulse, seating[start:])
 
 
-def _partition(renderer, prepared, plan, events, render, mask, audio):
-    from .mixin import _apply_radiation_events
+def _check_complete(plan, contact, pulse, seating):
+    if np.any(pulse[len(seating):]):
+        return None
+    allowance = .5 * contact.mass_eff_kg * contact.velocity_m_s ** 2
+    work = math.fsum(_jump_work(bank, pulse, seating)
+                     for bank in (plan.body_a, plan.body_b))
+    tolerance = 64 * np.finfo(float).eps * len(pulse) * allowance
+    if not np.isfinite(work) or work > allowance + tolerance:
+        raise ModalEnergyError(
+            f"Rigid modal work {work:.8g} J exceeds {allowance:.8g} J")
+    return work
 
-    pulses = prepared.pulses.copy()
-    pulses[~mask] = 0.
-    render(renderer, replace(prepared, pulses=pulses), audio)
-    direct = tuple(e for e in events if mask[e.event_index])
-    _apply_radiation_events(renderer, audio, plan, direct)
 
-
-def _generated(plan):
-    rows = [(c, w) for c, w in zip(plan.contacts, plan.enclosure_work_j)
-            if c.measured_load is None]
-    contacts, work = zip(*rows)
-    return replace(plan, contacts=contacts, enclosure_work_j=work)
+def _jump_work(bank, pulse, seating):
+    """Sum impulse times midpoint velocity for the native complex poles."""
+    omega = 2 * math.pi * bank.frequency_hz
+    gamma = math.log(1000.) / bank.rt60_s
+    pole = np.exp((-gamma + 1j * omega) / SR)
+    state = np.zeros_like(pole)
+    impulse = bank.per_event_pickup_gains[0] / SR
+    jumps = []
+    for force, decay in zip(pulse, seating):
+        state *= pole * decay
+        before = state.real - (gamma / omega) * state.imag
+        momentum = impulse * force
+        step = momentum / bank.mass_kg
+        jumps.append(np.dot(momentum, before + .5 * step))
+        state += step
+    return math.fsum(jumps)

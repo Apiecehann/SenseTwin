@@ -18,7 +18,7 @@ import numpy as np
 
 from ..physics.bank import ModalBank
 from ..physics.group import CompiledGroupPlan
-from ..physics.group.drive import bounded_pickups
+from ..physics.group.drive import driven_pickups
 from ..physics.impact import CompiledImpactPlan
 from .assembly import group_plan, impact_plan
 from .constants import GLOBAL_MIC_GAIN
@@ -48,19 +48,10 @@ def render_group_plan(renderer, plan: CompiledGroupPlan, impact,
     the form the rigid stages assemble before their own final scaling.
     """
     n = int(n_samples)
-    from .rigid.enclosure import prescribed_enclosure
-    from .group_prepared import prepare_group_render
-
-    if direct and prescribed_enclosure(impact):
-        prepared = prepare_group_render(
-            renderer, plan, impact, n, seed=seed, seating=seating)
-        audio, _ = prepared.render_raw(renderer)
-    else:
-        audio, pulses, derivatives = _modal_pressure(
-            renderer, plan, impact, n, seating)
-        if direct:
-            _radiate_once(renderer, plan, impact, audio, pulses,
-                          derivatives, seed)
+    audio, pulses, derivatives = _modal_pressure(
+        renderer, plan, impact, n, seating)
+    if direct:
+        _radiate_once(renderer, plan, impact, audio, pulses, derivatives, seed)
     return _readout(audio, gain), _meta(plan)
 
 
@@ -75,7 +66,7 @@ def _modal_pressure(renderer, plan, impact, n: int, seating):
         return audio, None, None
     _check_contacts(plan, impact)
     seating = _seating(seating, n)
-    pickups = _bounded(plan, impact)
+    pickups = driven_pickups(plan, impact)
     rows, pulses, derivatives = renderer._prepare_principled_pulses(
         impact, n, seating)
     banks = tuple(replace(
@@ -96,37 +87,6 @@ def render_banks(renderer, banks, rows, pulses, n, seating, audio):
     run(renderer, jobs, "Principled additive bank failed")
     for job in jobs:
         audio += job._audio_output
-
-
-def _bounded(plan, impact) -> dict:
-    """The plan's driven pickups under the per-group passivity bound."""
-    pickups = {item.group.id: item.pickups for item in plan.groups}
-    scales = _drive_scales(plan, impact)
-    driven = {
-        name: rows * scales[name][:, None]
-        for name, rows in pickups.items()
-    }
-    return bounded_pickups(
-        driven,
-        {item.group.id: item.compiled.bank.mass_kg for item in plan.groups},
-        impact.contacts,
-    )
-
-
-def _drive_scales(plan, impact) -> dict:
-    """Apply each contact's law scale once to every group it drives."""
-    scales = {
-        item.group.id: np.ones(len(impact.contacts))
-        for item in plan.groups
-    }
-    internal = (s for s in plan.routed
-                if impact.contacts[s.event].measured_load is None)
-    for strike in internal:
-        if strike.group in scales:
-            scales[strike.group][strike.event] = (
-                impact.contacts[strike.event].drive_scale
-            )
-    return scales
 
 
 class GroupRenderMixin:
@@ -233,5 +193,3 @@ def _meta(plan) -> dict:
     if len(groups) == 1:
         meta["assembly_rank"] = groups[0].compiled.diagnostics.rank
     return meta
-
-

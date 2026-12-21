@@ -32,9 +32,10 @@ class ImpactPlanState:
     pair_damping_scale: Any
 
 
-def compile_two_body_impact_plan(mat_a, mat_b, geom_a, geom_b, events: Sequence[ImpactEvent],
-                                 support_table=None, contact_kd=None, *, pair_contact_radius_m=None, resolved_geometry=False,
-                                 pair_damping_scale=None):
+def compile_two_body_impact_plan(
+        mat_a, mat_b, geom_a, geom_b, events: Sequence[ImpactEvent],
+        support_table=None, contact_kd=None, *, pair_contact_radius_m=None,
+        resolved_geometry=False, pair_damping_scale=None):
     state = ImpactPlanState(
         mat_a=mat_a, mat_b=mat_b, geom_a=geom_a, geom_b=geom_b,
         events=events, support_table=support_table, contact_kd=contact_kd,
@@ -47,6 +48,5 @@ def compile_two_body_impact_plan(mat_a, mat_b, geom_a, geom_b, events: Sequence[
     _stage_event_kinematics(state)
     _stage_modal_banks(state)
 
-    # Pre-resolve per-event effective mass, impact speed, energy, and impulse for passivity bounds.
     _stage_event_banks(state)
     return _stage_plan_assembly(state)

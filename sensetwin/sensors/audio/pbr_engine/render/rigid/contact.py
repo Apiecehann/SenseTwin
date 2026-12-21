@@ -146,16 +146,10 @@ def _stage_bank_calibration(self, state):
 def _render_two_banks(self, state):
     """The remaining fallback: one native call with both banks."""
     decay = self._seating_decay(state.obs, state.plan.contacts, state.a, state.b)
-    from .enclosure import prescribed_enclosure
-    from .prepared import _prepare_impact
-
-    if prescribed_enclosure(state.plan):
-        prepared = _prepare_impact(self, state, state.plan, decay)
-        state.audio = prepared.render(self)
-        return
     native = self._principled_native(state.plan, state.n, decay)
     state.audio, state._, state._, state.pulses, state.derivatives = native
-    self._radiate_contacts(state.audio, state.plan, state.pulses, state.derivatives, state.seed)
+    self._radiate_contacts(state.audio, state.plan, state.pulses,
+                           state.derivatives, state.seed)
 
 
 def _compile_landing_plan(state):

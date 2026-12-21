@@ -110,8 +110,7 @@ def _volume_radiators(mat, geom, other, local_mass, bank, patch,
 
     A sealed cavity is not a source. Its walls belong to the panels that
     enclose it, and the cavity has already entered their modal mass and
-    stiffness, so the panel apertures carry all of it; the plan's
-    enclosure budget then bounds the energy the whole surface may emit.
+    stiffness, so the panel apertures carry all of it.
     A second volume source for the air would count the same motion twice.
     """
     return _layer_radiators(mat, geom, other, local_mass, bank, patch,

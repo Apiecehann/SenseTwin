@@ -64,20 +64,9 @@ def test_coherent_box_panels_share_incident_work(renderer):
     emitted = 4*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR)
     assert 0 < emitted <= work
 
-    # Exercise the aggregate budget even if several fronts ring in phase.
-    # A later impact can replenish the reservoir only at its own onset.
-    stop = 2*int(hit.time_s*SR)
-    two = compile_two_body_impact_plan(steel, wood, ball, box,
-            [hit, replace(hit, time_s=stop/SR)], resolved_geometry=True)
-    pressure = np.zeros(2*stop)
-    pressure[int(hit.time_s*SR):] = 1e3
-    prefix = pressure[:stop].copy()
-    renderer._bound_enclosure_pressure(prefix, plan)
-    renderer._bound_enclosure_pressure(pressure, two)
-    np.testing.assert_array_equal(prefix, pressure[:stop])
-    assert pressure[stop] > pressure[stop-1]
-    for trace, budget in ((prefix, work), (pressure, 2*work)):
-        assert 4*math.pi*np.sum(trace**2)/(AIR_IMPEDANCE*SR) <= budget*(1+1e-14)
+    # Changing the reported work must not alter the waveform.
+    changed = replace(plan, enclosure_work_j=(work * 1.e-10,))
+    np.testing.assert_array_equal(p, impact_pressure(renderer, changed))
 
 
 def test_an_enclosing_body_states_its_own_air():
@@ -198,21 +187,41 @@ def test_pure_rolling_drives_the_backed_pad_shear(renderer):
     assert 0 < np.max(abs(signal)) < 1.
 
 
-def test_hollow_box_dipole_stays_within_headroom(renderer):
+def test_hollow_box_dipole_retains_unlimited_pressure(renderer):
     al, steel = material("aluminum"), material("steel")
     solid = .3**3 - .298**3
-    box = BodyGeometrySpec(al, "closed_hollow_box", al.density_kg_m3*solid, (.3,)*3, .001)
-    ball = BodyGeometrySpec(steel, "solid_sphere", .1, (.02,)*3, is_static=True)
-    plan = compile_two_body_impact_plan(al, steel, box, ball, [ImpactEvent(.005, 1.3)],
-                                               resolved_geometry=True)
+    box = BodyGeometrySpec(al, "closed_hollow_box",
+                           al.density_kg_m3 * solid, (.3,)*3, .001)
+    ball = BodyGeometrySpec(
+        steel, "solid_sphere", .1, (.02,)*3, is_static=True)
+    plan = compile_two_body_impact_plan(
+        al, steel, box, ball, [ImpactEvent(.005, 1.3)], resolved_geometry=True)
     expected = RHO_AIR*3/(8*math.pi*math.sqrt(3)*C_AIR) * solid/box.mass_kg
     assert plan.contacts[0].direct_pa_per_n_s == pytest.approx(expected)
     p = impact_pressure(renderer, plan)
-    # Six panels radiating together reach the direct path's peak; the bound
-    # keeps the render out of clipping rather than matching one lid's level.
-    assert 0 < np.max(abs(p))*GLOBAL_MIC_GAIN < 1.1
-    work = .5*plan.contacts[0].mass_eff_kg*1.3**2
-    assert 4*math.pi*np.sum(p**2)/(AIR_IMPEDANCE*SR) <= work
+    # The source model can exceed full scale. Preserve that evidence.
+    assert 1.1 < np.max(abs(p)) * GLOBAL_MIC_GAIN < np.inf
+    estimate = 4 * math.pi * np.sum(p**2) / (AIR_IMPEDANCE * SR)
+    assert estimate == pytest.approx(.22442, rel=.001)
+    raw = impact_pressure(renderer, replace(plan, enclosure_work_j=()))
+    np.testing.assert_array_equal(p, raw)
+    _check_modal_overdraw(renderer, plan)
+
+
+def _check_modal_overdraw(renderer, plan):
+    from sensetwin.sensors.audio.pbr_engine.render.rigid.enclosure import (
+        audit_isolated_impact,
+    )
+    from sensetwin.sensors.audio.pbr_engine.render.modal_energy import (
+        ModalEnergyError,
+    )
+    seating = np.ones(SR // 2)
+    _, pulses, _ = renderer._prepare_principled_pulses(
+        plan, len(seating), seating)
+    original = pulses.copy()
+    with pytest.raises(ModalEnergyError, match="Rigid modal work"):
+        audit_isolated_impact(plan, pulses[0], seating)
+    np.testing.assert_array_equal(pulses, original)
 
 
 @pytest.mark.parametrize("axis", [0, 1], ids=["x-axis", "y-axis"])

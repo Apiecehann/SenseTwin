@@ -1,4 +1,4 @@
-"""Impact plan assembly steps: per-event contact law and radiator resolution."""
+"""Assemble each event contact law and its radiators."""
 from __future__ import annotations
 import math
 from dataclasses import replace
@@ -21,8 +21,11 @@ def _event_law(state, radius, hardness):
     law, m, v = _punch_seat_law(state, dynamic, law, v, m, radius, kd)
     compliance = _contact_compliance(state, law, m, v, point_a)
     if compliance:
-        law = compute_two_body_contact_law(*dynamic, state.geom_a, state.geom_b, v, m, kd, compliance, pair_contact_radius_m=radius)
-    law, indentation, peak_force, patch = _plastic_law(state, dynamic, law, v, m, kd, radius, hardness, compliance)
+        law = compute_two_body_contact_law(
+            *dynamic, state.geom_a, state.geom_b, v, m, kd, compliance,
+            pair_contact_radius_m=radius)
+    law, indentation, peak_force, patch = _plastic_law(
+        state, dynamic, law, v, m, kd, radius, hardness, compliance)
     return law, m, v, dynamic, indentation, peak_force, patch
 
 
@@ -111,14 +114,16 @@ def _punch_seat_law(state, dynamic, law, v, m, radius, kd):
     # Match its linear indentation work with the native Hertz law
     # at maximum compression, preserving measured event work.
     def punch_law(mass, speed):
-        hertz = compute_two_body_contact_law(*dynamic,geom_a,geom_b,speed,mass,kd,
-                                             pair_contact_radius_m=radius)
+        hertz = compute_two_body_contact_law(
+            *dynamic, geom_a, geom_b, speed, mass, kd,
+            pair_contact_radius_m=radius)
         indentation = (1.25*mass*speed**2/hertz.k_hertz)**.4
         face = geom_a.dims_m[0]*indentation/(indentation+state.roughness)
         punch_k = 2*hertz.e_star_pa*face
         punch_travel = speed*math.sqrt(mass/punch_k)
         equivalent = max(hertz.k_hertz,1.25*mass*speed**2/punch_travel**2.5)
-        return hertz._replace(k_hertz=equivalent,tau_c_s=hertz.tau_c_s*(hertz.k_hertz/equivalent)**.4)
+        duration = hertz.tau_c_s * (hertz.k_hertz / equivalent)**.4
+        return hertz._replace(k_hertz=equivalent, tau_c_s=duration)
 
     # The pad's own modes carry the slab's recoil once it is a group member,
     # so the contact keeps the incident reduced mass instead of pre-shrinking
@@ -132,10 +137,7 @@ def _body_compliance(state, side, geom, mat, point, tau):
 
     A body whose bank states mass-normalized point drives answers with those
     drives, because the sum over its modes at the pulse bandwidth is the
-    surface's receptance. The plan bounds its own excitation for passivity
-    before it assembles; a bound on what the plan may radiate is not a
-    statement about the body, so the contact keeps the drives the body
-    stated.
+    surface's receptance before any plastic recoil.
     """
     drive = state.contact_drives[side]
     if drive is not None:

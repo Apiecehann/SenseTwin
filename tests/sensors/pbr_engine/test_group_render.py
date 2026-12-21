@@ -37,7 +37,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.impact import (
     compile_two_body_impact_plan,
 )
 from sensetwin.sensors.audio.pbr_engine.render.group import (
-    _bounded as render_bounded,
+    driven_pickups,
     render_group_plan,
 )
 from test_group_plan import measured_preloads
@@ -100,9 +100,7 @@ def _plan(objects, holds, events):
         objects, holds, events,
         preloads=measured_preloads(objects, holds),
     )
-def _bounded(plan, impact):
-    """The plan's rows under the renderer's per-group passivity bound."""
-    return render_bounded(plan, impact)
+
 
 def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):
     objects, holds, events = _split_groups()
@@ -151,8 +149,7 @@ def test_zero_direct_radiation_leaves_a_modeless_group_silent(
     assert meta["modes"] == 0
 
 
-def test_contact_drive_scale_is_applied_before_the_group_bound(
-        renderer, monkeypatch):
+def test_plastic_recoil_is_applied_exactly_once():
     objects, holds, events = _split_groups()
     plan = _plan(objects, holds, events)
     impact = _impact((0.01, 0.02))
@@ -163,11 +160,7 @@ def test_contact_drive_scale_is_applied_before_the_group_bound(
             for contact in impact.contacts
         ),
     )
-    monkeypatch.setattr(
-        "sensetwin.sensors.audio.pbr_engine.render.group.bounded_pickups",
-        lambda pickups, masses, contacts: pickups,
-    )
-    rows = _bounded(plan, scaled)
+    rows = driven_pickups(plan, scaled)
     for item in plan.groups:
         np.testing.assert_allclose(
             rows[item.group.id], 0.25 * item.pickups,
@@ -191,10 +184,10 @@ def _switch_observation(kind):
     preloads = []
     for suffix in kind:
         objects.append(cases.member(f"bench_{suffix}", _switch_scene(suffix)))
-        start, end = (0.0, 0.06) if suffix == "a" else (0.06, duration)
+        start, end, time_s = ((0., .06, .01) if suffix == "a"
+                              else (.06, duration, .06))
         holds.append(cases.hold(
             f"bench_{suffix}.plate.p0", "A.block.p0", start, end - start))
-        time_s = 0.01 if suffix == "a" else 0.06
         preloads.extend(measured_preloads(
             objects, holds[-1:], start_s=time_s - 0.001))
         events.append(DiscreteStrikeEvent(

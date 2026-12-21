@@ -17,7 +17,7 @@ class RigidPulseMixin:
     def _render_modal_impacts(bank, events, n_samples, moving_mass, material,
                               receiver, *, include_direct: bool = True,
                               seating=None):
-        """Excite a bank with energy-bounded SI velocity pickups."""
+        """Excite a bank with SI velocity pickups."""
         return render_modal_impacts(
             bank, events, n_samples, moving_mass, material, receiver,
             include_direct=include_direct, seating=seating)

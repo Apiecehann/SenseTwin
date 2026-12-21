@@ -14,8 +14,6 @@ def _stage_plan_assembly(state):
     for state.i, state.ev in enumerate(state.events):
         state.drive_scale = 1.0
         state.contacts.append(_assemble_contact(state, radius, hardness))
-    if state.events and state.rail_punch:
-        state.bound_pickups()
     return CompiledImpactPlan(
         *state.banks, tuple(state.contacts), state.transit, state.resolved,
         _punch_mass(state), _enclosure_work(state),

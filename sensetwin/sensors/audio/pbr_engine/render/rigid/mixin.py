@@ -14,7 +14,6 @@ from .contact import _stage_contact_inputs, _stage_impact_plan
 from .slide import _stage_slide_fields, _stage_slide_render
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
-from ..pressure_budget import FULL_FIELD_CREDIT_SCALE
 from ..listener import active_listener, register_source_position
 from ..listener_geometry import retarded_geometry
 from .radiation import dipole_directivity
@@ -41,8 +40,6 @@ class RigidMixin(RigidPulseMixin):
         events = build_radiation_events(
             self, plan, pulses, derivatives, len(audio), pair_seed)
         _apply_radiation_events(self, audio, plan, events)
-        if plan.enclosure_work_j:
-            self._bound_enclosure_pressure(audio, plan)
 
     @staticmethod
     def _add_radiation(audio, source, contact, start: int, normal=None):
@@ -59,44 +56,6 @@ class RigidMixin(RigidPulseMixin):
             source[offset:], contact.position_m, first, stop, len(audio),
             normal)
         audio[first:stop] += pressure
-
-    def _bound_enclosure_pressure(self, audio, plan):
-        from .enclosure import prescribed_enclosure
-        if prescribed_enclosure(plan):
-            raise ValueError("Enclosure needs isolated generated pressure")
-        # Pressure is in Pa at one metre. The hemispherical sum includes the
-        # direct pulse, bending front and all ringing modes of both bodies.
-        # Credit work at each strike, so overlapping tails cannot spend a
-        # future strike's energy. Only an overdriven port needs sample updates.
-        strikes = sorted(
-            (math.floor(c.time_s * SR), work, c.cutoff_hz)
-            for c, work in zip(plan.contacts, plan.enclosure_work_j))
-        _bound_strikes(audio, strikes)
-
-
-def _bound_strikes(audio, strikes):
-    balance = 0.
-    stops = [row[0] for row in strikes[1:]] + [len(audio)]
-    for (start, work, cutoff), end in zip(strikes, stops):
-        balance += work * FULL_FIELD_CREDIT_SCALE
-        fraction = -math.expm1(-4*math.pi*cutoff/SR)
-        balance = _release(audio[start:end], fraction, balance)
-
-
-def _release(segment, fraction, balance):
-    demand = np.sum(segment**2)
-    if demand <= fraction * balance:
-        return balance - demand
-    return _limited_release(segment, fraction, balance)
-
-
-def _limited_release(segment, fraction, balance):
-    for j, pressure in enumerate(segment):
-        available = max(0., balance*fraction)
-        if pressure**2 > available:
-            segment[j] = math.copysign(math.sqrt(available), pressure)
-        balance -= segment[j]**2
-    return balance
 
 
 def _apply_radiation_events(renderer, audio, plan, events) -> None:

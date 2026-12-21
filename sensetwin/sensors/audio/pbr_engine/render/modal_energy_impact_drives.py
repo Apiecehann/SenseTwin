@@ -41,8 +41,9 @@ def _pulse_span(bank, extents, prepared):
         if stop > start:
             onset = _event_onset(prepared, event)
             local = prepared.pulses[event, start - onset:stop - onset]
-            _add_pulse(drive, 0, bank, bank.per_event_pickup_gains[event],
-                       local, 0, stop - start)
+            pickup = bank.per_event_pickup_gains[event]
+            _add_pulse(drive, start - first, bank, pickup, local, 0,
+                       stop - start)
     return first, drive
 
 
@@ -179,20 +180,6 @@ def _compiled_contact_energy(contact) -> float:
     return 0.5 * mass * speed ** 2
 
 
-def _modal_cluster_work(records, entries, start, stop, owner) -> float:
-    record = records[entries[0][0]]
-    extents = [_pulse_extent(records[index].prepared.pulses[event],
-                            _event_onset(records[index].prepared, event),
-                            records[index].prepared.n)
-               for index, event in entries]
-    first = max(start, min(item[0] for item in extents))
-    last = min(stop, max(item[1] for item in extents))
-    if last <= first:
-        return 0.0
-    values = record.work.get(owner, {})
-    return _work_between(values, first, last)
-
-
 def _work_between(values, first, last):
     times = sorted(values)
     if not times:
@@ -243,8 +230,9 @@ def _validated_contacts(prepared):
 
 def _validate_record_event(record, event):
     try:
-        record.valid[event] = _event_energy(record.prepared, event)
+        energy = _event_energy(record.prepared, event)
         _validate_event_payload(record.prepared, event)
+        record.valid[event] = energy
     except (ModalEnergyError, TypeError, ValueError, IndexError,
             OverflowError) as err:
         record.diagnostics.append((event, str(err)))
