@@ -59,6 +59,7 @@ class _State:
     bridge: Bridge
     field: ExteriorField
     sample: int = 0
+    legacy_factor: bool = False
 
     def balance(self):
         *inside, outside = self.bridge.loads

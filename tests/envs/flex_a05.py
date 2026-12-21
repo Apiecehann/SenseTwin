@@ -19,8 +19,12 @@ from .revoice_a05 import solve
 
 def check_inputs(before, after):
     with np.load(BytesIO(after)) as new:
+        old = before["version"].item()
+        current = new["version"].item()
+        require(old in (1, 2), "unexpected original string archive")
+        require(current == 2, "expected current string archive")
         for key in before.files:
-            if key.endswith(".reference"):
+            if key.endswith(".reference") or key == "version":
                 continue
             np.testing.assert_array_equal(before[key], new[key], err_msg=key)
 

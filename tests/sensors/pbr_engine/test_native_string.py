@@ -1,16 +1,20 @@
 """Coupled native string reference, block partition and rollback checks."""
 
 from dataclasses import replace
+from io import BytesIO
 
 import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics.exterior import piston
 from sensetwin.sensors.audio.pbr_engine.render import native_string as ns
+from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+    StringRecorder, restore,
+)
 from sensetwin.sensors.audio.pbr_engine.render.string_session import (
     StringSession,
 )
-from test_string_archive import model
+from test_string_archive import model, rewrite
 from test_string_session import DISTANCES, path
 
 
@@ -74,6 +78,46 @@ def test_restart_and_rejection(stream):
     np.testing.assert_array_equal(
         np.vstack((rows(first), rows(last))), rows(expected),
     )
+
+
+def test_factor_replay(stream, monkeypatch):
+    nuts, tips = path()
+    count = len(nuts)
+    recorder = model(StringRecorder)
+    live = recorder.render(0, nuts, tips)
+    payload, digest = recorder.finish(count)
+    current, _, _ = restore(payload, digest, count)
+    with np.load(BytesIO(payload)) as data:
+        assert data["version"].item() == 2
+        original = dict(data, version=np.array(1))
+    legacy, _, _ = restore(*rewrite(original), count)
+    assert not current._state.legacy_factor
+    assert legacy._state.legacy_factor
+    compare_replay(current, live, nuts, tips)
+    previous = legacy.replay(0, nuts, tips)
+    np.testing.assert_allclose(rows(live), rows(previous), atol=1e-12)
+    np.testing.assert_allclose(live.pressure_pa, previous.pressure_pa,
+                               atol=1e-14)
+    np.testing.assert_allclose(live.tension_n, previous.tension_n)
+    monkeypatch.setattr(ns, "_factor", original_factor)
+    compare_replay(stream, previous, nuts, tips)
+
+
+def original_factor(matrix, legacy):
+    return np.linalg.cholesky(matrix)
+
+
+def compare_replay(stream, expected, nuts, tips):
+    first = stream.render(0, nuts[:173], tips[:173])
+    last = stream.render(173, nuts[173:], tips[173:])
+    np.testing.assert_array_equal(
+        np.vstack((rows(first), rows(last))), rows(expected),
+    )
+    np.testing.assert_array_equal(
+        np.vstack((first.pressure_pa, last.pressure_pa)),
+        expected.pressure_pa,
+    )
+    assert last.closing == expected.closing
 
 
 def test_independent_jobs_atomic(stream):

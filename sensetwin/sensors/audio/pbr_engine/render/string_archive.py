@@ -39,7 +39,7 @@ def _cavity(data, prefix, load):
 
 def _snapshot(body, strings, pick, tip, exterior, sources, trace, paths,
               cavities):
-    data = dict(version=1, sample_rate=SR, tip_m=tip, outward_trace=trace,
+    data = dict(version=2, sample_rate=SR, tip_m=tip, outward_trace=trace,
                 distances_m=paths, cavity_count=len(cavities))
     _put(data, "body.", body)
     _put(data, "pick.", pick)
@@ -103,7 +103,8 @@ def _load(data, prefix, modes):
 
 
 def _session(data):
-    require(_integer(data, "version") == 1, "unsupported string evidence")
+    version = _integer(data, "version")
+    require(version in (1, 2), "unsupported string evidence")
     require(_integer(data, "sample_rate") == SR, "wrong string clock")
     body = _record(data, "body.", Body)
     strings = _records(data, "string.", String)
@@ -119,6 +120,7 @@ def _session(data):
         sources=sources, outward_trace=data.pop("outward_trace"),
         distances_m=data.pop("distances_m"), cavities=loads,
     )
+    session._state.legacy_factor = version == 1
     require(not data, "unexpected string evidence")
     return session, strings, pick
 

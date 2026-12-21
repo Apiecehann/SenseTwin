@@ -59,7 +59,16 @@ def _supported(state):
     ))
 
 
-def _model(b):
+def _factor(matrix, legacy):
+    if legacy:
+        return np.linalg.cholesky(matrix)
+    scale = 10.0 ** np.rint(0.5 * np.log10(matrix.diagonal()))
+    balanced = matrix / scale[:, None] / scale
+    # Restore SI rows so the native triangular solves keep their inputs.
+    return scale[:, None] * np.linalg.cholesky(balanced)
+
+
+def _model(b, legacy):
     mesh = b.mesh
     n, m = mesh.ndof, mesh.modes
     p = b.pick
@@ -68,7 +77,7 @@ def _model(b):
     ports = b._ports(DT)
     matrix, _ = b._system(DT, b.q[n:], ports)
     order = np.roll(np.arange(n), -m)
-    lower = np.linalg.cholesky(matrix[np.ix_(order, order)])
+    lower = _factor(matrix[np.ix_(order, order)], legacy)
     wire = (mesh.preload[0], mesh.ea[0], mesh.h[0])
     return (blade, wire, mesh.k, mesh.gradient, mesh.resistance,
             np.tril(lower, -1), lower.diagonal(), mesh.drag,
@@ -94,12 +103,12 @@ def _coordinates(b):
             exterior._x, exterior._v)
 
 
-def _job(b, nuts, tips):
+def _job(b, nuts, tips, legacy=False):
     cavity, exterior = (load.state for load in b.loads)
     coordinates = _coordinates(b)
     size = 1 + sum(x.size for x in coordinates)
     result = np.empty(size + len(nuts) * (11 + b.mesh.modes))
-    parts = (*_model(b), *coordinates, exterior.radiated_j,
+    parts = (*_model(b, legacy), *coordinates, exterior.radiated_j,
              np.column_stack((nuts, tips)))
     job = make_job(
         PbrJobKind.STRING, sample_rate=SR,
@@ -157,7 +166,7 @@ def run(state, nuts, tips):
     batch = _batch()
     if batch is None:
         return None
-    job, terminal, rows = _job(state.bridge, nuts, tips)
+    job, terminal, rows = _job(state.bridge, nuts, tips, state.legacy_factor)
     _submit(batch, job)
     _commit(state.bridge, terminal)
     state.sample += len(nuts)
