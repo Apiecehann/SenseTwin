@@ -77,37 +77,48 @@ def _pulse(item, data, samples, axial, faces, radius):
 
 
 def _motion(data, indices):
+    """Project opening and closing velocities for one point or a batch."""
     normal = data["normal_a_to_b"][indices].astype(float)
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     velocity = np.stack((data["relative_velocity_m_s"][indices],
                          data["post_relative_velocity_m_s"][indices]),
-                        axis=1, dtype=float)
+                        axis=-2, dtype=float)
     axial = (velocity @ normal[..., None])[..., 0]
-    return axial, velocity - axial[..., None] * normal[:, None]
+    return axial, velocity - axial[..., None] * normal[..., None, :]
 
 
 def _local(data, indices, tangent):
     # B traces -v across A and A traces +v across B.
     q = np.stack((data["pose0"][indices, 3:], data["pose1"][indices, 3:]),
-                 axis=1, dtype=float)
-    q /= np.linalg.norm(q, axis=2, keepdims=True)
-    slip = np.stack((-tangent, tangent), axis=1)
-    return _rotate(slip, q[:, :, None], inverse=True)
+                 axis=-2, dtype=float)
+    q /= np.linalg.norm(q, axis=-1, keepdims=True)
+    slip = np.stack((-tangent, tangent), axis=-3)
+    return _rotate(slip, q[..., None, :], inverse=True)
 
 
-def _path(data, entry, pulse, local):
-    item, dt, (faces, radius) = entry
-    point = item.point
+def _surfaces(data, point, faces, local):
     i = point.ordinal
     a = SurfacePath(point.shapes[0], faces[0].material,
                     data["point0_local_m"][i], *local[0])
     b = SurfacePath(point.shapes[1], faces[1].material,
                     data["point1_local_m"][i], *local[1])
-    return ContactPath(round(dt * SR), point.world, item.impulse_ns / dt,
+    return a, b
+
+
+def _paths(data, point, tangent, faces):
+    """Yield both surface paths for a single measured solver point."""
+    local = _local(data, point.ordinal, tangent)
+    yield from _surfaces(data, point, faces, local)
+
+
+def _path(data, entry, pulse, local):
+    item, dt, (faces, radius) = entry
+    a, b = _surfaces(data, item.point, faces, local)
+    return ContactPath(round(dt * SR), item.point.world, item.impulse_ns / dt,
                        radius, a, b, *pulse)
 
 
-def _paths(data, entries):
+def _batch_paths(data, entries):
     if not entries:
         return
     indices = np.array([item.point.ordinal for item, _, _ in entries])
@@ -143,7 +154,7 @@ def _capture(items, cache):
     if "fault_count" in data:
         entries = [entry for normals, index in items
                    for entry in _step(normals, index, data, rows, cache)]
-        yield from _paths(data, entries)
+        yield from _batch_paths(data, entries)
 
 
 def _inputs(items):

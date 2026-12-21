@@ -21,7 +21,7 @@ from sensetwin.sensors.audio.pbr_engine.render.native_batch import (
     NativeBatch, PbrJobKind, make_job,
 )
 from sensetwin.sensors.audio.pbr_engine.render.point_reconstruction import (
-    _pair, _paths, reconstruction,
+    _batch_paths, _motion, _pair, _paths, reconstruction,
 )
 from sensetwin.sensors.audio.pbr_engine.render.surface_field import (
     ContactPath, SurfacePath, profiles,
@@ -71,9 +71,9 @@ def test_world_transform_and_reversal(native_lib, scene):
     data["post_relative_velocity_m_s"][:] = (-.5, 0., 0.)
     pair = _pair(scene.plan, mapped.refs[0])
     entries = [(item, 96 / 48000, pair)]
-    _, initial = next(_paths(data, entries))
+    _, initial = next(_batch_paths(data, entries))
     _transform(data)
-    _, moved = next(_paths(data, entries))
+    _, moved = next(_batch_paths(data, entries))
     a, b = profiles(batch, (initial, moved), 11)
     assert np.ptp(a) > 0.
     np.testing.assert_allclose(a, b, atol=1.e-11)
@@ -252,6 +252,29 @@ def test_legacy_holds_still_require_original_rows(scene):
         reconstruction(None, ((mapped, 0),), 0)
 
 
+def test_single_solver_point_preserves_both_surface_frames():
+    data = _batch(0, 0, 8, "valid", rows=2).contact_points
+    point = SimpleNamespace(ordinal=1, shapes=(8, 9))
+    data["normal_a_to_b"][1] = (0, 0, 2)
+    data["relative_velocity_m_s"][1] = (1, 2, 3)
+    data["post_relative_velocity_m_s"][1] = (-4, 5, -6)
+    data["pose0"][1, 3:] = (0, 0, 1, 1)
+    data["pose1"][1, 3:] = (0, 0, 0, 1)
+    data["point0_local_m"][1] = (1, 0, 0)
+    data["point1_local_m"][1] = (0, 1, 0)
+    faces = tuple(SimpleNamespace(material=m) for m in ("steel", "ceramic"))
+    axial, tangent = _motion(data, point.ordinal)
+    np.testing.assert_array_equal(axial, [3, -6])
+    np.testing.assert_array_equal(tangent, [[1, 2, 0], [-4, 5, 0]])
+    a, b = _paths(data, point, tangent, faces)
+    assert (a.shape, a.material) == (8, "steel")
+    assert (b.shape, b.material) == (9, "ceramic")
+    np.testing.assert_array_equal(a.anchor, [1, 0, 0])
+    np.testing.assert_array_equal(b.anchor, [0, 1, 0])
+    np.testing.assert_allclose([a.before, a.after], [[-2, 1, 0], [-5, -4, 0]])
+    np.testing.assert_array_equal([b.before, b.after], tangent)
+
+
 def test_batched_frames_match_scalar_paths(native_lib, scene):
     batch = NativeBatch(native_lib)
     raw = _batch(0, 0, 8, "valid")
@@ -260,7 +283,7 @@ def test_batched_frames_match_scalar_paths(native_lib, scene):
     pair = _pair(scene.plan, mapped.refs[0])
     data = _batch(0, 0, 8, "valid", rows=257).contact_points
     entries = list(_mixed_entries(data, item, pair))
-    actual = dict(_paths(data, entries))
+    actual = dict(_batch_paths(data, entries))
     expected = dict(_scalar_paths(data, entries))
     assert len(expected) == 253
     assert list(expected) == list(actual)
