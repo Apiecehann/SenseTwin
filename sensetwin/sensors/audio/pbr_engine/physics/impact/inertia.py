@@ -11,7 +11,7 @@ from scipy.optimize import nnls
 def pulse_masses(state):
     """Group generated approaches at a common instant before rebound."""
     result = [None] * len(state.events)
-    if state.shared_motion or state.rail_punch:
+    if state.shared_motion:
         return result
     for indices in _generated_groups(state.events):
         _solve_group(state, indices, result)

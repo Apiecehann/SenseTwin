@@ -338,7 +338,9 @@ Y=\sum_{\text{both banks}}\frac{\phi_j^2}{m_j},\qquad
 m_{\rm pulse}^{-1}=m_{\rm incident}^{-1}+Y .
 \]
 
-The incident mass describes incoming motion under the participating-mass approximation above. In the impulse limit the modes receive kinetic energy \(J^2Y/2\), the outgoing approach speed is \(v-J/m_{\rm incident}\), and contact dissipation is \(Jv-J^2/(2m_{\rm pulse})\). The recoil estimate assumes negligible initial vibration. The independent audit measures actual work as the modes evolve under their stiffness and damping. An isolated collision of two mobile bodies with calibrated participation and no resolved point port retains its participating mass. A held punch and contacts in a shared group have their own coupled motion.
+The incident mass describes incoming motion under the participating-mass approximation above. In the impulse limit the modes receive kinetic energy \(J^2Y/2\), the outgoing approach speed is \(v-J/m_{\rm incident}\), and contact dissipation is \(Jv-J^2/(2m_{\rm pulse})\). The recoil estimate assumes negligible initial vibration. The independent audit measures actual work as the modes evolve under their stiffness and damping. An isolated collision of two mobile bodies with calibrated participation and no resolved point port retains its participating mass. Contacts in a shared group have their own coupled motion.
+
+For a generated punch on a rail-supported plate, the slab modes contribute to pulse inertia. This accounts for the slab response once, so the contact law omits its modal series compliance. The punch footprint follows indentation during compression while the incident mass still determines incoming work. A subsequent hold couples the punch to the board from its onset. A measured force bypasses the compression solve.
 
 For simultaneous generated strikes on the same pair of independent banks, the incident coordinates remain independent while the modal motion is shared. The compression impulses \(j\) solve the unilateral contact problem
 

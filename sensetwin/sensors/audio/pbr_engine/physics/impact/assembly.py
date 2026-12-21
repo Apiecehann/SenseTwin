@@ -53,7 +53,6 @@ def _assemble_contact(state, radius, hardness):
 def _engaged_radius(state, law, m, v, radius):
     if not state.rail_punch:
         return 0.
-    state.ev_kin[state.i] = (m, v, .5*m*v*v, m*v)
     hertz_k = 4/3*law.e_star_pa*math.sqrt(radius)
     indentation = (1.25*m*v*v/hertz_k)**.4
     return (state.geom_a.dims_m[0]*indentation
