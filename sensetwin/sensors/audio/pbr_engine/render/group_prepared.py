@@ -27,6 +27,7 @@ class PreparedGroupRender:
     meta: dict
     forced: bool = False
     direct_transient: object | None = None
+    joint_drives: tuple = ()
 
     def render_raw(self, renderer) -> tuple[np.ndarray, dict]:
         """Render pre-microphone pressure without public finalization."""
@@ -62,6 +63,13 @@ def _unit_seating(prepared):
     return bool(np.all(prepared.seating == 1.0))
 
 
+def independent_banks(prepared):
+    """Leave shared impact drives to the posed bank's readout and audit."""
+    shared = {part.index for part in getattr(prepared, "joint_drives", ())}
+    pairs = zip(prepared.plan.groups, prepared.banks)
+    return (pair for index, pair in enumerate(pairs) if index not in shared)
+
+
 def _render_forced_banks_into(renderer, prepared, audio, unit):
     from .friction_batch import render_banks
     from .modal_energy_impacts import ModalEnergyError
@@ -73,7 +81,7 @@ def _render_forced_banks_into(renderer, prepared, audio, unit):
     first = min((item[0] for item in extents), default=0)
     last = max((item[1] for item in extents), default=0)
     plans = []
-    for compiled, bank in zip(prepared.plan.groups, prepared.banks):
+    for compiled, bank in independent_banks(prepared):
         drive = _forced_bank_drive(bank, prepared, extents, first, last)
         members = tuple(member.id for member in compiled.group.members)
         plans.append((bank, drive, first, (compiled.group.id, members)))

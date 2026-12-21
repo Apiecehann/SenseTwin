@@ -32,6 +32,8 @@ def _set_work(groups, records, internal):
 
 def _shared(groups, records):
     # The native checkpoint difference is exact for an isolated pulse.
+    if any(r.contributions for r in records):
+        return True
     return len(groups) > 1 or sum(len(r.valid) for r in records) > 1
 
 
@@ -39,7 +41,8 @@ def _internal(record):
     contacts = record.prepared.impact.contacts
     valid = {i: value for i, value in record.valid.items()
              if getattr(contacts[i], "measured_load", None) is None}
-    return replace(record, valid=valid, contributions={})
+    return replace(record, valid=valid, contributions={
+        i: dict(values) for i, values in record.contributions.items()})
 
 
 def _generated(entries, internal):

@@ -44,6 +44,10 @@ def audit_impacts(renderer, prepared_items, n_samples: int,
     prepared_items = tuple(prepared_items)
     owners = owners or OwnerMap(())
     records = _prepare_records(prepared_items, owners)
+    return _impact_report(renderer, prepared_items, n_samples, owners, records)
+
+
+def _impact_report(renderer, prepared_items, n_samples, owners, records):
     work, totals = {}, {}
     groups = _impact_groups(prepared_items, records, owners)
     _audit_modal_groups(renderer, groups, records, work, totals, owners)
@@ -78,9 +82,11 @@ def _impact_groups(prepared_items, records, owners):
 
 
 def _append_impact_groups(groups, prepared, index, extents, owners):
+    from .group_prepared import independent_banks
+
     if not extents:
         return
-    for compiled, bank in zip(prepared.plan.groups, prepared.banks):
+    for compiled, bank in independent_banks(prepared):
         members = tuple(member.id for member in compiled.group.members)
         owners.register(members)
         owner = owners.current_label(members)

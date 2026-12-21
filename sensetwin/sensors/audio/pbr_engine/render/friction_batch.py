@@ -13,7 +13,7 @@ from .friction_gains import (
     local_gains, materialize_window_gains, prepare_window_gains,
 )
 from .friction_prepared import FrictionRenderError
-from .friction_owners import _bank_key, bank_plans
+from .friction_owners import JointPlan, _bank_key, bank_plans
 from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
 from .rigid.pulse import _native_modes, _native_quad
@@ -123,7 +123,7 @@ def _window(plan, n_samples, renderer):
     bank, drive, offset, key = _plan_parts(plan)
     window = _bank_window(bank, drive, offset, n_samples)
     span = render_span.get()
-    if _full_interval(renderer, key, span):
+    if isinstance(plan, JointPlan) or _full_interval(renderer, key, span):
         window = _interval(bank, window, n_samples)
     bounds = _window_bounds(window, span, n_samples)
     if bounds is None:

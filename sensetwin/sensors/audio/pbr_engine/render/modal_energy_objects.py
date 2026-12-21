@@ -189,8 +189,11 @@ def _batch(renderer, entries, groups, start, stop):
 def _block(pending, parts, start, work):
     final = shared._claim(pending)
     tracks = pending.rows
-    for event, prefix in zip(pending.events, tracks[6::2], strict=True):
+    prefixes = tracks[5:].reshape(len(pending.events), 2, tracks.shape[1])
+    pairs = zip(pending.events, prefixes, strict=True)
+    for event, (normal, friction) in pairs:
         row, _ = parts[event[1]]
+        prefix = normal if _normal(row) else friction
         _record(work[id(row)], prefix, start - row.start)
     return ModalEnergyAudit(
         input_work=float(tracks[1, -1]), radiated=final.radiated_j,
@@ -198,15 +201,30 @@ def _block(pending, parts, start, work):
         max_residual=float(np.max(np.abs(tracks[4]))))
 
 
+def _normal(row):
+    return getattr(row, "mechanism", None) == "impact"
+
+
+def _drive(row, force):
+    zero = np.zeros_like(force)
+    if _normal(row):
+        return shared.Drive(force, zero)
+    return shared.Drive(zero, force)
+
+
 def _forces(parts, world, start, stop):
     drives = {}
-    for index, (_, part) in enumerate(parts):
-        if part.start >= stop or part.start + part.drive.shape[1] <= start:
+    for index, (row, part) in enumerate(parts):
+        if not _overlaps(part, start, stop):
             continue
         force = local_drive(part.drive, part.start, start, stop)
         force *= part.bank.mass_kg[:, None]
-        drives[world, index] = shared.Drive(np.zeros_like(force), force)
+        drives[world, index] = _drive(row, force)
     return drives
+
+
+def _overlaps(part, start, stop):
+    return part.start < stop and start < part.start + part.drive.shape[1]
 
 
 def _record(values, prefix, offset):

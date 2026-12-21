@@ -167,26 +167,19 @@ def _prepare_energy(renderer, obs, prepared):
         from .point_energy import prepare_point_energy
         return prepare_point_energy(renderer, obs, prepared)
     from .friction_impacts import prepare_friction_impacts
-    from .modal_energy import (
-        energy_contribution_totals, merge_energy_metadata, modal_energy_totals,
-    )
     from .modal_energy_impacts import audit_impacts
-    from .modal_energy_objects import OwnerMap, prepare_energy_sources
+    from .modal_energy_objects import prepare_energy_sources
+    from .modal_energy_combined import merge_reports, prepare_combined
+
     impacts = prepare_friction_impacts(renderer, obs)
     owners = _owner_map(prepared, impacts)
+    if prepared and impacts:
+        return prepare_combined(
+            renderer, prepared, impacts, obs.n_samples, owners)
     sources, energy = prepare_energy_sources(
         renderer, prepared, obs.n_samples, owners)
     impact_metadata = audit_impacts(renderer, impacts, obs.n_samples, owners)
-    friction = modal_energy_totals(energy)
-    impact = modal_energy_totals(impact_metadata)
-    energy = merge_energy_metadata(energy, impact_metadata)
-    energy.update({name: impact_metadata[name]
-                   for name in ("impact_direct", "impact_diagnostics",
-                                "impact_clusters")
-                   if name in impact_metadata})
-    energy.update(energy_contribution_totals("friction", friction))
-    energy.update(energy_contribution_totals("impact", impact))
-    return sources, impacts, energy
+    return sources, impacts, merge_reports(energy, impact_metadata)
 
 
 def _owner_map(prepared, impacts):

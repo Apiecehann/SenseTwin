@@ -221,11 +221,20 @@ Measured rolling power gates excitation at emission time. Listener pressure can 
 
 Render measured friction alongside accepted impacts. Advance existing vibration through unpowered intervals without fresh friction drive. A retained force sample can support auditing but cannot fund excitation. Preserve state across windows and apply each impact once. Microphones share the same source energy budget.
 
+When the compiled pairwise paths use the same world, group, members, modal basis and radiation model, `modal_energy_combined.py` places each strike on the traction bank's sample clock. Each load does signed work against the common motion, including motion already present at the start of the window. A generated strike still draws on its own collision allowance. The posed bank reads the summed drive once per receiver. Direct transients remain separate.
+
+The owner ledger reports the shared bank's storage, radiation and material loss once. Only input work has a separate physical measurement for each drive. Mechanism-specific output totals cover independently driven banks alone. Diagnostics identify shared owners and mark a joint comparison incomplete where overlapping members lack a common compiled basis or compatible radiation model. Those independent tracks retain their existing playback and separate balances. No transfer between them is inferred.
+
 ```mermaid
 flowchart LR
     W[Measured dissipation] --> F[Powered friction]
     F --> B[Modal state]
-    E[Impact] --> B
+    E[Compatible impact] --> B
+    E & F --> W2[Signed work against shared displacement]
+    B --> W2
+    B --> R[Owner storage and losses]
+    I[Separate impact basis] --> A[Independent response]
+    A --> P
     B -->|decay| B
     B --> P[Listener pressure]
 ```
@@ -336,7 +345,7 @@ Automatic pairwise friction rendering uses the channel dispatcher when more than
 
 Each worker receives a copied `ContextVar` environment, sets its own listener context and an empty registered-source set, and restores both in `finally`. The prepared plan and its mutable caches are channel-local. Every worker starts from a deep copy of the parent's modal displacement/velocity state and returns its terminal state with the ordered channel result. Listener readout cannot change mechanical state: all successful channel states must have identical keys and values before one parent-state commit. Results are placed by microphone index rather than completion order, so stable channel order and per-channel metadata do not depend on scheduling. Any preparation, rendering or validation failure cancels pending work, drains submitted work, closes channel clones and publishes no partial audio, metadata or modal state; the outer boundary then closes the shared plan. Native batch transactions retain their own whole-batch failure atomicity.
 
-Streaming sessions checksum committed terminal motion. `friction_owners.py` resolves the world from point evidence where supplied. Unbound single-world scenes use world zero. Each group and member set carries motion only while its modal operators and component basis remain identical. A replacement basis starts at rest. Different simultaneous bases for the same owner or conflicting shared pose samples make playback ambiguous and reject the candidate.
+Streaming sessions checksum committed terminal motion. `friction_owners.py` resolves the world from point evidence where supplied. Unbound single-world scenes use world zero. Each group and member set carries motion only while its modal operators and component basis remain identical. A replacement basis starts at rest. Within the posed friction plan, different simultaneous bases for the same owner or conflicting shared pose samples make playback ambiguous and reject the candidate. [Contact drive](#contact-drive) describes the separate treatment of independently compiled impact models.
 
 ```mermaid
 flowchart LR

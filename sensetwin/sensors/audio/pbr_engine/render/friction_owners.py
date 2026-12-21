@@ -2,10 +2,20 @@
 
 from dataclasses import replace
 import hashlib
+from typing import NamedTuple
 
 import numpy as np
 
 from .friction_source_plan import FrictionRenderError
+
+
+class JointPlan(NamedTuple):
+    """A shared bank advanced through the entire observed interval."""
+
+    bank: object
+    drive: np.ndarray
+    start: int
+    key: tuple
 
 
 def source_world(obs, source):
@@ -35,12 +45,16 @@ def _bank_key(item, world=0):
     group = getattr(item, "group", None)
     if group is None:
         return None
-    names = tuple(sorted(item.members))
+    return physical_key(group, item.members, getattr(item, "world", world),
+                        item.bank)
+
+
+def physical_key(group, members, world, bank):
+    names = tuple(sorted(members))
     if len(set(names)) != len(names):
         raise FrictionRenderError("duplicate bank member")
     # Keep the group/member prefix sortable with impact session keys.
-    return (group, names, getattr(item, "world", world),
-            _mechanical_signature(item.bank))
+    return group, names, world, _mechanical_signature(bank)
 
 
 def _mechanical_signature(bank):
@@ -62,9 +76,34 @@ def bank_plans(prepared):
     owners, anonymous = {}, []
     for source in prepared.sources:
         _register_source(source, owners, anonymous)
+    impacts = _impact_drives(prepared)
     yield from anonymous
     for owner in sorted(owners):
-        yield _plan(*owners[owner])
+        key, items = owners[owner]
+        yield _with_impacts(_plan(key, items), impacts.get(key))
+
+
+def _impact_drives(prepared):
+    groups = {}
+    for item in getattr(prepared, "impacts", ()):
+        for part in getattr(item, "joint_drives", ()):
+            groups.setdefault(part.key, []).append((part.start, part.drive))
+    return groups
+
+
+def _with_impacts(plan, impacts):
+    if not impacts:
+        return plan
+    from .modal_energy_objects import _segment_drive
+    from .windows import bank_window
+
+    bank, drive, offset, key = plan
+    parts = [(offset, drive), *impacts]
+    first = min(start for start, _ in parts)
+    if first < offset:
+        stop = offset + len(bank.radiation_source.poses[0])
+        bank = bank_window(bank, first, stop, offset)
+    return JointPlan(bank, _segment_drive(bank, parts), first, key)
 
 
 def _register_source(source, owners, anonymous):
