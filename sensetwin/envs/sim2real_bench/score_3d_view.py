@@ -71,17 +71,48 @@ def _contacts(tracker):
         return _read_contacts(tracker)
     if key not in cache:
         cache[key] = _read_contacts(tracker)
+    return _resolve(cache, key, tracker)
+
+
+def _resolve(cache, key, tracker):
+    if isinstance(cache[key], np.ndarray):
+        cache[key] = _decode(tracker, cache[key])
     return cache[key]
 
 
-def _read_contacts(tracker):
+def _fields(tracker):
     # Pack native int32 indices and float32 distance bits without rounding.
     count = tracker.count.reshape(1)
-    fields = (
+    return (
         count, tracker.world, tracker.geom.flatten(),
         tracker.dist.view(torch.int32),
     )
-    raw = torch.cat(fields).cpu().numpy()
+
+
+def peak_rows(contact, peaks, flag):
+    """Share the first force read with an ordinary solver observer."""
+    solver = getattr(contact, "__func__", None) is Contacts.contact
+    if not solver or peaks.dtype != torch.float32:
+        status = flag.expand(len(peaks), 1)
+        rows = torch.cat((peaks, status), dim=1).tolist()
+        return rows, rows[0][-1]
+    tracker = contact.__self__
+    fields = _fields(tracker)
+    data = (flag.view(torch.int32), peaks.flatten().view(torch.int32))
+    host = torch.cat((*data, *fields)).cpu().numpy()
+    end = 1 + peaks.numel()
+    key = id(tracker.data), tracker.tolerance
+    # Decode on callback so invalid force indices still fail first.
+    _frame.get()[key] = host[end:]
+    rows = host[1:end].view(np.float32).reshape(peaks.shape).tolist()
+    return rows, host[:1].view(np.float32)[0]
+
+
+def _read_contacts(tracker):
+    return _decode(tracker, torch.cat(_fields(tracker)).cpu().numpy())
+
+
+def _decode(tracker, raw):
     n = int(raw[0])
     if n >= tracker.data.naconmax:
         raise RuntimeError("3D contact buffer exhausted")

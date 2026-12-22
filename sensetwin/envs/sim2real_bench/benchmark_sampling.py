@@ -5,7 +5,7 @@ from typing import Any
 
 import torch
 
-from .score_3d_view import contact_frame
+from .score_3d_view import contact_frame, peak_rows
 from .benchmark_force_binding import ForceBinding
 
 
@@ -87,13 +87,12 @@ class _SamplingMixin:
             return sample
         return sample.clamp_min_(0.0)
 
-    def _checked_rows(self, peaks):
+    def _checked_rows(self, peaks, contact=None):
         flag = self._invalid_contact
         if flag is None:
             return peaks.tolist()
-        status = flag.expand(len(peaks), 1)
-        rows = torch.cat((peaks, status), dim=1).tolist()
-        self._check_contact(rows[0][-1])
+        rows, invalid = peak_rows(contact, peaks, flag)
+        self._check_contact(invalid)
         return rows
 
     @staticmethod
@@ -145,7 +144,8 @@ class _SamplingMixin:
         else:
             names = self._columns[0]
             if rows is None:
-                rows = self._checked_rows(self._batch_peaks[:, :len(names)])
+                peaks = self._batch_peaks[:, :len(names)]
+                rows = self._checked_rows(peaks, contact)
             pairs = zip(names, rows[ctx.env_id])
         ctx.pair_forces.update(pairs)
         self._notify_contacts(ctx, sub, contact)

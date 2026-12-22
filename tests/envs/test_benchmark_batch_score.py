@@ -152,3 +152,42 @@ def test_shared_contact_substeps(monkeypatch):
     with pytest.raises(RuntimeError, match="buffer exhausted"):
         with score_3d_view.contact_frame():
             b.contact(NS(env_id=1), 2.)
+
+
+def test_solver_and_force_read(monkeypatch):
+    from sensetwin.envs.sim2real_bench.benchmark_sampling import (
+        _SamplingMixin,
+    )
+
+    data = NS(nacon=torch.tensor([3], dtype=torch.int32), naconmax=4)
+    env = _SamplingMixin()
+    env.cfg = NS(sim=NS(dt=.01))
+    env._columns = (("pair",), ("pad",))
+    env._batch_peaks = torch.tensor([[1., 2.], [3., 4.]])
+    env._invalid_contact = torch.zeros(1)
+    a, b = _tracker(data), _tracker(data)
+    contexts = [
+        NS(env_id=i, _tracker=t, pair_forces={}, on_contact_substep=None,
+           collision_gate=None, time_s=0.)
+        for i, t in enumerate((a, b))
+    ]
+    env._episodes = [NS(active=True, context=c) for c in contexts]
+    monkeypatch.setattr(score_3d_view, "_read_contacts", pytest.fail)
+    seen = []
+    contexts[0].on_contact_substep = lambda c, t: seen.append((
+        c.pair_forces["pair"], c._tracker.touch("A", "B")
+    ))
+    env._contact_callbacks(0)
+    assert b.touch("C", "B")
+    assert contexts[1].pair_forces == {"pair": 3.}
+    data.nacon.zero_()
+    env._contact_callbacks(1)
+    assert seen == [(1., True), (1., True)]
+    data.nacon.fill_(4)
+    env._invalid_contact.fill_(1)
+    with pytest.raises(IndexError, match="world out of range"):
+        env._contact_callbacks(2)
+    env._invalid_contact.zero_()
+    with pytest.raises(RuntimeError, match="buffer exhausted"):
+        env._contact_callbacks(2)
+    assert len(seen) == 2
