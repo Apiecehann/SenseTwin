@@ -1,10 +1,12 @@
 """Tactile insertion of the SSI-320 adapter in a GW-C105 IEC distribution strip."""
 from __future__ import annotations
 
+from itertools import product
 import math
 import os
 
 import numpy as np
+import torch
 from pxr import Sdf, UsdPhysics
 
 from sensetwin.envs.sim2real_bench.harness import BenchTaskDef, TaskAudioMeta
@@ -13,6 +15,7 @@ from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec, pose7_from_
 from sensetwin.envs.sim2real_bench.servos import top_down_franka
 from sensetwin.sim.backends import RigidBodyMaterialBaseCfg
 from sensetwin.envs.sim2real_bench.task_kit import (
+    _world_pose,
     poise_ready, FrankaWaypoint, FrankaWaypointController, obj_pos, obj_quat_xyzw,
     quat_rotate_vec, quat_up_z, quat_yaw, rigid_cfg, yaw_quat,
 )
@@ -219,30 +222,59 @@ def _controller(c):
     ])
 
 
-def _check(c):
-    tip, deck = obj_pos(c, "plug"), obj_pos(c, "deck")
-    q = obj_quat_xyzw(c, "plug")
-    frame = _axes(-quat_yaw(obj_quat_xyzw(c, "deck")))
+def _connector_poses(c):
+    names = ("plug", "deck", "guide")
+    rows = [_world_pose(c, name) for name in names]
+    return torch.stack(rows).detach().cpu().numpy().astype(np.float64)
+
+
+def _blades_fit(tip, q, deck, frame):
+    limit = np.array(SLOT) / 2 + 0.0001
+    dx = (-BLADE[0] / 2, BLADE[0] / 2)
+    dy = (-BLADE[1] / 2, BLADE[1] / 2)
     fits = True
-    for x, y in PINS:
-        for dx in (-BLADE[0]/2, BLADE[0]/2):
-            for dy in (-BLADE[1]/2, BLADE[1]/2):
-                point = tip + quat_rotate_vec(q, (x+dx, y+dy, 0.002))
-                error = frame @ (point[:2] - deck[:2]) - (x,y)
-                fits &= bool(np.all(np.abs(error) <= np.array(SLOT)/2 + 0.0001))
+    for (x, y), i, j in product(PINS, dx, dy):
+        point = tip + quat_rotate_vec(q, (x + i, y + j, 0.002))
+        error = frame @ (point[:2] - deck[:2]) - (x, y)
+        fits &= bool(np.all(np.abs(error) <= limit))
+    return fits
+
+
+def _check(c):
+    plug, base, guide = _connector_poses(c)
+    tip, deck, q = plug[:3], base[:3], plug[3:7]
+    frame = _axes(-quat_yaw(base[3:7]))
+    fits = _blades_fit(tip, q, deck, frame)
     depth = DECK + deck[2] - tip[2]
-    err = float(np.linalg.norm(tip[:2] - obj_pos(c, "guide")[:2]))
+    err = float(np.linalg.norm(tip[:2] - guide[:2]))
     up = quat_up_z(q)
-    ok = (c.source_table_load > 0.10 and err < 0.0018 and 0.015 <= depth <= STOP_DEPTH + 0.0006
-          and fits and up > 0.995 and c.release_frames >= 8 and c.depth_before_release >= 0.015)
-    return bool(ok), dict(initial_table_support_peak_n=c.source_table_load, depth_mm=1000*depth, right_station_error_mm=1000*err, up_z=up,
-                          blade_inside=fits, released_frames=c.release_frames,
-                          pre_release_depth_mm=1000*c.depth_before_release,
-                          peak_mate_n=c.peak_mate, peak_butt_n=c.butt_force,
-                          peak_jaw_n=c.peak_pad,
-                          search_median_n=float(np.median(c.search_loads)) if c.search_loads else None,
-                          min_tool_above_rim_mm=1000*c.min_rim_gap,
-                          pin_butt=c.butt_seen, pin_drop=c.drop_seen, **c.ep_spec.params)
+    ok = all((
+        c.source_table_load > 0.10,
+        err < 0.0018,
+        0.015 <= depth <= STOP_DEPTH + 0.0006,
+        fits,
+        up > 0.995,
+        c.release_frames >= 8,
+        c.depth_before_release >= 0.015,
+    ))
+    return ok, dict(
+        initial_table_support_peak_n=c.source_table_load,
+        depth_mm=1000 * depth,
+        right_station_error_mm=1000 * err,
+        up_z=up,
+        blade_inside=fits,
+        released_frames=c.release_frames,
+        pre_release_depth_mm=1000 * c.depth_before_release,
+        peak_mate_n=c.peak_mate,
+        peak_butt_n=c.butt_force,
+        peak_jaw_n=c.peak_pad,
+        search_median_n=float(np.median(c.search_loads))
+        if c.search_loads else None,
+        min_tool_above_rim_mm=1000 * c.min_rim_gap,
+        pin_butt=c.butt_seen,
+        pin_drop=c.drop_seen,
+        **c.ep_spec.params,
+    )
 
 
 def task_tac_02_automotive_connector() -> BenchTaskDef:
