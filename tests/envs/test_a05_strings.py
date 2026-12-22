@@ -111,6 +111,9 @@ def test_clock():
     ctx.on_contact_substep(ctx, 1 / 240)
     with pytest.raises(ValueError, match="missing"):
         ctx.on_contact_substep(ctx, 3 / 240)
+    assert drive.angles is None
+    with pytest.raises(ValueError, match="recording disabled"):
+        drive.finish(200)
     assert drive.recorder.position == 200
     assert not blocks[0].pressure_pa.any()
 

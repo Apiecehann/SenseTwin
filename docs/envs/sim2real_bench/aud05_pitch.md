@@ -1,6 +1,6 @@
 # A05 empirical pitch
 
-The [empirical preview](aud05.md#empirical-preview) uses native calibration to estimate opening prestress once per episode. [Seed 42 calibration](../../../tests/envs/test_a05_calibration.py) checks the opening model independently of the [mechanical refinement criterion](../../sensors/audio/pbr_engine/render/strings.md#candidate-sample-policy). The task evaluates shaft motion independently.
+The [empirical preview](aud05.md#empirical-preview) uses native calibration to estimate opening prestress once per episode. [Seed 42 calibration](../../../tests/envs/test_a05_calibration.py) checks the opening model independently of the [mechanical refinement criterion](../../sensors/audio/pbr_engine/render/strings.md#production-sample-policy). The task evaluates shaft motion independently.
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
     Motion --> Score[Nominal motion score]
 ```
 
-The v3 nylon string sounds about 2.9 cents flat at nominal 440 Hz in a stationary pluck. In v4 the fixed-end calculation accounts for midpoint time integration, the spatial difference operator and bending. A compliant bridge changes effective speaking length by approximately tension times transverse compliance. The dominant bridge polarization contributes most to receiver pressure. Its in-phase compliance adjusts prestress to first order. The approximation uses continuous cavity modes and neglects string loading of the top during this estimate. The subsequent time-domain solve includes the full coupling.
+For new instruments, harmonic propagation preserves the linear modal frequencies. The fixed-end calculation therefore uses the target angular frequency directly and accounts for spatial discretization and bending. The seed 42 replay fixture supplies its frozen opening preload directly. A compliant bridge changes effective speaking length by approximately tension times transverse compliance. The dominant bridge polarization contributes most to receiver pressure. Its in-phase compliance adjusts prestress to first order. The approximation uses continuous cavity modes and neglects string loading of the top during this estimate. The subsequent time-domain solve includes the full coupling.
 
 The original shaft sensitivity applies throughout the episode. Changes in compliance during tuning, simultaneous polarizations and ongoing shaft motion can leave a residual pitch error. This estimate targets the benchmark's 388–460 Hz range. It supplies no calibration for a physical instrument. Archived runs retain their own model and preload.
 

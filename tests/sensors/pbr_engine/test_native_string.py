@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.physics.exterior import piston
-from sensetwin.sensors.audio.pbr_engine.render import native_string as ns
+from sensetwin.sensors.audio.pbr_engine.core import native_numeric as ns
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     StringRecorder, restore,
 )
@@ -20,8 +20,6 @@ from test_string_session import DISTANCES, path
 
 @pytest.fixture
 def stream(monkeypatch):
-    if ns._batch() is None:
-        pytest.skip("build native string job")
     import test_string_archive as fixture
 
     distances = DISTANCES[:1]
@@ -31,9 +29,7 @@ def stream(monkeypatch):
     monkeypatch.setattr(fixture, "DATA", disk)
     monkeypatch.setattr(fixture, "DISTANCES", distances)
     monkeypatch.setattr(fixture, "PICK", blade)
-    session = model(StringSession)
-    assert ns._supported(session._state)
-    return session
+    return model(StringSession)
 
 
 def rows(block):
@@ -43,20 +39,36 @@ def rows(block):
     ])
 
 
-def test_reference(stream, monkeypatch):
+def check_pressure(stream, result):
+    field = stream.checkpoint()._state.field
+    speeds = result.intervals.rows[:, -1]
+    expected = [field.advance([speed]) for speed in speeds]
+    np.testing.assert_array_equal(result.pressure_pa, expected)
+
+
+def test_reference(stream):
     nuts, tips = path()
     actual = stream.replay(0, nuts, tips)
-    monkeypatch.setattr(ns, "_batch", lambda: None)
+    stream.enable_response("full")
     expected = stream.render(0, nuts, tips)
-    # FP64 triangular solves and modal reductions reassociate sums.
+    # Compare port elimination against full propagation.
     np.testing.assert_allclose(rows(actual), rows(expected),
                                rtol=1e-9, atol=1e-12)
-    np.testing.assert_allclose(actual.pressure_pa, expected.pressure_pa,
-                               rtol=1e-9, atol=1e-14)
+    check_pressure(stream, actual)
+    check_pressure(stream, expected)
     np.testing.assert_allclose(actual.tension_n, expected.tension_n)
     for name, value in vars(actual.closing).items():
         np.testing.assert_allclose(value, getattr(expected.closing, name),
                                    rtol=1e-9, atol=1e-25)
+
+
+def test_old_checkpoint(stream):
+    stream.enable_response("B")
+    del stream._locked
+    with pytest.raises(ValueError, match="unsupported string checkpoint"):
+        stream.render(0, *path())
+    with pytest.raises(ValueError, match="unsupported string checkpoint"):
+        stream.checkpoint()
 
 
 def test_restart_and_rejection(stream):
@@ -80,7 +92,8 @@ def test_restart_and_rejection(stream):
     )
 
 
-def test_factor_replay(stream, monkeypatch):
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_archive_replay(stream, version):
     nuts, tips = path()
     count = len(nuts)
     recorder = model(StringRecorder)
@@ -88,23 +101,14 @@ def test_factor_replay(stream, monkeypatch):
     payload, digest = recorder.finish(count)
     current, _, _ = restore(payload, digest, count)
     with np.load(BytesIO(payload)) as data:
-        assert data["version"].item() == 2
-        original = dict(data, version=np.array(1))
-    legacy, _, _ = restore(*rewrite(original), count)
-    assert not current._state.legacy_factor
-    assert legacy._state.legacy_factor
+        assert data["version"].item() == 4
+        original = dict(data, version=np.array(version))
+    with pytest.raises(ValueError):
+        restore(*rewrite(original), count)
+    with pytest.raises(ValueError):
+        current.enable_response("B")
     compare_replay(current, live, nuts, tips)
-    previous = legacy.replay(0, nuts, tips)
-    np.testing.assert_allclose(rows(live), rows(previous), atol=1e-12)
-    np.testing.assert_allclose(live.pressure_pa, previous.pressure_pa,
-                               atol=1e-14)
-    np.testing.assert_allclose(live.tension_n, previous.tension_n)
-    monkeypatch.setattr(ns, "_factor", original_factor)
-    compare_replay(stream, previous, nuts, tips)
-
-
-def original_factor(matrix, legacy):
-    return np.linalg.cholesky(matrix)
+    compare_replay(stream, live, nuts, tips)
 
 
 def compare_replay(stream, expected, nuts, tips):
@@ -120,22 +124,34 @@ def compare_replay(stream, expected, nuts, tips):
     assert last.closing == expected.closing
 
 
-def test_independent_jobs_atomic(stream):
-    nuts, tips = path()
-    batch = ns._batch()
-    b = stream._state.bridge
-    one, x, a = ns._job(b, nuts, tips)
-    two, y, c = ns._job(b, nuts, tips)
-    batch.run([one, two])
+def test_independent_jobs_atomic(stream, monkeypatch):
+    stream.enable_response()
+    jobs = []
+    batches = []
+    run = ns.NativeBatch.run
+
+    def capture(batch, items):
+        batches.append(batch)
+        jobs.extend(items)
+        return run(batch, items)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ns.NativeBatch, "run", capture)
+        stream.replay(0, *path())
+        stream.replay(0, *path())
+    one, two = jobs
+    batch = batches[0]
+    batch.run(jobs)
+    x, y = (np.ctypeslib.as_array(j.output, (j.n_output,))
+            for j in (one.data.numeric, two.data.numeric))
     np.testing.assert_array_equal(x, y)
-    np.testing.assert_array_equal(a, c)
     x.fill(-1)
-    c.fill(-1)
-    two.data.string.input[0] = np.nan
-    with pytest.raises(RuntimeError):
-        batch.run([one, two])
+    y.fill(-1)
+    two.data.numeric.input[0] = np.nan
+    with pytest.raises((ValueError, RuntimeError)):
+        batch.run(jobs)
     np.testing.assert_array_equal(x, -1)
-    np.testing.assert_array_equal(c, -1)
-    two.data.string.inputs -= 1
+    np.testing.assert_array_equal(y, -1)
+    two.data.numeric.n_input -= 1
     with pytest.raises(ValueError):
-        batch.run([one, two])
+        batch.run(jobs)

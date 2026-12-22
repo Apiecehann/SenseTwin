@@ -77,7 +77,7 @@ def test_grazing_and_crossing(policy):
     model = settled(50., sympathetic=True)
     r = model.pick.radius_m
     outer = np.array([1.000001*r, 0., 0.])
-    stream = model.recorder(outer)._live.enable_response(policy, True)
+    stream = model.recorder(outer).enable_response(policy, True)
     nuts = np.zeros((1, 2))
     with pytest.raises(ValueError, match="crossing.*index 0"):
         stream.render(0, nuts, [-outer])

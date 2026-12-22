@@ -1,4 +1,5 @@
 #include "response_motion.hpp"
+#include "string_pick.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,6 +13,41 @@ using Data = std::vector<double>;
 
 void check(bool condition) {
     if (!condition) std::abort();
+}
+
+constexpr pbr::strings::Blade pick{.00133, 360., .14, .05, 40e-6, 1.};
+
+double stored(pbr::strings::Vec point) {
+    const double c = std::max(0., pick.radius - pbr::strings::norm(point));
+    const double h = pick.knee;
+    if (c < h) return pick.stiffness*c*c*c/(6*h);
+    return pick.stiffness*((c*c - h*c)/2 + h*h/6);
+}
+
+void pick_work(int depth, int target) {
+    using namespace pbr::strings;
+    Vec start{pick.radius - depth*1e-6, 0., 0.};
+    Vec end{pick.radius - target*1e-6, 1e-6, 0.};
+    const auto contact = pick.resolve(start, end);
+    const double work = dot(contact.force, end-start);
+    const double change = stored(end) - stored(start);
+    check(contact.slip >= 0);
+    check(contact.heat >= 0);
+    check(dot(contact.force, start+end) >= 0);
+    check(std::abs(work + change + contact.slip + contact.heat) < 1e-18);
+}
+
+void pick_contact() {
+    constexpr int depths[]{-1, 0, 10, 40, 90};
+    for (int depth : depths)
+        for (int target : depths) pick_work(depth, target);
+    pbr::strings::Vec a{.00130, 0., 0.}, b{.00129, 0., 0.};
+    const auto loading = pick.resolve(a, b);
+    const auto unloading = pick.resolve(b, a);
+    check(loading.heat == unloading.heat);
+    check(loading.heat > 0);
+    check(loading.force[0] > unloading.force[0]);
+    check(unloading.force[0] > 0);
 }
 
 // A free body mode and one two-span wire with uncoupled endpoints.
@@ -170,6 +206,7 @@ void equilibrium() {
 }  // namespace
 
 int main() {
+    pick_contact();
     zero_sine();
     for (int i = 1; i <= 32; ++i) projection(i);
     entry();

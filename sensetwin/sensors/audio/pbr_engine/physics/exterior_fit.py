@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..core.numeric import numeric
 from .exterior import Exterior, frequencies, real_array, require
 
 
@@ -22,40 +23,11 @@ class LossSource:
         require(self.includes_exterior is False, "duplicate exterior loss")
 
 
-def _response(s, omega, damping):
-    return s / (s**2 + s * damping + omega**2)
-
-
 def _poles(hz):
     low, high = 2 * np.pi * hz[[0, -1]]
     count = int(32 + 12 * np.log(high / low))
     w = np.geomspace(low / 2, 256 * high, count)
     return np.tile(w, 2), np.concatenate((0.35 * w, 2 * w))
-
-
-def _positive(matrix):
-    eig, axes = np.linalg.eigh(matrix)
-    scaled = axes * np.maximum(eig, 0)[:, None, :]
-    return scaled @ axes.transpose(0, 2, 1)
-
-
-def _coefficients(kernel, z):
-    # Normalise columns before accelerated projected gradient descent.
-    kernel = np.vstack((kernel.real, kernel.imag * 0.1))
-    z = np.concatenate((z.real, z.imag * 0.1))
-    norm = np.linalg.norm(kernel, axis=0)
-    a = kernel / norm
-    scale = np.linalg.norm(a, ord=2)**2
-    adj = a.conj().T / scale
-    shape = (a.shape[1], *z.shape[1:])
-    coeff = y = np.zeros(shape)
-    for i in range(1800):
-        err = a @ y.reshape(len(y), -1) - z.reshape(len(z), -1)
-        grad = (adj @ err).real.reshape(shape)
-        updated = _positive(y - grad)
-        y = updated + i / (i + 3) * (updated - coeff)
-        coeff = updated
-    return coeff / norm[:, None, None]
 
 
 def _relative(target, error):
@@ -95,9 +67,13 @@ class ExteriorState:
         self.area_m2 = data.area_m2.copy()
         self.band_hz = data.hz[[0, -1]].copy()
         self._w, self._d = _poles(data.hz)
-        h = _response(2j * np.pi * data.hz[:, None], self._w, self._d)
+
         z = data.force_impedance
-        self._b = _coefficients(h, z)
+        k, n = len(self._w), len(self.area_m2)
+        inputs = np.r_[data.hz, self._w, self._d, z.real.ravel(),
+                       z.imag.ravel()]
+        self._b = numeric(950, [len(z), k, n], inputs, k*n*n)
+        self._b = self._b.reshape(k, n, n)
         self.error = _error(z, self.impedance(data.hz))
         require(self.error <= tolerance, "inaccurate radiation fit")
         self._x = np.zeros(self._b.shape[:2])
@@ -108,40 +84,46 @@ class ExteriorState:
         f = frequencies(hz)
         lo, hi = self.band_hz
         require(lo <= f.min() and f.max() <= hi, "outside fit band")
-        h = _response(2j * np.pi * f[:, None], self._w, self._d)
-        return np.einsum("fk,kij->fij", h, self._b)
+        k, n = self._b.shape[:2]
+        inputs = np.r_[f, self._w, self._d, self._b.ravel()]
+        out = numeric(951, [len(f), k, n], inputs, 2*len(f)*n*n)
+        real, imag = out.reshape(2, len(f), n, n)
+        return real + 1j*imag
 
-    def _quadratic(self, value):
-        return np.einsum("ki,kij,kj->k", value, self._b, value)
+    def _pack(self):
+        return np.r_[self._w, self._d, self.area_m2, self._b.ravel(),
+                     self._x.ravel(), self._v.ravel(), self.radiated_j]
+
+    def _publish(self, state):
+        self._x, self._v = state[:-1].copy().reshape(2, *self._x.shape)
+        self.radiated_j = float(state[-1])
+
+    def _state(self, dt, speed):
+        k, n = self._x.shape
+        size = 2 + 2*n + n*n + 2*k*n
+        return numeric(952, [k, n, dt], np.r_[self._pack(), speed], size)
 
     @property
     def stored_j(self):
-        potential = self._w**2 @ self._quadratic(self._x)
-        return float((potential + self._quadratic(self._v).sum()) / 2)
+        return float(self._state(0., np.zeros_like(self.area_m2))[0])
 
-    def _midpoint(self, dt_s):
+    def _check_step(self, dt_s):
         require(0 < dt_s * self.band_hz[1] <= 0.05,
                 "need at least twenty steps per shortest fitted cycle")
-        half = dt_s / 2
-        k = self._w**2
-        denom = 1 + half * (self._d + half * k)
-        free = self._v - half * k[:, None] * self._x
-        return free / denom[:, None], half / denom
 
     def reaction(self, dt_s):
         """Return offset force and velocity Jacobian without advancing."""
-        free, slope = self._midpoint(dt_s)
-        offset = np.einsum("kij,kj->i", self._b, free)
-        return offset, np.einsum("k,kij->ij", slope, self._b)
+        self._check_step(dt_s)
+        n = len(self.area_m2)
+        out = self._state(dt_s, np.zeros(n))[1:]
+        return out[:n], out[n:n+n*n].reshape(n, n)
 
     def advance(self, outward_m_s, dt_s):
         """Return signed mean port pressure opposing outward motion."""
         u = real_array(outward_m_s)
         require(u.shape == self.area_m2.shape, "one speed per port")
-        free, slope = self._midpoint(dt_s)
-        mid = free + slope[:, None] * u
-        self._x += dt_s * mid
-        self._v = 2 * mid - self._v
-        self.radiated_j += dt_s * (self._d @ self._quadratic(mid))
-        force = np.einsum("kij,kj->i", self._b, mid)
-        return force / self.area_m2
+        self._check_step(dt_s)
+        n = len(u)
+        out = self._state(dt_s, u)[1+n+n*n:]
+        self._publish(out[n:])
+        return out[:n].copy()

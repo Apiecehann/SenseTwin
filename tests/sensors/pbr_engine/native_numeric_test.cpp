@@ -3,6 +3,7 @@
 
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 void check(bool ok) {
@@ -97,6 +98,53 @@ void invalid_layouts() {
     check(t.statuses[1] == -1);
 }
 
+void budget_trial(PbrNumericJob descriptor, size_t enough) {
+    PbrJob job{};
+    job.kind = PBR_JOB_NUMERIC;
+    job.data.numeric = descriptor;
+    double buffer[2] = {11, 12};
+    double *out[] = {buffer};
+    check(pbr::execute_numeric(job, out, 8) == -1);
+    check(buffer[0] == 11);
+    check(buffer[1] == 12);
+    check(pbr::execute_numeric(job, out, enough) == 0);
+}
+
+void budgets() {
+    double dims[] = {1, 1, 1}, data[] = {1, 5, 1, 1, 1};
+    budget_trial({950, 3, 5, 1, dims, data, nullptr, nullptr}, 4096);
+    budget_trial({951, 3, 4, 2, dims, data, nullptr, nullptr}, 4096);
+    double band[] = {4, 8, 1, 0, 0, 1, 0, 0};
+    budget_trial({987, 8, 1, 1, band, data, nullptr, nullptr}, 48);
+}
+
+void budget_rollback() {
+    Trial t;
+    auto &d = t.jobs[1].data.numeric;
+    double band[] = {20000000, 20000000, 1, 0, 0, 1, 0, 0};
+    d = {987, 8, 1, 1, band, t.input, t.results+1, nullptr};
+    t.run(-1);
+    check(t.statuses[0] == 0);
+    check(t.statuses[1] == -1);
+    constexpr int n = 30000;
+    double dims[] = {n, n, 1};
+    std::vector<double> input(5*n, 1.), output(n, 12.);
+    d = {950, 3, 5*n, n, dims, input.data(), output.data(), nullptr};
+    t.run(-1);
+    check(t.statuses[0] == 0);
+    check(t.statuses[1] == -1);
+    for (double x : output) check(x == 12.);
+}
+
+void retired_kind(int kind) {
+    Trial t;
+    t.jobs[1] = {};
+    t.jobs[1].kind = kind;
+    t.jobs[1].sample_rate = 48000;
+    t.run(-1);
+    check(t.statuses[1] == -1);
+}
+
 void failures() {
     Trial t;
     auto &d = t.jobs[1].data.numeric;
@@ -117,9 +165,13 @@ void failures() {
 }  // namespace
 
 int main() {
+    budgets();
+    budget_rollback();
     aliases();
     metadata_aliases();
     invalid_layouts();
+    retired_kind(14);
+    retired_kind(20);
     failures();
     Trial t;
     t.options.abi_version = 2;

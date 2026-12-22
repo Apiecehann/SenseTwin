@@ -8,13 +8,14 @@ from zipfile import BadZipFile
 import numpy as np
 
 from ..core.constants import SR
+from ..core.numeric import numeric
 from ..physics.cavity_modes import CavityModes, CavityState, Port
 from ..physics.exterior import Exterior
 from ..physics.exterior_fit import LossSource
 from ..physics.string_bridge import Load
 from ..physics.string_mesh import Body, array, require
 from .string_records import (
-    _group, _indices, _integer, _put, _record, _records,
+    _scalar, _group, _indices, _integer, _put, _record, _records,
     check_wires, put_wires, wires,
 )
 from .string_session import StringSession
@@ -31,7 +32,7 @@ def _cavity(data, prefix, load):
 
 def _snapshot(body, strings, pick, tip, exterior, sources, trace, paths,
               cavities, graph):
-    data = dict(version=2, sample_rate=SR, tip_m=tip, outward_trace=trace,
+    data = dict(version=4, sample_rate=SR, tip_m=tip, outward_trace=trace,
                 distances_m=paths, cavity_count=len(cavities))
     _put(data, "body.", body)
     put_wires(data, strings, pick, graph)
@@ -56,24 +57,22 @@ def _load(data, prefix, modes):
 
 
 def _session(data):
-    version = _integer(data, "version")
-    require(version in (1, 2, 3), "unsupported string evidence")
+    data.pop("version")
+    policy = _scalar(data, "first_contact")
+    require(policy == "A", "unknown first contact policy")
     require(_integer(data, "sample_rate") == SR, "wrong string clock")
     body = _record(data, "body.", Body)
     exterior = _record(data, "exterior.", Exterior)
     sources = _records(data, "loss.", LossSource)
     indices = _indices(data, "cavity_count")
     loads = [_load(data, f"cavity.{i}.", body.omega.size) for i in indices]
-    strings, pick, graph = wires(data, version, body, loads)
+    strings, pick, graph = wires(data, body, loads)
     session = StringSession(
         body, strings, pick, data.pop("tip_m"), exterior=exterior,
         sources=sources, outward_trace=data.pop("outward_trace"),
         distances_m=data.pop("distances_m"), cavities=loads,
     )
     session.graph = graph
-    session._state.legacy_factor = version == 1
-    # Both recording and replay use the original multi-string reductions.
-    session._state.legacy_group = version < 3 and len(strings) > 1
     require(not data, "unexpected string evidence")
     return session, strings, pick
 
@@ -86,14 +85,12 @@ def _numeric(key, value):
     require(np.isfinite(value).all(), f"nonfinite {key}")
 
 
-def _graph_text(key):
-    return key.endswith(".string") or key in ("algorithm", "precision")
-
-
 def _validate_field(key, value, graph):
     text = key.endswith((".kind", ".reference", ".name", ".port"))
-    named = graph and _graph_text(key)
-    if text or named:
+    named = graph and key.endswith(".string")
+    metadata = ("algorithm", "precision", "backend", "first_contact",
+                "declaration")
+    if any((text, named, key in metadata)):
         require(value.dtype.kind == "U", f"invalid provenance {key}")
         return
     _validate_number(key, value)
@@ -107,7 +104,7 @@ def _validate_number(key, value):
 
 
 def _validate(data):
-    graph = _integer(data.copy(), "version") == 3
+    graph = _scalar(data.copy(), "declaration") == "graph"
     for key, value in data.items():
         _validate_field(key, value, graph)
 
@@ -117,11 +114,19 @@ def _coverage(count, expected):
     require(count == expected, "incomplete string episode")
 
 
-def shaft_rate(strings, pick, gain):
+def _travel(strings, pick, gain, angles, stride):
     wire = strings[pick.string]
-    rate = np.zeros(len(strings))
-    rate[pick.string] = wire.length_m / wire.axial_rigidity_n * gain
-    return rate
+    params = (stride, len(strings), pick.string, angles[0], wire.length_m,
+              wire.axial_rigidity_n, gain)
+    rows = np.zeros((len(angles), 4))
+    rows[:, 3] = angles
+    width = len(strings) + 3
+    size = (len(angles) - 1) * stride * width
+    return numeric(400, params, rows, size).reshape(-1, width)[:, 3:]
+
+
+def shaft_rate(strings, pick, gain):
+    return _travel(strings, pick, gain, [0., 1.], 1)[0]
 
 
 @dataclass(frozen=True)
@@ -136,29 +141,37 @@ class Shaft:
         require(self.reference.strip(), "missing shaft reference")
         gain = self.tension_n_rad
         require(0 < gain < np.inf, "invalid shaft gain")
+        self._check_angles(len(nuts))
+        expected = _travel(strings, pick, gain, self.angles_rad, self.stride)
+        require(np.array_equal(expected, nuts), "shaft drive mismatch")
+
+    def _check_angles(self, count):
         angles = self.angles_rad
         require(angles.ndim == 1 and angles.dtype == float,
                 "invalid shaft readings")
         require(type(self.stride) is int and self.stride > 0,
                 "invalid shaft cadence")
-        _coverage((angles.size - 1) * self.stride, len(nuts))
-        rate = shaft_rate(strings, pick, gain)
-        positions = (angles - angles[0])[:, None] * rate
-        for i, start in enumerate(positions[:-1]):
-            end = positions[i + 1]
-            expected = np.linspace(start, end, self.stride + 1)[1:]
-            block = nuts[i * self.stride:(i + 1) * self.stride]
-            require(np.array_equal(expected, block), "shaft drive mismatch")
+        _coverage((angles.size - 1) * self.stride, count)
 
 
 def _shaft(data, calibration):
-    if calibration is None and "shaft.reference" not in data:
+    if "shaft.reference" not in data:
+        require(calibration is None, "missing shaft calibration")
         return None
     drive = _record(data, "shaft.", Shaft)
     if calibration is not None:
         require(calibration == (drive.reference, drive.tension_n_rad),
                 "shaft calibration mismatch")
     return drive
+
+
+def _binding(data):
+    digest = sha256()
+    for key in sorted(data):
+        value = np.asarray(data[key])
+        digest.update(repr((key, value.dtype.str, value.shape)).encode())
+        digest.update(value.tobytes())
+    return digest.hexdigest()
 
 
 class StringRecorder:
@@ -174,14 +187,17 @@ class StringRecorder:
             body, strings, pick, tip_m, exterior, tuple(sources),
             outward_trace, distances_m, loads, graph,
         )
+        self._initial["first_contact"] = np.array("A")
         _validate(self._initial)
-        self._live, wires, contact = _session(self._initial.copy())
+        live, wires, contact = _session(self._initial.copy())
+        self._live = live.lock_response()
         if graph is not None:
             require(body is graph.body, "graph body mismatch")
             require(all(a is b for a, b in zip(loads, graph.loads,
                                                strict=True)),
                     "graph load mismatch")
             check_wires(strings, pick, wires, contact)
+        self._wires = wires, contact
         self._width = len(wires)
         self._blocks = []
 
@@ -205,10 +221,12 @@ class StringRecorder:
         nuts, tips = zip(*self._blocks)
         stream = BytesIO()
         data = self._initial.copy()
+        data.update(sample=np.arange(self.position),
+                    takeup_m=np.vstack(nuts), tips_m=np.vstack(tips))
         if shaft is not None:
+            shaft.check(*self._wires, data["takeup_m"])
             _put(data, "shaft.", shaft)
-        np.savez(stream, **data, sample=np.arange(self.position),
-                 takeup_m=np.vstack(nuts), tips_m=np.vstack(tips))
+        np.savez(stream, **data, binding=_binding(data))
         payload = stream.getvalue()
         return payload, sha256(payload).hexdigest()
 
@@ -218,8 +236,11 @@ def _read(payload):
         names = archive.files
         require(len(names) == len(set(names)), "duplicate evidence")
         data = dict(archive)
+    require(_integer(data.copy(), "version") == 4,
+            "unsupported string evidence")
+    binding = _scalar(data, "binding")
     _validate(data)
-    return data
+    return data, binding
 
 
 def _restore(data, expected, calibration):
@@ -242,7 +263,12 @@ def restore(payload, sha256_hex, expected_samples, *, calibration=None):
     """Return a fresh session, take-up and pick endpoints in sample order."""
     require(sha256(payload).hexdigest() == sha256_hex, "checksum mismatch")
     try:
-        return _restore(_read(payload), expected_samples, calibration)
+        data, binding = _read(payload)
+        session, nuts, tips = _restore(
+            data.copy(), expected_samples, calibration,
+        )
+        require(binding == _binding(data), "drive binding mismatch")
+        return session.lock_response(), nuts, tips
     except (BadZipFile, KeyError, TypeError, IndexError, EOFError,
             AttributeError, OverflowError) as exc:
         raise ValueError("invalid string evidence") from exc

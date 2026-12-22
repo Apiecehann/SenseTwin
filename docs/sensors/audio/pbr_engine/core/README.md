@@ -2,7 +2,7 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
-Under the [candidate execution contract](../README.md#native-migration-contract), core retains shared measurement definitions. Native numerical work includes frame transformations, contact work, friction motion and microphone response. Preserve the distinction between missing and unloaded measurements.
+Under the [native execution contract](../README.md#native-migration-contract), core retains shared measurement definitions. Native numerical work includes frame transformations, contact work, friction motion and microphone response. Preserve the distinction between missing and unloaded measurements.
 
 ## Shared native binding
 

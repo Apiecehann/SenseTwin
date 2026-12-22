@@ -6,7 +6,6 @@
 #include "forced_bank.h"
 #include "job_layout.h"
 #include "shared_job.hpp"
-#include "string_layout.hpp"
 #include "port_layout.hpp"
 #include "reconstruction.hpp"
 #include "modal_energy.h"
@@ -146,9 +145,9 @@ constexpr Executor kExecutors[] = {
     execute_continuous, execute_forced_audio, execute_modal_energy,
     execute_forced_energy, execute_summary, execute_checkpoints,
     execute_fluid, execute_lugre, execute_sparse_summary, execute_moving,
-    execute_shared, execute_string, execute_port, execute_interval,
+    execute_shared, nullptr, execute_port, execute_interval,
     execute_reconstruction, execute_linear, execute_nonlinear,
-    execute_string, execute_numeric,
+    nullptr, execute_numeric,
 };
 
 }  // namespace

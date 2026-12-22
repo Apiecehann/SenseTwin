@@ -2,7 +2,6 @@
 #include "job_layout.h"
 #include "job_numeric.hpp"
 #include "shared_job.hpp"
-#include "string_layout.hpp"
 #include "port_layout.hpp"
 #include "reconstruction.hpp"
 
@@ -163,11 +162,6 @@ bool energy_outputs(LayoutBuilder &builder, double *energy, double *work,
     });
 }
 
-bool valid_job_kind(int kind) {
-    return kind >= PBR_JOB_PREPARE_IMPACT_PULSES
-        && kind < PBR_JOB_KIND_COUNT;
-}
-
 bool sdt_job_kind(int kind) {
     return kind == PBR_JOB_SDT_FLUID || kind == PBR_JOB_SDT_LUGRE;
 }
@@ -216,12 +210,17 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
     [](LayoutBuilder &b, const PbrJob &j) {
         return moving_distance_layout(b, j.data.moving_distance);
     },
-    shared_layout, string_layout, port_layout, interval_layout,
-    reconstruction_layout, linear_layout, nonlinear_layout, string_layout,
+    shared_layout, nullptr, port_layout, interval_layout,
+    reconstruction_layout, linear_layout, nonlinear_layout, nullptr,
     numeric_layout,
 }};
 
 }  // namespace
+
+bool valid_job_kind(int kind) {
+    const auto index = static_cast<size_t>(kind);
+    return index < kLayoutExecutors.size() && kLayoutExecutors[index];
+}
 
 bool make_job_layout(const PbrJob &job, JobLayout &layout) {
     if (!valid_job_kind(job.kind)) return false;

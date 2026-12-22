@@ -3,24 +3,15 @@
 import numpy as np
 
 from ..core.constants import C_AIR, SR
+from ..core.numeric import numeric
 from ..physics.exterior import Exterior, frequencies, real_array, require
 
 
 def _fit(hz, transfer, delay, tolerance):
-    # First differences impose exact zero static gain on each path.
-    phase = -2j * np.pi * hz / SR
-    target = transfer * np.exp(-phase * delay)
-    basis = np.exp(phase[:, None] * np.arange(5))
-    design = -np.diff(basis, axis=1)
-    matrix = np.vstack((design.real, design.imag))
-    rhs = np.r_[target.real, target.imag]
-    # Discard weak singular directions to limit out-of-band gain.
-    weights = np.linalg.lstsq(matrix, rhs, rcond=1e-4)[0]
-    error = np.abs(design @ weights - target)
-    scale = np.maximum(np.abs(target), np.max(np.abs(target)) * 1e-6)
-    require(np.all(error <= tolerance * scale),
-            "inaccurate pressure transfer fit")
-    return np.diff(weights, prepend=0., append=0.)
+    inputs = np.r_[hz, transfer.real, transfer.imag]
+    result = numeric(958, [SR, delay, tolerance], inputs, 6)
+    require(result[0], "inaccurate pressure transfer fit")
+    return result[1:]
 
 
 def _paths(data, distances, tolerance):
@@ -56,11 +47,28 @@ class ExteriorField:
         speed = real_array(outward_m_s)
         mics, ports = self._shape
         require(speed.shape == (ports,), "one speed per port")
-        for mic, port, delay, taps in self._paths:
-            values = speed[port] * taps
-            for sample, pa in enumerate(values, self._sample + delay):
-                frame = self._pending.setdefault(sample, np.zeros(mics))
-                frame[mic] += pa
-        result = self._pending.pop(self._sample, np.zeros(mics))
-        self._sample += 1
-        return result
+        return self._window(speed[None])[0]
+
+    def _window(self, speed):
+        mics, ports = self._shape
+        count = len(speed)
+        require(speed.shape == (count, ports), "one speed per port")
+        delays = [self._sample + path[2] for path in self._paths]
+        # Compact sparse delay ranges without filling long silent gaps.
+        samples = set(self._pending)
+        samples.update(range(self._sample, self._sample + count))
+        for start in set(delays):
+            samples.update(range(start, start + count + 4))
+        index = {s: i for i, s in enumerate(sorted(samples))}
+        paths = [[index[start], *path[3]]
+                 for start, path in zip(delays, self._paths)]
+        history = np.zeros((len(index), mics))
+        for sample, value in self._pending.items():
+            history[index[sample]] = value
+        inputs = np.r_[np.ravel(paths), speed.ravel(), history.ravel()]
+        rows = numeric(959, [mics, ports, count], inputs, history.size)
+        rows = rows.reshape(history.shape)
+        self._pending = {s: rows[i].copy() for s, i in index.items()
+                         if i >= count}
+        self._sample += count
+        return rows[:count].copy()

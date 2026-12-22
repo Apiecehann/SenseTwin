@@ -12,6 +12,7 @@ from ....material.si.catalog import resolve_si_material
 from ...context import SceneFinished
 from ...dsp import _causal_hold_to_48k
 from ....core.contact_record import ContactRecord
+from ....core.numeric import numeric
 from ....core.observation import DiscreteStrikeEvent
 from .loads import read_load_holds
 
@@ -23,6 +24,10 @@ def _stage_event_packets(ctx):
     _finish_event_scene(ctx)
 
 
+def _contact_summary(load_rec, time):
+    return load_rec[:3] if load_rec and load_rec[3] <= time else ()
+
+
 def _parse_event_packet(ctx, event):
     """Parse one raw event packet into a discrete strike event."""
     ctx.te = float(event["time_s"])
@@ -31,6 +36,10 @@ def _parse_event_packet(ctx, event):
     ej_raw = float(event.get("energy_j", 0.0))
     if not math.isfinite(ej_raw) or ej_raw < 0.0:
         return
+    _record_strike(ctx, event, ej_raw)
+
+
+def _record_strike(ctx, event, ej_raw):
     event_kd = event.get("contact_kd")
     step_index = _tread_index(event)
     offset = _pose_offset(ctx, event, step_index)
@@ -38,7 +47,7 @@ def _parse_event_packet(ctx, event):
     if event_kd is None and step_index is not None:
         event_kd = _tread_contact_kd(ctx, step_index)
     load_rec, holds = read_load_holds(ctx, event)
-    summary = load_rec[:3] if load_rec and load_rec[3] <= ctx.te else ()
+    summary = _contact_summary(load_rec, ctx.te)
     contact = ContactRecord.measured(ctx.te, summary, holds)
     ctx.parsed_events.append(
         DiscreteStrikeEvent(
@@ -74,27 +83,24 @@ def _tread_contact_kd(ctx, step_index):
 
 def _pose_offset(ctx, event, step_index):
     """Resolve the strike offset in the receiver frame and its tread index."""
-    r_xy = ctx.vessel_r_m if ctx.is_open_vessel else 0.0
-    dz_rel = ctx.vessel_h_m if ctx.is_open_vessel else 0.0
-    dx_rel = 0.0
-    dy_rel = 0.0
     if ctx.poses is None or ctx.poses.shape[1] < 2:
-        return dx_rel, dy_rel, r_xy, dz_rel, step_index
+        if ctx.is_open_vessel:
+            return 0., 0., ctx.vessel_r_m, ctx.vessel_h_m, step_index
+        return 0., 0., 0., 0., step_index
+    return _local_offset(ctx, step_index)
+
+
+def _local_offset(ctx, step_index):
     # Causal pose lookup: latest frame at or before strike time `te`.
     raw_frame = int(math.floor(ctx.te * ctx.fps_states + 1.0e-9))
     frame = min(max(raw_frame, 0), len(ctx.poses) - 1)
     ctx.ia, ctx.ib = _pose_pair_indices(ctx)
-    receiver = ctx.poses[frame, ctx.ib]
-    rel = ctx.poses[frame, ctx.ia, :3] - receiver[:3]
-    # Express the contact consistently in the receiver frame using its inverse XYZW quaternion.
-    quat = receiver[3:7]
-    norm = float(np.linalg.norm(quat))
-    if norm > 0.0:
-        xyz = -quat[:3] / norm
-        delta = 2.0 * np.cross(xyz, rel)
-        rel = rel + (quat[3] / norm) * delta + np.cross(xyz, delta)
+    receiver = ctx.poses[frame, ctx.ib, :7]
+    striker = ctx.poses[frame, ctx.ia, :7]
+    result = numeric(1001, receiver, striker, 4)
+    rel = result[:3]
     if ctx.geometry:
-        step_index = _geometry_offset(ctx, rel, quat, norm, step_index, frame)
+        step_index = _geometry_offset(ctx, rel, result[3], step_index, frame)
     dx_rel = float(rel[0])
     dy_rel = float(rel[1])
     r_xy = float(math.hypot(dx_rel, dy_rel))
@@ -108,44 +114,51 @@ def _pose_pair_indices(ctx):
     if not (named or ctx.geometry):
         # Legacy unnamed 2-body pose array: index 0 receiver, index 1 striker.
         return 1, 0
-    ia = 0
-    if "specimen" in ctx.pose_names:
-        ia = ctx.pose_names.index("specimen")
-    ib = 1 if ia == 0 else 0
-    if "support" in ctx.pose_names:
-        ib = ctx.pose_names.index("support")
+    ia = _pose_index(ctx, "specimen", 0)
+    return ia, _receiver_index(ctx, ia)
+
+
+def _pose_index(ctx, name, default):
+    return ctx.pose_names.index(name) if name in ctx.pose_names else default
+
+
+def _receiver_index(ctx, ia):
+    ib = _pose_index(ctx, "support", 1 if ia == 0 else 0)
     separate = ctx.geometry and ctx.geometry.get("separate_slide_surface")
     if separate and "catchplate" in ctx.pose_names:
         ib = ctx.pose_names.index("catchplate")
-    return ia, ib
+    return ib
 
 
-def _geometry_offset(ctx, rel, quat, norm, step_index, frame):
+def _geometry_offset(ctx, rel, oriented, step_index, frame):
     """Apply rail-punch, stair-tread and vessel-floor geometry offsets."""
-    geometry = ctx.geometry
-    if _is_rail_punch(ctx, norm, frame):
+    if oriented and _is_rail_punch(ctx):
+        quat = ctx.poses[frame, ctx.ib, 3:7]
         _apply_rail_punch(ctx, rel, quat, frame)
-    if geometry.get("secondary_shape") == "stair_tread" and step_index is None:
-        bounds = ctx.proto.get("step_bounds_m", ())
-        support_dims = ctx.bodies.get("support", {}).get("dims_m")
-        step_index = tread_at_point(bounds, rel, support_dims)
+    step_index = _geometry_step(ctx, rel, step_index)
     vessel_floor = "floor_z" in ctx.proto and "tool_half_height" in ctx.proto
     if ctx.is_open_vessel and vessel_floor:
         rel[2] -= ctx.proto["tool_half_height"] + ctx.proto["floor_z"]
     return step_index
 
 
-def _is_rail_punch(ctx, norm, frame):
+def _geometry_step(ctx, rel, step_index):
+    stair = ctx.geometry.get("secondary_shape") == "stair_tread"
+    if stair and step_index is None:
+        bounds = ctx.proto.get("step_bounds_m", ())
+        support_dims = ctx.bodies.get("support", {}).get("dims_m")
+        step_index = tread_at_point(bounds, rel, support_dims)
+    return step_index
+
+
+def _is_rail_punch(ctx):
     """Check the rail-supported flat-punch pose condition."""
     return (ctx.geometry.get("support_boundary_b") == "rail_supported"
-            and ctx.geometry.get("primary_shape") == "solid_cylinder"
-            and norm > 0.0
-            and np.linalg.norm(ctx.poses[frame, ctx.ia, 3:7]) > 0.0)
+            and ctx.geometry.get("primary_shape") == "solid_cylinder")
 
 
 def _apply_rail_punch(ctx, rel, quat, frame):
-    """Shift the punch contact toward the loaded low edge of the rough face."""
-    from ....core.numeric import numeric
+    """Shift punch contact toward the loaded low edge of the rough face."""
     punch_quat = ctx.poses[frame, ctx.ia, 3:7]
     ctx.radius, ctx.height, ctx._ = ctx.geometry["primary_dims_m"]
     secondary = resolve_si_material(ctx.geometry["secondary_material"])
@@ -160,6 +173,10 @@ def _finish_event_scene(ctx):
         _finish_open_vessel(ctx)
     if "thin_wood_shell" in ctx.ch_mats_flat:
         _finish_thin_wood_shell(ctx)
+    _check_elastic_bounce(ctx)
+
+
+def _check_elastic_bounce(ctx):
     elastic = "elastic_rubber" in ctx.ch_mats_flat
     textile = "woven_textile_mat" in ctx.ch_mats_flat
     if elastic or textile:
@@ -168,17 +185,26 @@ def _finish_event_scene(ctx):
 
 def _finish_open_vessel(ctx):
     """Emit the measured open-vessel chime observation."""
+
     eff_kd = ctx.contact_kd
     if ctx.geometry:
         eff_kd = ctx.geometry.get("contact_kd", ctx.contact_kd)
     if ctx.mount_damping_ns_m is None:
-        # The support meter includes the baseline cup contact dashpot.
-        # Only excess support damping persists after striker separation.
-        scale = ctx.geometry.get("source_damping_scale") or 1.0
-        excess = (eff_kd or 0.0) - 320.0
-        ctx.mount_damping_ns_m = 0.0
-        if scale <= 1.0 and excess > 30.0:
-            ctx.mount_damping_ns_m = excess
+        _apply_support_damping(ctx, eff_kd)
+    _emit_chime(ctx, eff_kd)
+
+
+def _apply_support_damping(ctx, eff_kd):
+    # The support meter includes the baseline cup contact dashpot.
+    # Only excess support damping persists after striker separation.
+    scale = ctx.geometry.get("source_damping_scale") or 1.0
+    excess = (eff_kd or 0.0) - 320.0
+    ctx.mount_damping_ns_m = 0.0
+    if scale <= 1.0 and excess > 30.0:
+        ctx.mount_damping_ns_m = excess
+
+
+def _emit_chime(ctx, eff_kd):
     chime_pairs = [ms for _, ms in ctx.gen_chs if len(ms) >= 2]
     chime_p = str(chime_pairs[0][0]) if chime_pairs else "aluminum"
     chime_s = str(chime_pairs[0][1]) if chime_pairs else "steel"

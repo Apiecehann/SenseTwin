@@ -2,7 +2,7 @@
 
 ## Equilibrium and response
 
-For the candidate, freeze separable static forcing at the interval midpoint. Recenter the perturbation while preserving physical position and velocity. Include a given constant load once, either through the equilibrium shift or the forced solution. Keep cavity compliance, free inertia and nonzero initial storage. Evaluate geometric forces in physical coordinates and differentiate the residual actually used in the split.
+Freeze separable static forcing at the interval midpoint. Recenter the perturbation while preserving physical position and velocity. Include a given constant load once, either through the equilibrium shift or the forced solution. Keep cavity compliance, free inertia and nonzero initial storage. Evaluate geometric forces in physical coordinates and differentiate the residual actually used in the split.
 
 ```mermaid
 flowchart LR
@@ -121,7 +121,7 @@ String declaration order fixes the nut drive columns and interior coordinate ran
 
 ## Time-domain string and bridge model
 
-The [physics module](README.md) provides a nonlinear solver for individual steps and [causal rendering](../render/strings.md). `string_mesh.py` constructs the mechanical system, `string_pick.py` evaluates compliant contact and `string_bridge.py` advances the coupled state, reporting mean structural velocity and interval work. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.
+The [physics module](README.md) prepares the mechanical system for [causal rendering](../render/strings.md). The native response job evaluates compliant contact and advances the coupled state, reporting mean structural velocity and interval work. Supply the compliant body's mass-normalized structural modes and bridge traces, including any independent aperture inertia as a zero-frequency coordinate. Use dry structural damping when loading the exterior explicitly. Include each cavity, aperture inertia, radiation load and contact once.
 
 ```mermaid
 flowchart LR
@@ -145,7 +145,7 @@ Prescribe the unloaded tip centre relative to one undeformed interior node. Use 
 
 Progressive flexure starts with zero stiffness and increases stiffness linearly to the specified value over a shallow entry region. Deeper compression retains that stiffness. Optional normal damping scales with elastic load and closing speed, with unloading limited to prevent attraction. Normal heat contributes to mechanical damping. Sliding uses the resulting compressive load.
 
-An implicit midpoint solve uses discrete potential differences for stretching and contact. Apply the same port map to mean velocity and its transpose to reaction force. Opposite traces represent the two sides of an opening. Interval boundary work balances changes in mechanical storage including pick flexure, mechanical and sliding loss, and signed work delivered to each acoustic state. Check mesh and time convergence in the intended band. Reject slack strings and unresolved steps. Refine the timestep when the nonlinear iteration fails.
+The [sample policy](../render/strings.md#production-sample-policy) selects the mechanical integration for the coupled port solve. Apply the same port map to mean velocity and its transpose to reaction force. Opposite traces represent the two sides of an opening. Interval boundary work balances changes in mechanical storage including pick flexure, mechanical and sliding loss, and signed work delivered to each acoustic state. Check mesh and time convergence in the intended band. Reject slack strings and unresolved steps.
 
 ## Elements are reduced models, not meshes
 

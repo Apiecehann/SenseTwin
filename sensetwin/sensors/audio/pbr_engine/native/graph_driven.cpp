@@ -159,11 +159,7 @@ extern "C" GRAPH_EXPORT int graph_drive(
         Cursor<const double> in{params};
         Cursor<double> storage{state+count+3};
         graph::Driven kernel(model, state, count, parts, in);
-        PbrStringsJob job{};
-        job.modes = kernel.m;
-        job.air = cavity;
-        job.poles = poles;
-        Air air(job, in, storage);
+        Air air(kernel.m, cavity, poles, in, storage);
         for (; i < samples; ++i) {
             kernel.step(inputs, rows, air);
             inputs += count+3;

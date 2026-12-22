@@ -5,6 +5,7 @@ from math import fsum
 
 import numpy as np
 
+from ..core.numeric import numeric
 from ..core.point_binding import BoundPoint
 from .exterior import require
 from .exterior_fit import ExteriorState
@@ -153,32 +154,38 @@ class Robot:
         twice = self.q @ self.k @ self.q + self.v @ self.mass @ self.v
         return twice / 2 + self.air.stored_j
 
-    def _speed(self, dt, applied):
-        bias, z = self.air.reaction(dt)
-        inertia = 2 * self.mass / dt
-        matrix = inertia + self.c + dt / 2 * self.k
-        matrix += self.trace.T @ z @ self.trace
-        rhs = inertia @ self.v - self.k @ self.q + applied
-        return np.linalg.solve(matrix, rhs - self.trace.T @ bias)
-
-    def advance(self, dt_s, contacts=(), motors=()):
-        require(0 < dt_s < np.inf, "invalid interval")
-        pairs = _contacts(contacts, self.model, dt_s)
-        drives = _drives(motors, self.model, dt_s, self.benchmark)
+    def _loads(self, dt, contacts=(), motors=()):
+        pairs = _contacts(contacts, self.model, dt)
+        drives = _drives(motors, self.model, dt, self.benchmark)
         applied = np.zeros_like(self.v)
         for rows, _ in (*pairs.values(), *drives.values()):
             applied += rows.sum(axis=0)
-        speed = self._speed(dt_s, applied)
-        dx = speed * dt_s
-        pair_j, active_j = _work(dx, pairs, drives)
-        surface = self.trace @ speed
-        stored = self.stored_j
-        opening = self.air.radiated_j
-        self.air.advance(surface, dt_s)
-        self.q += dx
-        self.v = 2 * speed - self.v
-        return Interval(
-            surface, speed, pair_j, active_j,
-            dx @ self.c @ speed, self.air.radiated_j - opening,
-            stored, self.stored_j,
-        )
+        return applied, pairs, drives
+
+    def _interval(self, dt, frame, record):
+        n = len(self.q)
+        speed = frame[:n].copy()
+        pairs, drives = _work(speed*dt, *record[1:])
+        return Interval(frame[n:-4].copy(), speed, pairs, drives, *frame[-4:])
+
+    def _window(self, dt, frames):
+        require(0 < dt < np.inf, "invalid interval")
+        records = [self._loads(dt, *frame) for frame in frames]
+        self.air._check_step(dt)
+        k, p = self.air._x.shape
+        n, count = len(self.q), len(records)
+        inputs = np.r_[self.air._pack(), self.mass.ravel(), self.k.ravel(),
+                       self.c.ravel(), self.trace.ravel(), self.q, self.v,
+                       np.concatenate([r[0] for r in records])]
+        stop = count*(n + p + 4)
+        data = numeric(953, [k, p, n, count, dt], inputs,
+                       stop + 2*n + 2*k*p + 1)
+        rows = data[:stop].reshape(count, -1)
+        steps = tuple(self._interval(dt, row, record)
+                      for row, record in zip(rows, records))
+        self.q, self.v = data[stop:stop+2*n].copy().reshape(2, n)
+        self.air._publish(data[stop+2*n:])
+        return steps
+
+    def advance(self, dt_s, contacts=(), motors=()):
+        return self._window(dt_s, [(contacts, motors)])[0]

@@ -55,6 +55,7 @@ def test_observation_is_passive(stream, policy):
     stats = observed.intervals.diagnostics
     np.testing.assert_array_equal(stats[:, 2], stats[:, 11:].sum(axis=1))
     assert stats[:, 11].any() == (policy == "full")
+    assert stats[:, 10].any() == (policy == "B")
 
 
 def test_delay(stream):

@@ -10,15 +10,33 @@ static_assert(sizeof(double) == 8 && std::numeric_limits<double>::is_iec559);
 namespace pbr {
 namespace {
 
+struct Entry {
+    NumericKernel simple;
+    BudgetKernel budgeted;
+
+    bool valid() const { return simple || budgeted; }
+
+    int run(const PbrNumericJob &d, size_t budget) const {
+        return budgeted ? budgeted(d, d.output, budget) : simple(d, d.output);
+    }
+};
+
 auto &registry() {
-    static std::map<int32_t, NumericKernel> kernels;
+    static std::map<int32_t, Entry> kernels;
     return kernels;
 }
 
-NumericKernel lookup(int32_t operation) {
+void add(int32_t op, Entry kernel) {
+    auto entry = registry().emplace(op, kernel);
+    if (!entry.second) entry.first->second = {};
+}
+
+const Entry *lookup(int32_t operation) {
     const auto &kernels = registry();
     const auto it = kernels.find(operation);
-    return it == kernels.end() ? nullptr : it->second;
+    if (it == kernels.end()) return nullptr;
+    const auto &entry = it->second;
+    return entry.valid() ? &entry : nullptr;
 }
 
 template<class T>
@@ -42,8 +60,11 @@ int result_status(const PbrNumericJob &d) {
 }  // namespace
 
 NumericRegistration::NumericRegistration(int32_t op, NumericKernel kernel) {
-    auto entry = registry().emplace(op, kernel);
-    if (!entry.second) entry.first->second = nullptr;
+    add(op, {kernel, nullptr});
+}
+
+NumericRegistration::NumericRegistration(int32_t op, BudgetKernel kernel) {
+    add(op, {nullptr, kernel});
 }
 
 bool numeric_layout(LayoutBuilder &b, const PbrJob &job) {
@@ -57,11 +78,11 @@ bool numeric_layout(LayoutBuilder &b, const PbrJob &job) {
     });
 }
 
-int execute_numeric(const PbrJob &job, double *const *out, size_t) {
+int execute_numeric(const PbrJob &job, double *const *out, size_t budget) {
     auto d = job.data.numeric;
     d.output = out[0];
     if (d.error_index) *d.error_index = -1;
-    const int status = lookup(d.operation)(d, d.output);
+    const int status = lookup(d.operation)->run(d, budget);
     if (status) return status;
     return result_status(d);
 }

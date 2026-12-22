@@ -5,11 +5,11 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from ..physics.string_bridge import Interval
 from ..physics.string_mesh import require
 from ..physics.string_pick import Pick
 from .compiled_model import _buffers, calibrate, compile_model
 from .native_batch import numeric
-from .native_string import _interval
 from .string_session import Balance, StringBlock
 
 
@@ -19,6 +19,12 @@ DIAGNOSTICS = (
     "reduced_trials", "entry_retry", "forced", "port_limit",
     "refresh_limit", "endpoint_residual",
 )
+
+
+def _interval(row, modes):
+    split = len(row) - 7 - modes
+    return Interval(row[:3], row[3:split], row[split:-7], *row[-7:-3],
+                    tuple(row[-3:-1]))
 
 
 @dataclass(frozen=True)
@@ -88,7 +94,7 @@ class Response:
         require(type(pick) is Pick, "unsupported pick")
         require(len(loads) <= 1, "at most one cavity")
         require(policy in ("A", "B", "full"), "unknown response policy")
-        self.policy = int(policy != "A") + 2*int(policy == "full")
+        self.policy = int(policy == "B") + 2*int(policy == "full")
         self.diagnostics = bool(diagnostics)
         self.cavity = bool(loads)
         outside, taps = calibrate(data, paths, trace)

@@ -1,9 +1,10 @@
 // One cavity in generalized body coordinates and one exterior port.
 #pragma once
-#include "string_layout.hpp"
 #include "string_pick.hpp"
 
 namespace pbr::strings {
+
+constexpr int max_poles = 512;
 
 template<class T>
 struct Cursor {
@@ -22,9 +23,9 @@ struct Air {
     double *real, *imag, *x, *v, *radiated;
     double mid[max_poles], bias;
 
-    Air(const PbrStringsJob &d, Cursor<const double> &in,
+    Air(int modes, int cavity, int n_poles, Cursor<const double> &in,
         Cursor<double> &state)
-        : m(d.modes), count(d.air), poles(d.poles),
+        : m(modes), count(cavity), poles(n_poles),
           cosine(in.take(count)), sine(in.take(count)),
           coupling(in.take(m * count)), trace(in.take(m)),
           impedance(*in.take(1)), weight(in.take(poles)),

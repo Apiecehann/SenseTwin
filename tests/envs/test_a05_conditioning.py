@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.linalg import cholesky, solve_triangular
 
-from sensetwin.sensors.audio.pbr_engine.render import native_string as ns
+from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     shaft_rate,
 )
@@ -34,17 +34,30 @@ def fp32_error(matrix, rhs, scale, reference):
     return np.linalg.norm(speed - reference) / np.linalg.norm(reference)
 
 
+def midpoint(bridge):
+    """Independent conditioning probe for the unscaled midpoint equations."""
+    mesh = bridge.mesh
+    n, m = mesh.ndof, mesh.modes
+    inertia = 2 * mesh.mass * SR
+    matrix = np.diag(inertia + mesh.drag) + mesh.k[:n, :n] / (2 * SR)
+    matrix += mesh.resistance
+    rhs = inertia * bridge.v - mesh.k[:n] @ bridge.q
+    for load in bridge.loads:
+        bias, impedance = load.state.reaction(1 / SR)
+        rhs[:m] -= load.trace.T @ bias
+        matrix[:m, :m] += load.trace.T @ impedance @ load.trace
+    return matrix, rhs
+
+
 def test_midpoint_conditioning(ringing):
     session, _, _ = ringing
     b = session._state.bridge
-    matrix, rhs = b._system(ns.DT, [0.], b._ports(ns.DT))
+    matrix, rhs = midpoint(b)
     scale = np.repeat([100., 1.], [4, 36])
     balanced = matrix / scale[:, None] / scale
     assert np.linalg.cond(matrix) > 1e5
     assert np.linalg.cond(balanced) < 11
-    lower = ns._factor(matrix, legacy=False)
-    expected = scale[:, None] * np.linalg.cholesky(balanced)
-    np.testing.assert_array_equal(lower, expected)
+    lower = scale[:, None] * np.linalg.cholesky(balanced)
     np.testing.assert_allclose(lower @ lower.T, matrix, rtol=1e-14,
                                atol=1e-12)
     reference = np.linalg.solve(matrix, rhs)

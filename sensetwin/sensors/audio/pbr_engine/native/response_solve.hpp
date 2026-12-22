@@ -120,7 +120,7 @@ struct Solve : Ports {
         // Estimate the frozen midpoint displacement from air feedback.
         for (int i = 0; i < m; ++i) {
             double shift = shear[i]*g[i]*(external[i]-last[i])/scale[i];
-            if (std::abs(shift) > 1e-12) return false;
+            if (std::abs(shift) > 1e-13) return false;
         }
         return true;
     }

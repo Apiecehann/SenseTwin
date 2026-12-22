@@ -7,38 +7,45 @@ Freeze source, binaries, build flags, calibration and input provenance before co
 ```mermaid
 flowchart LR
     I[Verified motion] --> A[Step-start strategy]
-    I --> B[First-entry retry strategy]
-    I --> F[Full reference]
+    I --> B[Experimental first-entry retry]
+    I --> F[Independent full reference]
     A & B & F --> G[Event and trajectory gates]
-    G -->|Neither passes| H[Retain baseline]
-    G -->|At least one passes| D[Review and choose]
+    G --> H[Compare local errors and whole episodes]
+    H --> D[Selected step-start strategy A]
 ```
 
-Use one FP64 build and identical tolerances. Align events to reference entry. Compare absolute errors in normal and tangential impulses and pick work through the first 48 kHz interval and the following millisecond. Recompute from identical pre-entry states to separate local effects from history. Report grazing, missed crossings, failed trials and both-endpoints-outside traversals. Recommend the sole passing strategy or, when both pass, B only for repeatable local improvement without whole-run degradation. Present conflicting results for review against the [replacement gates](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates).
+Use one FP64 build and identical tolerances. Align events to reference entry. Compare absolute errors in normal and tangential impulses and pick work through the first 48 kHz interval and the following millisecond. Recompute from identical pre-entry states to separate local effects from history. Report grazing, missed crossings, failed trials and both-endpoints-outside traversals. Compare the two strategies against the [replacement gates](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates).
 
 Pin cores and match optimizations. Warm each build and alternate at least five paired rounds without concurrent heavy workloads. Retain raw times, medians and spread for native and total elapsed time. Separate preparation, transfers and steady execution. Measure single and concurrent throughput, peak scratch space and the incremental cost of diagnostics separately.
 
 Session diagnostics default off with no counters, timing or diagnostic allocation. Exclude diagnostics from physical state, snapshots and archives. For successful calls divide distinct samples needing full recovery by distinct samples attempting elimination. Report an empty denominator as unavailable. Separate failed calls, first-entry retries, planned subdivisions and backend changes. Record recovery reason, consecutive run length, contact status, retries per attempt, full-interval trials, actual mechanical substeps, propagations, port iterations, recovery time share, sample time quantiles and peak. Check isolation across sessions and identical results with diagnostics enabled.
 
-The [production session](strings.md#coupled-block-execution) keeps its FP64 midpoint solve. Three tests address different risks. Replay checks reproducibility, energy accounting checks the work budget, and refinement measures changes in the waveform.
+The [production session](strings.md#coupled-block-execution) uses only FP64 strategy A. Strategy B and forced full solves belong to isolated experiments. Three tests address different risks. Replay checks reproducibility, energy accounting checks the work budget, and refinement measures changes in the waveform.
 
 ## Paired results
 
-The [accuracy observations](../../../../../tests/envs/port_accuracy_observations.json) and [timing rounds](../../../../../tests/envs/port_timing.json) identify the tested DLL by SHA-256. Requalify changed builds. Both policies passed 220 block audits and matched all four release samples. Relative pressure error was about 0.0735%, peak phase error below 0.000901 rad and maximum relative pluck work error below 0.000174%. Peak absolute tail error was about 1.25 nPa.
+Qualify the live A session through its default first render, including lazy initialization in elapsed and native time. Compare diagnostic runs against the uninstrumented signal and final state. Select B explicitly only for experimental comparisons.
+
+The [accuracy observations](../../../../../tests/envs/port_accuracy_observations.json) and [timing rounds](../../../../../tests/envs/port_timing.json) identify the tested DLL by SHA-256. Requalify changed builds. Both policies passed 220 block audits and matched all four release samples. For default A the relative pressure error was 0.07347%, peak absolute phase error was 0.0009011 rad and maximum relative pluck work error was 0.0001737%. Peak absolute tail error was about 1.25 nPa.
 
 | Windows Release, diagnostics off | Native median (s) | Session median (s) |
 | --- | ---: | ---: |
-| Frozen midpoint | 3.740 | 8.103 |
-| A | 3.185 | 3.267 |
-| B | 3.171 | 3.253 |
+| Frozen midpoint | 3.786 | 8.266 |
+| Default A | 3.203 | 3.291 |
+| Experimental B | 3.199 | 3.284 |
 
-Each policy had zero recoveries among 1,051,157 port samples. B repeated four entry samples. From identical opening states at all four entries, B reduced normal impulse and pick work errors in the first interval but slightly increased tangential impulse error. Over the following millisecond, B reduced normal impulse and work errors in three events and tangential impulse error in one. These results give no consistent reason to switch the default. Replay matched pressure, selected interval evidence and terminal state with alternating widths and randomized checkpoints. The irregular replay included single samples near contact edges and compared diagnostic decisions.
+Over five paired rounds, default A used 84.59% of the baseline native time and 39.81% of its session time by median. Both passed the 105% limit. The measurements compare the two builds as configured. Native time sums synchronous library calls. Session time also includes slicing, block audits and pressure assembly. Default A includes lazy calibration and compilation, while B and both diagnostic runs prepare their models before timing. These results combine solver, setup and runtime differences. The process working set includes earlier runs, and the single-block Python allocation trace excludes native scratch allocations.
+
+Each policy had zero recoveries among 1,051,157 port samples. B repeated four entry samples. From identical opening states at all four entries, B reduced normal impulse and pick work errors in the first interval but slightly increased tangential impulse error. Over the following millisecond, B reduced normal impulse and work errors in three events and tangential impulse error in one. The mixed impulse results support retaining A without first-entry retries. Replay matched pressure, selected interval evidence and terminal state with alternating widths and randomized checkpoints. The irregular replay included single samples near contact edges and compared diagnostic decisions.
 
 ### Windows reproduction
 
-1. Prepare an isolated checkout of `2814d28a` at an absolute `FREEZE` under `C:/temp/SenseTwin/`. Supply the original v4 recording at `outputs/pbr_acoustic_preview/empirical/a05_tuned/final/seed42/strict_audio.npz` there. Build Release in `FREEZE/port-2814a/build`. In that checkout run `python -m tests.envs.graph_reference_grid GRID 16` with the absolute `FREEZE/fg-check-2814/grid` as `GRID`.
-2. From the current root run `python scripts/build_native.py --build-dir build/session --config Release`. Set `PBR_NATIVE_LIB` to the absolute `build/session/Release/pbr_principled.dll`. Run `python -m tests.envs.port_accuracy FREEZE tests/envs/port_accuracy_observations.json`. A child process verifies the historical opening states against the fine trajectory.
-3. With psutil and logical CPUs 2 and 4 available, run `python -m tests.envs.port_timing FREEZE`. This rewrites the timing record after warmup and five alternating rounds. Workers verify expanded drive hashes. Session times include slicing, auditing and pressure assembly but exclude preparation and drive expansion. The plus suffix marks diagnostics enabled. Concurrent and memory trials are separate. Remove the temporary checkout and builds under it after use.
+Use the project Python environment and Visual Studio 2026 Release builds with strict floating point and /O2. The historical DLL uses TBB off and the production build uses TBB on. Use absolute paths for the placeholders below.
+
+1. Prepare a separate checkout of `2814d28a` at `FREEZE` under `C:/temp/SenseTwin/`. Supply its original recording at `outputs/pbr_acoustic_preview/empirical/a05_tuned/final/seed42/strict_audio.npz`. Configure its native sources with `-DPBR_ENABLE_TBB=OFF` and build `pbr_principled` in `FREEZE/port-2814a/build`. From that checkout run `python -m tests.envs.graph_reference_grid GRID 16` with `FREEZE/fg-check-2814/grid` as `GRID`. Keep this reference read-only during qualification.
+2. From the current root run `cmake -S sensetwin/sensors/audio/pbr_engine/native -B build/session -DPBR_ENABLE_TBB=ON -DTBB_DIR=TBB_CMAKE -DFETCHCONTENT_SOURCE_DIR_EIGEN=EIGEN` with the oneTBB CMake package directory and Eigen 3.4.0 source directory. Run `cmake --build build/session --config Release --target pbr_principled`. Set `PBR_NATIVE_LIB` to the absolute `build/session/Release/pbr_principled.dll`.
+3. Run `python -m tests.envs.port_accuracy FREEZE tests/envs/port_accuracy_observations.json`. A child process verifies the historical opening states against the fine trajectory. The main process tests default A and experimental B with the same expanded drive.
+4. With psutil and logical CPUs 2 and 4 available, run `python -m tests.envs.port_timing FREEZE`. Each worker checks the expanded drive hashes. The record includes warmup and five alternating rounds. Session times cover slicing, audits and pressure assembly. Input expansion and session construction precede timing. Default A includes two initialization calls in addition to the 220 render calls. Diagnostic runs (marked +) and B select their configuration before timing. Concurrent and memory trials run separately. Remove any temporary checkout created for reproduction.
 
 ## Episode reproduction
 
@@ -46,15 +53,11 @@ Run from the repository root with the project Python environment. The [seed 42 f
 
 ```mermaid
 flowchart LR
-    D[Recorded boundaries] --> P[Production midpoint]
-    P --> R[Restore and change block sizes]
-    P & R --> E[Compare pressure exactly]
-    D --> G[Refined midpoint grids]
-    G --> M[Mean exterior speed per audio interval]
-    M --> F[Common receiver filter]
-    F --> C[Compare phase and pressure across grids]
-    D --> T[Driven force gradient trial]
-    T & P & G --> A[Independent work audit per block]
+    D[Verified motion] --> P[Native FP64 strategy A]
+    P --> R[Restore from the current archive]
+    R --> B[Replay with alternating block sizes]
+    P & B --> E[Compare pressure exactly]
+    P & B --> A[Independent work audit per block]
 ```
 
 ## Historical experiments
@@ -86,7 +89,7 @@ The [seed 42 comparison](../../../../../tests/envs/graph_candidate_observations.
 
 | Pressure against the 768 kHz reference | Full 22 s relative L2 | Final 2 s relative L2 | Final 2 s peak error | Phase difference across four releases |
 | --- | ---: | ---: | ---: | ---: |
-| Production midpoint | 9.79% | 37.9% | 2.95 nPa | âˆ’0.166 to âˆ’0.159 rad |
+| Historical midpoint | 9.79% | 37.9% | 2.95 nPa | âˆ’0.166 to âˆ’0.159 rad |
 | 16-step candidate | 0.0714% | 26.1% | 1.30 nPa | +0.00060 to +0.00078 rad |
 
 The candidate's release peaks shifted by less than 0.002 cents. Its phase agreement on this episode does not establish accuracy for other drives. The quiet tail still shows substantial relative error.

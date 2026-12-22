@@ -12,7 +12,6 @@ extern "C" {
 #include "pbr_export.h"
 #include "pbr_shared_job.h"
 #include "reconstruction_job.h"
-#include "string_job.h"
 #include "sdt_descriptors.h"
 
 #ifndef PBR_FIXED_PARALLELISM
@@ -38,13 +37,11 @@ typedef enum PbrJobKind {
     PBR_JOB_FORCED_SPARSE_SUMMARY = 11,
     PBR_JOB_MOVING_DISTANCE = 12,
     PBR_JOB_SHARED_WORK = 13,
-    PBR_JOB_STRING = 14,
     PBR_JOB_PORT_WORK = 15,
     PBR_JOB_PORT_INTERVAL = 16,
     PBR_JOB_RECONSTRUCTION = 17,
     PBR_JOB_LINEAR_INTERVAL = 18,
     PBR_JOB_NONLINEAR_INTERVAL = 19,
-    PBR_JOB_STRINGS = 20,
     PBR_JOB_NUMERIC = 21,
     PBR_JOB_KIND_COUNT = 22
 } PbrJobKind;
@@ -226,13 +223,11 @@ typedef union PbrJobData {
     PbrLugreJob lugre;
     PbrMovingDistanceJob moving_distance;
     PbrSharedWorkJob shared_work;
-    PbrStringJob string;
     PbrPortWorkJob port_work;
     PbrPortIntervalJob port_interval;
     PbrReconstructionJob reconstruction;
     PbrLinearIntervalJob linear_interval;
     PbrNonlinearIntervalJob nonlinear_interval;
-    PbrStringsJob strings;
     PbrNumericJob numeric;
 } PbrJobData;
 

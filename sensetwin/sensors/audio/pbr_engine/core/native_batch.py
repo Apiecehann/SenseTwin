@@ -9,7 +9,6 @@ from .native_descriptors import (
     PbrSharedWorkJob, PbrPortIntervalJob, PbrLinearIntervalJob,
     PbrNonlinearIntervalJob, PbrFluidJob, PbrLugreJob,
 )
-from .native_string_job import PbrStringJob, PbrStringsJob
 from .native_reconstruction import PbrReconstructionJob
 PBR_FIXED_PARALLELISM, PBR_SUMMARY_SIZE = 8, 10
 PBR_EVENT_ROW_SIZE, PBR_MODE_ROW_SIZE = 6, 4
@@ -20,10 +19,10 @@ class PbrJobKind(IntEnum):
     FORCED_AUDIO, MODAL_ENERGY, FORCED_ENERGY = 4, 5, 6
     FORCED_SUMMARY, FORCED_CHECKPOINTS, SDT_FLUID = 7, 8, 9
     SDT_LUGRE, FORCED_SPARSE_SUMMARY = 10, 11
-    MOVING_DISTANCE, SHARED_WORK, STRING = 12, 13, 14
+    MOVING_DISTANCE, SHARED_WORK = 12, 13
     PORT_WORK, PORT_INTERVAL, RECONSTRUCTION = 15, 16, 17
     LINEAR_INTERVAL, NONLINEAR_INTERVAL = 18, 19
-    STRINGS, NUMERIC, KIND_COUNT = 20, 21, 22
+    NUMERIC, KIND_COUNT = 21, 22
 class PbrStatus(IntEnum):
     SUCCESS = 0
     INVALID = -1
@@ -128,16 +127,16 @@ class PbrJobData(C.Union):
         ("prepare_pulses", "impact", "pulse_bank", "continuous_bank",
          "forced_audio", "modal_energy", "forced_energy", "forced_summary",
          "forced_checkpoints", "forced_sparse_summary", "fluid", "lugre",
-         "moving_distance", "shared_work", "string", "port_work",
+         "moving_distance", "shared_work", "port_work",
          "port_interval", "reconstruction", "linear_interval",
-         "nonlinear_interval", "strings", "numeric"),
+         "nonlinear_interval", "numeric"),
         (PbrPreparePulsesJob, PbrImpactJob, PbrPulseBankJob,
          PbrContinuousBankJob, PbrForcedAudioJob, PbrModalEnergyJob,
          PbrForcedEnergyJob, PbrForcedSummaryJob, PbrForcedCheckpointsJob,
          PbrForcedSparseSummaryJob, PbrFluidJob, PbrLugreJob,
-         PbrMovingDistanceJob, PbrSharedWorkJob, PbrStringJob,
+         PbrMovingDistanceJob, PbrSharedWorkJob,
          PbrPortWorkJob, PbrPortIntervalJob, PbrReconstructionJob,
-         PbrLinearIntervalJob, PbrNonlinearIntervalJob, PbrStringsJob,
+         PbrLinearIntervalJob, PbrNonlinearIntervalJob,
          PbrNumericJob),
     ))
 
@@ -153,8 +152,8 @@ _PAYLOAD_NAMES = dict(zip(PbrJobKind, (
     "prepare_pulses impact pulse_bank continuous_bank forced_audio "
     "modal_energy forced_energy forced_summary forced_checkpoints "
     "fluid lugre forced_sparse_summary moving_distance shared_work "
-    "string port_work port_interval reconstruction "
-    "linear_interval nonlinear_interval strings numeric").split()))
+    "port_work port_interval reconstruction "
+    "linear_interval nonlinear_interval numeric").split()))
 
 def _assert_fixed_parallelism() -> None:
     assert PBR_FIXED_PARALLELISM == 8, "PBR ABI requires fixed P=8"

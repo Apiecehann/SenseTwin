@@ -42,7 +42,7 @@ def _pluck(model):
     start = np.array([0, -0.002, 0.00065])
     tips = np.linspace(start, start + [0, 0.004, 0], 801)[1:]
     nuts = np.zeros((len(tips), len(model.strings)))
-    recorder = model.recorder(start)
+    recorder = model.recorder(start, retain=True)
     block = recorder.render(0, nuts, tips)
     assert block.audit().balanced
     assert block.audit().actuator_j == 0
@@ -90,14 +90,15 @@ def test_passive_response_requires_bridge():
 def evidence():
     model = shared_bridge(_context())
     start = np.array([0, -0.002, 0.00065])
-    recorder = model.recorder(start)
+    recorder = model.recorder(start, retain=True)
     recorder.render(0, np.zeros((1, 2)), start[None, :])
     return recorder.finish(1)
 
 
 def test_graph_evidence(evidence):
     with np.load(BytesIO(evidence[0])) as raw:
-        assert raw["version"] == 3
+        assert raw["version"] == 4
+        assert raw["first_contact"] == "A"
         assert raw["precision"] == "strict-fp64"
         assert "string.0.bridge" not in raw
         assert "string.1.bridge" not in raw

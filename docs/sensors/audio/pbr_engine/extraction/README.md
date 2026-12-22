@@ -2,7 +2,7 @@
 
 One-sentence responsibility: turn authored telemetry, scene evidence and material hints into a prefix-causal observation, including granular event scheduling.
 
-Under the [candidate execution contract](../README.md#native-migration-contract), Python retains evidence lookup and event scheduling. Native computation owns kinematics, causal filtering, contact metering, resampling and excitation budgets. Preserve the time order and funding of measured events.
+Under the [native execution contract](../README.md#native-migration-contract), Python retains evidence lookup and event scheduling. Native computation owns kinematics, causal filtering, contact metering, resampling and excitation budgets. Preserve the time order and funding of measured events.
 
 ## Recorded contact evidence
 

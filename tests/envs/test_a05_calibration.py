@@ -1,4 +1,4 @@
-"""The empirical native calibration preserves the recorded seed 42 model."""
+"""New instruments use harmonic propagation for pitch calibration."""
 
 from types import SimpleNamespace as NS
 
@@ -16,7 +16,7 @@ def test_seed42_opening():
              initial_cents=21.868783359291058)
     model = empirical.instrument(ctx)
     wire = model.driven()
-    assert wire.preload_n == pytest.approx(35.90195408536617, abs=2e-14)
+    assert wire.preload_n == pytest.approx(35.88117314768526, abs=2e-14)
     assert wire.axial_rigidity_n == 889.510543937414
     assert wire.bending_nm2 == 2.4216924558696096e-05
     assert model.tension_n_rad == 0.644716589169079

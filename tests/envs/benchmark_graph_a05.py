@@ -12,8 +12,8 @@ from sensetwin.envs.sim2real_bench.aud05_drive import interpolate
 from sensetwin.envs.sim2real_bench.empirical_a05 import settled
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
 from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import require
-from sensetwin.sensors.audio.pbr_engine.render.response_recording import (
-    Shaft, StringRecorder, restore,
+from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+    Shaft, restore,
 )
 
 SOURCE = Path(__file__).parent / "fixtures/seed42.npz"
@@ -37,12 +37,7 @@ def drive(sympathetic=False):
 
 
 def recording(model, tip):
-    return StringRecorder(
-        model.body, model.strings, model.pick, tip,
-        exterior=model.exterior, sources=model.sources,
-        outward_trace=model.outward_trace, distances_m=model.distances_m,
-        cavities=model.cavities, graph=model.graph,
-    )
+    return model.recorder(tip, retain=True)
 
 
 def render(session, nuts, tips, widths):
@@ -51,6 +46,8 @@ def render(session, nuts, tips, widths):
     elapsed = 0.
     while session.position < len(tips):
         start = session.position
+        if len(frames) == 1 and hasattr(session, "checkpoint"):
+            session = session.checkpoint()
         width = widths[len(frames) % len(widths)]
         span = slice(start, start + width)
         before = perf_counter()

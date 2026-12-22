@@ -106,7 +106,8 @@ void compensate(Source &in, Sink &out) {
     double mass = in.scalar();
     double bending = in.scalar();
     int spans = integer(in.scalar(),2,1366);
-    double omega = 2*rate*std::tan(pi*hz/rate);
+    check(hz > 0 && hz < rate/2);
+    double omega = 2*pi*hz;
     double x = pi*(.5/spans);
     double k = pi/scale*(std::sin(x)/x);
     double speed = omega/k;

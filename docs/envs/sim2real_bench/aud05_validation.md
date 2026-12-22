@@ -2,7 +2,7 @@
 
 ## Replacement gates
 
-Keep the production baseline until the candidate passes the [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#replacement-experiment) and the first-entry policy is explicitly chosen. Missing provenance, failed recovery or excess cost blocks replacement.
+The [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) support the selected step-start policy A. Reapply these gates to changed builds. Missing provenance, failed recovery or excess cost blocks replacement.
 
 | Measurement | Required result |
 | --- | --- |
@@ -12,9 +12,9 @@ Keep the production baseline until the candidate passes the [paired trials](../.
 | Per-pluck input work | Relative error at most 0.001% |
 | Native and end-to-end elapsed times with diagnostics off | Each median at most 105% of its paired baseline |
 
-Both policies passed the recorded seed 42 numerical and time thresholds. The [paired evidence](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) shows mixed first-contact errors. Keep the ordinary session as default pending explicit selection and verification of the release build.
+Both policies passed the recorded seed 42 numerical and time thresholds. The [paired evidence](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) shows mixed first-contact errors. A keeps the opening decision because B did not consistently improve tangential impulses. Verify each release build separately.
 
-Report absolute tail error, passive-string storage and first-contact impulses separately. Compare online and offline pressure, final state, sample decisions and fallback locations on the same backend with fixed 4,800, alternating 200 and 1,600, irregular and single-sample contact blocks. Restore random checkpoints and checkpoints at contact boundaries. Also test independent recording and result switches, record-only without a library and online operation without drive files.
+Report absolute tail error, passive-string storage and first-contact impulses separately. Compare online and offline pressure, final state, sample decisions and full recovery locations on the same backend with fixed 4,800, alternating 200 and 1,600, irregular and single-sample contact blocks. Restore random checkpoints and checkpoints at contact boundaries. Also test independent recording and result switches, record-only without a library and online operation without drive files.
 
 Run `python -m tests.envs.audit_a05 OUTPUT SEED` with the native GPU Bench dependencies and a fresh output directory. This headless diagnostic uses the normal controller, score and inter-arm gate. The empirical receiver provides a reproducible tuning comparison without certifying installed acoustics.
 

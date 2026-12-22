@@ -2,9 +2,9 @@
 
 ## Drive selection
 
-In the candidate, capture shaft angles and pick poses at physical step boundaries before acoustic interpolation. The [render session](../../sensors/audio/pbr_engine/render/README.md#candidate-session) owns the recording and replay contract. Online delivery follows simulation time with no wall-clock guarantee. Drive persistence defaults off and is independent of strict audio archiving and diagnostics. Disabling strict audio archiving still suppresses that archive. Offline results cannot replace observations already due to a controller.
+Capture shaft angles and pick poses at physical step boundaries before acoustic interpolation. The [render session](../../sensors/audio/pbr_engine/render/README.md#assembly-session) owns the recording and replay contract. Online delivery follows simulation time with no wall-clock guarantee. Drive persistence defaults off and is independent of strict audio archiving and diagnostics. Disabling strict audio archiving still suppresses that archive. Offline results cannot replace observations already due to a controller.
 
-Use `--drive-only` to capture A05 motion without online audio. With `--strict-audio`, add `--record-drive` to retain the motion alongside the online run. Select result products with `--strict-outputs` and omit the strict NPZ independently with `--no-save-strict-audio`. The [solver comparison](aud05_validation.md#replacement-gates) still requires a first-entry decision.
+Use `--drive-only` to capture A05 motion without online audio. With `--strict-audio`, add `--record-drive` to retain the motion alongside the online run. Select result products with `--strict-outputs` and omit the strict NPZ independently with `--no-save-strict-audio`. The [solver comparison](aud05_validation.md#replacement-gates) selected strategy A.
 
 The tuning task drives the passive A-string tuner and evaluates the expert from the shaft encoder and swept pick geometry.
 

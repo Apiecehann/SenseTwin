@@ -1,8 +1,8 @@
 # Contact interval synthesis
 
-## Candidate assembly audit
+## Assembly audit
 
-For [assembly sessions](README.md#candidate-session), accumulate signed tuning and pick work, original changes in storage, frictional heat, damping and radiation independently of perturbation coordinates. Discard rejected trials in full. Keep the original tolerances and never repair energy after the solve. The 4,800-sample acceptance window only groups measurements.
+For [assembly sessions](README.md#assembly-session), accumulate signed tuning and pick work, original changes in storage, frictional heat, damping and radiation independently of perturbation coordinates. Discard rejected trials in full. Keep the original tolerances and never repair energy after the solve. The 4,800-sample acceptance window only groups measurements.
 
 ```mermaid
 flowchart LR

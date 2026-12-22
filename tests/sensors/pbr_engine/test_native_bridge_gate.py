@@ -1,18 +1,19 @@
 """Build gate for the optional SDT bridge.
 
-The bridge links SDT, whose sources live outside this repository. Nothing in the
-normal build compiles it, and no test opened it, so the bridge shipped broken
-and the Python renderer shipped unable to construct at all. This module builds
-the bridge against a stub SDT SDK and then constructs the real renderer from the
-resulting library.
+The bridge links SDT, whose sources live outside this repository. Nothing
+in the normal build compiles it, and no test opened it, so the bridge
+shipped broken and the Python renderer shipped unable to construct at all.
+This module builds the bridge against a stub SDT SDK and then constructs
+the real renderer from the resulting library.
 
 The stub fixes only the ABI the bridge expects, so the gate proves that the
-bridge's own translation units agree with each other and with Python. It cannot
-prove compatibility with any particular SDT revision.
+bridge's own translation units agree with each other and with Python. It
+cannot prove compatibility with any particular SDT revision.
 """
 from __future__ import annotations
 
 import ctypes
+import os
 import re
 import shutil
 import subprocess
@@ -35,7 +36,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 
 ROOT = Path(__file__).resolve().parents[3]
-NATIVE_DIR = ROOT / "sensetwin" / "sensors" / "audio" / "pbr_engine" / "native"
+NATIVE_DIR = ROOT / "sensetwin/sensors/audio/pbr_engine/native"
 STUB_DIR = Path(__file__).resolve().parent / "sdt_stub"
 BUILD_ROOT = ROOT / "build"
 EXPORTS = ("sdt_pbr_run_jobs",)
@@ -62,7 +63,8 @@ def build(target_dir: Path, build_dir: Path, options: list[str],
 def built_library(build_dir: Path, stem: str,
                   suffixes: set[str] = LIBRARY_SUFFIXES) -> Path:
     matches = [
-        path for path in build_dir.rglob(f"*{stem}*") if path.suffix in suffixes
+        path for path in build_dir.rglob(f"*{stem}*")
+        if path.suffix in suffixes
     ]
     assert matches, f"{stem} was not built in {build_dir}"
     return sorted(matches)[0]
@@ -189,8 +191,10 @@ def test_debug_impact_kernel_renders_without_sdt():
     from scripts import build_native
 
     build_dir = BUILD_ROOT / "native-debug"
-    assert build_native.main(["--build-dir", str(build_dir), "--config", "Debug"]) == 0
-    renderer = PBRPhysicalRenderer(fixture_library(), built_library(build_dir, "pbr_principled"))
+    args = ["--build-dir", str(build_dir), "--config", "Debug"]
+    assert build_native.main(args) == 0
+    library = built_library(build_dir, "pbr_principled")
+    renderer = PBRPhysicalRenderer(fixture_library(), library)
     assert renderer.native_batch._run_jobs is renderer.sdt_so.sdt_pbr_run_jobs
     assert build_native.verify(built_library(
         build_dir, "pbr_principled"), EXPORTS) == set(EXPORTS)
@@ -202,22 +206,39 @@ def test_debug_impact_kernel_renders_without_sdt():
             renderer.render_stream_window(obs)
 
 
+def _assert_native_sources(wheel):
+    for source in NATIVE_DIR.iterdir():
+        native = source.suffix in {".cpp", ".h", ".hpp", ".cmake"}
+        if native or source.name == "CMakeLists.txt":
+            assert source.relative_to(ROOT).as_posix() in wheel.namelist()
+
+
 def test_wheel_contains_calibration_and_buildable_native_sources(tmp_path):
     from zipfile import ZipFile
+    from scripts.build_native import library_path
 
     subprocess.run([
         sys.executable, "-m", "pip", "--disable-pip-version-check", "wheel",
-        "--no-index", "--no-build-isolation", "--no-deps", "-w", str(tmp_path), str(ROOT),
+        "--no-index", "--no-build-isolation", "--no-deps",
+        "-w", str(tmp_path), str(ROOT),
     ], check=True)
     with ZipFile(next(tmp_path.glob("*.whl"))) as wheel:
-        for source in NATIVE_DIR.iterdir():
-            if source.suffix in {".cpp", ".h", ".hpp"} or source.name == "CMakeLists.txt":
-                assert source.relative_to(ROOT).as_posix() in wheel.namelist()
+        _assert_native_sources(wheel)
         wheel.extractall(tmp_path)
-    subprocess.run([
+    probe = [
         sys.executable, "-c",
         "from pathlib import Path; "
-        "from sensetwin.sensors.audio.pbr_engine.core.calibration import TABLE_PATH, infer_pbf_viscosity_cst; "
-        "assert TABLE_PATH.is_relative_to(Path.cwd()); "
-        "assert infer_pbf_viscosity_cst(512, 0.01) >= 1",
-    ], cwd=tmp_path, check=True)
+        "from sensetwin.sensors.audio.pbr_engine.core import calibration; "
+        "assert calibration.TABLE_PATH.is_relative_to(Path.cwd()); "
+        "assert calibration.infer_pbf_viscosity_cst(512, 0.01) >= 1",
+    ]
+    path = (os.getenv("PBR_NATIVE_LIB")
+            or os.getenv("SENSETWIN_PBR_SDT_LIBRARY")
+            or library_path(BUILD_ROOT / "native", "pbr_principled"))
+    env = dict(os.environ, PBR_NATIVE_LIB=str(Path(path).resolve()))
+    subprocess.run(probe, cwd=tmp_path, env=env, check=True)
+    missing = tmp_path / "missing_pbr_library"
+    env["PBR_NATIVE_LIB"] = str(missing)
+    failed = subprocess.run(probe, cwd=tmp_path, env=env, capture_output=True)
+    assert failed.returncode != 0
+    assert missing.name.encode() in failed.stderr

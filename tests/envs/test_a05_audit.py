@@ -100,7 +100,7 @@ def test_audit_frame_against_live(monkeypatch, tmp_path):
     task = strict_audio.configure(tuning(), trace.start, verify=True)
     assert strict_audio.start(env, ctx, task)
     blocks = []
-    live = bind_strings(direct, instrument(direct), blocks.append)
+    live = bind_strings(direct, instrument(direct), blocks.append, retain=True)
     for frame in range(2):
         advance_pair(env, ctx, direct, frame)
         strict_audio.publish(env, ctx)

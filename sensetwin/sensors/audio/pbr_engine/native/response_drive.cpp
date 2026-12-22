@@ -19,14 +19,6 @@ void validate(Dimensions d) {
     require(d.samples > 0);
 }
 
-PbrStringsJob air_job(Dimensions d) {
-    PbrStringsJob job{};
-    job.modes = d.modes;
-    job.air = d.cavity;
-    job.poles = d.poles;
-    return job;
-}
-
 struct Run {
     Dimensions d;
     Cursor<const double> in, copy;
@@ -38,7 +30,7 @@ struct Run {
     Run(Reader a, Reader b, Dimensions dims, double *st, const double *p)
         : d(dims), in{p}, copy{p}, storage{st+d.count+3},
           coarse(a, d, 1, in), fine(b, d, 2, copy),
-          air(air_job(d), in, storage), nut(st) {
+          air(d.modes, d.cavity, d.poles, in, storage), nut(st) {
         require(coarse.scale == fine.scale);
         coarse.evaluate(nut);
     }

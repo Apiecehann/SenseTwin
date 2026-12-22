@@ -122,16 +122,6 @@ class Mesh:
         strain = slope[:, 0] + self.stretch(slope)
         return self.preload[self.owner] + self.ea[self.owner] * strain
 
-    def correction(self, old, new):
-        """Exact discrete gradient less terms already in linear K."""
-        mid = (old + new) / 2
-        extra = (self.stretch(old) + self.stretch(new)) / 2
-        stress = mid.copy()
-        stress[:, 0] = extra
-        stress[:, 1:] *= (mid[:, 0] + extra)[:, None]
-        stress *= (self.ea[self.owner] * self.h)[:, None]
-        return self.gradient.T @ stress.ravel()
-
     def stored_j(self, q, v):
         slope = self.slopes(q)
         extra = self.stretch(slope)

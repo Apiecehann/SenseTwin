@@ -2,7 +2,11 @@
 
 Physics compiles physical descriptions into response models and accounts for coupled motion and energy.
 
-## Candidate element contract
+## Propagation
+
+Python supplies sampled motion and evaluates geometry callbacks at requested times. Native jobs compute motion bounds, distance, retarded-time updates and bisection steps. Python controls convergence and bracket checks. The native exterior model fits the load and advances its stored energy and radiation alongside robot motion.
+
+## Connected element contract
 
 The C++ compiler receives declared topology, geometry, material properties and initial conditions. Each connected component uses its own coupled solve. String count never selects an algorithm. The body owns all three bridge coordinates. Map motion to each saddle and return forces through the transpose so each transfer and each store enters the balance once.
 
@@ -18,7 +22,7 @@ flowchart LR
     A --> R[Render transaction]
 ```
 
-For each interval requested by [render](../render/README.md#candidate-session), return candidate motion and physical accounts under the [response contract](assembly_graph.md#equilibrium-and-response). The audit reads original physical quantities and cannot change the motion, work or integration decisions.
+For each interval requested by [render](../render/README.md#assembly-session), return candidate motion and physical accounts under the [response contract](assembly_graph.md#equilibrium-and-response). The audit reads original physical quantities and cannot change the motion, work or integration decisions.
 
 ## Time-domain assemblies
 

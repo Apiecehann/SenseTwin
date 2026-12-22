@@ -1,4 +1,4 @@
-"""Replay v4 declarations independently of the production default."""
+"""Replay v4 declarations with the production policy."""
 
 from hashlib import sha256
 from io import BytesIO
@@ -9,7 +9,7 @@ import pytest
 
 from sensetwin.envs.sim2real_bench.aud05_drive import interpolate
 from sensetwin.envs.sim2real_bench.empirical_a05 import settled
-from sensetwin.sensors.audio.pbr_engine.render.response_recording import (
+from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     Shaft, StringRecorder, _binding, restore,
 )
 from test_string_archive import model
@@ -51,7 +51,7 @@ def test_binding(archive, key):
 
 @pytest.mark.parametrize(("key", "bad"), [
     ("precision", "fp32"), ("algorithm", "trial"), ("backend", "cuda"),
-    ("first_contact", "full"), ("sample_rate", 96_000),
+    ("first_contact", "B"), ("first_contact", "full"), ("sample_rate", 96_000),
 ])
 def test_metadata(archive, key, bad):
     data = {**archive, key: bad}
@@ -60,9 +60,8 @@ def test_metadata(archive, key, bad):
         replay(dict(data, binding=_binding(data)))
 
 
-@pytest.mark.parametrize("policy", ["A", "B"])
 @pytest.mark.parametrize("shared", [True, False])
-def test_a05(policy, shared):
+def test_a05(shared):
     seed = Path(__file__).parents[2] / "envs/fixtures/seed42.npz"
     with np.load(seed, allow_pickle=False) as data:
         m = settled(data["preload_n"].item(), sympathetic=shared)
@@ -73,7 +72,6 @@ def test_a05(policy, shared):
         m.body, m.strings, m.pick, points[0], exterior=m.exterior,
         sources=m.sources, outward_trace=m.outward_trace,
         distances_m=m.distances_m, cavities=m.cavities, graph=m.graph,
-        policy=policy,
     )
     expected = recorder.render(0, nuts, tips)
     calibration = m.reference, m.tension_n_rad
@@ -83,7 +81,8 @@ def test_a05(policy, shared):
         restore(*payload, len(nuts), calibration=("other", 1))
     session, n, t = restore(*payload, len(nuts), calibration=calibration)
     assert session.graph.pick == m.graph.pick
-    assert session._response.policy == int(policy == "B")
+    with pytest.raises(ValueError):
+        session.enable_response("B")
     first = session.render(0, n[:200], t[:200])
     last = session.render(200, n[200:], t[200:])
     pressure = np.vstack((first.pressure_pa, last.pressure_pa))

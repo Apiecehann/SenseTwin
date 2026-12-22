@@ -4,6 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..core.constants import C_AIR
+from ..core.numeric import numeric
 
 _FIXED_POINT_LIMIT = 32
 _BISECTION_LIMIT = 64
@@ -84,12 +85,14 @@ def _check_position_shape(track):
 
 
 def _distances(offset, minimum_distance, reject_zero):
-    squared = np.sum(offset * offset, axis=-1)
-    if reject_zero and np.any(squared <= 0.0):
-        raise ValueError("a microphone must be a finite nonzero distance away")
-    if not np.all(np.isfinite(squared)):
-        raise ValueError("propagation geometry must be finite")
-    return np.maximum(np.sqrt(squared), minimum_distance)
+    if not offset.size:
+        return np.empty(offset.shape[:-1])
+    try:
+        distance = numeric(955, [0.], offset, offset.size // 3)
+    except RuntimeError as exc:
+        raise ValueError("propagation geometry must be finite") from exc
+    return _distances_value(distance.reshape(offset.shape[:-1]),
+                            minimum_distance, reject_zero)
 
 
 def _geometry_callback(source_at, receiver, times, geometry_at,
@@ -121,29 +124,30 @@ def _geometry(source_at, receiver, emission_times, minimum_distance,
     return _distances(source - receiver, minimum_distance, reject_zero)
 
 
+def _iteration(times, retarded, distance, mask, initial):
+    args = np.stack(np.broadcast_arrays(times, retarded, distance, mask))
+    if not args.size:
+        return args
+    params = [C_AIR, _TIME_TOLERANCE_S, initial]
+    return numeric(956, params, args, args.size).reshape(args.shape)
+
+
 def _fixed_point(geometry, times, retarded):
     distance = geometry(retarded)
-    pending = ~_converged(times, retarded, distance)
-    for _ in range(_FIXED_POINT_LIMIT):
+    pending = True
+    for i in range(_FIXED_POINT_LIMIT):
+        updated, pending, _, _ = _iteration(
+            times, retarded, distance, pending, i == 0)
         if not np.any(pending):
             break
-        distance, retarded, pending = _advance_fixed_point(
-            geometry, times, retarded, distance, pending)
+        retarded = updated
+        distance = geometry(retarded)
     return distance, retarded
 
 
-def _advance_fixed_point(geometry, times, retarded, distance, pending):
-    updated = times - distance / C_AIR
-    done = np.abs(updated - retarded) < _TIME_TOLERANCE_S
-    pending = pending & ~done
-    if not np.any(pending):
-        return distance, retarded, pending
-    retarded = np.where(pending, updated, retarded)
-    return geometry(retarded), retarded, pending
-
-
 def _converged(times, retarded, distance):
-    return np.abs(times - retarded - distance / C_AIR) < _TIME_TOLERANCE_S
+    _, _, residual, _ = _iteration(times, retarded, distance, True, True)
+    return residual < _TIME_TOLERANCE_S
 
 
 def _source_speed_bound(source_now, sample_rate, hold=None):
@@ -154,99 +158,44 @@ def _source_speed_bound(source_now, sample_rate, hold=None):
     return ratio
 
 
+def _motion(track, sample_rate):
+    if not track.size:
+        return 1, 0., 0., 0.
+    return numeric(954, [*track.shape[-2:], sample_rate], track, 4)
+
+
 def _maximum_speed(track, sample_rate, hold=None):
-    if track.shape[-2] < 2:
-        return 0.0
-    steps = np.diff(track, axis=-2)
-    distances = np.linalg.norm(steps, axis=-1)
-    if track.ndim < 3:
-        return _planar_maximum_speed(track, distances, sample_rate, hold)
-    holds = _track_step_holds(track)
-    return float(np.max(distances * sample_rate / holds))
-
-
-def _planar_maximum_speed(track, distances, sample_rate, hold):
-    hold = _minimum_hold_steps(track) if hold is None else hold
-    return float(np.max(distances)) * sample_rate / hold
-
-
-def _track_step_holds(track):
-    rows = np.reshape(track, (-1, track.shape[-2], track.shape[-1]))
-    return np.stack([_row_step_holds(row) for row in rows])
-
-
-def _row_step_holds(row):
-    changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
-    holds = np.ones(len(row) - 1)
-    if not len(changed):
-        return holds
-    bounds = np.concatenate(([0], changed, [len(row)]))
-    for index in range(len(changed)):
-        holds[bounds[index + 1] - 1] = _change_hold(bounds, index)
-    return holds
-
-
-def _change_hold(bounds, index):
-    change = bounds[index + 1]
-    left = change - bounds[index]
-    right = bounds[index + 2] - change
-    if left > 1 and right > 1:
-        return min(left, right)
-    return 1
+    minimum, step, speed, _ = _motion(track, sample_rate)
+    if track.ndim >= 3:
+        return speed
+    return step * sample_rate / (minimum if hold is None else hold)
 
 
 def _minimum_hold_steps(track):
-    """Shortest ZOH run, excluding interpolated translation and rotation."""
-    rows = np.reshape(track, (-1, track.shape[-2], track.shape[-1]))
-    minimum = track.shape[-2]
-    for row in rows:
-        minimum = min(minimum, _row_hold_steps(row))
-    return max(minimum, 1)
-
-
-def _row_hold_steps(row):
-    changed = np.flatnonzero(np.any(row[1:] != row[:-1], axis=1)) + 1
-    if not len(changed):
-        return len(row)
-    if _continuous_pose_change(row, changed):
-        return 1
-    bounds = np.concatenate(([0], changed, [len(row)]))
-    return int(np.min(np.diff(bounds)))
-
-
-def _continuous_pose_change(row, changed):
-    """Consecutive motion or quaternion interpolation is not ZOH."""
-    if np.any(np.diff(changed) == 1):
-        return True
-    return row.shape[-1] == 7 and bool(np.any(row[1:, 3:] != row[:-1, 3:]))
+    return int(_motion(track, 1.)[0])
 
 
 def _bracket_bound(source_now, sample_rate, source_travel_bound=None):
     """Bound continuous paths independently of the physical ZOH correction."""
     if source_travel_bound is not None:
-        # Sound speed bounds the entire track, including hidden motion.
         return 1.0, source_travel_bound
-    if source_now.shape[-2] < 2:
-        return 0.0, 0.0
-    steps = np.linalg.norm(np.diff(source_now, axis=-2), axis=-1)
-    # A sampled quaternion chord can be shorter than its arc by at most pi/2.
-    ratio = 2.0 * float(np.max(steps)) * sample_rate / C_AIR
-    travel = 2.0 * float(np.max(np.sum(steps, axis=-1)))
-    return ratio, travel
+    _, step, _, path = _motion(source_now, sample_rate)
+    return 2.0 * step * sample_rate / C_AIR, 2.0 * path
 
 
 def _fallback(geometry, times, ratio, travel, current, distance, retarded,
               pending):
     low, high = _bracket_limits(ratio, travel, current)
     low, high = _bracket(geometry, times, low, high, pending)
+    middle = 0.5 * (low + high)
+    emitted = times - middle / C_AIR
     for _ in range(_BISECTION_LIMIT):
-        middle = 0.5 * (low + high)
-        residual = _residual(geometry, times, middle)
-        low = np.where(pending & (residual <= 0.0), middle, low)
-        high = np.where(pending & (residual > 0.0), middle, high)
-    distance = np.where(pending, 0.5 * (low + high), distance)
-    retarded = np.where(pending, times - distance / C_AIR, retarded)
-    return distance, retarded
+        values = np.stack(np.broadcast_arrays(
+            times, low, high, pending, geometry(emitted)))
+        result = numeric(957, [C_AIR], values, 4*middle.size)
+        low, high, middle, emitted = result.reshape(4, *middle.shape)
+    return np.where(pending, middle, distance), np.where(
+        pending, emitted, retarded)
 
 
 def _bracket_limits(ratio, travel, current):
@@ -272,14 +221,7 @@ def _residual(geometry, times, distance):
 
 def _check_residual(geometry, times, retarded):
     actual = geometry(retarded)
-    residual = np.abs(times - retarded - actual / C_AIR)
-    tolerance = _TIME_TOLERANCE_S + _roundoff_tolerance(times)
+    _, _, residual, tolerance = _iteration(times, retarded, actual, True, True)
     if not np.all(np.isfinite(residual)) or np.any(residual >= tolerance):
         raise RetardedTimeError(
             f"retarded geometry did not converge: {float(np.max(residual))} s")
-
-
-def _roundoff_tolerance(times):
-    """Allow only floating-point evaluation noise, not solver residual."""
-    scale = np.maximum(1.0, np.abs(times))
-    return 32.0 * np.finfo(float).eps * scale

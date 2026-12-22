@@ -29,9 +29,9 @@ flowchart LR
 
 The [A05 configuration](envs/sim2real_bench/aud05.md#instrument-graph) is one use of the [assembly extension](sensors/audio/pbr_engine/physics/README.md#time-domain-assemblies). The [session contract](sensors/audio/pbr_engine/render/README.md#connected-assembly-execution) separates production execution from numerical trials.
 
-### Candidate acoustic execution
+### Acoustic execution
 
-The [native migration](sensors/audio/pbr_engine/README.md#native-migration-contract) takes effect after [A05 qualification](envs/sim2real_bench/aud05_validation.md#replacement-gates).
+The [native migration](sensors/audio/pbr_engine/README.md#native-migration-contract) uses the FP64 step-start policy described in [A05 qualification](envs/sim2real_bench/aud05_validation.md#replacement-gates).
 
 ```mermaid
 flowchart TB

@@ -8,10 +8,11 @@ import math
 from numbers import Integral, Real
 from pathlib import Path
 
-import numpy as np
+from .numeric import numeric
 
 TABLE_PATH = (
-    Path(__file__).resolve().parents[1] / "data" / "sim_calibration_tables.json"
+    Path(__file__).resolve().parents[1] / "data"
+    / "sim_calibration_tables.json"
 )
 TABLE_SHA256 = (
     "56d7439fad20b882ff9174cc36dcfb1ab7c0acb2c0926ce9edb6c5bd106fa63a"
@@ -26,16 +27,18 @@ def _tables():
     return json.loads(raw)
 
 
-def _value(x, *, positive=False, integral=False):
-    if isinstance(x, bool) or not isinstance(
-        x, Integral if integral else Real
-    ):
+def _number(x, expected):
+    if isinstance(x, bool) or not isinstance(x, expected):
         raise ValueError(f"Invalid solver parameter {x!r}")
     try:
-        fx = float(x)
+        return float(x)
     except OverflowError as exc:
         raise ValueError(
             f"Unrepresentable solver parameter {x!r}") from exc
+
+
+def _value(x, *, positive=False, integral=False):
+    fx = _number(x, Integral if integral else Real)
     if not math.isfinite(fx) or fx < 0.0 or (positive and fx == 0.0):
         raise ValueError(f"Invalid solver parameter {x!r}")
     return x
@@ -44,12 +47,9 @@ def _value(x, *, positive=False, integral=False):
 def _surface(table, xkey, ykey, zkey, x, y, *, log_x=False, log_y=False):
     grid = _tables()[table]
     xs, ys = grid[xkey], grid[ykey]
-    if log_x:
-        xs, x = np.log(xs), math.log(float(x))
-    if log_y:
-        ys, y = np.log(ys), math.log(float(y))
-    return float(np.interp(
-        float(x), xs, [np.interp(float(y), ys, row) for row in grid[zkey]]))
+    params = (len(xs), len(ys), float(x), float(y), log_x, log_y)
+    values = [z for row in grid[zkey] for z in row]
+    return float(numeric(1000, params, [*xs, *ys, *values], 1)[0])
 
 
 def _wake_viscosity(wake):
@@ -61,7 +61,8 @@ def _wake_viscosity(wake):
         3.5, 2.65 * math.log10(w) * (1.0 + 0.85 * ((w - 1.0) ** 0.35)))
 
 
-def infer_pbf_viscosity_cst(particle_count: int, xsph_viscosity: float) -> float:
+def infer_pbf_viscosity_cst(particle_count: int,
+                            xsph_viscosity: float) -> float:
     return _wake_viscosity(_surface(
         "warp_pbf", "particle_counts", "xsph_grid", "lambda_hat_grid",
         _value(particle_count, positive=True, integral=True),
@@ -79,7 +80,8 @@ def infer_mpm_viscosity_cst(voxel_size_m: float, mpm_viscosity_pa_s: float, *,
         0 if legacy_post_init_noop else viscosity))
 
 
-def infer_vbd_excitation_scale(youngs_pa: float, vbd_iterations: int) -> float:
+def infer_vbd_excitation_scale(youngs_pa: float,
+                               vbd_iterations: int) -> float:
     return _surface(
         "newton_vbd_soft", "E_grid_pa", "vbd_iterations_grid",
         "rms_speed_compensation_vs_96_grid",
@@ -104,38 +106,57 @@ def infer_coarse_dem_rate_scale(sim_grain_radius_m: float,
     return scale
 
 
-def fluid_viscosity_from_metadata(*sources):
-    """Prefer dimensional measurements; interpolate complete control pairs."""
-    sources = [src for src in sources if isinstance(src, dict)]
-    for src in sources:
-        nu = src.get("kinematic_viscosity_m2_s")
-        if not isinstance(nu, bool) and isinstance(nu, Real) and nu > 0:
-            cst = float(_value(nu, positive=True)) * 1e6
-            if not math.isfinite(cst) or cst <= 0.0:
-                raise ValueError(
-                    f"Unrepresentable viscosity {nu!r} m^2/s")
-            return cst
-        vcst = src.get("viscosity_cst")
-        if not isinstance(vcst, bool) and isinstance(vcst, Real) and vcst > 0:
-            cst = float(_value(vcst, positive=True))
-            if not math.isfinite(cst) or cst <= 0.0:
-                raise ValueError(
-                    f"Unrepresentable viscosity {vcst!r} cSt")
-            return cst
-    for src in sources:
-        if "voxel_size_m" in src and "mpm_viscosity_pa_s" in src:
-            return infer_mpm_viscosity_cst(
-                src["voxel_size_m"], src["mpm_viscosity_pa_s"],
-                legacy_post_init_noop=src.get(
-                    "legacy_post_init_noop", False))
-        if "particle_count" in src and "xsph_viscosity" in src:
-            return infer_pbf_viscosity_cst(
-                src["particle_count"], src["xsph_viscosity"])
+def _measurement(src):
+    for key, factor, unit in (
+        ("kinematic_viscosity_m2_s", 1e6, "m^2/s"),
+        ("viscosity_cst", 1., "cSt"),
+    ):
+        value = src.get(key)
+        if _positive_real(value):
+            return _convert_viscosity(value, factor, unit)
     return None
 
 
+def _positive_real(value):
+    return (not isinstance(value, bool) and isinstance(value, Real)
+            and value > 0)
+
+
+def _convert_viscosity(value, factor, unit):
+    cst = float(_value(value, positive=True)) * factor
+    if not math.isfinite(cst) or cst <= 0.0:
+        raise ValueError(f"Unrepresentable viscosity {value!r} {unit}")
+    return cst
+
+
+def _control_pair(src):
+    if "voxel_size_m" in src and "mpm_viscosity_pa_s" in src:
+        return infer_mpm_viscosity_cst(
+            src["voxel_size_m"], src["mpm_viscosity_pa_s"],
+            legacy_post_init_noop=src.get("legacy_post_init_noop", False))
+    if "particle_count" in src and "xsph_viscosity" in src:
+        return infer_pbf_viscosity_cst(
+            src["particle_count"], src["xsph_viscosity"])
+    return None
+
+
+def _first_value(sources, resolve):
+    for src in sources:
+        value = resolve(src)
+        if value is not None:
+            return value
+    return None
+
+
+def fluid_viscosity_from_metadata(*sources):
+    """Prefer dimensional measurements over complete solver control pairs."""
+    records = [src for src in sources if isinstance(src, dict)]
+    return _first_value(records, _measurement) or _first_value(
+        records, _control_pair)
+
+
 class SDTFluidControls:
-    """Native source amplitudes for the phase-free bubble and shear streams."""
+    """Native amplitudes for phase-free bubble and shear streams."""
 
     shear_source = .175
     bubble_source = .580

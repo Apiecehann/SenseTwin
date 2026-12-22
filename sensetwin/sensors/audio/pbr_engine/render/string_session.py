@@ -15,7 +15,6 @@ from ..physics.mechanical_audit import MechanicalAudit
 from ..physics.string_bridge import Bridge, Interval, Load
 from ..physics.string_mesh import array, require
 from .exterior_field import ExteriorField
-from . import native_string
 
 
 @dataclass(frozen=True)
@@ -69,8 +68,6 @@ class _State:
     terminal: np.ndarray | None = None
     filters: np.ndarray | None = None
     sample: int = 0
-    legacy_factor: bool = False
-    legacy_group: bool = False
 
     @cached_property
     def field(self):
@@ -95,11 +92,13 @@ class _State:
         return bridge
 
     def _publish(self, bridge):
-        if len(bridge.loads) == 2:
-            native_string._commit(bridge, self.terminal)
-            return
-        outside = bridge.loads[-1].state
-        parts = bridge.q, bridge.v, bridge.tip, outside._x, outside._v
+        *inside, load = bridge.loads
+        outside = load.state
+        parts = [bridge.q, bridge.v, bridge.tip]
+        if inside:
+            cavity = inside[0].state._x
+            parts.extend((cavity.real, cavity.imag))
+        parts.extend((outside._x, outside._v))
         offset = 0
         for a in parts:
             a[:] = self.terminal[offset:offset+a.size].reshape(a.shape)
@@ -121,31 +120,6 @@ class _State:
         require(np.isfinite(values).all(), "nonfinite energy")
         return Balance(energy, cavity, stored, exported)
 
-    def step(self, nut, tip):
-        interval = self.bridge.advance(1 / SR, nut, tip)
-        trace = self.bridge.loads[-1].trace
-        speed = trace @ interval.body_velocity
-        pressure = self.field.advance(speed)
-        self.sample += 1
-        return pressure, interval
-
-    def run(self, nuts, tips):
-        opening = self.balance()
-        start = self.sample
-        result = native_string.run(self, nuts, tips)
-        if result is None:
-            result = self._reference(nuts, tips)
-        pressure, steps = result
-        return StringBlock(start, pressure, steps, opening,
-                           self.balance(), self.bridge.tension_n)
-
-    def _reference(self, nuts, tips):
-        results = [self.step(nut, tip)
-                   for nut, tip in zip(nuts, tips, strict=True)]
-        pressure, steps = zip(*results)
-        require(np.isfinite(pressure).all(), "nonfinite receiver field")
-        return np.stack(pressure), steps
-
 
 def _mechanical(body, strings, pick, tip):
     modes = np.size(body.omega)
@@ -155,8 +129,10 @@ def _mechanical(body, strings, pick, tip):
     for wire in strings:
         wire.check(modes)
     require(0 <= pick.string < len(strings), "unknown string")
-    require(1 <= pick.node < strings[pick.string].spans, "invalid node")
-    return array(tip, (3,))
+    pick.check(strings[pick.string].spans - 1)
+    tip = array(tip, (3,))
+    require(not pick.compression(tip), "initial pick overlap")
+    return tip
 
 
 def _exterior(data, paths, sources):
@@ -202,21 +178,35 @@ class StringSession:
         self.graph = None
         self._state = initial
         self._response = None
+        self._locked = False
 
-    def enable_response(self, policy="B", diagnostics=False):
-        """Select the response solver at sample zero."""
+    def lock_response(self):
+        """Bind recording and replay to production at sample zero."""
+        self.enable_response()
+        self._locked = True
+        return self
+
+    def enable_response(self, policy="A", diagnostics=False):
+        """Override the default strategy for experiments at sample zero."""
         from .response_session import Response
 
         require(self.position == 0, "response requires sample zero")
+        if self._locked:
+            require(policy == "A", "archive requires strategy A")
         self._response = Response(self._state, policy, diagnostics)
         return self
 
+    def _check_version(self):
+        require(hasattr(self, "_locked"), "unsupported string checkpoint")
+
     @property
     def position(self):
+        self._check_version()
         return self._state.sample
 
     def checkpoint(self):
         """An independent resumable session including pending arrivals."""
+        self._check_version()
         return deepcopy(self)
 
     def replay(self, start_sample, takeup_m, tips_m):
@@ -231,10 +221,6 @@ class StringSession:
         strings = len(self._state.inputs[1])
         nuts = array(takeup_m, (count, strings))
         tips = array(tips_m, (count, 3))
-        if self._response is not None:
-            return self._response.render(self._state, nuts, tips)
-        trial = deepcopy(self._state)
-        with np.errstate(over="raise", invalid="raise", divide="raise"):
-            block = trial.run(nuts, tips)
-        self._state = trial
-        return block
+        if self._response is None:
+            self.enable_response()
+        return self._response.render(self._state, nuts, tips)

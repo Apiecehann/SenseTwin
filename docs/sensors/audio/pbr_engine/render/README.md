@@ -2,11 +2,11 @@
 
 Render advances timed acoustic inputs and publishes pressure, state and audit evidence together.
 
-## Candidate session
+## Assembly session
 
 Render submits prepared jobs to the [shared core binding](../core/README.md#shared-native-binding). Existing renderer imports expose the same descriptors and numerical submission interface.
 
-Under the [native migration contract](../README.md#native-migration-contract), Python accepts consecutive physical endpoints with absolute timing, coordinate convention, stable element identities and reproducible initial scene and calibration. Reject gaps, overlaps and invalid bindings. Recording alone stores these inputs without loading the acoustic library or compiling a graph. Online rendering consumes only data through the observation deadline. Offline rendering reads the same sequence without advancing the robot clock.
+Under the [native migration contract](../README.md#native-migration-contract), Python accepts consecutive physical endpoints with absolute timing, coordinate convention, stable element identities and reproducible initial scene and calibration. Reject gaps, overlaps and invalid bindings. Only a raw observation capture can bypass the native library. The [string recorder](strings.md#coupled-block-execution) prepares strategy A at construction and retains each accepted drive block for replay. Online rendering consumes only data through the observation deadline. Offline rendering reads the same sequence without advancing the robot clock.
 
 ```mermaid
 flowchart LR
@@ -21,11 +21,13 @@ flowchart LR
     C -->|Optional| R[Result archive]
 ```
 
-Both modes use the same compiled model and [sample policy](strings.md#candidate-sample-policy). A successful call delivers the requested sample count synchronously. Publish only after every internal batch and device operation completes. On failure report the category, absolute sample and affected element where applicable. Restore the call entry state including mechanics, air, contact, receiver history, delay lines, clock, cumulative accounts, recorder position and pending output. Snapshots at any committed endpoint preserve continuation independently of external block size.
+Both modes use the same compiled model and [sample policy](strings.md#production-sample-policy). A successful call delivers the requested sample count synchronously. Publish only after every internal batch and device operation completes. On failure report the category, absolute sample and affected element where applicable. Restore the call entry state including mechanics, air, contact, receiver history, delay lines, clock, cumulative accounts, recorder position and pending output. Snapshots at any committed endpoint preserve continuation independently of external block size.
+
+Native window jobs filter modal banks and mix receiver pressure. For robot motion, render supplies the ordered drive and pending receiver arrivals. The [physics model](../physics/README.md#propagation) advances the shared body and air state. Render carries delayed pressure into the next window and publishes per-interval evidence.
 
 ## Connected assembly execution
 
-The string session receives [compiled assembly data](../physics/README.md#time-domain-assemblies) and measured boundary trajectories. The session owns [block advancement and replay](strings.md#connected-solve-and-precision-trials). Advance all strings on the shared body in one coupled step. `string_records.py` preserves their identities for replay. The [numerical trials](string_trials.md) run separately from production. Return completed pressure blocks, work and replay evidence to the [Bench recorder](../../../../envs/sim2real_bench/README.md#a05-ukulele-tuning).
+The string session receives [compiled assembly data](../physics/README.md#time-domain-assemblies) and measured boundary trajectories. The session owns [block advancement and replay](strings.md#coupled-block-execution). Advance all strings on the shared body in one coupled step. The recorder preserves their identities for replay. The [numerical trials](string_trials.md) run separately from production. Return completed pressure blocks, work and replay evidence to the [Bench recorder](../../../../envs/sim2real_bench/README.md#a05-ukulele-tuning).
 
 ```mermaid
 flowchart LR
@@ -117,7 +119,7 @@ The caller assigns each physical supply and radiator to one solve for the entire
 
 Advance every owner through quiet intervals to release stored motion and pending arrivals. The common processing delay is 64 samples in addition to physical flight. Replay starts from a private checkpoint. This detached reference copies state and retains ownership history for the session. It assumes fixed geometry and independent systems with no mechanical feedback between owners.
 
-[String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field. The render module owns block preparation and publication for both the Python solver and the native string job.
+[String sessions](strings.md) couple flexible picks, strings and a vibrating body to the acoustic field. The render module owns block preparation and publication for the native response job.
 
 The standalone [robot vibration solve](../physics/robot.md) supplies signed surface velocities for exterior field evaluation. The observation slot remains silent and has no automatic dispatch.
 
@@ -414,7 +416,7 @@ The stream core advances each supplied bank through silent samples as well as ac
 | `session.py`, `pcm.py`, `metrics.py` | Bounded render-session lifecycle, consecutive absolute windows, fixed modal-state continuity/checksum, ordered atomic PCM16 publication, and incremental audio/activity/energy metrics. Output is trimmed to the apply manifest's declared sample count. |
 | `statistical_friction_*.py` | Pair ledgers, measured activity, bounded material plans, texture generation, source radiation, pending arrivals and listener diagnostics. |
 | Listener evaluation | Per-channel worker preparation of fixed gains for static microphones and per-sample gain tracks for moving microphones, including component-cache reuse; the generic native ABI receives materialized read-only inputs. |
-| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, the pure Python modal fallback, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
+| `rigid/`, `slide/`, `joint/`, `fluid/` | One mechanism per subpackage: mixin, stages and family helpers. Rigid contact inputs, slide fields, finalization, pulse preparation, reusable plans, local listener readout, prepared native bank output and listener-independent direct fragments remain separate responsibilities within the domain. |
 | `soft.py`, `soft_fixture.py`, `soft_fragment.py` | Deformation, fracture, direct fragment emission and shared fixture motion. |
 | `soft_energy.py`, `soft_modal.py` | Independent observation and energy integration of soft sources. |
 | `granular.py` | Granular-bed mechanisms. |

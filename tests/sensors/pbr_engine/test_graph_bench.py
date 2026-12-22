@@ -16,6 +16,17 @@ def bench():
     return trials, trials.g.load(path)
 
 
+def gradient(mesh, position):
+    """Derivative of strain energy at a single instantaneous position."""
+    slope = mesh.slopes(position)
+    extra = np.sum(slope[:, 1:]**2, axis=1) / 2
+    stress = slope.copy()
+    stress[:, 0] = extra
+    stress[:, 1:] *= (slope[:, 0] + extra)[:, None]
+    stress *= (mesh.ea[mesh.owner] * mesh.h)[:, None]
+    return mesh.k @ position + mesh.gradient.T @ stress.ravel()
+
+
 def nodal(mesh, q, v, steps):
     n = mesh.ndof
     damping = mesh.resistance + np.diag(mesh.drag)
@@ -23,8 +34,7 @@ def nodal(mesh, q, v, steps):
     def rhs(t, state):
         full = np.concatenate([state[:n], q[n:]])
         speed = state[n:-1]
-        slope = mesh.slopes(full)
-        restoring = mesh.k @ full + mesh.correction(slope, slope)
+        restoring = gradient(mesh, full)
         viscous = damping @ speed
         accel = -(restoring[:n] + viscous) / mesh.mass
         return np.r_[speed, accel, speed @ viscous]
@@ -79,7 +89,6 @@ def test_three_axis_reaction(bench):
     for x, speed, f in zip(nodes, velocity, force, strict=True):
         pos = np.r_[wire.bridge @ x[:m], x[m:], 0]
         rate = np.r_[wire.bridge @ speed[:m], speed[m:]]
-        slope = local.slopes(pos)
-        grad = local.k @ pos + local.correction(slope, slope)
+        grad = gradient(local, pos)
         reaction = -grad[:3] - local.resistance[:3] @ rate
         np.testing.assert_allclose(f[0], reaction, atol=1e-12)

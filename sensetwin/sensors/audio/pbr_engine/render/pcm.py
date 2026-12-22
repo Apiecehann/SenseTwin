@@ -8,6 +8,26 @@ import wave
 
 import numpy as np
 
+from ..core.numeric import numeric
+
+
+def record_delivery(target, values):
+    """Merge native overload statistics into one delivery ledger."""
+    if values is None or not values.size:
+        return
+    peak, count, energy, overload = numeric(988, (), values, 4)
+    target.pre_clip_peak = max(target.pre_clip_peak, float(peak))
+    target.clipped_samples += int(count)
+    target.sample_energy += float(energy)
+    target.clipped_energy += float(overload)
+
+
+def _quantize(values):
+    bits = values.itemsize * 8 if values.dtype.kind == "f" else 64
+    raw = numeric(991, (bits,), values.T, values.size + 1)
+    pcm = raw[:-1].astype("<i2").reshape(values.T.shape)
+    return pcm, float(raw[-1])
+
 
 class OrderedPCMWriter:
     """Write consecutive windows to a sibling temporary wave file."""
@@ -44,30 +64,13 @@ class OrderedPCMWriter:
         if start_sample != self.sample_count:
             raise ValueError("PCM windows must be consecutive and ordered")
         values = _window_values(audio, self.channels)
-        self._record_delivery(values)
-        clipped = np.clip(values.T, -1.0, 1.0)
-        pcm = np.rint(clipped * 32767.0).astype("<i2")
+        record_delivery(self, values)
+        pcm, peak = _quantize(values)
         self._wave.writeframes(pcm.tobytes())
         self.sample_count += pcm.shape[0]
-        self._record_peak(pcm)
+        self.peak = max(self.peak, peak)
         if self.on_pcm is not None:
             self.on_pcm(pcm)
-
-    def _record_peak(self, pcm):
-        if pcm.size:
-            self.peak = max(self.peak, float(np.max(np.abs(
-                pcm.astype(np.float32)))) / 32768.0)
-
-    def _record_delivery(self, values) -> None:
-        if not values.size:
-            return
-        self.pre_clip_peak = max(
-            self.pre_clip_peak, float(np.max(np.abs(values))))
-        over = np.abs(values) > 1.0
-        self.clipped_samples += int(np.count_nonzero(over))
-        energy = values.astype(np.float64) ** 2
-        self.sample_energy += float(np.sum(energy))
-        self.clipped_energy += float(np.sum(energy[over]))
 
     def delivery_statistics(self) -> dict:
         """Return pre-clip and final-delivery overload scalars."""

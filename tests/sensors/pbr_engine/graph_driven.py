@@ -8,7 +8,7 @@ DT = 1 / SR
 
 
 def parameters(b, u):
-    ports = b._ports(DT)
+    ports = [(np.asarray(a.trace), *a.state.reaction(DT)) for a in b.loads]
     z = np.zeros((b.mesh.modes, b.mesh.modes))
     for trace, _, impedance in ports:
         z += trace.T @ impedance @ trace

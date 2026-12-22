@@ -11,7 +11,7 @@ from ..physics.graph.instrument import (
 from ..physics.string_mesh import String, require
 from ..physics.string_pick import Pick
 
-ALGORITHM = "discrete-gradient-scaled-cholesky-v1"
+ALGORITHM = "compiled-port-response-v1"
 PRECISION = "strict-fp64"
 
 
@@ -54,8 +54,6 @@ def _field(data, prefix, field):
 
 
 def _record(data, prefix, cls):
-    if cls is String:
-        data.setdefault(prefix + "relaxation_s", np.array(0.0))
     return cls(**{f.name: _field(data, prefix, f) for f in fields(cls)})
 
 
@@ -65,25 +63,27 @@ def _records(data, prefix, cls):
 
 
 def put_wires(data, strings, pick, graph):
+    data.update(algorithm=ALGORITHM, precision=PRECISION, backend="cpu",
+                declaration="compiled" if graph is None else "graph")
     if graph is None:
         _put(data, "pick.", pick)
         _group(data, "string.", strings)
         return
-    data.update(version=3, algorithm=ALGORITHM, precision=PRECISION)
     _put(data, "pick.", graph.pick)
     _group(data, "string.", graph.strings)
     _group(data, "bridge.", graph.ports)
     _group(data, "saddle.", graph.saddles)
 
 
-def wires(data, version, body, loads):
-    if version < 3:
-        data.setdefault("pick.progressive_m", np.array(0.0))
-        data.setdefault("pick.damping_s_m", np.array(0.0))
-        strings = _records(data, "string.", String)
-        return strings, _record(data, "pick.", Pick), None
+def wires(data, body, loads):
     require(_scalar(data, "algorithm") == ALGORITHM, "unknown solver")
     require(_scalar(data, "precision") == PRECISION, "unknown precision")
+    require(_scalar(data, "backend") == "cpu", "unknown backend")
+    kind = _scalar(data, "declaration")
+    if kind == "compiled":
+        strings = _records(data, "string.", String)
+        return strings, _record(data, "pick.", Pick), None
+    require(kind == "graph", "unknown declaration")
     graph = InstrumentGraph(
         body, tuple(_records(data, "string.", StringElement)),
         tuple(_records(data, "bridge.", BridgePort)),

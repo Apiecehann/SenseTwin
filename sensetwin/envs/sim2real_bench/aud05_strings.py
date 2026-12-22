@@ -71,7 +71,7 @@ class Instrument:
         wire.check(np.size(self.body.omega))
         return wire
 
-    def recorder(self, tip, retain=True):
+    def recorder(self, tip, retain=False):
         engine = StringRecorder if retain else StringSession
         return engine(
             self.body,
@@ -95,7 +95,7 @@ def endpoint(ctx, frame):
 class Drive:
     """Only the selected shaft winds. All strings load the bridge."""
 
-    def __init__(self, ctx, data, retain=True):
+    def __init__(self, ctx, data, retain=False):
         require(isinstance(data, Instrument), MISSING)
         wire = data.driven()
         self.calibration = data
@@ -133,6 +133,7 @@ class Drive:
         require(self.recorder.position == samples, "incomplete string episode")
 
     def finish(self, expected_samples):
+        require(self.angles is not None, "recording disabled")
         model = self.calibration
         shaft = Shaft(model.reference, model.tension_n_rad,
                       np.asarray(self.angles, dtype=float), self.stride)
@@ -145,7 +146,7 @@ class FrameDrive(Drive):
     steps = 8
     interval = SR // 240
 
-    def __init__(self, ctx, data, retain=True):
+    def __init__(self, ctx, data, retain=False):
         super().__init__(ctx, data, retain)
         pose = ctx.scene["plectrum"].data.root_link_pose_w.torch
         shaft = ctx.scene["ukulele"].data.joint_pos.torch
@@ -177,16 +178,16 @@ class FrameDrive(Drive):
         self.used = 0
 
 
-def bind_frame(ctx, calibration, publish, *, retain=True):
+def bind_frame(ctx, calibration, publish, *, retain=False):
     return _bind(ctx, calibration, publish, FrameDrive, retain)
 
 
-def bind_strings(ctx, calibration, publish):
+def bind_strings(ctx, calibration, publish, *, retain=False):
     """Bind once to the settled A05 context before the first command."""
-    return _bind(ctx, calibration, publish, Drive)
+    return _bind(ctx, calibration, publish, Drive, retain)
 
 
-def _bind(ctx, calibration, publish, factory, retain=True):
+def _bind(ctx, calibration, publish, factory, retain=False):
     require(ctx.time_s == 0, "bind A05 before stepping")
     require("string_audio" not in vars(ctx), "duplicate A05 binding")
     require(callable(publish), "supply an A05 block consumer")
@@ -212,7 +213,7 @@ def configure_strings(task, calibration, publish, archive):
     require(callable(archive), "supply an A05 evidence consumer")
 
     def start(ctx):
-        bind_strings(ctx, calibration(ctx), publish)
+        bind_strings(ctx, calibration(ctx), publish, retain=True)
 
     def factory(ctx):
         controller = task.controller_factory(ctx)

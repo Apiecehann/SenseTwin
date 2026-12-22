@@ -2,7 +2,7 @@
 
 ## Native migration contract
 
-The baseline at 2814d28a remains the production reference until [qualification](../../../envs/sim2real_bench/aud05_validation.md#replacement-gates). Descriptions below of ABI v2, Python calculations and automatic numerical substitution describe that baseline. The candidate must satisfy the following contract before replacement.
+The [string session](render/strings.md#production-sample-policy) uses FP64 strategy A. The [paired trial](render/string_trials.md#paired-results) identifies the measured build and the frozen baseline by library digest. Rebuild the native library with the matching bindings. A missing or incompatible native job fails before publication. Historical solvers and Python numerical backends are unavailable.
 
 ```mermaid
 flowchart LR
@@ -17,9 +17,9 @@ flowchart LR
     S --> I
 ```
 
-The candidate retains the single batch entry and fixed oneTBB scheduling. See [installation](../../../installation.md#native-acoustic-libraries) for Eigen, Windows x64 OpenBLAS and runtime distribution. Use strict FP64 and deterministic reductions. Preflight library compatibility, resource bounds, buffer ownership and staging capacity before execution. Missing libraries, incompatible ABI and unsupported sizes fail explicitly. Only recording raw observations can bypass acoustic preparation entirely.
+The engine retains the single batch entry and fixed oneTBB scheduling. See [installation](../../../installation.md#native-acoustic-libraries) for Eigen, Windows x64 OpenBLAS and runtime distribution. Use strict FP64 and deterministic reductions. Preflight library compatibility, resource bounds, buffer ownership and staging capacity before execution. Missing libraries, incompatible ABI and unsupported sizes fail explicitly. Staged output limits alone do not bound all temporary allocations inside numerical jobs. Only recording raw observations can bypass acoustic preparation entirely.
 
-The migration target is native CPU numerical work, including preparation on either side of device transfers. Verify coverage per operation. The candidate adds numerical jobs for calibration, graph reduction, host geometry and contraction, filtering and string response. Passing those tests does not establish full engine coverage. Python retains declarations, validation of records, resource lifetime, archive I/O, device scheduling and publication. Warp retains existing device operations and synchronization contracts. Simulation capture, robot control, downstream pitch estimation and offline experiment statistics stay outside this migration.
+The migration targets C++ for CPU numerical work, including preparation on either side of device transfers. Python still selects exterior poles, checks fit errors and coordinates retarded-time convergence. Native jobs cover calibration, graph reduction, host geometry and contraction, impact packet preparation, propagation, modal filtering, listener mixing, PCM conversion and string response. Python retains declarations, validation of records, resource lifetime, archive I/O, device scheduling and publication. Warp retains existing device operations and synchronization contracts. Simulation capture, robot control, downstream pitch estimation and offline experiment statistics stay outside this migration.
 
 The engine turns timed physical observations, geometry and material priors into 48 kHz listener pressure and source-specific energy reports.
 
@@ -30,13 +30,13 @@ Use these existing test families under `tests/sensors/pbr_engine` as starting po
 | Owner and numerical scope | Representative tests | Required comparison |
 | --- | --- | --- |
 | Native batch, model preparation and snapshots | `test_native_abi`, `test_native_batch`, `test_native_zero_length_alias` | Old library rejection, alias checks, staged memory limits and failure in a later batch |
-| Physics graph, strings, static calibration and constraints | `test_graph_compile`, `test_boundary_constraint_modes`, `test_instrument_graph`, `test_string_energy` | Full nullspace rank, repeated eigenspaces, moving equilibrium, zero modes, nonzero starts, disconnected ports and detuning |
+| Physics graph, strings, static calibration and constraints | `test_graph_compile`, `test_boundary_constraint_modes`, `test_instrument_graph`, `test_response_tuning` | Full nullspace rank, repeated eigenspaces, moving equilibrium, zero modes, nonzero starts, disconnected ports and detuning |
 | Material, evidence and common calculations | `test_principled_knobs`, `test_evidence_and_materials`, `test_usd_reading`, `test_contact_record` | Geometry, calibration, coordinate conventions and signed work |
 | Cavity, exterior, loaded contact, body, modal and impact physics | `test_cavity_modes`, `test_exterior`, `test_loaded_state_derivatives`, `test_free_disk`, `test_physical_impact_plans` | Generalized modes, boundary elements, matrix functions, special functions and nonnegative fits against original cases |
 | Extraction, group, slide, friction, fluid, particles and deformation | `test_extraction_power_causality`, `test_group_render`, `test_slide_physics`, `test_friction_budget`, `test_fluid_energy`, `test_granular`, `test_soft` | Causal filtering, interpolation, event order and available energy |
-| Propagation, point loads, rooms, receivers and publication | `test_point_flight`, `test_room_paths`, `test_listener_projection`, `test_publication`, `test_system_audit` | Delays, pressure, filter tails and independent balances |
+| Propagation, point loads, rooms, receivers and publication | `test_propagation_window`, `test_point_flight`, `test_room_paths`, `test_listener_projection`, `test_publication`, `test_system_audit` | Delays, pressure, filter tails and independent balances |
 | Warp preparation and transfer | `test_forced_device`, `test_posed_pose_warp`, `test_radiation_device_budget`, `test_lugre_lifetime` | Existing device tolerances, stream dependencies, memory budgets and failed transfers |
-| Render continuity and archives | `test_native_strings`, `test_string_session`, `test_string_archive` | Single and multiple strings, limits, same-backend sample identity, new round trips and old format rejection |
+| Render continuity and archives | `test_response_session`, `test_response_recording` | Single and multiple strings, limits, same-backend sample identity, new round trips and old format rejection |
 
 ```mermaid
 flowchart LR
@@ -326,7 +326,7 @@ flowchart LR
     V -->|Invalid| X[Keep last checkpoint]
 ```
 
-The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, modal-energy/summary/checkpoint work and coupled string trajectories. ABI v2 retains single-string job 14 and adds multi-string job 20 under the same batch entry point. See [selection and fallback](render/strings.md#coupled-block-execution). Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
+The implemented production surface exposes one generic synchronous C ABI, `sdt_pbr_run_jobs(const PbrJob*, int, const PbrBatchOptions*, int32_t*)`; the 13 legacy exports are removed from both production `pbr_principled` and `pbr_sdt`. Instrumented and test-only entry points remain separately named and are not production exports. Job kinds cover impact, continuous/forced banks, moving retarded distance, direct listener readout, fluid and friction voices, modal-energy/summary/checkpoint work and coupled string trajectories. Single and coupled string trajectories use the same [native session contract](render/strings.md#coupled-block-execution). Public Python renderer signatures, returned audio/metadata and listener `ContextVar` semantics do not change.
 
 C++ is the sole native dispatcher. Within each channel, Python keeps its existing orchestration and validation but serially materializes every gain or source value that depends on the active listener `ContextVar`, registered listener sources or a `ComponentRadiationCache` before native submission. Python thread pools are confined to compile-only preparation and the bounded automatic pairwise channel dispatcher: preparation returns source-index-ordered results, while rendering runs at most two channels with copied `ContextVar` environments and channel-local caches. Submitted job inputs are read-only for the synchronous call, and oneTBB tasks never enter Python or mutate Python context.
 
@@ -425,4 +425,4 @@ flowchart LR
 
 Receive ordered physical inputs and receiver geometry from audio. Preserve source energy ownership across receiver counts, retain travel time and distinguish incoming directions until microphone weighting. Deliver finite, unclipped Pa with timing and response provenance to the [measurement boundary](../README.md#target-measurement-and-observation). Keep empirical delivery gain and PCM clipping outside physical synthesis.
 
-The [string session](render/strings.md#coupled-block-execution) has a Python reference and a restricted native path. The native job accepts resolved bridge maps for a complete trajectory through the existing transactional job boundary. Preserve energy checks, pending radiation and resumable state. Use oneTBB for independent complex native work under the [session isolation policy](../../../architecture.md#target-acoustic-execution). RTX support is limited to the two reserved interfaces in the diagram. Neither requires a live RTX backend.
+The [string session](render/strings.md#coupled-block-execution) requires the FP64 native response solver. The native job accepts resolved bridge maps for a complete trajectory through the existing transactional job boundary. Preserve energy checks, pending radiation and resumable state. Use oneTBB for independent complex native work under the [session isolation policy](../../../architecture.md#target-acoustic-execution). RTX support is limited to the two reserved interfaces in the diagram. Neither requires a live RTX backend.

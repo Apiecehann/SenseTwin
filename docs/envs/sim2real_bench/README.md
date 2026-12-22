@@ -1,8 +1,8 @@
 # Sim2Real Bench
 
-## A05 candidate boundary
+## A05 acoustic boundary
 
-Bench supplies [timed instrument observations](../../sensors/audio/pbr_engine/render/README.md#candidate-session) and the initial scene. It accepts committed pressure at the current observation deadline for tasks that consume live microphone input. A05 mechanical control and nominal pitch scoring can proceed with [drive recording alone](aud05.md#drive-selection).
+Bench supplies [timed instrument observations](../../sensors/audio/pbr_engine/render/README.md#assembly-session) and the initial scene. It accepts committed pressure at the current observation deadline for tasks that consume live microphone input. A05 mechanical control and nominal pitch scoring can proceed with [drive recording alone](aud05.md#drive-selection).
 
 ```mermaid
 flowchart LR

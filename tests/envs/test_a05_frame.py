@@ -70,7 +70,7 @@ def test_frame_equivalence(device):
     env, ctx = setup_frame(device)
     direct = scene(device)
     blocks = []
-    live = bind_strings(direct, model(0), blocks.append)
+    live = bind_strings(direct, model(0), blocks.append, retain=True)
     recorder = ctx.string_audio.recorder
     recorder.render = Mock(wraps=recorder.render)
     for frame in range(2):

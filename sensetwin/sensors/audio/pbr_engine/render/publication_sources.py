@@ -61,11 +61,12 @@ class Chain:
         self.field = field
 
     def render(self, start, count, frames):
-        steps = tuple(self.robot.advance(1 / SR, *frame) for frame in frames)
-        pressure = [self.field.advance(x.surface_m_s) for x in steps]
+        steps = self.robot._window(1 / SR, frames)
+        pressure = self.field._window(
+            np.stack([x.surface_m_s for x in steps]))
         keys = {k for step in steps for k in step.pairs_j}
         keys.add(("robot", self.robot.model.serial))
-        return np.stack(pressure), steps, keys
+        return pressure, steps, keys
 
 
 class Particles:

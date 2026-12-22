@@ -8,6 +8,9 @@ import sys
 
 import numpy as np
 
+from ..core.numeric import numeric
+from .pcm import record_delivery
+
 from .statistical_friction_energy import describe_statistics
 
 
@@ -84,25 +87,14 @@ class MetricsReducer:
             self.add_activity(1, int(not self._previous_active), values)
         self._previous_active = active_friction
         self._record_energy(energy or {})
-        self._record_delivery(delivery)
-
-    def _record_delivery(self, values) -> None:
-        if values is None or not values.size:
-            return
-        self.pre_clip_peak = max(
-            self.pre_clip_peak, float(np.max(np.abs(values))))
-        over = np.abs(values) > 1.0
-        self.clipped_samples += int(np.count_nonzero(over))
-        energy = values.astype(np.float64) ** 2
-        self.sample_energy += float(np.sum(energy))
-        self.clipped_energy += float(np.sum(energy[over]))
+        record_delivery(self, delivery)
 
     def _record_audio(self, values) -> None:
         self.sample_count += values.shape[1]
         if values.size:
-            self.peak = max(self.peak, float(np.max(np.abs(values))))
-            self.sum_squares += float(np.sum(
-                values.astype(np.float64) ** 2))
+            peak, _, energy, _ = numeric(988, (), values, 4)
+            self.peak = max(self.peak, float(peak))
+            self.sum_squares += float(energy)
 
     def add_activity(self, windows: int, runs: int, audio=None) -> None:
         self.active_count += max(0, int(windows))
@@ -112,13 +104,13 @@ class MetricsReducer:
 
     def _record_active(self, values) -> None:
         self.active_samples += values.shape[1]
-        self.active_silent += int(np.count_nonzero(
-            np.all(values == 0.0, axis=0)))
+        if values.shape[1]:
+            self.active_silent += int(numeric(
+                989, (values.shape[1],), values, 1)[0])
         if values.size:
-            self.active_peak = max(
-                self.active_peak, float(np.max(np.abs(values))))
-            self.active_sum_squares += float(np.sum(
-                values.astype(np.float64) ** 2))
+            peak, _, energy, _ = numeric(988, (), values, 4)
+            self.active_peak = max(self.active_peak, float(peak))
+            self.active_sum_squares += float(energy)
 
     def _record_energy(self, energy: dict) -> None:
         for name in _ENERGY_METRICS:

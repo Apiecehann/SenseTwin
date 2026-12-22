@@ -70,25 +70,40 @@ def render(session, nuts, tips):
     return np.concatenate(output)
 
 
+def configure(session, policy, diagnostic):
+    if policy == "old":
+        return session._live
+    if policy == "B":
+        return session.enable_response("B", diagnostics=diagnostic)
+    return production(session, diagnostic)
+
+
+def production(session, diagnostic):
+    if diagnostic:
+        return session.enable_response(diagnostics=True)
+    return session
+
+
 def measure(args, policy, diagnostic, count):
     model, start, nuts, tips, batch = args
-    session = model.recorder(start)._live
-    if policy != "old":
-        session.enable_response(policy, diagnostics=diagnostic)
+    session = configure(model.recorder(start), policy, diagnostic)
     run = batch._run_jobs
     times = []
+    renders = []
 
     def timed(*job):
         before = perf_counter()
         status = run(*job)
         times.append(perf_counter() - before)
+        if policy == "old" or job[0][0].data.numeric.operation == 300:
+            renders.append(status)
         return status
 
     with patch.object(batch, "_run_jobs", timed):
         before = perf_counter()
         pressure = render(session, nuts[:count], tips[:count])
         total = perf_counter() - before
-    assert len(times) == count // WIDTH
+    assert len(renders) == count // WIDTH
     assert len(pressure) == count
     peak = PROCESS.memory_info().peak_wset
     return dict(native_s=sum(times), total_s=total, calls=len(times),

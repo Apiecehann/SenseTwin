@@ -82,11 +82,19 @@ def terminal(session):
     return np.r_[state.model.whole, state.model.state, state.pending]
 
 
+def configure(session, policy, debug=False):
+    if policy == "B":
+        return session.enable_response("B", diagnostics=debug)
+    if debug:
+        return session.enable_response(diagnostics=True)
+    return session
+
+
 def check(data, policy, signal, stats, end):
     model, tip, _, _ = data
     counts = []
     for sizes, debug in (((200, 1600), False), ((1499, 227), True)):
-        initial = model.recorder(tip)._live.enable_response(policy, debug)
+        initial = configure(model.recorder(tip), policy, debug)
         stops = partitions(signal, sizes, debug)
         result = replay(initial, data, signal, stats, stops)
         np.testing.assert_array_equal(terminal(result), terminal(end))
@@ -94,12 +102,26 @@ def check(data, policy, signal, stats, end):
     return counts
 
 
+def diagnostic_run(data, policy, signal, end):
+    model, tip, nuts, tips = data
+    session = configure(model.recorder(tip), policy, True)
+    stats = []
+    for i in range(0, len(tips), 4800):
+        span = slice(i, i+4800)
+        block = session.render(i, nuts[span], tips[span])
+        require(block.audit().balanced, f"diagnostic audit at {i}")
+        np.testing.assert_array_equal(frame(block), signal[span])
+        stats.append(block.intervals.diagnostics)
+    np.testing.assert_array_equal(terminal(session), terminal(end))
+    return np.vstack(stats)
+
+
 def trajectory(data, policy):
     model, tip, nuts, tips = data
     body = replace(model.body, omega=np.zeros_like(model.body.omega))
     mesh = Mesh(body, model.strings[1:])
-    session = model.recorder(tip)._live.enable_response(policy, True)
-    frames, stats, energy, residual = [], [], [], []
+    session = configure(model.recorder(tip), policy)
+    frames, energy, residual = [], [], []
     for i in range(0, len(tips), 4800):
         span = slice(i, i+4800)
         block = session.render(i, nuts[span], tips[span])
@@ -108,21 +130,21 @@ def trajectory(data, policy):
         energy.append(passive_j(mesh, session._state.bridge))
         residual.append(abs(audit.residual_j))
         frames.append(frame(block))
-        stats.append(block.intervals.diagnostics)
+        require(block.intervals.diagnostics is None, "unexpected diagnostics")
     signal = np.vstack(frames)
     audit = dict(blocks=len(frames), peak_residual_j=max(residual))
-    stats = np.vstack(stats)
+    stats = diagnostic_run(data, policy, signal, session)
     audit["exact_replay_blocks"] = check(data, policy, signal, stats, session)
     return signal, stats, np.array(energy), audit
 
 
 def local(data, policy, entry):
     model, tip, nuts, tips = data
-    session = model.recorder(tip)._live
+    session = model.recorder(tip)
     session._state.publish(np.asarray(entry["terminal"]))
     # Materialize the fine opening before compiling the response.
     _ = session._state.bridge
-    session.enable_response(policy, True)
+    configure(session, policy)
     i = entry["index"]
     block = session.render(0, nuts[i:i+49], tips[i:i+49])
     require(block.audit().balanced, f"local audit at {i}")

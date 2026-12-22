@@ -33,6 +33,23 @@ from sensetwin.sensors.audio.pbr_engine.physics.string_bridge import (
 from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import Body
 
 
+def _advance(compiled, travel):
+    from sensetwin.sensors.audio.pbr_engine.render.string_session import (
+        StringSession,
+    )
+    from test_string_session import DATA, DISTANCES, SOURCE
+
+    tip = [0., .01, 0.]
+    stream = StringSession(
+        compiled.body, compiled.strings, compiled.pick, tip,
+        exterior=DATA, sources=[SOURCE], distances_m=DISTANCES,
+        outward_trace=np.ones((1, len(compiled.body.omega))),
+        cavities=compiled.loads,
+    )
+    step = stream.render(0, [travel], [tip]).intervals[0]
+    return stream._state.bridge, step
+
+
 def _graph():
     body = Body(np.array([440., 770.]), np.ones(2))
     string = StringElement("a", .65, .001, 60., 1e4, 1e-5, 2., 3)
@@ -96,7 +113,7 @@ def test_reordered_saddles_share_body_and_preserve_power():
     f = np.array([-.6, .3, .4])
     modal_force = result.strings[1].bridge.T @ f
     assert f @ frame @ port.trace @ v == pytest.approx(v @ modal_force)
-    solver.advance(1e-5, [1e-6, 0.], solver.tip)
+    solver, _ = _advance(result, [1e-6, 0.])
     assert np.linalg.norm(solver.v[b.interior]) > 0
 
 
@@ -124,8 +141,7 @@ def test_load_ownership_and_shape():
     load = Load(state, np.ones((1, 2)))
     result = compile_instrument(replace(graph, loads=(load,)))
     assert result.loads[0].state is load.state
-    solver = _bridge(result)
-    step = solver.advance(1e-5, [1e-6], solver.tip)
+    _, step = _advance(result, [1e-6])
     assert step.acoustic_work_j[0] > 0
     with pytest.raises(ValueError, match="duplicate"):
         compile_instrument(replace(graph, loads=(load, load)))

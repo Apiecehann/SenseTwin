@@ -67,20 +67,30 @@ int primitive(Job j, double *out) {
     return 0;
 }
 
-int scaled(Job j, double *out) {
-    if (!layout(j,3,6,9)) return -1;
-    V scale = V::Map(j.params);
-    V a = V::Map(j.input).cwiseProduct(scale);
-    V b = V::Map(j.input+3).cwiseProduct(scale);
+void box(const double *row, const V &scale, double *out) {
+    V a = V::Map(row).cwiseProduct(scale);
+    V b = V::Map(row+3).cwiseProduct(scale);
     V::Map(out) = a.cwiseMin(b);
     V::Map(out+3) = a.cwiseMax(b);
     V::Map(out+6) = (a-b).cwiseAbs();
+}
+
+int scaled(Job j, double *out) {
+    const int n = j.n_input/6;
+    if (!all_true({layout(j,3,n*6,j.n_output),
+                   j.n_output == 9LL*n})) return -1;
+    const V scale = V::Map(j.params);
+    for (int i = 0; i < n; ++i)
+        box(j.input+6*i,scale,out+9*i);
     return 0;
 }
 
 int dims(Job j, double *out) {
-    if (!layout(j,3,3,3)) return -1;
-    V::Map(out) = V::Map(j.input).cwiseProduct(V::Map(j.params).cwiseAbs());
+    const int n = j.n_input/3;
+    if (!layout(j,3,3*n,3*n)) return -1;
+    const V scale = V::Map(j.params).cwiseAbs();
+    for (int i = 0; i < 3*n; i += 3)
+        V::Map(out+i) = V::Map(j.input+i).cwiseProduct(scale);
     return 0;
 }
 
