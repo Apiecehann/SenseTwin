@@ -12,7 +12,7 @@ from .harness import BenchTaskDef
 from .task_kit import rigid_cfg, yaw_quat
 
 
-def _with_microphone(task):
+def _with_microphone(task, *, required_events=None):
     build = task.build_entities
     pos = {
         "aud_05_bimanual_ukulele_tuning": (.620, .145, 0.),
@@ -45,6 +45,12 @@ def _with_microphone(task):
         return policy
 
     def check(ctx):
+        if required_events and required_events not in vars(ctx):
+            raise RuntimeError(
+                f"{task.task_id} cannot score without {required_events} "
+                "events. Only the scripted controller tracks them. "
+                "Choose another task for policy evaluation."
+            )
         ok, metrics = assess(ctx)
         return ok, {**metrics, "phase_start_s": ctx.phase_start_s}
 
@@ -74,11 +80,11 @@ def _with_microphone(task):
 
 
 def task_aud_01_blind_pouring_sim26():
-    return _with_microphone(pouring())
+    return _with_microphone(pouring(), required_events="received")
 
 
 def task_aud_02_pill_counting():
-    return _with_microphone(pill_counting())
+    return _with_microphone(pill_counting(), required_events="unpacked")
 
 
 def task_aud_03_shake_classify_canister():
