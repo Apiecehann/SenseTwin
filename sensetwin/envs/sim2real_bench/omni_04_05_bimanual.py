@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .d06_control import light_workcell, tcp
+from .d06_control import light_workcell
 from .harness import BenchTaskDef, TaskAudioMeta
 from .mesh_kit import ASSET_OUT_DIR, MeshAsset, bind_pbr_material
 from .omni_01_03_single import _sloped_deck_frame
@@ -21,19 +21,17 @@ from .randomization import (
     pose7_from_xyzyaw,
     sample_arm_joint_noise,
 )
+from .score_omni_dual import battery, stapler
 from .servos import aloha_top_down, rot_euler
 from .sim26_common import (
     add_vis_cylinder,
     hinge_child_pose,
     make_blue_scissor_jack_usd,
-    quat_mul_xyzw,
-    set_kinematic_pose,
     sim26_rigid_cfg,
 )
 from .task_kit import (
     BimanualWaypoint,
     BimanualWaypointController,
-    euler_quat,
     obj_pos,
     poise_ready_joints,
     quat_rotate_vec,
@@ -232,64 +230,6 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
         ])
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, s_xy = _spec(ctx)
 
-        ctx.head_rad = HEAD_OPEN_RAD
-        ctx.card_carried = False
-        ctx.card_placed = False
-        ctx.backstop_seated = False
-        ctx.staple_clinched = False
-        ctx.head_rebounded = False
-        ctx.card_pose_p = np.array([s_xy[0], s_xy[1], CARD_STAND_Z], dtype=np.float64)
-        ctx.card_pose_q = (0.0, 0.0, 0.0, 1.0)
-
-        # Grip offset: Left arm grips the card's +Y trailing grip spine `(0, +0.035, +0.011)`
-        grip_local = (0.0, +0.035, +0.011)
-
-        def _sync_props(c):
-            set_kinematic_pose(c, "card", c.card_pose_p, c.card_pose_q)
-            hp, hq = _head_pose(deck_w, q_deck, c.head_rad)
-            set_kinematic_pose(c, "stapler_head", hp, hq)
-            if c.staple_clinched:
-                # Clinched 12# silver staple rides permanently inside the card's header target box (-0.037 m Y)!
-                pin_p = c.card_pose_p + quat_rotate_vec(np.asarray(c.card_pose_q), (0.0, -0.037, 0.0018))
-                set_kinematic_pose(c, "staple_pin", pin_p, c.card_pose_q)
-
-        def on_post(c):
-            lt = tcp(c.servo.left)
-            rt = tcp(c.servo.right)
-            if c.phase == "grasp_card":
-                c.card_carried = True
-            if c.card_carried and not c.card_placed:
-                q_use = q_deck if c.phase in ("align_throat_3d", "feed_to_backstop", "press_stapler_clinch", "release_stapler_head", "withdraw_stapled_card") else (0.0, 0.0, 0.0, 1.0)
-                c.card_pose_q = q_use
-                c.card_pose_p = lt - quat_rotate_vec(np.asarray(q_use), grip_local)
-
-            if c.phase in ("feed_to_backstop", "press_stapler_clinch"):
-                rel_c = float(np.dot(c.card_pose_p - deck_w, y_w))
-                if rel_c <= 0.095 and not c.backstop_seated:
-                    c.backstop_seated = True
-                    c.emit(0.008, "card_seated_on_throat_backstop")
-
-            if c.phase == "press_stapler_clinch":
-                hz_r = float(np.dot(rt - deck_w, n_w))
-                prog = float(np.clip((0.088 - hz_r) / 0.022, 0.0, 1.0))
-                c.head_rad = HEAD_OPEN_RAD * (1.0 - prog)
-                if prog >= 0.78 and c.backstop_seated and not c.staple_clinched:
-                    c.staple_clinched = True
-                    c.head_rad = math.radians(1.0)
-                    c.emit(0.042, "deli_stapler_metal_pierce_clinch")
-            elif c.phase in ("release_stapler_head", "withdraw_stapled_card", "place_finished_tray", "release_tray", "retract_both"):
-                c.head_rad = min(HEAD_OPEN_RAD, c.head_rad + 0.045)
-                if c.head_rad >= HEAD_OPEN_RAD * 0.85:
-                    c.head_rebounded = True
-
-            if c.phase == "release_tray":
-                c.card_placed = True
-                c.card_pose_p = np.array([def_tray[0], def_tray[1], 0.0085], dtype=np.float64)
-                c.card_pose_q = (0.0, 0.0, 0.0, 1.0)
-
-            _sync_props(c)
-
-        ctx.on_post_physics = on_post
 
         # Outward-facing Dorsal-Up wrist cameras (`yaw=pi`, jaws along +/-X -> zero wrist lockup & >65 mm inter-arm clearance!)
         rl_flat = aloha_top_down("left", yaw=math.pi, device=ctx.device)
@@ -344,7 +284,7 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
             "finished_tray_err_mm": round(tray_err * 1000.0, 2),
         }
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="omni_04_bimanual_stapler",
         modality="omni",
         robot_mode="aloha_bimanual",
@@ -371,6 +311,10 @@ def task_omni_04_bimanual_stapler() -> BenchTaskDef:
         camera_lookat=(0.43, +0.03, 0.11),
         camera_fov=48.0,
     )
+    task.omni_mechanism = lambda c: stapler(
+        c, _spec(c), _head_pose, HEAD_OPEN_RAD, def_tray,
+    )
+    return task
 
 
 # =============================================================================
@@ -534,74 +478,6 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
         ])
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, v_xy = _spec(ctx)
 
-        ctx.left_braced = False
-        ctx.spring_compressed = False
-        ctx.cell_seated = False
-        ctx.buzzer_heard = False
-        ctx.spring_comp_m = 0.0
-        ctx.btn_dep_m = 0.0
-        ctx.cell_p = np.array([v_xy[0], v_xy[1], CELL_DOCK_Z], dtype=np.float64)
-        ctx.cell_q = (0.0, 0.0, 0.0, 1.0)
-        ctx.carrying_cell = False
-
-        def _sync(c):
-            set_kinematic_pose(c, "battery", c.cell_p, c.cell_q)
-            sp_p, bt_p = _sub_poses(deck_w, q_deck, c.spring_comp_m, c.btn_dep_m)
-            set_kinematic_pose(c, "neg_spring", sp_p, q_deck)
-            set_kinematic_pose(c, "test_btn", bt_p, q_deck)
-
-        def on_post(c):
-            lt = tcp(c.servo.left)
-            rt = tcp(c.servo.right)
-            if c.phase == "brace_and_grasp":
-                c.carrying_cell = True
-                if np.linalg.norm(lt - (deck_w + 0.088 * y_w + 0.030 * n_w)) < 0.030:
-                    c.left_braced = True
-
-            if c.carrying_cell and not c.cell_seated:
-                if c.phase == "angle_neg_to_spring":
-                    c.cell_q = quat_mul_xyzw(q_deck, euler_quat(rx=math.radians(-12.0)))
-                elif c.phase in ("compress_helical_spring", "seat_pos_terminal"):
-                    c.cell_q = q_deck
-                else:
-                    c.cell_q = (0.0, 0.0, 0.0, 1.0)
-                c.cell_p = rt - 0.004 * n_w
-
-            if c.phase in ("compress_helical_spring", "seat_pos_terminal"):
-                ly_r = float(np.dot(rt - deck_w, y_w))
-                comp = float(np.clip(ly_r - (-0.024), 0.0, 0.0055))
-                if comp > c.spring_comp_m:
-                    c.spring_comp_m = comp
-                if c.spring_comp_m >= 0.0025 and not c.spring_compressed:
-                    c.spring_compressed = True
-                    c.emit(0.010, "helical_spring_compressed")
-
-            if c.phase == "seat_pos_terminal":
-                lz_r = float(np.dot(rt - deck_w, n_w))
-                if lz_r <= 0.048 and c.spring_compressed and not c.cell_seated:
-                    c.cell_seated = True
-                    c.carrying_cell = False
-                    c.spring_comp_m = 0.0020
-                    c.cell_p = deck_w + (-0.0225) * y_w + 0.0268 * n_w
-                    c.cell_q = q_deck
-                    c.emit(0.024, "battery_pos_clip_seated")
-
-            if c.phase == "press_test_button" and c.cell_seated:
-                lz_r = float(np.dot(rt - deck_w, n_w))
-                c.btn_dep_m = float(np.clip(0.048 - lz_r, 0.0, 0.0032))
-                if c.btn_dep_m >= 0.0012:
-                    c.custom_activity = 0.90
-                    c.custom_speed = 0.22
-                    c.fill_fraction = 0.92
-                    if not c.buzzer_heard:
-                        c.buzzer_heard = True
-                        c.emit(0.034, "test_button_2p4khz_power_beep")
-            else:
-                c.btn_dep_m = max(0.0, c.btn_dep_m - 0.0008)
-
-            _sync(c)
-
-        ctx.on_post_physics = on_post
 
         # Outward-facing wrist cameras (`yaw=math.pi` on left & right, matching tac_07!) so dual camera mounts NEVER collide inward!
         rl_base = aloha_top_down("left", yaw=math.pi, device=ctx.device)
@@ -652,7 +528,7 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
             "battery_local_yz_mm": [round(ly * 1000.0, 2), round(lz * 1000.0, 2)],
         }
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="omni_05_bimanual_slot_battery",
         modality="omni",
         robot_mode="aloha_bimanual",
@@ -680,3 +556,7 @@ def task_omni_05_bimanual_slot_battery() -> BenchTaskDef:
         camera_lookat=(0.44, 0.00, 0.12),
         camera_fov=48.0,
     )
+    task.omni_mechanism = lambda c: battery(
+        c, _spec(c), _sub_poses,
+    )
+    return task

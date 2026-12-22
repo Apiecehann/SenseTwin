@@ -39,15 +39,34 @@ flowchart LR
   C --> A[Clear shared audio traces]
 ```
 
-Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
+For ukulele tuning, both arms start from the calibrated demonstration pose with the joint noise sampled for each world. This keeps the grippers in frame before the first action without running the demonstration controller during reset.
+
+Assigned worlds restore articulated props to their initial joint state and position targets. Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
 
 For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.
+
+## Policy scoring
+
+```mermaid
+flowchart LR
+  D[Solver substep] --> B[Shared contact snapshot across worlds]
+  B --> E[Per-world contact evidence]
+  E --> P[Post-physics callbacks] --> A[Active worlds in environment order]
+  A --> C[Existing success predicates]
+  C -->|First task pose request| S[One local pose snapshot across worlds]
+  S -->|CPU float64 poses by world| C
+  C --> L[Latch first success and metrics once]
+```
+
+At each physics substep, 3D trackers share a solver contact read and select only their own world's pairs in both orientations. Exhausting the solver buffer fails the step. Each tracker retains transient contacts across the control interval or counts individual ticks when required. Single-world predicate views retain the source scene and world for shared pose reads.
+
+During policy scoring, `task_pose.py` gathers the scene's task root poses on demand and subtracts each world's origin at simulation precision before copying the batch to the host. The snapshot expires when scoring ends, including on failure. Scripted controllers continue to read live world coordinates. The public step returns device zero rewards and episode accounting uses the known zero directly.
 
 ## Outgoing Connections
 
 Before reading the sensors, the preview declares its observer products and sampling request to [Simulation](../../sim/README.md#incoming-connections). The [Vision](../../sensors/vision/README.md) sensor interface stays unchanged.
 
-Bench sends the current pair and pad selectors to [simulation for solved rigid contact forces](../../sim/README.md#solved-rigid-contact-forces).
+Bench supplies weld declarations, world selection and attachment changes to [Simulation](../../sim/README.md#world-specific-welds). Bench sends the current pair and pad selectors to [simulation for solved rigid contact forces](../../sim/README.md#solved-rigid-contact-forces).
 
 The environment returns the standard task spec, observation manager and action manager surfaces, device-resident camera and tactile observations, per-environment episode records, and current scene state. Collection converts those values into its existing HDF5 schema; evaluation converts them into its existing trial and summary records. The preview returns the observer montage and its `presentation.json`, whose observer frames are not policy observations.
 
@@ -56,6 +75,46 @@ The environment returns the standard task spec, observation manager and action m
 `benchmark_force_binding.py` selects and caches the contact monitors' sampling mode. `benchmark_sampling.py` tracks force peaks and publishes them to task contexts and callbacks.
 
 `benchmark_env.py`, `benchmark_lifecycle.py`, `benchmark_actions.py`, `benchmark_episodes.py`, `benchmark_surfaces.py`, `benchmark_state.py`, `benchmark_scene.py`, `benchmark_config.py` and `benchmark_render.py` own the runtime and render contract. `collector*.py` owns scripted dataset collection and HDF5 writing. `harness*.py` owns scripted preview, capture and report artifacts; `harness_montage.py` owns the observer layout and composition. `observer_product.py` owns the observer reference layer the preview attaches to the loaded native renderer. Task files under `tasks_*.py` own task geometry, controllers, success predicates and episode sampling.
+
+## Episode scoring
+
+The board insertion mechanism checks blade alignment against the slot guides before moving the latches. A closed latch holds the module in its seated pose while the gripper releases it.
+
+Each active world accumulates evidence from its first control step until reset or completion. Scripted demonstrations and policy rollouts use the same task tracker. The controller chooses actions. The tracker observes motion and contact and can also change the simulated scene, for example by attaching a seated cap or moving a latch. A scripted controller failure or detected divergence overrides the task result.
+
+```mermaid
+flowchart TD
+  Reset[Reset selected world] --> Fresh[Fresh episode context]
+  Fresh --> First[First control after any settling]
+  First --> Track[Create task tracker]
+  Track --> Before[Observe world before action]
+  Before --> Action[Scripted or policy targets]
+  Action --> Physics[Advance shared physics]
+  Physics --> Contact[Optional substep tracking then contact callback]
+  Contact --> Post[Publish forces and run scene callbacks]
+  Post --> After[Update mechanisms and record world events]
+  After -->|Prop or constraint changes| Scene[Scene for next physics step]
+  Scene --> Physics
+  After --> Result[Evaluate task evidence when requested]
+  After -->|Next active control| Before
+  Result --> Script[Scripted outcome and audit]
+  Result -->|First policy success| Frozen[Stop recording for this world]
+```
+
+`benchmark_scoring.py` owns observation timing and score dispatch. The `score_*.py` family modules select the evidence tracker for each task.
+
+### Interpreting success
+
+A policy trial ends at its first passing control step. Only conditions with an explicit dwell requirement establish stability over time. Other worlds continue advancing in the same scene. Scripted runs evaluate the outcome at the end of their trajectory, so later loss of support can change their result.
+
+| Family | Evidence used for scoring | Interpretation |
+| --- | --- | --- |
+| 3D | Final geometry plus task-specific handling history. A stack needs low releases for both upper blocks. Glasses must fold, lift and rest in the case after release. | The tracker infers handling from poses and solver contacts. Most 3D checks combine contacts across a control interval, so the two pads may touch on different substeps. The flower task counts individual contact ticks. |
+| Audio | Pouring counts received parcels and requires cutoff and upright recovery. Counting compares capsule impacts with cup contents. Sorting uses shake motion and placement. Scraping measures blade load and transfer. Tuning checks plucks and pitch after release. | Sound events and pitch are derived from simulated motion and task models. A pass cannot establish whether a policy listened to the microphone. |
+| Tactile | Contact loads and motion establish events such as chip damage, connector insertion, wiping, bulb seating, card travel, zipper snag recovery, seal release and cap removal. | The checks use mechanical evidence. Card success measures a mechanical swipe. It gives no information about electronic readout. |
+| Omni | Tool and object positions, jaw openings and selected contact forces drive the mechanisms. The drill and board require prompt unloading after engagement. The container needs both locks, the stapler needs rebound and tray placement, and the battery needs a powered test after seating. | Some parts move kinematically. For example, a seated battery snaps into place and a button press generates the buzzer event. These events represent modeled interactions and do not independently verify electrical continuity or the underlying contact forces. |
+
+Controller phases can provide diagnostic context. A policy may reach the same physical result with a different sequence of actions, so its recorded phases and controller diagnostics need not match a demonstration.
 
 ## Sensors
 
@@ -74,7 +133,7 @@ flowchart TD
   Batch --> Peaks[Update per-environment running peaks]
   Single --> Peaks
   Peaks --> Gate[For each environment record contacts if a collision gate exists]
-  Gate --> Callback[If registered run contact callback with running pair peaks]
+  Gate --> Callback[Run tracker then task contact hook with running pair peaks]
   Callback -->|Next substep| Scene
   Callback -->|Last substep| Sync[Publish pair and pad peaks and maximum finger force]
   Sync --> Sample[For each environment sample its collision gate if present]

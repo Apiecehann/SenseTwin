@@ -7,6 +7,8 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
+from .benchmark_joints import apply_ready_pose, reset_joints
+from .benchmark_scoring import after_control, before_control
 from .benchmark_sampling import _SamplingMixin
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
@@ -45,6 +47,9 @@ class _LifecycleMixin(_SamplingMixin):
         self._episodes[env_id] = EpisodeState(*state)
 
     def _finish_reset(self, ids: torch.Tensor) -> None:
+        bank = getattr(self.task, "weld_bank", None)
+        if bank is not None:
+            bank.reset(env_ids=ids.tolist())
         self._write_reset(ids)
         self._simulate_reset()
         self._reset_sensors(ids)
@@ -56,14 +61,17 @@ class _LifecycleMixin(_SamplingMixin):
         render: bool = True,
     ) -> tuple[Any, torch.Tensor, Any, Any, dict]:
         """Applies one batch action and advances one control step."""
-        self._apply_targets(self._targets(action))
+        targets = self._targets(action)
+        before_control(self._episodes)
+        self._apply_targets(targets)
         self.advance(render=render)
         rewards = torch.zeros(self.num_envs, device=self.device)
-        self._finish_successes(rewards)
+        self._finish_successes()
         return None, rewards, False, False, {"log": {}}
 
     def advance(self, *, render: bool = False) -> dict[str, Any]:
         """Advances one control step after a controller wrote targets."""
+        before_control(self._episodes)
         self.scene.write_data_to_sim()
         self._clear_contact_peaks()
         self._advance_physics(
@@ -71,7 +79,9 @@ class _LifecycleMixin(_SamplingMixin):
         )
         self._sync_context_forces()
         for state in self._episodes:
-            self._post_physics(state.context)
+            if state.active:
+                self._post_physics(state.context)
+        after_control(self._episodes)
         return {
             "pair_forces": self._last_pair_forces,
             "pad_forces": self._last_pad_forces,
@@ -144,11 +154,7 @@ class _LifecycleMixin(_SamplingMixin):
                 variant_id=int(self.variant_id),
             )
         rng = np.random.default_rng(int(seed))
-        return self.task.sample_episode(
-            rng,
-            int(self.variant_id),
-            int(seed),
-        )
+        return self.task.sample_episode(rng, int(self.variant_id), int(seed))
 
     def _episode_state(
         self,
@@ -167,9 +173,7 @@ class _LifecycleMixin(_SamplingMixin):
             on_contact_substep=None,
             on_post_physics=None,
             collision_gate=None,
-            pair_forces={
-                name: 0.0 for name in self.pair_monitors
-            },
+            pair_forces=dict.fromkeys(self.pair_monitors, 0.0),
             dt=float(self.cfg.sim.dt) * int(self.cfg.decimation),
             step_idx=0,
             time_s=0.0,
@@ -203,16 +207,9 @@ class _LifecycleMixin(_SamplingMixin):
         for name in names:
             robot = self.scene[name]
             default = robot.data.default_joint_pos.torch[ids].clone()
+            apply_ready_pose(self.task, self.servo, name, default)
             self._add_robot_noise(default, name, ids)
-            robot.write_joint_position_to_sim_index(
-                position=default, env_ids=ids
-            )
-            robot.write_joint_velocity_to_sim_index(
-                velocity=torch.zeros_like(default), env_ids=ids
-            )
-            target = robot.data.joint_pos_target.torch.clone()
-            target[ids] = default
-            robot.set_joint_position_target(target)
+            reset_joints(robot, ids, default)
 
     def _add_robot_noise(
         self,
@@ -245,6 +242,7 @@ class _LifecycleMixin(_SamplingMixin):
         origins = self.scene.env_origins[ids]
         for name in self.scene.benchmark_entity_names:
             entity = self.scene[name]
+            reset_joints(entity, ids)
             if not hasattr(entity, "write_root_pose_to_sim_index"):
                 continue
             poses = self._entity_poses(name, ids, origins)

@@ -3,15 +3,14 @@
 import math
 
 import numpy as np
-import torch
-from scipy.spatial.transform import Rotation
 
 from sensetwin.sim.backends import ArticulationCfg, ImplicitActuatorCfg, UsdFileCfg
 from sensetwin.sim.backends.newton_welds import Weld, WeldBank, relative_pose
 from sensetwin.sim.backends.newton_materials import bind_materials
 
-from .aud01_props import visual_hulls
-from .aud05_instrument import HOLE_Y, PEG, REST_Y, STRING_X, STRING_Z, instrument, neck_rest, pick
+from .aud05_instrument import (
+    HOLE_Y, PEG, REST_Y, STRING_X, instrument, neck_rest, pick,
+)
 from .harness import BenchTaskDef, TaskAudioMeta
 from .randomization import EpisodeSpec, pose7_from_xyzyaw, sample_arm_joint_noise
 from .d06_control import recalibrate
@@ -20,9 +19,6 @@ from .task_kit import (
     BimanualWaypoint,
     BimanualWaypointController,
     poise_ready,
-    obj_pos,
-    obj_quat_xyzw,
-    quat_rotate_vec,
     rigid_cfg,
     yaw_quat,
 )
@@ -33,6 +29,12 @@ PICK_REST = (0.410, 0.275, 0.0)
 SCALE = 0.337
 LINE_DENSITY = 1780 * math.pi * 0.00043**2
 TENSION_PER_RAD = 4.6e9 * math.pi * 0.00043**2 / 0.402 * 0.0036 / 14.0
+
+
+def _pitch_error(plucks, target):
+    if plucks and plucks[-1]["f0_hz"] > 0:
+        return abs(1200 * math.log2(plucks[-1]["f0_hz"] / target))
+    return None
 
 
 def tuning():
@@ -83,7 +85,6 @@ def tuning():
         ctx.target_hz = par.get("target_hz", 440.0)
         ctx.initial_cents = par.get("initial_cents", -20.0)
         f_init = ctx.target_hz * 2 ** (ctx.initial_cents / 1200.0)
-        initial_tension = (2 * SCALE * f_init) ** 2 * LINE_DENSITY
         uk = ctx.scene["ukulele"]
         uk.write_joint_state_to_sim(uk.data.default_joint_pos, uk.data.default_joint_vel)
         uk.set_joint_position_target(uk.data.default_joint_pos.torch.clone())
@@ -96,17 +97,8 @@ def tuning():
         # palm-to-tool transform once at reset; Newton solves it throughout the episode.
         arm = ctx.servo.left
         pick_neutral = aloha_top_down("left", yaw=math.pi, device=ctx.device)
-        tool_rotation = arm.hand_rot()[0].detach().cpu().numpy() @ pick_neutral.detach().cpu().numpy().T @ np.diag([-1.,-1.,1.])
-        base = arm.tool_pos()[0].detach().cpu().numpy() - tool_rotation @ np.array([0, 0, 0.018])
-        q = Rotation.from_matrix(tool_rotation).as_quat()
-        pick_pose = torch.tensor([[*base, *q]], device=ctx.device, dtype=torch.float32)
-        ctx.scene["plectrum"].write_root_pose_to_sim(pick_pose)
-        ctx.scene["plectrum"].write_root_velocity_to_sim(torch.zeros((1, 6), device=ctx.device))
-        bank.set_enabled(
-            "pick_grasp",
-            True,
-            relative_poses=relative_pose(arm.robot.data.body_link_pose_w.torch[:, arm.hand_id], pick_pose),
-        )
+        from .score_tuning import mount
+        mount(ctx)
 
         # Start recording with the grippers poised above their work. Settle
         # both arms with their normal servo and the pick already mounted.
@@ -117,36 +109,8 @@ def tuning():
         ]
         poise_ready(ctx, ready, steps=105, symmetric_jaws=False)
 
-        eye = np.asarray(ctx.task.camera_eye)
-        forward = np.asarray(ctx.task.camera_lookat) - eye
-        forward /= np.linalg.norm(forward)
-        horizontal = np.cross(forward, [0,0,1])
-        horizontal /= np.linalg.norm(horizontal)
-        basis = np.stack((horizontal,np.cross(horizontal,forward),forward))
-        focal = 320 / math.tan(math.radians(ctx.task.camera_fov)/2)
-        framed = []
-        for side, servo in [("left",ctx.servo.left), ("right",ctx.servo.right)]:
-            names = tuple(n for n in servo.robot.body_names if "gripper" in n or "finger" in n)
-            hulls = visual_hulls(servo.robot.cfg.spawn.usd_path, names)
-            framed.append((side+"_gripper",servo.robot,[(servo.robot.body_names.index(n),p) for n,p in hulls.items()]))
-        hulls = visual_hulls(uk.cfg.spawn.usd_path, ("Soundbox","Button"))
-        framed.append(("ukulele",uk,[(uk.body_names.index(n),hulls[n]) for n in ("Soundbox","Button")]))
-        mic = ctx.scene["microphone"]
-        mic_points = visual_hulls(mic.cfg.spawn.usd_path, ("BOYA_BY_MM1",))["BOYA_BY_MM1"]
-        ctx.frame_margin = {}
-
-        def measure_margin(name, points):
-            camera = (points - eye) @ basis.T
-            margin = 320 - np.max(np.abs(focal*camera[:,:2]/camera[:,2:]))
-            ctx.frame_margin[name] = min(ctx.frame_margin.get(name, 320.), float(margin))
-
-        mic_pose = mic.data.root_link_pose_w.torch[0].cpu().numpy()
-        measure_margin("BOYA", Rotation.from_quat(mic_pose[3:]).apply(mic_points) + mic_pose[:3])
-
         ctx.plucks = []
-        ctx.pluck_phases = set()
         ctx.wrist_angle = 0.0
-        ctx.previous_tip = None
 
         def angle():
             return float(uk.data.joint_pos.torch[0, 0].item())
@@ -187,10 +151,6 @@ def tuning():
         ctx.on_contact_substep = stop_at_pitch
 
         def sense(c):
-            for name, entity, shells in framed:
-                poses = entity.data.body_link_pose_w.torch[0, [i for i,_ in shells]].cpu().numpy()
-                for (_, points), pose in zip(shells, poses):
-                    measure_margin(name, Rotation.from_quat(pose[3:]).apply(points) + pose[:3])
             measured = uk.data.joint_pos.torch
             if c.phase == "grip_both":
                 for side in ("left", "right"):
@@ -200,35 +160,6 @@ def tuning():
             # During grip the bearing follows the measured shaft, with finite drag.
             if c.phase.startswith(("grip", "ready", "pluck", "turn")):
                 uk.set_joint_position_target(measured.clone())
-            c.bearing_hz = math.sqrt(
-                max(0.0, initial_tension + float(measured[0, 0]) * TENSION_PER_RAD) / LINE_DENSITY
-            ) / (2 * SCALE)
-            root = obj_pos(c, "plectrum")
-            quat = obj_quat_xyzw(c, "plectrum")
-            tip = root + quat_rotate_vec(quat, (0, 0.017, 0.003)) - ORIGIN
-            tip[:2] *= -1  # instrument coordinates after the half-turn on the table
-            prev = c.previous_tip
-            c.previous_tip = tip
-            if prev is None or not c.phase.startswith("pluck_") or c.phase in c.pluck_phases:
-                return
-            dx = tip[0] - prev[0]
-            if abs(dx) < 0.00005 or (prev[0] - STRING_X) * (tip[0] - STRING_X) > 0:
-                return
-            cross = prev + (tip - prev) * ((STRING_X - prev[0]) / dx)
-            # Intersect the swept blade with the exposed string segment over the soundhole.
-            if abs(cross[1] - HOLE_Y) > 0.026 or abs(cross[2] - STRING_Z) > 0.007:
-                return
-            q = angle()
-            tension = initial_tension + q * TENSION_PER_RAD
-            hz = math.sqrt(max(0.0, tension) / LINE_DENSITY) / (2 * SCALE)
-            if c.phase == "pluck_4":
-                # Park the measured shaft before either hand begins to unload.
-                disengage(c)
-                c.turn_stop = None
-            c.pluck_phases.add(c.phase)
-            c.plucks.append({"time_s": round(c.time_s, 4), "f0_hz": round(hz, 4), "shaft_rad": round(q, 6)})
-            c.fill_fraction = float(np.clip((hz - 340) / 180, 0, 1))
-            c.emit(0.006, "pluck_%.3fHz" % hz)
 
         ctx.on_post_physics = sense
 
@@ -336,11 +267,13 @@ def tuning():
 
     def check(c):
         plucks = c.plucks
-        cents = abs(1200 * math.log2(plucks[-1]["f0_hz"] / c.target_hz)) if plucks else None
+        cents = _pitch_error(plucks, c.target_hz)
         moved = abs(plucks[-1]["shaft_rad"] - plucks[0]["shaft_rad"]) if len(plucks) > 1 else 0.0
         rest_error = abs(1200 * math.log2(c.bearing_hz / c.target_hz))
         return bool(
-            c.phase == "retract" and len(plucks) >= 3 and cents < 1 and rest_error < 1 and moved > 0.15
+            c.retracted and len(plucks) >= 3
+            and cents is not None and cents < 1
+            and rest_error < 1 and moved > 0.15
             and min(c.frame_margin.values()) >= 40.0
         ), {
             "minimum_image_margin_px": {k: round(v,2) for k,v in c.frame_margin.items()},
@@ -354,7 +287,9 @@ def tuning():
             "measured_shaft_travel_deg": round(math.degrees(moved), 2),
         }
 
-    return BenchTaskDef(
+    from .score_tuning import Tuning
+
+    task = BenchTaskDef(
         task_id="aud_05_bimanual_ukulele_tuning",
         modality="audio",
         robot_mode="aloha_bimanual",
@@ -392,3 +327,6 @@ def tuning():
         video_width=640,
         video_height=640,
     )
+    task.weld_bank = bank
+    task._audio_tracker = Tuning
+    return task

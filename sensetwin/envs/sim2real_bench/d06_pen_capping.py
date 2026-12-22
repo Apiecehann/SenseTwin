@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 from sensetwin.sim.backends.newton_materials import bind_materials
-from sensetwin.sim.backends.newton_welds import Weld, WeldBank, relative_pose
+from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 from .d06_control import array, light_workcell, command, hand, pose, recalibrate, sample_pose, tcp
 from .servos import aloha_top_down
 from .harness import BenchTaskDef, TaskAudioMeta
@@ -39,9 +39,7 @@ def registration(body, cap):
 
 
 class Capping:
-    def __init__(self, ctx, bank):
-        self.bank = bank
-        self.bank.reset()
+    def __init__(self, ctx):
         self.i = 0
         self.phase = "hover"
         self.since = 0
@@ -174,9 +172,6 @@ class Capping:
                     if collar_error < 0.00078 and abs(depth - self.progress) < 0.0014:
                         self.progress = min(0.0317, self.progress + 0.00050)
                     if self.ready(0.0301 <= depth <= 0.032 and collar_error < 0.0008 and height >= 0.065, 4):
-                        p0 = c.scene["body_" + tag].data.root_link_pose_w.torch
-                        p1 = c.scene["cap_" + tag].data.root_link_pose_w.torch
-                        self.bank.set_enabled("seat_" + tag, True, relative_poses=relative_pose(p0, p1))
                         self.seats[tag] = {
                             "depth_mm": float(depth * 1000),
                             "height_mm": float(height * 1000),
@@ -248,10 +243,7 @@ class Capping:
 
 
 def task_3d_06_bimanual_pen_capping():
-    bank = None
-
     def entities():
-        nonlocal bank
         cfg = {}
         for tag in COLORS:
             for part in ("body", "cap"):
@@ -265,7 +257,11 @@ def task_3d_06_bimanual_pen_capping():
                 "*/Pen*/Collision/*": {"mu": 0.8, "mu_rolling": 0.0018, "mu_torsional": 0.001, "condim": 6},
             }
         )
-        bank = WeldBank([Weld("seat_" + t, "PenBody_" + t, "PenCap_" + t, False) for t in COLORS], 1).bind()
+        seats = [
+            Weld("seat_" + t, "PenBody_" + t, "PenCap_" + t, False)
+            for t in COLORS
+        ]
+        task.weld_bank = WeldBank(seats, 1).bind()
         return cfg
 
     def sample(rng, variant_id, seed):
@@ -276,7 +272,7 @@ def task_3d_06_bimanual_pen_capping():
         )
 
     def factory(c):
-        c.capping = Capping(c, bank)
+        c.capping = Capping(c)
         return c.capping
 
     def check(c):
@@ -312,7 +308,7 @@ def task_3d_06_bimanual_pen_capping():
             }
         return bool(passed), {"pens": details, "phase": ctl.phase, "phase_frames": ctl.history}
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id=TASK,
         modality="3d",
         robot_mode="aloha_bimanual",
@@ -337,3 +333,4 @@ def task_3d_06_bimanual_pen_capping():
             prompt="Two satin plastic caps slide over the chisel ends of permanent markers.", mass_kg=0.028
         ),
     )
+    return task

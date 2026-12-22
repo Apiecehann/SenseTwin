@@ -5,6 +5,7 @@ from typing import Any
 
 import torch
 
+from .score_3d_view import contact_frame, peak_rows
 from .benchmark_force_binding import ForceBinding
 
 
@@ -86,13 +87,12 @@ class _SamplingMixin:
             return sample
         return sample.clamp_min_(0.0)
 
-    def _checked_rows(self, peaks):
+    def _checked_rows(self, peaks, contact=None):
         flag = self._invalid_contact
         if flag is None:
             return peaks.tolist()
-        status = flag.expand(len(peaks), 1)
-        rows = torch.cat((peaks, status), dim=1).tolist()
-        self._check_contact(rows[0][-1])
+        rows, invalid = peak_rows(contact, peaks, flag)
+        self._check_contact(invalid)
         return rows
 
     @staticmethod
@@ -121,30 +121,41 @@ class _SamplingMixin:
             values = torch.nan_to_num(monitor.read()).clamp_min(0.0)
             target[name] = torch.maximum(target[name], values)
 
+    @contact_frame()
     def _contact_callbacks(self, sub):
         rows = None
         for state in self._episodes:
-            rows = self._dispatch_contact(state.context, sub, rows)
+            if state.active:
+                rows = self._dispatch_contact(state.context, sub, rows)
 
     def _dispatch_contact(self, ctx, sub, rows):
         if ctx.collision_gate is not None:
             ctx.collision_gate.contacts(ctx.step_idx)
-        if ctx.on_contact_substep is None:
+        tracker = vars(ctx).get("_tracker")
+        contact = getattr(tracker, "contact", None)
+        if (ctx.on_contact_substep, contact) == (None, None):
             return rows
-        return self._contact_callback(ctx, sub, rows)
+        return self._contact_callback(ctx, sub, rows, contact)
 
-    def _contact_callback(self, ctx, sub, rows):
+    def _contact_callback(self, ctx, sub, rows, contact):
         if self._batch_peaks is None:
             self._check_pending_contact()
             pairs = _individual(self._last_pair_forces, ctx.env_id)
         else:
             names = self._columns[0]
             if rows is None:
-                rows = self._checked_rows(self._batch_peaks[:, :len(names)])
+                peaks = self._batch_peaks[:, :len(names)]
+                rows = self._checked_rows(peaks, contact)
             pairs = zip(names, rows[ctx.env_id])
         ctx.pair_forces.update(pairs)
-        ctx.on_contact_substep(ctx, ctx.time_s + (sub + 1) * self.cfg.sim.dt)
+        self._notify_contacts(ctx, sub, contact)
         return rows
+
+    def _notify_contacts(self, ctx, sub, contact):
+        time = ctx.time_s + (sub + 1) * self.cfg.sim.dt
+        for callback in (contact, ctx.on_contact_substep):
+            if callback is not None:
+                callback(ctx, time)
 
     def _sync_context_forces(self) -> None:
         if self._batch_peaks is None:

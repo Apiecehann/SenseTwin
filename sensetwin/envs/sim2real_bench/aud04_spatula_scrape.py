@@ -272,7 +272,6 @@ def spatula_scrape() -> BenchTaskDef:
                 c.emit(0.016, "patty_landed_on_stoneware")
                 c.landing_heard = True
             if c.phase in ("acoustic_touchdown", "scoop_slide_under"):
-                c.peak_scrape_force_n = max(c.peak_scrape_force_n, f_plate)
                 if os.environ.get("A04_TRACE") == "1" and f_plate > 0.05:
                     pp_t = obj_pos(c, "patty")
                     print(f"[BEG TR n={len(c.scrape_forces):02d} {c.phase[:6]} ty={cur_ty:.4f} tz={cur_tz:.4f} hz={(c.latched_handle_z or 0):.4f} fp={f_plate:.2f} p=({pp_t[0]:.3f},{pp_t[1]:.3f},{pp_t[2]:.4f})]", flush=True)
@@ -284,8 +283,6 @@ def spatula_scrape() -> BenchTaskDef:
                 c.emit(0.010, "blade_grazing_onset")
 
             if c.phase in ("acoustic_touchdown", "scoop_slide_under") and f_plate > 0.06:
-                c.scrape_contact_steps += 1
-                c.scrape_forces.append(f_plate)
                 c.custom_activity = float(np.clip(0.55 + 0.12 * f_plate, 0.55, 0.96))
                 c.custom_speed = float(np.clip(max(v_sp, 0.07), 0.05, 0.28))
             if c.latched_handle_z is not None and c.phase == "scoop_slide_under":
@@ -413,7 +410,9 @@ def spatula_scrape() -> BenchTaskDef:
             "latched_touchdown": ctx.latched_handle_z is not None,
         }
 
-    return BenchTaskDef(
+    from .score_aud import Scrape
+
+    task = BenchTaskDef(
         task_id=TASK_ID,
         modality="audio",
         robot_mode="franka_robotiq",
@@ -442,3 +441,5 @@ def spatula_scrape() -> BenchTaskDef:
         camera_lookat=(0.46, 0.02, 0.07),
         camera_fov=45.0,
     )
+    task._audio_tracker = Scrape
+    return task

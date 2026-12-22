@@ -61,12 +61,7 @@ def shake_sort():
 
     def factory(ctx):
         params = ctx.ep_spec.params
-        contents = params.get("contents", [1, 2, 0])
         starts = params.get("source_xy", [(PICK_X, y) for y in Y])
-        ctx.envelopes = [[] for _ in Y]
-        ctx.guesses = [None] * 3
-        ctx.stroke_spans = [[] for _ in Y]
-        ctx.shake_positions = [[] for _ in Y]
         flat = top_down_franka(yaw=0.0, device=ctx.device)
         poise_ready(ctx, [(ctx.servo, (0.46, -0.09, 0.165), flat, 0.039)])
         def finish_retract(c):
@@ -75,43 +70,6 @@ def shake_sort():
 
         w = []
         for i, (x, y) in enumerate(starts):
-
-            def begin(c, i=i):
-                c.shake_origin = obj_pos(c, f"tin_{i}")
-                c.shake_prev = c.shake_origin.copy()
-                c.shake_speed = 0.0
-                c.stroke_loudness = []
-                c.impact_latched = False
-
-            def listen(c, k, i=i):
-                pos = obj_pos(c, f"tin_{i}")
-                c.shake_positions[i].append(pos.copy())
-                speed = np.linalg.norm(pos - c.shake_prev) / c.dt
-                accel = abs(speed - c.shake_speed) / c.dt
-                airborne = pos[2] > 0.055
-                loud = 0.0
-                if airborne and contents[i] == 1:
-                    loud = min(0.75, 2.4 * speed)
-                if airborne and contents[i] == 2 and not c.impact_latched and accel > 1.1 and speed > 0.1:
-                    loud = 0.98
-                    c.impact_latched = True
-                    c.emit(0.014, "bead_wall_impact")
-                if loud > 0:
-                    c.custom_activity = loud
-                    c.custom_speed = speed
-                c.stroke_loudness.append(loud)
-                c.shake_prev = pos
-                c.shake_speed = speed
-
-            def end(c, i=i):
-                span = float(np.linalg.norm(c.shake_prev[:2] - c.shake_origin[:2]))
-                c.stroke_spans[i].append(span)
-                c.envelopes[i].extend(c.stroke_loudness)
-
-            def classify(c, i=i):
-                trace = np.asarray(c.envelopes[i])
-                peak = float(trace.max(initial=0))
-                c.guesses[i] = 2 if peak > 0.85 else (1 if np.count_nonzero(trace > 0.035) >= 4 else 0)
 
             def capture_grasp(c, i=i):
                 hand = c.servo.hand_rot()[0].cpu().numpy()
@@ -125,7 +83,8 @@ def shake_sort():
                 c.place_offset = correction.apply(delta)
 
             def dest(c, height, i=i):
-                return np.array([ZONE_X,Y[c.guesses[i]],height]) + c.place_offset
+                row = Y[c.guesses[i] or 0]
+                return np.array([ZONE_X, row, height]) + c.place_offset
 
             def wp(label, pos, width, **kw):
                 return FrankaWaypoint(f"tin_{i}_{label}", pos, kw.pop("orientation", flat), width, **kw)
@@ -149,14 +108,11 @@ def shake_sort():
                         dwell=3,
                         max_steps=26,
                         orientation=top_down_franka(roll=math.copysign(0.12, dy), device=ctx.device),
-                        on_enter=begin,
-                        on_step=listen,
-                        on_exit=end,
                     )
                 )
             w.extend(
                 [
-                    wp("classify", (x,y,0.140), 0.022, on_enter=classify, dwell=8,
+                    wp("classify", (x,y,0.140), 0.022, dwell=8,
                        max_steps=34, ori_tol=0.075, on_exit=capture_grasp),
                     wp("align", lambda c,d=dest:d(c,.122), 0.022, speed=0.008, orientation=lambda c:c.place_rot,
                        tol=0.006, dwell=6, max_steps=95),
@@ -203,7 +159,9 @@ def shake_sort():
             )
         return all(d["success"] for d in details), {"canisters": details}
 
-    return BenchTaskDef(
+    from .score_aud import Sorting
+
+    task = BenchTaskDef(
         task_id="aud_03_shake_classify_canister",
         modality="audio",
         robot_mode="franka_robotiq",
@@ -227,3 +185,5 @@ def shake_sort():
         video_width=640,
         video_height=640,
     )
+    task._audio_tracker = Sorting
+    return task

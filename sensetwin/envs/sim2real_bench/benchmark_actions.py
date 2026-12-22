@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from .benchmark_scoring import score
 from sensetwin.envs.sim2real_bench.benchmark_surfaces import (
     read_cameras,
 )
@@ -71,7 +72,7 @@ class _ActionsMixin:
 
     def check_episode(self, env_id: int) -> tuple[bool, dict[str, Any]]:
         state = self._episodes[int(env_id)]
-        return self.task.check_success(state.context)
+        return score(self.task, state.context)
 
     def _dimensions(self) -> tuple[int, int]:
         if self.task.robot_mode == "franka_robotiq":

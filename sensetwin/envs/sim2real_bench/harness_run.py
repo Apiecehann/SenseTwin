@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .harness_io import Mp4PipeWriter
+from .benchmark_scoring import outcome, prepare
 from .episode_appearance import prepare_episode_views
 from .episode_audit import EpisodeAudit
 from sensetwin.envs.sim2real_bench.harness_capture import (
@@ -212,6 +213,7 @@ def capture_step(
 
 def controller_step(controller: Any, ctx: Any) -> bool:
     """Steps one scripted controller and reports a divergence."""
+    prepare(ctx)
     try:
         controller.step(ctx)
     except (ValueError, RuntimeError) as error:
@@ -228,29 +230,6 @@ def set_context(ctx: Any, step: int) -> None:
     ctx.time_s = step / 30.0
     ctx.custom_activity = 0.0
     ctx.custom_speed = 0.0
-
-
-def outcome(
-    task: Any,
-    ctx: Any,
-    diverged: bool,
-    controller: Any,
-) -> tuple[bool, dict[str, Any]]:
-    """Returns the task's success and metrics for the finished preview."""
-    if getattr(controller, "failed", False):
-        return False, {
-            "controller_failed": True,
-            "reason": str(controller.failure),
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    if diverged:
-        return False, {
-            "sim_diverged": True,
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    return task.check_success(ctx)
 
 
 def close_writer(writer: Any | None) -> None:

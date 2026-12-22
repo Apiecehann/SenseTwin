@@ -70,3 +70,35 @@ def test_native_wave():
             assert torch.equal(before[key][2:], after[key][2:]), key
     finally:
         env.close()
+
+
+@pytest.mark.skipif(
+    os.getenv("SENSETWIN_WAVE_CUDA") != "1",
+    reason="requires native CUDA, Newton Warp and Bench assets",
+)
+@pytest.mark.parametrize("task,prop", [
+    ("3d_04_cabinet_door_place", "cabinet"),
+    ("3d_07_bimanual_fold_glasses", "glasses"),
+])
+def test_native_hinge_reset(task, prop):
+    env = BenchmarkEnv.from_task_id(
+        task, num_envs=2, renderer="newton_warp", include_cameras=False,
+    )
+    try:
+        env.reset()
+        entity = env.scene[prop]
+        data = entity.data
+        ids = torch.arange(2, device=env.device)
+        pos = data.default_joint_pos.torch + 0.1
+        vel = data.default_joint_vel.torch + 0.2
+        entity.write_joint_position_to_sim_index(position=pos, env_ids=ids)
+        entity.write_joint_velocity_to_sim_index(velocity=vel, env_ids=ids)
+        entity.set_joint_position_target(pos)
+        env.reset(env_ids=[1])
+        pos[1] = data.default_joint_pos.torch[1]
+        vel[1] = data.default_joint_vel.torch[1]
+        torch.testing.assert_close(data.joint_pos.torch, pos)
+        torch.testing.assert_close(data.joint_vel.torch, vel)
+        torch.testing.assert_close(data.joint_pos_target.torch, pos)
+    finally:
+        env.close()

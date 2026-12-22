@@ -4,7 +4,6 @@ import math
 from functools import lru_cache
 
 import numpy as np
-import torch
 
 from sensetwin.sim.backends.newton_materials import bind_materials
 from sensetwin.sim.backends.newton_welds import Weld, WeldBank, relative_pose
@@ -22,7 +21,6 @@ from .task_kit import (
     obj_pos,
     quat_up_z,
     obj_quat_xyzw,
-    quat_rotate_vec,
     rigid_cfg,
 )
 
@@ -157,118 +155,13 @@ def pouring():
         ctx.handle_locked = False
         ctx.locked_grip = 0.0038
         ctx.pinch_loads = []
-        ctx.target_parcels = 15
-        ctx.current_angle = 0.0
-        ctx.flow_angle = None
+        from .score_pouring import initialize, outlet
+        initialize(ctx)
         pre = par.get("pre_fill_drops", 0)
-        ctx.next_parcel = pre
-        ctx.received = set(range(pre))
-        ctx.in_flight = set()
-        ctx.wetting_points = {}
-        ctx.arrivals = 0
-        ctx.arc = {}
-        ctx.flow_samples = {}
-        ctx.next_flow_time = 0.0
-        ctx.discharge_times = []
+        ctx.current_angle = 0.0
         ctx.measured_lever = None
-        ctx.outlet_peak_error_mm = 0.0
-        ctx.outlet_offsets = []
-        ctx.rim_clearance = math.inf
-        ctx.release_up = None
-        ctx.phase_frames = {}
-
-        def outlet(c):
-            q = obj_quat_xyzw(c, "kettle")
-            return obj_pos(c, "kettle") + quat_rotate_vec(q, (0, 0.048, 0.095))
-
-        def pose_at(c, entity, point):
-            state = torch.tensor([[*point, 0.0, 0.0, 0.0, 1.0]], device=c.device, dtype=torch.float32)
-            entity.write_root_pose_to_sim(state)
-            entity.write_root_velocity_to_sim(torch.zeros((1, 6), device=c.device))
-
-        def update_surface(c):
-            origin = obj_pos(c, "mug")
-            origin[2] += 0.004 + len(c.received) * 1.44e-6 / (math.pi * 0.029**2) if c.received else -0.10
-            pose_at(c, c.scene["liquid_level"], origin)
-
-        def absorb(c, i, pos):
-            c.received.add(i)
-            c.in_flight.discard(i)
-            c.wetting_points[str(i)] = pos.round(4).tolist()
-            c.arrivals += 1
-            # Coalesce the Lagrangian parcel into the receiving fluid volume.
-            pose_at(c, c.scene[f"drop_{i}"], [1.8 + i * 0.025, 0, -0.35])
-            update_surface(c)
-
-        for i in range(pre):
-            pose_at(ctx, ctx.scene[f"drop_{i}"], [1.8 + i * 0.025, 0, -0.35])
-        update_surface(ctx)
-        ctx._water_sub_idx = 0
-        ctx.continuum_water = None
-
-        def fluid_step(c, t):
-            if c.continuum_water is not None:
-                sub_k = c._water_sub_idx
-                c._water_sub_idx = (sub_k + 1) % 8
-                if sub_k == 6:
-                    c.continuum_water.step_and_render(c)
-            if not c.in_flight:
-                return
-            receiver = obj_pos(c, "mug")
-            for i in tuple(c.in_flight):
-                rel = obj_pos(c, f"drop_{i}") - receiver
-                if i < pre + 2 and len(c.flow_samples.setdefault(str(i), [])) < 18:
-                    c.flow_samples[str(i)].append(rel.round(4).tolist())
-                # A drop wets the internal wall on contact or coalesces with the
-                # free surface after descending through the actual deep bore.
-                radial = np.linalg.norm(rel[:2])
-                if radial < 0.029 and 0.001 < rel[2] < 0.100:
-                    c.arc[i] = True
-                depth = 0.004 + len(c.received) * 1.44e-6 / (math.pi * 0.029**2)
-                if (
-                    i in c.arc
-                    and radial < 0.032
-                    and -0.002 < rel[2] < 0.100
-                    and (rel[2] <= depth + 0.007 or c.pair_forces.get(f"wet_{i}", 0.0) > 0.0001)
-                ):
-                    absorb(c, i, rel)
-
-        ctx.on_contact_substep = fluid_step
-
-        def outflow(c):
-            up = quat_up_z(obj_quat_xyzw(c, "kettle"))
-            if up > 0.14 or c.cutoff or c.current_angle < 70 or c.next_parcel >= count:
-                return
-            if c.time_s < c.next_flow_time:
-                return
-            # Free-surface reservoir to discrete stream coupling at the measured V lip.
-            # Discharged volume is conserved and every parcel thereafter uses Newton contacts.
-            lip = outlet(c)
-            tip_error = np.linalg.norm(lip[:2] - obj_pos(c, "mug")[:2])
-            c.outlet_offsets.append(((lip - obj_pos(c, "mug")) * 1000).round(1).tolist())
-            c.outlet_peak_error_mm = max(c.outlet_peak_error_mm, 1000 * tip_error)
-            drop = c.scene[f"drop_{c.next_parcel}"]
-            spawn = lip + np.array([0, 0.002, -0.009])
-            drop.write_root_pose_to_sim(
-                torch.tensor([[*spawn, 0, 0, 0, 1]], device=c.device, dtype=torch.float32)
-            )
-            drop.write_root_velocity_to_sim(
-                torch.tensor([[0, 0.018, -0.16, 0, 0, 0]], device=c.device, dtype=torch.float32)
-            )
-            if c.flow_angle is None:
-                c.flow_angle = min(96.0, c.current_angle + 2.0)
-            if len(c.discharge_times) == 3:
-                c.phase_frames["pour_stream"] = c.step_idx
-            c.in_flight.add(c.next_parcel)
-            c.next_parcel += 1
-            c.discharge_times.append(round(c.time_s, 4))
-            c.next_flow_time = c.time_s + (0.20 if len(c.received) >= c.target_parcels - 3 else 0.095)
 
         def measure(c):
-            c.phase_frames.setdefault(c.phase, c.step_idx)
-            lip_delta = outlet(c) - obj_pos(c, "mug")
-            if np.linalg.norm(lip_delta[:2]) <= 0.036:
-                c.rim_clearance = min(c.rim_clearance, lip_delta[2] - 0.118)
             if c.phase == "grasp_handle" and not c.handle_locked:
                 c.pinch_loads.append(
                     [round(c.pair_forces.get(k, 0.0), 3) for k in ("left_handle", "right_handle")]
@@ -291,23 +184,6 @@ def pouring():
                 c.release_up = quat_up_z(obj_quat_xyzw(c, "kettle"))
                 bank.set_enabled("handle_grasp", False)
                 c.handle_locked = False
-            if c.phase in ("tip_and_listen", "pour_and_listen"):
-                outflow(c)
-            # Continuum 3D PBF + Marching-Cubes OmniGlass water surface is updated live in fluid_step right before OVRTX render!
-            new = c.arrivals
-            c.arrivals = 0
-            if new and c.phase.startswith(("tip", "pour")):
-                c.emit(0.0015 * new, "water_inflow")
-            # Finite-volume parcels represent water volume; derive air-column length
-            # from transported volume and the measured internal meridian.
-            area = math.pi * 0.032**2
-            depth = len(c.received) * (0.00144 / 1000) / area
-            air = 0.110 - depth + 0.6 * 0.029
-            hz = 343 / (4 * air)
-            c.fill_fraction = float(np.clip((hz - 670) / (735 - 670), 0, 1))
-            if c.phase.startswith(("tip", "pour")) and c.current_angle > 45 and new:
-                c.custom_activity = 0.85
-                c.custom_speed = 0.2
 
         ctx.on_post_physics = measure
 
@@ -413,12 +289,14 @@ def pouring():
         pre = c.ep_spec.params.get("pre_fill_drops", 0)
         n = len(c.received)
         up = quat_up_z(obj_quat_xyzw(c, "kettle"))
-        return bool(abs(n - c.target_parcels) <= 2 and n - pre >= 3 and up > 0.92 and c.cutoff), {
+        success = all((abs(n - c.target_parcels) <= 2, n - pre >= 3,
+                       up > .92, c.flow_stopped))
+        return success, {
             "target_parcels": c.target_parcels,
             "retained_parcels": n,
             "pre_fill_parcels": pre,
             "net_transfer_ml": round((n - pre) * 1.44, 2),
-            "cutoff_triggered": c.cutoff,
+            "cutoff_triggered": c.flow_stopped,
             "steady_flow_angle_deg":c.flow_angle,
             "emitted_parcels": c.next_parcel - pre,
             "discharge_times_s": c.discharge_times,
@@ -434,7 +312,9 @@ def pouring():
             "bilateral_grasp_peak_n": max((min(f) for f in c.pinch_loads), default=0.0),
         }
 
-    return BenchTaskDef(
+    from .score_pouring import Pouring
+
+    task = BenchTaskDef(
         task_id="aud_01_blind_pouring",
         modality="audio",
         robot_mode="franka_robotiq",
@@ -464,3 +344,6 @@ def pouring():
         video_width=640,
         video_height=640,
     )
+    task.weld_bank = bank
+    task._audio_tracker = Pouring
+    return task

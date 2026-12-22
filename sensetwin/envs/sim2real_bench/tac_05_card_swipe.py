@@ -7,7 +7,7 @@ import numpy as np
 
 from sensetwin.sim.backends.newton_materials import bind_materials
 from .harness import BenchTaskDef, TaskAudioMeta
-from .tac05_reader_geometry import assets, SLOT_X, GAP, FLOOR
+from .tac05_reader_geometry import assets, SLOT_X, FLOOR
 from .randomization import EpisodeSpec, pose7_from_xyzyaw, rot2d_xy, sample_arm_joint_noise, transform_local_pt
 from .servos import rot_euler, top_down_franka
 from .sim26_common import sim26_rigid_cfg
@@ -86,21 +86,9 @@ def task_tac_05_card_swipe() -> BenchTaskDef:
         trim=0.
         register=0.
         levelling=np.zeros(2)
-        ctx.entry_trace=[]
         tick=0
         stroke_z=FLOOR+.0120
         side_bias=0.
-        ctx.peak_housing=0.
-        ctx.loaded_samples=0
-        ctx.lifted=False
-        ctx.pick_attempts=1
-        ctx.grip_history={}
-        ctx.exit_clear=False
-        ctx.min_y,ctx.max_y=math.inf,-math.inf
-        ctx.samples=0
-        ctx.backward=ctx.peak_reader=0.
-        previous_y=None
-
         def local(p):
             return np.array([*rot2d_xy(-yaw,p[0]-reader[0],p[1]-reader[1]),p[2]])
 
@@ -147,34 +135,6 @@ def task_tac_05_card_swipe() -> BenchTaskDef:
                 side_bias=float(np.clip(side_bias+.000055*(.32-load),-.00040,.00070))
             return place(c,y,stroke_z)
 
-        def observe(c):
-            nonlocal previous_y
-            low,along=bottom(c)
-            p=local(low)
-            if c.phase in ("lift","retry_lift") and low[2]>.035: c.lifted=True
-            if c.phase not in c.grip_history:
-                c.grip_history[c.phase] = dict(card_xyz_m=obj_pos(c,"card").round(5).tolist(),
-                                               tcp_xyz_m=c.servo.tool_pos()[0].tolist(),
-                                               left_n=c.pair_forces["left_card"],
-                                               right_n=c.pair_forces["right_card"])
-            if c.phase!="swipe": return
-            c.peak_housing=max(c.peak_housing,c.pair_forces["housing_reader"])
-            if (c.step_idx-tick)%30==0:
-                ez=quat_rotate_vec(obj_quat_xyzw(c,"card"),(0,0,1))
-                c.entry_trace.append([int(c.step_idx-tick),*np.round(p*1000,2).tolist(),round(float(ez[2]),4),round(c.pair_forces["card_reader"],3),round(c.pair_forces["card_head"],3),round(c.pair_forces["housing_reader"],3)])
-            points=np.array([local(low+y*along) for y in np.linspace(-.0395,.0395,15)])
-            inside=points[np.abs(points[:,1])<=.075]
-            if len(inside) and (np.abs(inside[:,0]-SLOT_X).max()+.00038 <= GAP/2+.0002
-                                and inside[:,2].min()>=FLOOR-.001 and inside[:,2].max()<=.031):
-                c.samples+=1
-                if c.pair_forces["card_head"]>.015: c.loaded_samples+=1
-                c.min_y=min(c.min_y,p[1]);c.max_y=max(c.max_y,p[1])
-                if previous_y is not None: c.backward+=max(0.,previous_y-p[1])
-                previous_y=p[1]
-            c.peak_reader=max(c.peak_reader,c.pair_forces["card_reader"])
-            if p[1]>.118 and c.max_y>=.075: c.exit_clear=True
-
-        ctx.on_post_physics=observe
         entry=transform_local_pt(reader,yaw,(SLOT_X,-.123,.120))
         finish=transform_local_pt(reader,yaw,(SLOT_X,.125,.108))
         def wp(name,pos,rotation,width,count,speed=.008,**kw):

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from .benchmark_scoring import outcome, prepare
 from .episode_appearance import prepare_episode_views
 from .episode_audit import EpisodeAudit
 from sensetwin.envs.sensed import read_sensed, sensed_specs
@@ -28,6 +29,10 @@ from sensetwin.envs.sim2real_bench.collector_runtime_report import (
 )
 
 CONTROL_HZ = 30
+
+
+def _record_index(writer, index):
+    return None if writer is None else index
 
 
 def run_collection_variant(
@@ -68,7 +73,7 @@ def run_collection_variant(
                 env,
                 result,
                 attempts=attempts,
-                collected=None if writer is None else episode_offset + collected,
+                collected=_record_index(writer, episode_offset + collected),
                 variant_id=variant_id,
                 seed=seed,
             )
@@ -119,6 +124,15 @@ def _record_result(
     )
 
 
+def _prepare_script(env, ctx, task, headless):
+    ctx.scripted = True
+    if not headless:
+        prepare_episode_views(env, ctx.ep_spec)
+    controller = task.controller_factory(ctx)
+    env.settle(8)
+    return controller
+
+
 def _run_attempt(
     env: Any,
     task: Any,
@@ -131,11 +145,7 @@ def _run_attempt(
     started = time.monotonic()
     env.reset(seed=seed, env_ids=[0])
     ctx = env.context(0)
-    ctx.scripted = True
-    if not headless:
-        prepare_episode_views(env, ctx.ep_spec)
-    controller = task.controller_factory(ctx)
-    env.settle(8)
+    controller = _prepare_script(env, ctx, task, headless)
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(
@@ -174,8 +184,7 @@ def _run_attempt(
         audit.motion.sample(ctx.phase)
         if diverged or step >= getattr(ctx, "episode_end_step", total_steps):
             break
-    success, metrics = _outcome(
-        env,
+    success, metrics = outcome(
         task,
         ctx,
         diverged,
@@ -241,6 +250,7 @@ def _run_step(
 
 
 def _controller_step(controller: Any, ctx: Any) -> bool:
+    prepare(ctx)
     try:
         controller.step(ctx)
     except (ValueError, RuntimeError) as error:
@@ -278,26 +288,3 @@ def _capture_after_step(
         pc_points=pc_points,
         record_tactile=record_tactile,
     )
-
-
-def _outcome(
-    env: Any,
-    task: Any,
-    ctx: Any,
-    diverged: bool,
-    controller: Any,
-) -> tuple[bool, dict[str, Any]]:
-    if getattr(controller, "failed", False):
-        return False, {
-            "controller_failed": True,
-            "reason": str(controller.failure),
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    if diverged:
-        return False, {
-            "sim_diverged": True,
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    return task.check_success(ctx)
