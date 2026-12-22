@@ -33,6 +33,27 @@ Higher layers ask simulation to preflight a task config, install or verify a run
 
 Before a preview sensor read, [Bench](../envs/sim2real_bench/README.md) supplies the observer layer, view bindings and sampling request. Simulation combines those products with the next synchronous camera submission on the same renderer, completes any additional observer work separately and makes one set of copied frames available for that capture. A failed or abandoned capture must leave no request or frames for a subsequent read.
 
+### Solved rigid contact forces
+
+`newton_pair_force.py` owns individual normal-force reads and access to solved Newton contacts. `newton_pair_batch.py` owns batch eligibility and reduces all queries in one pass over the contacts.
+
+Automatic batching requires a nonempty set of native monitors with unmodified reads, a shared Newton manager, one CUDA device and a common shape and environment layout. Selectors remain fixed for the lifetime of a batch.
+
+```mermaid
+flowchart LR
+  Buffer[Solved rigid contacts] --> Match[Match shape groups in either order]
+  Queries[Pair selectors] --> Match
+  Match -->|Once per matching query| World[Assign environment from first group]
+  World --> Sum[Sum absolute normal loads per query and environment]
+  Sum --> Sample[Current device sample in newtons]
+```
+
+If both shapes belong to the first group, the first shape in contact order determines the environment. Contacts without an assigned environment contribute nothing. Overlapping queries each receive the full contribution. A query with no matching contacts in a world yields zero.
+
+Missing solved forces raise an error even on an empty sample. Batch reads skip the kernel at zero capacity and check device and storage size only for contact buffers the kernel accesses. Negative shape indices contribute nothing. A shape or environment index beyond the layout invalidates the sample. Direct reads raise an error. Deferred reads carry the failure on the device for [Bench](../envs/sim2real_bench/README.md) to check at publication.
+
+Batch results follow query order within each environment and remain valid until the next read. Callers that retain them across samples must copy them. Individual reads still return independent snapshots.
+
 ## Outgoing Connections
 
 Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, and backend objects or callbacks. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.

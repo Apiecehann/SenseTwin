@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import field
 from typing import Any
 
@@ -21,6 +22,14 @@ from sensetwin.envs.cfg_sensors import SensorsCfg
 from sensetwin.sim.backends import configclass
 
 
+def _batch_normal_forces() -> bool:
+    name = "SENSETWIN_BENCH_BATCH_NORMAL_FORCES"
+    value = os.environ.get(name, "1")
+    if value not in ("0", "1"):
+        raise ValueError(f"{name} must be 0 or 1, got {value!r}")
+    return value == "1"
+
+
 @configclass
 class BenchmarkEnvCfg(ManipulationTaskCfg):
     """Normal manipulation config plus native Bench episode controls."""
@@ -28,6 +37,9 @@ class BenchmarkEnvCfg(ManipulationTaskCfg):
     benchmark_variant_id: int = 0
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int | tuple[int, int] = 128
+    benchmark_batch_normal_forces: bool = field(
+        default_factory=_batch_normal_forces
+    )
     benchmark_render: BenchmarkRenderCfg = field(
         default_factory=BenchmarkRenderCfg
     )
@@ -68,27 +80,12 @@ def benchmark_cfg(
     cfg.episode_length_s = float(task.duration_s)
     cfg.scene.num_envs = max(1, int(num_envs))
     cfg.sim.device = str(device)
-    from . import all_tasks
-
-    # Direct task factories and registry launches use the same locked physics.
-    if task.timed_waypoints or task.task_id in all_tasks():
-        cfg.decimation = 8
-        cfg.sim.dt = 1.0 / 240.0
-        cfg.sim.physics.num_substeps = task.physics_substeps
-        solver = cfg.sim.physics.solver_cfg
-        solver.impratio = 10.0
-        solver.iterations = 80
-        solver.nconmax = max(solver.nconmax or 0, 2048)
-        solver.njmax = max(solver.njmax or 0, 8192)
-        cfg.sim.physics.collision_cfg.rigid_contact_max = max(
-            cfg.sim.physics.collision_cfg.rigid_contact_max or 0, 4096
-        )
+    _configure_physics(cfg, task)
     cfg.benchmark_variant_id = int(variant_id)
     cfg.benchmark_tactile_enabled = (
         False if tactile_kind == "none" else tactile_enabled
     )
-    cfg.benchmark_tactile_res = (tuple(max(16, int(v)) for v in tactile_res)
-                                 if isinstance(tactile_res, tuple) else max(16, int(tactile_res)))
+    cfg.benchmark_tactile_res = _tactile_resolution(tactile_res)
     cfg.benchmark_render = BenchmarkRenderCfg(
         dataset_width=int(width),
         dataset_height=int(height),
@@ -120,6 +117,32 @@ def benchmark_cfg(
         )
     cfg.sim.render_interval = int(cfg.decimation)
     return cfg
+
+
+def _tactile_resolution(
+    value: int | tuple[int, int],
+) -> int | tuple[int, int]:
+    if isinstance(value, tuple):
+        return tuple(max(16, int(v)) for v in value)
+    return max(16, int(value))
+
+
+def _configure_physics(cfg: BenchmarkEnvCfg, task: BenchTaskDef) -> None:
+    from . import all_tasks
+
+    # Direct task factories and registry launches use the same locked physics.
+    if task.timed_waypoints or task.task_id in all_tasks():
+        cfg.decimation = 8
+        cfg.sim.dt = 1.0 / 240.0
+        cfg.sim.physics.num_substeps = task.physics_substeps
+        solver = cfg.sim.physics.solver_cfg
+        solver.impratio = 10.0
+        solver.iterations = 80
+        solver.nconmax = max(solver.nconmax or 0, 2048)
+        solver.njmax = max(solver.njmax or 0, 8192)
+        cfg.sim.physics.collision_cfg.rigid_contact_max = max(
+            cfg.sim.physics.collision_cfg.rigid_contact_max or 0, 4096
+        )
 
 
 def _robot_profile(robot_mode: str, tactile_type: str) -> str:
@@ -230,7 +253,8 @@ def _wrist_entries(
     *,
     dual: bool,
 ) -> tuple[SensorCfg, ...]:
-    sides = ("left", "right") if dual and robot_mode == "aloha_bimanual" else ("left",)
+    both = dual and robot_mode == "aloha_bimanual"
+    sides = ("left", "right") if both else ("left",)
     return tuple(
         wrist_camera_entry(
             f"wrist_{side}" if len(sides) > 1 else "wrist",
