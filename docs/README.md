@@ -11,6 +11,17 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Evaluation wave reset
+
+```mermaid
+flowchart LR
+  E[Evaluation] -->|Trial assignments| R[Runtime]
+  R -->|Ordered worlds and trial seeds| B[Sim2Real Bench]
+  R -->|Individual resets| O[Other environments]
+  click R "./runtime/"
+  click B "./envs/sim2real_bench/"
+```
+
 ## Bench Preview Rendering
 
 ```mermaid

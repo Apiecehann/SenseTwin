@@ -72,7 +72,7 @@ class _SamplingMixin:
         if self._batch_peaks is None or columns != self._columns:
             self._columns = columns
             self._batch_peaks = self._gather_peaks()
-        sample = torch.nan_to_num(self._sample_batch(batch)).clamp_min_(0.0)
+        sample = self._sample_batch(batch)
         self._set_peaks(torch.maximum(self._batch_peaks, sample))
 
     def _sample_batch(self, batch):
@@ -80,7 +80,11 @@ class _SamplingMixin:
             self._invalid_contact = self._batch_peaks.new_zeros(
                 1, dtype=torch.float32
             )
-        return batch.read_deferred(self._invalid_contact)
+        sample = torch.nan_to_num(batch.read_deferred(self._invalid_contact))
+        # Native batches sum absolute projections into zeroed storage.
+        if self._force_binding.path == "batch":
+            return sample
+        return sample.clamp_min_(0.0)
 
     def _checked_rows(self, peaks):
         flag = self._invalid_contact
