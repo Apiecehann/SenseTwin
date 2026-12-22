@@ -246,6 +246,7 @@ def test_reused_sample_and_host_reads(transfers):
     sample.fill_(-1)
     env.advance()
     assert transfers == [(2, 2), (2, 2)]
+    assert sample.eq(-1).all()
     assert old.tolist() == [0, torch.finfo(torch.float32).max]
     assert env._episodes[1].context.max_finger_force == 0
 
