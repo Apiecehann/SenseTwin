@@ -99,12 +99,18 @@ class _ActionsMixin:
     def _apply_franka_targets(self, targets: torch.Tensor) -> None:
         robot = self.scene["robot"]
         full = robot.data.joint_pos.torch.clone()
-        full[:, self.servo.arm_ids] = targets[:, :7]
-        angle = targets[:, 7]
-        for joint_id in self.servo.driver_ids + self.servo.spring_ids:
-            full[:, joint_id] = angle
-        for joint_id in self.servo.coupler_ids + self.servo.follower_ids:
-            full[:, joint_id] = -angle
+        servo = self.servo
+        positive = servo.driver_ids + servo.spring_ids
+        negative = servo.coupler_ids + servo.follower_ids
+        angle = targets[:, 7:8]
+        full[:, servo.arm_ids + positive + negative] = torch.cat(
+            (
+                targets[:, :7],
+                angle.expand(-1, len(positive)),
+                (-angle).expand(-1, len(negative)),
+            ),
+            dim=1,
+        )
         robot.set_joint_position_target(full)
 
     def _apply_aloha_targets(self, targets: torch.Tensor) -> None:
@@ -114,21 +120,24 @@ class _ActionsMixin:
                 self.servo, "left" if offset == 0 else "right"
             )
             full = robot.data.joint_pos.torch.clone()
-            full[:, servo.arm_ids] = targets[:, offset : offset + 6]
-            full[:, servo.finger_ids] = targets[:, offset + 6 : offset + 7]
+            arm = targets[:, offset : offset + 6]
+            grip = targets[:, offset + 6 : offset + 7]
+            fingers = grip.expand(-1, len(servo.finger_ids))
+            full[:, servo.arm_ids + servo.finger_ids] = torch.cat(
+                (arm, fingers), dim=1
+            )
             robot.set_joint_position_target(full)
 
     def _read_franka_state(self) -> torch.Tensor:
         robot = self.scene["robot"]
         data = robot.data
         arm = self.servo.arm_ids
-        driver = [self.servo.driver_ids[0]] if self.servo.driver_ids else []
-        q = data.joint_pos.torch[:, arm]
+        driver = self.servo.driver_ids[:1]
+        q = data.joint_pos.torch[:, arm + driver]
         qd = data.joint_vel.torch[:, arm]
-        qg = data.joint_pos.torch[:, driver]
         pose = data.body_link_pose_w.torch[:, self.servo.hand_id]
         tool = self.servo.tool.position(data.body_link_pose_w.torch)
-        return torch.cat([q, qg, qd, tool, pose[:, 3:7]], dim=-1)
+        return torch.cat([q, qd, tool, pose[:, 3:7]], dim=-1)
 
     def _read_aloha_state(self) -> torch.Tensor:
         parts = []
@@ -138,10 +147,10 @@ class _ActionsMixin:
             servo = getattr(self.servo, name.removeprefix("robot_"))
             pose = data.body_link_pose_w.torch[:, servo.hand_id]
             tool = servo.tool.position(data.body_link_pose_w.torch)
+            joints = servo.arm_ids + servo.finger_ids[:1]
             parts.extend(
                 (
-                    data.joint_pos.torch[:, servo.arm_ids],
-                    data.joint_pos.torch[:, servo.finger_ids[:1]],
+                    data.joint_pos.torch[:, joints],
                     data.joint_vel.torch[:, servo.arm_ids],
                     tool,
                     pose[:, 3:7],
@@ -166,11 +175,7 @@ class _ActionsMixin:
         rows = []
         model = self.sim.physics_manager.get_model()
         state = self.sim.physics_manager.get_state_0()
-        for env_id in range(self.num_envs):
-            pad_forces = {
-                key: float(values[env_id].item())
-                for key, values in self._last_pad_forces.items()
-            }
+        for env_id, pad_forces in enumerate(self._force_rows()):
             read = self.visual_tactile.read(
                 model,
                 state,
@@ -183,6 +188,15 @@ class _ActionsMixin:
         return torch.from_numpy(
             np.ascontiguousarray(np.stack(rows))
         ).to(self.device)
+
+    def _force_rows(self) -> list[dict[str, float]]:
+        if self.num_envs == 1:
+            return [self._pad_forces_at(0, None)]
+        forces = self._last_pad_forces
+        if not forces:
+            return [{} for _ in range(self.num_envs)]
+        rows = torch.stack(tuple(forces.values()), dim=1).tolist()
+        return [dict(zip(forces, row, strict=True)) for row in rows]
 
     def tactile_read(
         self,
