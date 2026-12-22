@@ -39,6 +39,8 @@ flowchart LR
   C --> A[Clear shared audio traces]
 ```
 
+For ukulele tuning, both arms start from the calibrated demonstration pose with the joint noise sampled for each world. This keeps the grippers in frame before the first action without running the demonstration controller during reset.
+
 Assigned worlds restore articulated props to their initial joint state and position targets. Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
 
 For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.

@@ -7,7 +7,7 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
-from .benchmark_joints import reset_joints
+from .benchmark_joints import apply_ready_pose, reset_joints
 from .benchmark_scoring import after_control, before_control
 from .benchmark_sampling import _SamplingMixin
 from sensetwin.envs.sim2real_bench.benchmark_state import (
@@ -207,6 +207,7 @@ class _LifecycleMixin(_SamplingMixin):
         for name in names:
             robot = self.scene[name]
             default = robot.data.default_joint_pos.torch[ids].clone()
+            apply_ready_pose(self.task, self.servo, name, default)
             self._add_robot_noise(default, name, ids)
             reset_joints(robot, ids, default)
 
