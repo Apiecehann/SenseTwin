@@ -173,3 +173,53 @@ def test_tuning_needs_three_crossings_and_release(monkeypatch):
     tracker.after(c)
     assert not tracker.result(c)[0]
     assert len(c.plucks) == 3
+
+
+@pytest.mark.parametrize("extra,sign", [(0, 1), (1, -1), (0, -1)])
+def test_diagonal_transfer_excludes_only_unreturned_stroke(extra, sign):
+    c = context(3, [f"tin_{i}" for i in range(3)])
+    tracker = score_aud.make_tracker(c)
+    strokes = [0., .026, -.026, .026, -.026, 0.]
+    strokes.extend([.026, 0.] * extra)
+    for y in strokes:
+        move(c, "tin_0", (PICK_X, Y[0] + y, .1))
+        tracker.after(c)
+    for x, y in ((.006, .012), (.03, .07), (.04, .08)):
+        move(c, "tin_0", (PICK_X - x, Y[0] + sign * y, .1))
+        tracker.after(c)
+    assert len(c.stroke_spans[0]) == 4 + extra
+
+
+def test_jar_pinch_needs_both_pads_and_releases_on_open(monkeypatch):
+    c, tracker, calls = _jar(monkeypatch)
+    angle = torch.full((2, 1), .35)
+    c.servo.driver_ids = [0]
+    c.servo.hand_id = 0
+    c.servo.robot.data = NS(
+        joint_pos=NS(torch=angle),
+        body_link_pose_w=NS(torch=Body().pose[:, None]),
+    )
+    c.pair_forces = {"left_jar": 2.5, "right_jar": .025}
+    tracker.after(c)
+    assert len(calls) == 6
+    c.pair_forces["right_jar"] = 2.
+    tracker.after(c)
+    tracker.after(c)
+    assert len(calls) == 7
+    assert calls[-1]["relative_poses"].shape == (1, 7)
+    angle[1, 0] = 0.
+    c.pair_forces = {}
+    tracker.after(c)
+    assert calls[-1] == {"env_ids": [1]}
+
+
+def test_meshless_gripper_link_does_not_hide_finger(monkeypatch):
+    names = ("aloha_gripper_link", "aloha_left_finger_link")
+    entity = NS(body_names=names, cfg=NS(spawn=NS(usd_path="")))
+    hull = np.zeros((3, 3))
+    monkeypatch.setattr(score_tuning, "visual_hulls",
+                        lambda path, names: {names[1]: hull})
+    shells = score_tuning._shells(entity, names, visible_only=True)
+    assert shells == [(1, hull)]
+    with pytest.raises(KeyError):
+        score_tuning._shells(entity, names)
