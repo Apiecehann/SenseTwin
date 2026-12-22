@@ -33,7 +33,7 @@ flowchart LR
   S --> D
 ```
 
-Runtime selects the reset path before any world changes. A failed batch aborts evaluation without retry. Collection keeps individual resets and exporter discards.
+Runtime selects the reset path before any world changes. A custom individual reset takes precedence over an inherited batch implementation. Subclasses that preserve batching must explicitly provide both operations when overriding the individual reset. A failed batch aborts evaluation without retry. Collection keeps individual resets and exporter discards.
 
 Runtime returns process exit codes, run directories, episode metrics, terminal summaries, replay assets, and recording adapters supplied to `learning.recording`. The run directory remains the provenance boundary for resolved configuration, dependency state, policy identity, episodes, and recording manifests.
 

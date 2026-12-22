@@ -29,6 +29,17 @@ def _reset_seed(env: Any, env_id: int, seed: int) -> None:
     env.reset(seed=seed, env_ids=[int(env_id)])
 
 
+def _supports_batch(env: Any) -> bool:
+    """Only use a batch implementation that covers the active reset."""
+    if "reset" in getattr(env, "__dict__", {}):
+        return False
+    names = {"reset", "reset_seeded_batch"}
+    providers = (
+        vars(cls) for cls in type(env).__mro__ if names.intersection(vars(cls))
+    )
+    return callable(next(providers, {}).get("reset_seeded_batch"))
+
+
 def reset_evaluation_wave(
     env: Any,
     assignments: dict[int, tuple[int, int]],
@@ -37,7 +48,7 @@ def reset_evaluation_wave(
     rows = tuple(
         (env_id, seed) for env_id, (_, seed) in assignments.items()
     )
-    if callable(getattr(type(env), "reset_seeded_batch", None)):
+    if _supports_batch(env):
         env.reset_seeded_batch(rows)
         return
     for env_id, seed in rows:

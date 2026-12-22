@@ -167,8 +167,30 @@ def test_fallback_and_no_retry():
     ]
     assert torch.initial_seed() == 20
     bench = setup().env
-    bench.reset = Mock()
     bench.sim.forward.side_effect = RuntimeError("bad forward")
     with pytest.raises(RuntimeError, match="bad forward"):
         reset_evaluation_wave(bench, assignments)
-    bench.reset.assert_not_called()
+    assert bench.scene.writes == 1
+    assert bench._episodes[1].spec.seed == 20
+
+
+def test_overridden_reset_precedes_inherited_batch():
+    class CustomBench(BenchmarkEnv):
+        def reset(self, **kwargs):
+            self.calls.append(kwargs)
+
+    env = CustomBench.__new__(CustomBench)
+    env.calls = []
+    reset_evaluation_wave(env, {3: (0, 80), 2: (1, 81)})
+    assert env.calls == [
+        {"seed": 80, "env_ids": [3]},
+        {"seed": 81, "env_ids": [2]},
+    ]
+
+
+def test_instance_reset_precedes_inherited_batch():
+    env = setup().env
+    env.reset = Mock()
+    reset_evaluation_wave(env, {2: (1, 81)})
+    env.reset.assert_called_once_with(seed=81, env_ids=[2])
+    assert env.scene.writes == 0
