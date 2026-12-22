@@ -46,6 +46,9 @@ class _LifecycleMixin(_SamplingMixin):
         self._episodes[env_id] = EpisodeState(*state)
 
     def _finish_reset(self, ids: torch.Tensor) -> None:
+        bank = getattr(self.task, "weld_bank", None)
+        if bank is not None:
+            bank.reset(env_ids=ids.tolist())
         self._write_reset(ids)
         self._simulate_reset()
         self._reset_sensors(ids)

@@ -423,9 +423,9 @@ def _install_physics(ctx, bank: WeldBank):
         rows.extend(ids)
 
     warp_friction = wp.to_torch(mjw.geom_friction)
-    m_mj.geom_friction[rows, 0] = friction
-    warp_friction[..., rows, 0] = friction
-    ctx.applied_friction = float(warp_friction[..., rows, 0].detach().cpu().numpy().min())
+    world = ctx.env_id
+    warp_friction[world, rows, 0] = friction
+    ctx.applied_friction = float(warp_friction[world, rows, 0].min())
 
     # Wafer contact priority & crisp compliance matching dry baked starch against soft XenseWS elastomer
     m_mj.geom_priority[rows] = 1
@@ -434,13 +434,17 @@ def _install_physics(ctx, bank: WeldBank):
     wp.to_torch(mjw.geom_solref)[..., rows, 0] = 0.010
 
     model = ctx.sim.physics_manager.get_model()
-    weld_rows = [bank.rows[key][0] for key in ("crack_neg", "crack_pos")]
+    weld_rows = [bank.rows[key][world] for key in ("crack_neg", "crack_pos")]
     ref = wp.to_torch(model.mujoco.eq_solref)
     imp = wp.to_torch(model.mujoco.eq_solimp)
     ref[weld_rows, 0], ref[weld_rows, 1] = 0.003, 1.0
     imp[weld_rows, 0], imp[weld_rows, 1] = 0.995, 0.999
-    bank.reset([0])
+    bank.reset([world])
 
+    return _chip_callbacks(ctx, bank, world, limit)
+
+
+def _chip_callbacks(ctx, bank, world, limit):
     ctx.chip_crushed = False
     ctx.crush_cause = None
     ctx.crush_force_n = 0.0
@@ -461,35 +465,41 @@ def _install_physics(ctx, bank: WeldBank):
         c.peak_pad_table_n = max(c.peak_pad_table_n, c.pair_forces.get("pad_table", 0.0))
         robot = c.servo.robot.data
         j = c.servo.arm_ids[-1]
-        q = float(robot.joint_pos.torch[0, j])
-        lo, hi = robot.joint_pos_limits.torch[0, j].tolist()
+        q = float(robot.joint_pos.torch[world, j])
+        lo, hi = robot.joint_pos_limits.torch[world, j].tolist()
         c.min_q7_margin = min(c.min_q7_margin, q - lo, hi - q)
 
     def fracture(c, time_s):
-        c.peak_housing_plate_n = max(c.peak_housing_plate_n, c.pair_forces["housing_plate"])
+        housing = c.pair_forces.get("housing_plate", 0.)
+        c.peak_housing_plate_n = max(c.peak_housing_plate_n, housing)
         if c.chip_crushed:
             return
-        f_pinch = max(c.pair_forces.get("pad_l_chip", 0.0), c.pair_forces.get("pad_r_chip", 0.0))
-        f_house = c.pair_forces.get("housing_chip", 0.0)
-        f_table = c.pair_forces.get("table_chip", 0.0)
-        cause = None
-        load = 0.0
-        if f_pinch > limit:
-            cause, load = "pinch_overload", f_pinch
-        elif f_house > 0.80 * limit:
-            cause, load = "housing_impact", f_house
-        elif f_table > 1.15 * limit:
-            cause, load = "table_crush", f_table
+        cause, load = _overload(c.pair_forces, limit)
         if cause is not None:
             c.chip_crushed = True
             c.crush_cause = cause
             c.crush_force_n, c.crush_time_s = float(load), float(time_s)
-            for name in ("crack_neg", "crack_pos"):
-                bank.set_enabled(name, False, env_ids=[0])
+            bank.set_enabled("crack_neg", False, env_ids=[world])
+            bank.set_enabled("crack_pos", False, env_ids=[world])
             c.emit(0.0006 * load, "chip_fracture")
 
-    ctx.on_contact_substep = fracture
-    ctx.on_post_physics = observe
+    return observe, fracture
+
+
+def _overload(forces, limit):
+    pinch = max(forces.get("pad_l_chip", 0.), forces.get("pad_r_chip", 0.))
+    if pinch > limit:
+        return "pinch_overload", pinch
+    housing = forces.get("housing_chip", 0.)
+    if housing > .80 * limit:
+        return "housing_impact", housing
+    return _table_load(forces.get("table_chip", 0.), limit)
+
+
+def _table_load(force, limit):
+    if force > 1.15 * limit:
+        return "table_crush", force
+    return None, 0.
 
 
 class _PlateChipTactileController:
@@ -737,7 +747,6 @@ class _PlateChipTactileController:
                 w = self._tactile_width(ctx)
             f_tbl = float(ctx.pair_forces["target_support"])
             f_pad_tbl = float(ctx.pair_forces.get("pad_table", 0.0))
-            chip_z = float(obj_pos(ctx, "chip_c")[2])
             self.touch_z = max(self.min_touch_z, self.touch_z - 0.00050)
             tgt = np.array([self.goal_xy[0], self.goal_xy[1], self.touch_z], dtype=np.float64)
             ctx.servo.command(
@@ -750,10 +759,6 @@ class _PlateChipTactileController:
             self.stage_step += 1
             kissed_table = f_tbl >= 0.006
             if kissed_table or f_pad_tbl >= 0.04 or self.touch_z <= self.min_touch_z + 1e-5 or self.stage_step >= 56:
-                ctx.touchdown_detected = bool(kissed_table)
-                ctx.touchdown_force_n = float(f_tbl)
-                ctx.release_drop_height_mm = round(max(0.0, (chip_z - self.z_rest) * 1000.0), 2)
-                ctx.emit(0.002, "chip_touchdown")
                 self.release_w0 = float(self.width)
                 self.release_pos = cur_p.copy()
                 self._enter("soft_release", ctx)
@@ -797,7 +802,8 @@ def _check(ctx):
         for i in range(model.neq)
         if model.eq_type[i] == 1 and model.eq_obj1id[i] in shard_bodies and model.eq_obj2id[i] in shard_bodies
     ]
-    enabled = solver.mjw_data.eq_active.numpy()[0, weld_rows].astype(bool).tolist()
+    flags = solver.mjw_data.eq_active.numpy()[ctx.env_id, weld_rows]
+    enabled = flags.astype(bool).tolist()
     if len(enabled) != 2 or enabled != [not ctx.chip_crushed] * 2:
         raise RuntimeError(f"Unexpected live shard welds {enabled}")
 
@@ -848,15 +854,14 @@ def _check(ctx):
 
 
 def task_tac_01_fragile_chip() -> BenchTaskDef:
-    bank: WeldBank | None = None
 
     def entities(vid: int):
-        nonlocal bank
         profile, flavor = VARIANTS[int(vid) % len(VARIANTS)]
         bank = WeldBank(
             [Weld("crack_neg", SHARDS[1], SHARDS[0]), Weld("crack_pos", SHARDS[1], SHARDS[2])],
             num_envs=1,
         ).bind()
+        task.weld_bank = bank
         cfgs = {
             "source_plate": rigid_cfg("SourcePlate", _plate("SourcePlate", True), SOURCE, kinematic=True),
             "target_plate": rigid_cfg("TargetPlate", _plate("TargetPlate", False), TARGET, kinematic=True),
@@ -867,12 +872,11 @@ def task_tac_01_fragile_chip() -> BenchTaskDef:
         return cfgs
 
     def factory(ctx):
-        _install_physics(ctx, bank)
         poise_ready(ctx, [(ctx.servo, (0.45, -0.09, 0.145), top_down_franka(device=ctx.device), 0.0365)],
                     franka_joint_noise=True)
         return _PlateChipTactileController(ctx, ctx.ep_spec.params["place_offset"], ctx.ep_spec.speed_scale)
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="tac_01_fragile_chip",
         modality="tactile",
         robot_mode="franka_robotiq",
@@ -907,3 +911,4 @@ def task_tac_01_fragile_chip() -> BenchTaskDef:
         camera_lookat=(0.48, 0.0, 0.035),
         camera_fov=50.0,
     )
+    return task

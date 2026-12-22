@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import os
 
 import numpy as np
 
@@ -10,13 +9,12 @@ from .harness import BenchTaskDef, TaskAudioMeta
 from .randomization import EpisodeSpec, pose7_from_pos_quat, sample_arm_joint_noise
 from .servos import aloha_horizontal, aloha_top_down
 from .tac06_camera import square_camera
-from .tac06_contacts import normals, pad_monitors, pad_resultant
+from .tac06_contacts import normals
 from .tac08_bottle import bottle_assets, bottle_lighting, CAP_BOTTOM, PITCH, TURNS
 from .tac08_seal import set_seal_compliance
 from .task_kit import BimanualWaypoint, BimanualWaypointController, poise_ready_joints, obj_pos, obj_quat_xyzw, quat_up_z, rigid_cfg
 from sensetwin.sim.backends.newton_materials import bind_materials
-from sensetwin.sim.backends.newton_pair_force import PairNormalForce
-from sensetwin.sim.backends.newton_welds import Weld, WeldBank, relative_pose
+from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 
 ORIGIN = np.array([.43, .008, .0004])
 PARK = np.array([.020, -.100, 0.])
@@ -33,51 +31,14 @@ def _sample(rng, variant_id, seed):
                        **square_camera((.789,-.165,.287),(.437,-.024,.086)))
 
 
-def _relative(c):
-    return relative_pose(*(c.scene[k].data.root_link_pose_w.torch[:1] for k in ("jar","cap")))
-
-
-def _controller(c, bank):
+def _controller(c):
     # Fixed tabletop IK solutions. Apply episode joint jitter before the first frame.
     poise_ready_joints(c, [
         ("robot_left", c.servo.left, (0.13654, 0.47116, 0.80072, 1.6757, -1.69433, -0.2984), 0.043),
         ("robot_right", c.servo.right, (0.66829, -0.0179, 0.20168, 0.0, 1.38702, 2.50089), 0.036),
     ])
-    pad_monitors(c, ("/SaltBottle/Collision/FilledVolume", "/WhiteClosure/Collision/"))
-    thread_contact = PairNormalForce(c.sim.physics_manager, ("/SaltBottle/Collision/Male",),
-                                     ("/WhiteClosure/Collision/Female",), 1, c.device)
-    c.max_flank_load = 0.
-    if os.getenv("SENSETWIN_TAC_DIAG"):
-        solver = c.sim.physics_manager._solver
-        labels = c.sim.physics_manager.get_model().shape_label
-        table = solver.mjc_geom_to_newton_shape.numpy()[0]
-        mj = solver.mj_model
-        for part in ("/SaltBottle/Collision/Male0","/WhiteClosure/Collision/Skirt_w0","aloha_left_finger_grip_pad_col"):
-            index = next((i for i,shape in enumerate(table) if shape>=0 and part in labels[shape]),None)
-            if index is not None:
-                print("contact material",part,mj.geom_friction[index],mj.geom_priority[index],mj.geom_solref[index],flush=True)
-    bank.reset([0])
     p = obj_pos(c,"jar")
-    base_rel = _relative(c).clone()
-    # The sampled state is also the friction joint's zero (shared collector hot resets).
-    bank.set_enabled("screw", True, env_ids=[0], relative_poses=base_rel)
-    reference_height = base_rel[0,2].item()
-    rise0 = reference_height
-    threshold = c.ep_spec.params.get("breakaway_nm", .100)
     release_angle = math.tau*c.ep_spec.params.get("turns_to_free", 2.1)
-    c.cap_angle = c.max_rise = c.max_body_drift = c.max_clamped_slip = 0.
-    c.max_axis_error = c.max_radial_error = c.max_tilt = 0.
-    c.carry_tilt_deg = c.carry_shift_m = 0.
-    grasp_frame = None
-    c.break_load = c.exit_load = None
-    c.broken = c.free = False
-    c.lift_clear = c.lost_grip = False
-    c.max_torque = c.max_left = c.max_right = 0.
-    c.base_start = p.copy()
-    c.breakaway_target = threshold
-    c.turns_required = release_angle/math.tau
-    prev_angle = None
-    stroke = None
     left = p + (0,-.0045,.062)
     # Top-down pad centre lies 4.8 mm above the controller TCP.
     pos = lambda z: p + (0,0,z)
@@ -101,81 +62,6 @@ def _controller(c, bank):
     rotation_l = aloha_horizontal("left", pitch=math.radians(-5), device=c.device)
     yaw0, yaw1 = np.deg2rad([165., 261.])
 
-    def post(ctx):
-        nonlocal prev_angle, stroke, grasp_frame
-        pad_resultant(ctx, "left")
-        _, torque = pad_resultant(ctx, "right", torque_body="cap")
-        lm, rm = min(normals(ctx,"left")), min(normals(ctx,"right"))
-        ctx.max_torque = max(ctx.max_torque,torque)
-        ctx.max_left, ctx.max_right = max(ctx.max_left,lm), max(ctx.max_right,rm)
-        rel = _relative(ctx)[0].detach().cpu().numpy()
-        # Swing-twist decomposition isolates rotation about the bottle axis.
-        a = 2*math.atan2(float(rel[5]),float(rel[6]))
-        if prev_angle is not None and not ctx.free:
-            ctx.cap_angle += math.remainder(a-prev_angle, math.tau)
-        prev_angle = a
-        rise = float(rel[2])-rise0
-        if ctx.broken and not ctx.free:
-            eccentricity = float(np.linalg.norm(rel[:2]))
-            pitch_error = abs(rise-PITCH*ctx.cap_angle/math.tau)
-            tilt = math.degrees(math.acos(np.clip(quat_up_z(rel[3:]),-1.,1.)))
-            ctx.max_radial_error = max(ctx.max_radial_error,eccentricity)
-            ctx.max_axis_error = max(ctx.max_axis_error,pitch_error)
-            ctx.max_tilt = max(ctx.max_tilt,tilt)
-            flank_load = thread_contact.read()[0].item()
-            ctx.max_flank_load = max(ctx.max_flank_load,flank_load)
-        else:
-            flank_load = 0.
-        ctx.max_body_drift = max(ctx.max_body_drift,float(np.linalg.norm(obj_pos(ctx,"jar")-p)))
-        if not ctx.free:
-            ctx.max_rise = max(ctx.max_rise,rise)
-            if not ctx.broken and torque >= threshold and min(lm,rm)>1.0:
-                ctx.broken, ctx.break_load = True, torque
-                bank.set_enabled("screw",False,env_ids=[0])
-            # After breakaway, only the contacting thread flanks transmit load.
-            if (ctx.broken and ctx.cap_angle >= release_angle and
-                    rise >= PITCH*release_angle/math.tau-.0006 and rm>1.):
-                ctx.exit_load = torque
-                ctx.free = True
-        if os.getenv("SENSETWIN_TAC_DIAG") and ctx.step_idx % 12 == 0:
-            print("cap",ctx.step_idx,ctx.phase,np.round([lm,rm,torque,ctx.broken,ctx.cap_angle,rise,ctx.max_body_drift],5),flush=True)
-        if os.getenv("SENSETWIN_TAC_DIAG") and ctx.phase.startswith("turn") and ctx.step_idx % 36 == 0:
-            tcp = ctx.servo.right.tool_pos()[0].detach().cpu().numpy()
-            rot = ctx.servo.right.hand_rot()[0].detach().cpu().numpy()
-            jarq = obj_quat_xyzw(ctx,"jar")
-            print("wrist jaw yaw and bottle yaw degrees",round(math.degrees(math.atan2(rot[1,1],rot[0,1])),2),
-                  round(math.degrees(2*math.atan2(jarq[2],jarq[3])),2),flush=True)
-            print("jaw offset, flank N and cap axis",np.round(tcp-obj_pos(ctx,"cap"),5),
-                  round(flank_load,3), np.round(normals(ctx,"right"),2), np.round(rel[:2],4), round(quat_up_z(obj_quat_xyzw(ctx,"cap")),4),flush=True)
-        if ctx.phase.startswith("turn") and rm>1.0:
-            wrist = ctx.servo.right.hand_rot()[0,:,1].detach().cpu().numpy()
-            jaw_angle = math.atan2(wrist[1],wrist[0])
-            bodyq = obj_quat_xyzw(ctx,"jar")
-            bodyyaw = 2*math.atan2(bodyq[2],bodyq[3])
-            relative_jaw = jaw_angle-bodyyaw
-            if stroke is None or stroke[0] != ctx.phase:
-                stroke = (ctx.phase, relative_jaw, ctx.cap_angle)
-            gap = math.remainder(relative_jaw-stroke[1]-(ctx.cap_angle-stroke[2]), math.tau)
-            ctx.max_clamped_slip = max(ctx.max_clamped_slip,abs(gap))
-        if ctx.free and ctx.phase.startswith(("turn","lift","carry")):
-            wrist = ctx.servo.right.hand_rot()[0].detach().cpu().numpy()
-            tcp = ctx.servo.right.tool_pos()[0].detach().cpu().numpy()
-            offset = wrist.T @ (obj_pos(ctx,"cap")-tcp)
-            qx,qy,qz,qw = obj_quat_xyzw(ctx,"cap")
-            vertical = wrist.T @ np.array([2*(qx*qz+qw*qy),2*(qy*qz-qw*qx),1-2*(qx*qx+qy*qy)])
-            if grasp_frame is None:
-                grasp_frame = (offset,vertical)
-            ctx.carry_shift_m = max(ctx.carry_shift_m,float(np.linalg.norm(offset-grasp_frame[0])))
-            ctx.carry_tilt_deg = max(ctx.carry_tilt_deg,math.degrees(math.acos(np.clip(vertical@grasp_frame[1],-1.,1.))))
-            if os.getenv("SENSETWIN_TAC_DIAG") and ctx.step_idx%12==0:
-                print("carried cap relative slip",ctx.step_idx,round(1000*ctx.carry_shift_m,2),round(ctx.carry_tilt_deg,2),flush=True)
-        if ctx.phase in ("lift","carry"):
-            if rel[2] > .143 and rm>1.0:
-                ctx.lift_clear = True
-            if ctx.lift_clear and rm<.15:
-                ctx.lost_grip = True
-
-    c.on_post_physics = post
     wps = []
     def wp(name, lp, rp, lg, rg, yaw, ticks):
         rot = aloha_top_down("right",yaw=float(yaw),device=c.device) if not callable(yaw) else yaw
@@ -294,10 +180,9 @@ def _check(c):
 
 
 def task_tac_08_bimanual_bottle_cap():
-    bank = None
     def entities():
-        nonlocal bank
         bank = WeldBank([Weld("screw","SaltBottle","WhiteClosure",enabled=True)],1).bind()
+        task.weld_bank = bank
         set_seal_compliance(bank,["screw"],("/SaltBottle/","/WhiteClosure/","_grip_pad_col"),threaded_pair=True)
         bind_materials({"*/aloha_*_finger_grip_pad_col*":{"mu":.95,"priority":3,"condim":4,"mu_torsional":.0008},
                         "*/WhiteClosure/Collision/*":{"mu":.28,"mu_torsional":.0008},
@@ -309,12 +194,15 @@ def task_tac_08_bimanual_bottle_cap():
         jar,cap = bottle_assets()
         return {k:rigid_cfg(a.root_name,a.export("tac08_"+k),tuple(p))
                 for k,a,p in (("jar",jar,ORIGIN),("cap",cap,ORIGIN+(0,0,CAP_BOTTOM)))}
-    return BenchTaskDef(task_id="tac_08_bimanual_bottle_cap",modality="tactile",robot_mode="aloha_bimanual",
+    task = BenchTaskDef(
+                        task_id="tac_08_bimanual_bottle_cap",
+                        modality="tactile",robot_mode="aloha_bimanual",
                         title_en="Unscrewing a white cap from a salt-filled 200 mL bottle",
                         title_zh="双臂旋开盐填充白瓶",duration_s=74.0,video_width=640,video_height=640,
                         default_episode_seed=0,build_entities=entities,sample_episode=_sample,
-                        controller_factory=lambda ctx:_controller(ctx,bank),check_success=_check,
+                        controller_factory=_controller,check_success=_check,
                         post_scene_hook=bottle_lighting,
                         audio_meta=TaskAudioMeta(material="plastic_hard_2",mechanism="scrape",mass_kg=.0045),
                         contact_pairs=[("right_grasp",("_finger_grip_pad_col",),("/WhiteClosure/",)),
                                        ("cap_table",("/WhiteClosure/",),("/Table",))])
+    return task

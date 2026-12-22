@@ -45,6 +45,9 @@ def build_benchmark_scene(
     """Creates the simulation, batched scene and robot servo."""
     variant_id = int(cfg.benchmark_variant_id)
     entities = _entities(task, variant_id)
+    bank = getattr(task, "weld_bank", None)
+    if bank is not None:
+        bank.num_envs = int(cfg.scene.num_envs)
     attrs = _base_attrs(task, cfg, entities)
     annotations = {name: Any for name in attrs}
     scene_cls = configclass(
