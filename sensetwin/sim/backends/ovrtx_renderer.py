@@ -1,38 +1,26 @@
-"""SenseTwin's lifecycle adapter for IsaacLab's native OVRTX renderer.
-
-IsaacLab 3.0.0 owns one product, pose binding, and output buffer per camera. Its
-``OVRTXRenderer.render_batch`` submits every registered product in one step.
-This module keeps three properties SenseTwin needs around that contract:
-
-* native context creation, stage load, first frame, and destruction are mutually
-  exclusive across processes on the machine; the lock itself is
-  :mod:`sensetwin.sim.backends.ovrtx_device`;
-* a synchronous native step is bounded and reports a stall instead of waiting
-  forever;
-* the stage the scene was exported from stays observable, and the renderer
-  counts its exports, so a scene rebuilt after a USD edit can be followed by the
-  camera-side rebuild in :mod:`sensetwin.sensors.vision.stage_reload` and by
-  deformable geometry that owns its own point bindings.
-
-The renderer config selects this class directly.
-"""
+"""Guard native OVRTX lifecycle and coordinate synchronous preview batches."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
+import numpy as np
 from pxr import Usd, UsdGeom  # must precede the RTX runtime's USD plugin paths
 
 from isaaclab_ov.renderers.ovrtx_renderer import OVRTXRenderer
 
-from sensetwin.sim.backends.ovrtx_antialiasing import dlaa_enabled, install_camera_dlaa
+from sensetwin.sim.backends.ovrtx_antialiasing import (
+    dlaa_enabled,
+    install_camera_dlaa,
+)
 from sensetwin.sim.backends.ovrtx_device import (
     device_guard,
     hold_device,
     release_device,
 )
+from sensetwin.sim.backends.ovrtx_observer import _Preview
 from sensetwin.sim.backends.ovrtx_step import _BoundedStep, _StepStalled
 
 __all__ = ["MultiViewOVRTXRenderer", "install_ovrtx_backend"]
@@ -53,13 +41,7 @@ def _guard_backend_close(backend: Any) -> None:
 
 
 def _drop_scene_partitions(stage: Any, num_envs: int) -> None:
-    """Remove the partition tokens a previous export authored.
-
-    The upstream pass creates them with ``SdfJustCreatePrimAttributeInLayer``,
-    which refuses a spec that already exists, so a second export of the same
-    stage would fail before it exported anything. Dropping them first makes the
-    pass idempotent; the same call authors them again for the new export.
-    """
+    """Drop partition tokens because re-export rejects existing specs."""
     with Usd.EditContext(stage, stage.GetRootLayer()):
         for index in range(num_envs):
             root = stage.GetPrimAtPath(f"/World/envs/env_{index}")
@@ -84,6 +66,33 @@ def _is_camera_below(root: Any, prim: Any) -> bool:
 class MultiViewOVRTXRenderer(OVRTXRenderer):
     """IsaacLab's native multi-view renderer plus lifecycle protections."""
 
+    _preview: _Preview | None = None
+    _attached_stage: Any = None
+
+    @contextmanager
+    def preview_capture(
+        self,
+        attach: Callable[[], Mapping[str, str]],
+        render_cfg: Any,
+    ) -> Iterator[dict[str, np.ndarray]]:
+        """Join observer products to the next camera batch in this read."""
+        if self._preview is not None:
+            raise RuntimeError("a preview capture is already active")
+        request = _Preview(attach, render_cfg)
+        self._preview = request
+        try:
+            yield request.frames
+            if not request.frames:
+                raise RuntimeError("preview received no sensor batch")
+        finally:
+            self._preview = None
+
+    def _preview_batch(self) -> Any:
+        request = self._preview
+        if request is None or request.frames:
+            return nullcontext()
+        return request.batch(self)
+
     def __init__(self, cfg: Any) -> None:
         """Store the config without touching the RTX device yet."""
         self.cfg = cfg
@@ -96,11 +105,7 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
 
     @property
     def stage(self) -> Any:
-        """The live USD stage the loaded scene is exported from.
-
-        Before the first export this is the session's current stage, which is
-        exactly what the first export reads: a mesh authored now is part of it.
-        """
+        """Return the live source stage, even before the first export."""
         if self._stage is not None:
             return self._stage
         from isaaclab.sim.utils import get_current_stage
@@ -162,6 +167,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Create native per-camera data and retain its camera name."""
         self._ensure_context()
         render_data = super().create_render_data(spec)
+        # IsaacLab marks the scene initialized before attachment succeeds.
+        self._attached_stage = getattr(self.backend, "stage", None)
         source = (
             spec.camera_prim_paths[0]
             if spec.camera_prim_paths
@@ -175,7 +182,8 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         if not render_data:
             return
         try:
-            super().render_batch(render_data)
+            with self._preview_batch():
+                super().render_batch(render_data)
         except _StepStalled as error:
             raise RuntimeError(str(error)) from error
         finally:
@@ -188,27 +196,23 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
 
     @contextmanager
     def reload_scope(self) -> Iterator[None]:
-        """Hold the RTX transition window across a scene rebuild.
-
-        The window begins here and ends at the rebuilt renderer's next
-        :meth:`render_batch`, as the first export's does: a reload is the
-        same native transition as a creation, so a peer process must not run one
-        beside it. A failure inside the block releases the window again, because
-        no frame will come to release it.
-        """
-        outermost = getattr(self, "_reload_depth", 0) == 0
-        if outermost:
-            self._take_device()
-        self._reload_depth = getattr(self, "_reload_depth", 0) + 1
+        """Hold the device through the rebuilt scene's first frame."""
+        outermost = self._begin_reload()
         try:
             yield
         except BaseException:
             if outermost:
-                while self._hold_depth > 0:
-                    self._give_device()
+                self._release_to(0)
             raise
         finally:
             self._reload_depth = max(0, getattr(self, "_reload_depth", 1) - 1)
+
+    def _begin_reload(self) -> bool:
+        depth = getattr(self, "_reload_depth", 0)
+        if not depth:
+            self._take_device()
+        self._reload_depth = depth + 1
+        return depth == 0
 
     def cleanup(self, render_data: Any | None) -> None:
         """Release native resources and the matching diagnostic mapping."""
@@ -223,23 +227,33 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
         """Release camera resources while holding the transition lock."""
         if not self._context_ready and not self._hold_depth:
             return
-        saved_stage = getattr(getattr(self, "backend", None), "stage", None)
-        saved_ordinal = getattr(self, "_current_ordinal", 0)
         self._take_device()
         try:
             if self._context_ready:
-                super().close()
-                if (
-                    saved_stage is not None
-                    and getattr(getattr(self, "backend", None), "stage", None) is saved_stage
-                    and getattr(self, "_current_ordinal", 0) < saved_ordinal
-                ):
-                    self._current_ordinal = saved_ordinal
+                self._close_scene()
         finally:
             # A rebuild owns one hold through its first frame.
-            keep = 1 if getattr(self, "_reload_depth", 0) > 0 else 0
-            while self._hold_depth > keep:
-                self._give_device()
+            self._release_to(int(getattr(self, "_reload_depth", 0) > 0))
+
+    def _close_scene(self) -> None:
+        """Keep ordinal progression when close retains the native stage."""
+        stage = getattr(getattr(self, "backend", None), "stage", None)
+        ordinal = getattr(self, "_current_ordinal", 0)
+        super().close()
+        backend = getattr(self, "backend", None)
+        if stage is None or getattr(backend, "stage", None) is not stage:
+            return
+        self._resume_stage(stage, ordinal)
+
+    def _resume_stage(self, stage: Any, ordinal: int) -> None:
+        self._current_ordinal = max(self._current_ordinal, ordinal)
+        if self._reload_depth and self._attached_stage is stage:
+            self.native.detach_ovstage()
+            self._attached_stage = None
+
+    def _release_to(self, depth: int) -> None:
+        while self._hold_depth > depth:
+            self._give_device()
 
     def _ensure_context(self) -> None:
         """Create the native backend once, under the RTX transition lock."""
@@ -247,19 +261,22 @@ class MultiViewOVRTXRenderer(OVRTXRenderer):
             return
         self._take_device()
         try:
-            OVRTXRenderer.__init__(self, self.cfg)
-            if dlaa_enabled():
-                install_camera_dlaa(self)
-            self.backend.renderer = _BoundedStep(
-                self.backend.renderer,
-                self.cfg.log_file_path,
-                self._camera_names,
-            )
-            _guard_backend_close(self.backend)
+            self._initialize_backend()
         except BaseException:
             self._give_device()
             raise
         self._context_ready = True
+
+    def _initialize_backend(self) -> None:
+        OVRTXRenderer.__init__(self, self.cfg)
+        if dlaa_enabled():
+            install_camera_dlaa(self)
+        self.backend.renderer = _BoundedStep(
+            self.backend.renderer,
+            self.cfg.log_file_path,
+            self._camera_names,
+        )
+        _guard_backend_close(self.backend)
 
     def _take_device(self) -> None:
         """Take a re-entrant hold on the RTX transition lock."""

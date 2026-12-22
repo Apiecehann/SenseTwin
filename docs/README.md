@@ -11,12 +11,30 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Bench Preview Rendering
+
+```mermaid
+flowchart LR
+  B["Sim2Real Bench"] -->|Observer products and sampling request| S["Simulation · OVRTX scheduler"]
+  B -->|Sensor read| V["Vision"]
+  V -->|Native camera batch| S
+  S -->|RGB-D| V
+  V -->|Sensed views| B
+  S -->|Copied observer frames| B
+  click B "./envs/sim2real_bench/"
+  click V "./sensors/vision/"
+  click S "./sim/"
+```
+
+[Bench](envs/sim2real_bench/) chooses the presentation views and writes the videos. [Simulation](sim/) coordinates their rendering with the existing [Vision](sensors/vision/) camera batch.
+
 ## Module Documents
 
 - [Configuration](config/README.md)
 - [Simulation](sim/README.md)
 - [Content](content/README.md)
 - [Environments](envs/README.md)
+  - [Sim2Real Bench](envs/sim2real_bench/README.md)
 - Robots — profiles, USD assembly, kinematics and motion-planning adapters; registration is covered in [extending.md](extending.md).
 - [Runtime](runtime/README.md)
 - [Recording](learning/recording/README.md)

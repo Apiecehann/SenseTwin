@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import fcntl
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
+from filelock import FileLock
 from PIL import Image
 from pxr import Gf, Sdf, UsdGeom, UsdPhysics, UsdShade, Vt
 from scipy.interpolate import PchipInterpolator
@@ -443,8 +443,7 @@ def assets():
     key = digest.hexdigest()[:12]
     folder = ASSET_OUT_DIR / "d05_rose" / key
     folder.mkdir(parents=True, exist_ok=True)
-    with (folder / "build.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with FileLock(folder / "build.lock"):
         if not (folder / "rose.usdc").is_file() or not (folder / "vase.usdc").is_file():
             textures(folder)
             vase(folder)

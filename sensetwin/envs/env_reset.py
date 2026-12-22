@@ -155,7 +155,9 @@ class _ResetChain:
             else torch.as_tensor(env_ids, dtype=torch.int64, device=self.device).reshape(-1)
         )
         self._record_episodes(ids)
+        self._invalidate_force_snapshot()
         super()._reset_idx(ids, env_mask=env_mask)
+        self._invalidate_force_snapshot()
         from sensetwin.sensors.vision.camera import camera_entity_name
         from sensetwin.sensors.vision.camera_sample import reset_camera_sample
         for view in self.cfg.sensors.views:
@@ -184,12 +186,7 @@ class _ResetChain:
             reset_camera_sample(cam, ids)
             outdated = getattr(cam, "_is_outdated", None)
             if outdated is not None and len(ids) > 0:
-                try:
-                    import warp as wp
-                    out_t = wp.to_torch(outdated)
-                    out_t[ids] = True
-                except Exception:
-                    pass
+                _mark_camera_outdated(outdated, ids, view)
 
     def step(self, action: torch.Tensor):
         """Steps the environment and accumulates the episode return.
@@ -200,6 +197,25 @@ class _ResetChain:
         Returns:
             The upstream step tuple ``(obs, reward, terminated, truncated, extras)``.
         """
+        self._invalidate_force_snapshot()
         out = super().step(action)
         self._episode_return_torch += out[1]
         return out
+
+    def _invalidate_force_snapshot(self) -> None:
+        from sensetwin.envs.force_snapshot import invalidate_force_snapshot
+
+        invalidate_force_snapshot(self)
+
+
+def _mark_camera_outdated(outdated: Any, ids: torch.Tensor, view: str) -> None:
+    try:
+        import warp as wp
+
+        out_t = wp.to_torch(outdated)
+        out_t[ids] = True
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to mark camera {view!r} outdated for reset "
+            f"environment ids {ids.detach().cpu().tolist()}"
+        ) from exc
