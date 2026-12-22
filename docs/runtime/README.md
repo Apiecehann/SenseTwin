@@ -22,6 +22,19 @@ Entry points provide command-line arguments, task or checkpoint selectors, simul
 
 ## Outgoing Connections
 
+For evaluation, Runtime sends the ordered world assignments and their trial seeds to [Bench](../envs/sim2real_bench/README.md#incoming-connections).
+
+```mermaid
+flowchart LR
+  A[Wave assignments] --> C{Environment supports a seeded batch?}
+  C -->|Yes| B[Submit wave once]
+  C -->|No| S[Reset each world in order]
+  B --> D[Drain events and reset controller]
+  S --> D
+```
+
+Runtime selects the reset path before any world changes. A failed batch aborts evaluation without retry. Collection keeps individual resets and exporter discards.
+
 Runtime returns process exit codes, run directories, episode metrics, terminal summaries, replay assets, and recording adapters supplied to `learning.recording`. The run directory remains the provenance boundary for resolved configuration, dependency state, policy identity, episodes, and recording manifests.
 
 Read [runner.md](runner.md) for the execution-engine split.

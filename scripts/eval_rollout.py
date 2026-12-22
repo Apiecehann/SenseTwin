@@ -9,7 +9,7 @@ import numpy as np
 
 from scripts.eval_setup import EvaluationSetup
 from sensetwin.runtime.execution import WaveExecution, WaveHooks
-from sensetwin.runtime.trial_reset import reset_trials
+from sensetwin.runtime.trial_reset import reset_evaluation_wave
 from sensetwin.runtime.trials import TrialPlan
 
 
@@ -93,11 +93,7 @@ class EvaluationWave:
 
     def _reset(self) -> None:
         setup = self.setup
-        reset_trials(
-            setup.env,
-            self.pairs,
-            seed_of=self.state.trial_plan.seed_of,
-        )
+        reset_evaluation_wave(setup.env, self.assignments)
         setup.env.drain_episodes()
         setup.controller.reset()
         if self._has_audio():
