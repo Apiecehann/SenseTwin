@@ -39,8 +39,11 @@ def _reset_shaft(c, uk):
     reset_joints(uk, ids)
 
 
-def _shells(entity, names):
+def _shells(entity, names, *, visible_only=False):
     hulls = visual_hulls(entity.cfg.spawn.usd_path, names)
+    # ALOHA's gripper link carries no mesh. The base and fingers do.
+    if visible_only and hulls:
+        names = hulls.keys()
     return [(entity.body_names.index(n), hulls[n]) for n in names]
 
 
@@ -49,7 +52,8 @@ def _framed(c):
         robot = getattr(c.servo, side).robot
         names = tuple(n for n in robot.body_names
                       if "gripper" in n or "finger" in n)
-        yield side + "_gripper", robot, _shells(robot, names)
+        shells = _shells(robot, names, visible_only=True)
+        yield side + "_gripper", robot, shells
     uk = c.scene["ukulele"]
     yield "ukulele", uk, _shells(uk, ("Soundbox", "Button"))
 

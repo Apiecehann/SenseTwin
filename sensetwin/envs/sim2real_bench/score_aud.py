@@ -42,6 +42,7 @@ class Tin:
         self.previous = None
         self.speed = 0.
         self.direction = 0
+        self.outbound = False
         self.extreme = origin[1]
         self.latched = False
 
@@ -58,19 +59,34 @@ class Tin:
 
     def _stroke(self, y, spans):
         delta = y - self.extreme
+        self.outbound = all((self.outbound, self.direction * delta >= -.01))
         if self.direction * delta > 0:
             self.extreme = y
         elif all((abs(delta) > .021,
                   np.sign(delta) * (y - self.origin[1]) > .01)):
-            spans.append(abs(delta))
+            spans.append(float(abs(delta)))
             self.direction = np.sign(delta)
+            self.outbound = True
             self.extreme = y
             self.latched = False
+
+    def _leave(self, spans):
+        # A diagonal transfer can cross the centre line while still
+        # over the source. Exclude its unreturned outbound segment.
+        if self.previous is None:
+            return
+        offset = self.previous[1] - self.origin[1]
+        if self.outbound and self.direction * offset > .035:
+            spans.pop()
+        self.previous = None
+        self.direction = 0
+        self.outbound = False
+        self.extreme = self.origin[1]
 
     def observe(self, c, i):
         pos = obj_pos(c, f"tin_{i}")
         if pos[2] <= .055 or abs(pos[0] - self.origin[0]) > .035:
-            self.previous = None
+            self._leave(c.stroke_spans[i])
             return
         c.shake_positions[i].append(pos)
         prev, self.previous = self.previous, pos

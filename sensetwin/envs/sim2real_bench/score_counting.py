@@ -5,6 +5,7 @@ import math
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from sensetwin.robots.robotiq import width_for_angle
 from sensetwin.sim.backends.newton_welds import relative_pose
 
 from .aud01_props import visual_hulls
@@ -73,6 +74,41 @@ def _clearance(c, shells):
     c.clearance[c.phase] = min(low, c.clearance.get(c.phase, math.inf))
 
 
+class JarPinch:
+    """Hold the measured jar transform until the jaws open again."""
+
+    def __init__(self):
+        self.held_width = None
+
+    def update(self, c, pinch):
+        if self.held_width is None and pinch <= .025:
+            return
+        self._measure(c)
+
+    def _measure(self, c):
+        arm = c.servo
+        data = arm.robot.data
+        angle = data.joint_pos.torch[c.env_id, arm.driver_ids[0]]
+        width = width_for_angle(float(angle))
+        if self.held_width is None:
+            self._grasp(c, data, width)
+        elif width > self.held_width + .003:
+            c.task.weld_bank.set_enabled(
+                "jar_pinch", False, env_ids=[c.env_id]
+            )
+            self.held_width = None
+
+    def _grasp(self, c, data, width):
+        ids = [c.env_id]
+        palm = data.body_link_pose_w.torch[ids, c.servo.hand_id]
+        bottle = c.scene["pill_bottle"].data.root_link_pose_w.torch[ids]
+        c.task.weld_bank.set_enabled(
+            "jar_pinch", True, env_ids=ids,
+            relative_poses=relative_pose(palm, bottle),
+        )
+        self.held_width = width
+
+
 class Counting(Tracker):
     def __init__(self, c):
         if not c.scripted:
@@ -97,6 +133,7 @@ class Counting(Tracker):
         hulls = visual_hulls(robot.cfg.spawn.usd_path, names)
         self.shells = [(robot.body_names.index(n), hulls[n]) for n in names]
         self.predict = None
+        self.grasp = JarPinch()
 
     def contact(self, c, time):
         _clearance(c, self.shells)
@@ -118,6 +155,8 @@ class Counting(Tracker):
         pinch = min(c.pair_forces.get(k, 0.)
                     for k in ("left_jar", "right_jar"))
         c.bilateral_load = max(c.bilateral_load, pinch)
+        if not c.scripted:
+            self.grasp.update(c, pinch)
         _unjam(c, up)
         for i in sorted(c.unpacked - c.heard):
             _hear(c, i)
