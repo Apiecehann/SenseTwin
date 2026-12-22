@@ -7,6 +7,7 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
+from .benchmark_scoring import after_control, before_control
 from .benchmark_sampling import _SamplingMixin
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
@@ -56,7 +57,9 @@ class _LifecycleMixin(_SamplingMixin):
         render: bool = True,
     ) -> tuple[Any, torch.Tensor, Any, Any, dict]:
         """Applies one batch action and advances one control step."""
-        self._apply_targets(self._targets(action))
+        targets = self._targets(action)
+        before_control(self._episodes)
+        self._apply_targets(targets)
         self.advance(render=render)
         rewards = torch.zeros(self.num_envs, device=self.device)
         self._finish_successes(rewards)
@@ -64,6 +67,7 @@ class _LifecycleMixin(_SamplingMixin):
 
     def advance(self, *, render: bool = False) -> dict[str, Any]:
         """Advances one control step after a controller wrote targets."""
+        before_control(self._episodes)
         self.scene.write_data_to_sim()
         self._clear_contact_peaks()
         self._advance_physics(
@@ -72,6 +76,7 @@ class _LifecycleMixin(_SamplingMixin):
         self._sync_context_forces()
         for state in self._episodes:
             self._post_physics(state.context)
+        after_control(self._episodes)
         return {
             "pair_forces": self._last_pair_forces,
             "pad_forces": self._last_pad_forces,
@@ -144,11 +149,7 @@ class _LifecycleMixin(_SamplingMixin):
                 variant_id=int(self.variant_id),
             )
         rng = np.random.default_rng(int(seed))
-        return self.task.sample_episode(
-            rng,
-            int(self.variant_id),
-            int(seed),
-        )
+        return self.task.sample_episode(rng, int(self.variant_id), int(seed))
 
     def _episode_state(
         self,
@@ -167,9 +168,7 @@ class _LifecycleMixin(_SamplingMixin):
             on_contact_substep=None,
             on_post_physics=None,
             collision_gate=None,
-            pair_forces={
-                name: 0.0 for name in self.pair_monitors
-            },
+            pair_forces=dict.fromkeys(self.pair_monitors, 0.0),
             dt=float(self.cfg.sim.dt) * int(self.cfg.decimation),
             step_idx=0,
             time_s=0.0,

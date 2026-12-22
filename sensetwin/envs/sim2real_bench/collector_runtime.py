@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from .benchmark_scoring import outcome, prepare
 from .episode_appearance import prepare_episode_views
 from .episode_audit import EpisodeAudit
 from sensetwin.envs.sensed import read_sensed, sensed_specs
@@ -174,8 +175,7 @@ def _run_attempt(
         audit.motion.sample(ctx.phase)
         if diverged or step >= getattr(ctx, "episode_end_step", total_steps):
             break
-    success, metrics = _outcome(
-        env,
+    success, metrics = outcome(
         task,
         ctx,
         diverged,
@@ -241,6 +241,7 @@ def _run_step(
 
 
 def _controller_step(controller: Any, ctx: Any) -> bool:
+    prepare(ctx)
     try:
         controller.step(ctx)
     except (ValueError, RuntimeError) as error:
@@ -278,26 +279,3 @@ def _capture_after_step(
         pc_points=pc_points,
         record_tactile=record_tactile,
     )
-
-
-def _outcome(
-    env: Any,
-    task: Any,
-    ctx: Any,
-    diverged: bool,
-    controller: Any,
-) -> tuple[bool, dict[str, Any]]:
-    if getattr(controller, "failed", False):
-        return False, {
-            "controller_failed": True,
-            "reason": str(controller.failure),
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    if diverged:
-        return False, {
-            "sim_diverged": True,
-            "step": int(ctx.step_idx),
-            "phase": str(ctx.phase),
-        }
-    return task.check_success(ctx)

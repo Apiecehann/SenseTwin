@@ -124,16 +124,19 @@ class _SamplingMixin:
     def _contact_callbacks(self, sub):
         rows = None
         for state in self._episodes:
-            rows = self._dispatch_contact(state.context, sub, rows)
+            if state.active:
+                rows = self._dispatch_contact(state.context, sub, rows)
 
     def _dispatch_contact(self, ctx, sub, rows):
         if ctx.collision_gate is not None:
             ctx.collision_gate.contacts(ctx.step_idx)
-        if ctx.on_contact_substep is None:
+        tracker = vars(ctx).get("_tracker")
+        contact = getattr(tracker, "contact", None)
+        if (ctx.on_contact_substep, contact) == (None, None):
             return rows
-        return self._contact_callback(ctx, sub, rows)
+        return self._contact_callback(ctx, sub, rows, contact)
 
-    def _contact_callback(self, ctx, sub, rows):
+    def _contact_callback(self, ctx, sub, rows, contact):
         if self._batch_peaks is None:
             self._check_pending_contact()
             pairs = _individual(self._last_pair_forces, ctx.env_id)
@@ -143,8 +146,14 @@ class _SamplingMixin:
                 rows = self._checked_rows(self._batch_peaks[:, :len(names)])
             pairs = zip(names, rows[ctx.env_id])
         ctx.pair_forces.update(pairs)
-        ctx.on_contact_substep(ctx, ctx.time_s + (sub + 1) * self.cfg.sim.dt)
+        self._notify_contacts(ctx, sub, contact)
         return rows
+
+    def _notify_contacts(self, ctx, sub, contact):
+        time = ctx.time_s + (sub + 1) * self.cfg.sim.dt
+        for callback in (contact, ctx.on_contact_substep):
+            if callback is not None:
+                callback(ctx, time)
 
     def _sync_context_forces(self) -> None:
         if self._batch_peaks is None:

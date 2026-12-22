@@ -57,6 +57,29 @@ The environment returns the standard task spec, observation manager and action m
 
 `benchmark_env.py`, `benchmark_lifecycle.py`, `benchmark_actions.py`, `benchmark_episodes.py`, `benchmark_surfaces.py`, `benchmark_state.py`, `benchmark_scene.py`, `benchmark_config.py` and `benchmark_render.py` own the runtime and render contract. `collector*.py` owns scripted dataset collection and HDF5 writing. `harness*.py` owns scripted preview, capture and report artifacts; `harness_montage.py` owns the observer layout and composition. `observer_product.py` owns the observer reference layer the preview attaches to the loaded native renderer. Task files under `tasks_*.py` own task geometry, controllers, success predicates and episode sampling.
 
+## Episode scoring
+
+Each world owns a tracker for the lifetime of its episode. The tracker observes the same physical evidence for scripted and policy actions. It never chooses an action. Task-specific trackers distinguish an observed empty history from missing evidence. Scripted controllers can still drive existing scene mechanisms and report failures.
+
+```mermaid
+flowchart TD
+  Reset[Reset selected world] --> Fresh[Fresh episode context]
+  Fresh --> First[First control after any settling]
+  First --> Track[Create task tracker]
+  Track --> Before[Observe world before action]
+  Before --> Action[Scripted or policy targets]
+  Action --> Physics[Advance shared physics]
+  Physics --> Contact[Optional substep observation of pair peaks]
+  Contact --> Post[Publish forces and run scene callbacks]
+  Post --> After[Record world events]
+  After --> Result[Evaluate task evidence when requested]
+  After -->|Next active control| Before
+  Result --> Script[Scripted outcome and audit]
+  Result -->|First policy success| Frozen[Stop recording for this world]
+```
+
+`benchmark_scoring.py` owns observation timing and score dispatch. The `score_*.py` family modules select the evidence tracker for each task.
+
 ## Sensors
 
 Camera and tactile data use the normal sensor configuration and `read_sensed` path. Bench tactile hardware uses rigid Robotiq or ALOHA finger assets with the calibrated optical tactile renderer and native pair-force monitors; it does not substitute VBD soft-pad entries. The credit-card checkpoint therefore keeps the `scene`, `wrist`, `pad_left` and `pad_right` names and axis order it was trained with.
