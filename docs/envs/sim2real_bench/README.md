@@ -47,12 +47,16 @@ For each requested capture, Bench consumes one fresh set of copied observer fram
 
 ```mermaid
 flowchart LR
-  P[Post-physics callbacks] --> A[Active worlds in environment order]
+  D[Solver substep] --> B[Shared contact snapshot across worlds]
+  B --> E[Per-world contact evidence]
+  E --> P[Post-physics callbacks] --> A[Active worlds in environment order]
   A --> C[Existing success predicates]
   C -->|First task pose request| S[One local pose snapshot across worlds]
   S -->|CPU float64 poses by world| C
   C --> L[Latch first success and metrics once]
 ```
+
+At each physics substep, 3D trackers share a solver contact read and select only their own world's pairs in both orientations. Exhausting the solver buffer fails the step. Each tracker retains transient contacts across the control interval or counts individual ticks when required. Single-world predicate views retain the source scene and world for shared pose reads.
 
 During policy scoring, `task_pose.py` gathers the scene's task root poses on demand and subtracts each world's origin at simulation precision before copying the batch to the host. The snapshot expires when scoring ends, including on failure. Scripted controllers continue to read live world coordinates. The public step returns device zero rewards and episode accounting uses the known zero directly.
 

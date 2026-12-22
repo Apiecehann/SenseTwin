@@ -44,6 +44,7 @@ def _score_rows(ctx):
     snapshots = _snapshots.get()
     if snapshots is None or getattr(ctx, "scripted", False):
         return {}
+    ctx = vars(ctx).get("_pose_source", ctx)
     key = id(ctx.scene)
     if key not in snapshots:
         snapshots[key] = _snapshot(ctx.scene)
@@ -52,6 +53,10 @@ def _score_rows(ctx):
 
 def _index(ctx):
     return int(getattr(ctx, "env_id", 0))
+
+
+def _score_index(ctx):
+    return _index(vars(ctx).get("_pose_source", ctx))
 
 
 def _world_pose(ctx, name: str) -> torch.Tensor:
@@ -71,7 +76,7 @@ def _task_positions(ctx, point: torch.Tensor) -> torch.Tensor:
 def task_poses(ctx, names: tuple[str, ...]) -> np.ndarray:
     rows = _score_rows(ctx)
     if all(name in rows for name in names):
-        return np.stack([rows[name][_index(ctx)] for name in names])
+        return np.stack([rows[name][_score_index(ctx)] for name in names])
     poses = torch.stack([_world_pose(ctx, name) for name in names]).detach()
     poses[:, :3] = _task_positions(ctx, poses[:, :3])
     return poses.cpu().numpy().astype(np.float64)
@@ -80,7 +85,7 @@ def task_poses(ctx, names: tuple[str, ...]) -> np.ndarray:
 def obj_pos(ctx, name: str) -> np.ndarray:
     rows = _score_rows(ctx)
     if name in rows:
-        return rows[name][_index(ctx), :3].copy()
+        return rows[name][_score_index(ctx), :3].copy()
     point = _task_positions(ctx, _world_pose(ctx, name)[:3])
     return point.detach().cpu().numpy().astype(np.float64)
 
@@ -88,6 +93,6 @@ def obj_pos(ctx, name: str) -> np.ndarray:
 def obj_quat_xyzw(ctx, name: str) -> np.ndarray:
     rows = _score_rows(ctx)
     if name in rows:
-        return rows[name][_index(ctx), 3:7].copy()
+        return rows[name][_score_index(ctx), 3:7].copy()
     quat = _world_pose(ctx, name)[3:7]
     return quat.detach().cpu().numpy().astype(np.float64)

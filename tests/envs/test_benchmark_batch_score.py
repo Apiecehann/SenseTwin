@@ -5,7 +5,8 @@ from types import SimpleNamespace as NS
 import pytest
 import torch
 
-from sensetwin.envs.sim2real_bench import task_pose
+from sensetwin.envs.sim2real_bench import score_3d_view, task_pose
+from sensetwin.envs.sim2real_bench.score_3d_single import Stack
 from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
@@ -62,6 +63,12 @@ def _env(factory, count=4, device="cpu"):
 @pytest.mark.parametrize("factory", [_stack, _connector])
 def test_batch_matches_live_predicates(factory, monkeypatch):
     env = _env(factory)
+    if factory is _stack:
+        for state in env._episodes:
+            ctx = state.context
+            ctx.task = env.task
+            ctx._tracker = Stack()
+            ctx._tracker.release_gaps = ctx.release_gaps
     env._episodes[1].active = False
     last = env.scene.benchmark_entity_names[-1]
     poses = env.scene[last].data.root_link_pose_w.torch
@@ -105,3 +112,43 @@ def test_scoring_failure_releases_snapshot_and_scripted_reads_stay_live():
         env.scene[name].data.root_link_pose_w.torch[2, 0] += 1
         raise RuntimeError("predicate failed")
     assert task_pose.obj_pos(ctx, name)[0] == 1
+
+def _tracker(data):
+    tracker = Stack()
+    tracker.names = ["A", "B", "C"]
+    tracker.data = data
+    tracker.count = data.nacon
+    tracker.world = torch.tensor([0, 1, 1, 0], dtype=torch.int32)
+    tracker.geom = torch.tensor(
+        [[0, 1], [1, 2], [0, 1], [0, 2]], dtype=torch.int32,
+    )
+    tracker.dist = torch.tensor([0.0002, -0.1, 0.00021, 0.])
+    return tracker
+
+
+def test_shared_contact_substeps(monkeypatch):
+    data = NS(nacon=torch.tensor([3], dtype=torch.int32), naconmax=4)
+    a, b = _tracker(data), _tracker(data)
+    reads = []
+    read = score_3d_view._read_contacts
+
+    def record(tracker):
+        reads.append(tracker)
+        return read(tracker)
+
+    monkeypatch.setattr(score_3d_view, "_read_contacts", record)
+    with score_3d_view.contact_frame():
+        a.contact(NS(env_id=0), 0.)
+        b.contact(NS(env_id=1), 0.)
+    assert reads == [a]
+    assert a.pairs == {("A", "B"), ("B", "A")}
+    assert b.pairs == {("B", "C"), ("C", "B")}
+    data.nacon.fill_(0)
+    with score_3d_view.contact_frame():
+        b.contact(NS(env_id=1), 1.)
+    assert reads == [a, b]
+    assert b.touch("C", "B")
+    data.nacon.fill_(4)
+    with pytest.raises(RuntimeError, match="buffer exhausted"):
+        with score_3d_view.contact_frame():
+            b.contact(NS(env_id=1), 2.)
