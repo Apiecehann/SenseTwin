@@ -1,0 +1,107 @@
+"""Batch scoring shares one readback without changing success records."""
+
+from types import SimpleNamespace as NS
+
+import pytest
+import torch
+
+from sensetwin.envs.sim2real_bench import task_pose
+from sensetwin.envs.sim2real_bench.benchmark_env import BenchmarkEnv
+from sensetwin.envs.sim2real_bench.benchmark_state import (
+    BenchTaskContext,
+    EpisodeState,
+)
+from sensetwin.envs.sim2real_bench.sim26_tasks_3d_single import (
+    task_3d_01_stack_blocks_three,
+)
+from sensetwin.envs.sim2real_bench.tac_02_automotive_connector import (
+    DECK,
+    task_tac_02_automotive_connector,
+)
+
+
+class _Scene(dict):
+    def __init__(self, heights, count, device):
+        super().__init__()
+        self.benchmark_entity_names = tuple(heights)
+        self.env_origins = torch.zeros(count, 3, device=device)
+        self.env_origins[:, 0] = torch.arange(count, device=device) * 2.5
+        for name, z in heights.items():
+            poses = torch.zeros(count, 7, device=device)
+            poses[:, :3] = self.env_origins
+            poses[:, 2] += z
+            poses[:, 6] = 1
+            self[name] = NS(data=NS(root_link_pose_w=NS(torch=poses)))
+
+
+def _stack():
+    heights = dict(block_base=0, block_mid=0.04, block_top=0.08)
+    return task_3d_01_stack_blocks_three(), heights
+
+
+def _connector():
+    heights = dict(base=0, plug=DECK - 0.016, guide=0, deck=0)
+    return task_tac_02_automotive_connector(), heights
+
+
+def _env(factory, count=4, device="cpu"):
+    env = BenchmarkEnv.__new__(BenchmarkEnv)
+    env.task, heights = factory()
+    env.scene = _Scene(heights, count, device)
+    env._episodes = []
+    for i in range(count):
+        ctx = BenchTaskContext(
+            scene=env.scene, env_id=i, ep_spec=NS(params={}),
+            release_gaps=[0.001, 0.002], source_table_load=0.2,
+            release_frames=8, depth_before_release=0.016,
+        )
+        env._episodes.append(EpisodeState(ctx.ep_spec, ctx))
+    return env
+
+
+@pytest.mark.parametrize("factory", [_stack, _connector])
+def test_batch_matches_live_predicates(factory, monkeypatch):
+    env = _env(factory)
+    env._episodes[1].active = False
+    last = env.scene.benchmark_entity_names[-1]
+    poses = env.scene[last].data.root_link_pose_w.torch
+    poses[2, 0] += 0.1
+    expected = [env.check_episode(i) for i in range(4)]
+    assert [ok for ok, _ in expected] == [True, True, False, True]
+    reads = []
+    cpu = torch.Tensor.cpu
+
+    def record(tensor):
+        reads.append(tensor.shape)
+        return cpu(tensor)
+
+    monkeypatch.setattr(torch.Tensor, "cpu", record)
+    env._finish_successes()
+    assert reads == [(len(env.scene), 4, 7)]
+    events = env.drain_episodes()
+    assert [e["env_id"] for e in events] == [0, 3]
+    assert [e["metrics"] for e in events] == [expected[i][1] for i in (0, 3)]
+    assert env._episodes[1].steps == 0
+    poses[2, 0] = env.scene.env_origins[2, 0]
+    env._finish_successes()
+    event, = env.drain_episodes()
+    assert event["env_id"] == 2
+    assert event["first_success_step"] == 1
+    assert event["total_return"] == 0
+    env._finish_successes()
+    assert len(reads) == 2
+
+
+def test_scoring_failure_releases_snapshot_and_scripted_reads_stay_live():
+    env = _env(_stack)
+    ctx = env.context(2)
+    name = "block_base"
+    with pytest.raises(RuntimeError), task_pose.scoring_poses():
+        point = task_pose.obj_pos(ctx, name)
+        assert point[0] == 0
+        ctx.scripted = True
+        assert task_pose.obj_pos(ctx, name)[0] == 5
+        ctx.scripted = False
+        env.scene[name].data.root_link_pose_w.torch[2, 0] += 1
+        raise RuntimeError("predicate failed")
+    assert task_pose.obj_pos(ctx, name)[0] == 1
