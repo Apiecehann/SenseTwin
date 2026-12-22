@@ -47,7 +47,7 @@ For each requested capture, Bench consumes one fresh set of copied observer fram
 
 Before reading the sensors, the preview declares its observer products and sampling request to [Simulation](../../sim/README.md#incoming-connections). The [Vision](../../sensors/vision/README.md) sensor interface stays unchanged.
 
-Bench sends the current pair and pad selectors to [simulation for solved rigid contact forces](../../sim/README.md#solved-rigid-contact-forces).
+Bench supplies weld declarations, world selection and attachment changes to [Simulation](../../sim/README.md#world-specific-welds). Bench sends the current pair and pad selectors to [simulation for solved rigid contact forces](../../sim/README.md#solved-rigid-contact-forces).
 
 The environment returns the standard task spec, observation manager and action manager surfaces, device-resident camera and tactile observations, per-environment episode records, and current scene state. Collection converts those values into its existing HDF5 schema; evaluation converts them into its existing trial and summary records. The preview returns the observer montage and its `presentation.json`, whose observer frames are not policy observations.
 
@@ -59,7 +59,7 @@ The environment returns the standard task spec, observation manager and action m
 
 ## Episode scoring
 
-Each world owns a tracker for the lifetime of its episode. The tracker observes the same physical evidence for scripted and policy actions. It never chooses an action. Task-specific trackers distinguish an observed empty history from missing evidence. Scripted controllers can still drive existing scene mechanisms and report failures.
+Each active world accumulates evidence from its first control step until reset or completion. Scripted demonstrations and policy rollouts use the same task tracker. The controller chooses actions. The tracker observes motion and contact and can also change the simulated scene, for example by attaching a seated cap or moving a latch. A scripted controller failure or detected divergence overrides the task result.
 
 ```mermaid
 flowchart TD
@@ -69,9 +69,11 @@ flowchart TD
   Track --> Before[Observe world before action]
   Before --> Action[Scripted or policy targets]
   Action --> Physics[Advance shared physics]
-  Physics --> Contact[Optional substep observation of pair peaks]
+  Physics --> Contact[Optional substep tracking then contact callback]
   Contact --> Post[Publish forces and run scene callbacks]
-  Post --> After[Record world events]
+  Post --> After[Update mechanisms and record world events]
+  After -->|Prop or constraint changes| Scene[Scene for next physics step]
+  Scene --> Physics
   After --> Result[Evaluate task evidence when requested]
   After -->|Next active control| Before
   Result --> Script[Scripted outcome and audit]
@@ -79,6 +81,19 @@ flowchart TD
 ```
 
 `benchmark_scoring.py` owns observation timing and score dispatch. The `score_*.py` family modules select the evidence tracker for each task.
+
+### Interpreting success
+
+A policy trial ends at its first passing control step. Only conditions with an explicit dwell requirement establish stability over time. Other worlds continue advancing in the same scene. Scripted runs evaluate the outcome at the end of their trajectory, so later loss of support can change their result.
+
+| Family | Evidence used for scoring | Interpretation |
+| --- | --- | --- |
+| 3D | Final geometry plus task-specific handling history. A stack needs low releases for both upper blocks. Glasses must fold, lift and rest in the case after release. | The tracker infers handling from poses and solver contacts. Most 3D checks combine contacts across a control interval, so the two pads may touch on different substeps. The flower task counts individual contact ticks. |
+| Audio | Pouring counts received parcels and requires cutoff and upright recovery. Counting compares capsule impacts with cup contents. Sorting uses shake motion and placement. Scraping measures blade load and transfer. Tuning checks plucks and pitch after release. | Sound events and pitch are derived from simulated motion and task models. A pass cannot establish whether a policy listened to the microphone. |
+| Tactile | Contact loads and motion establish events such as chip damage, connector insertion, wiping, bulb seating, card travel, zipper snag recovery, seal release and cap removal. | The checks use mechanical evidence. Card success measures a mechanical swipe. It gives no information about electronic readout. |
+| Omni | Tool and object positions, jaw openings and selected contact forces drive the mechanisms. The drill and board require prompt unloading after engagement. The container needs both locks, the stapler needs rebound and tray placement, and the battery needs a powered test after seating. | Some parts move kinematically. For example, a seated battery snaps into place and a button press generates the buzzer event. These events represent modeled interactions and do not independently verify electrical continuity or the underlying contact forces. |
+
+Controller phases can provide diagnostic context. A policy may reach the same physical result with a different sequence of actions, so its recorded phases and controller diagnostics need not match a demonstration.
 
 ## Sensors
 
@@ -97,7 +112,7 @@ flowchart TD
   Batch --> Peaks[Update per-environment running peaks]
   Single --> Peaks
   Peaks --> Gate[For each environment record contacts if a collision gate exists]
-  Gate --> Callback[If registered run contact callback with running pair peaks]
+  Gate --> Callback[Run tracker then task contact hook with running pair peaks]
   Callback -->|Next substep| Scene
   Callback -->|Last substep| Sync[Publish pair and pad peaks and maximum finger force]
   Sync --> Sample[For each environment sample its collision gate if present]

@@ -33,6 +33,22 @@ Higher layers ask simulation to preflight a task config, install or verify a run
 
 Before a preview sensor read, [Bench](../envs/sim2real_bench/README.md) supplies the observer layer, view bindings and sampling request. Simulation combines those products with the next synchronous camera submission on the same renderer, completes any additional observer work separately and makes one set of copied frames available for that capture. A failed or abandoned capture must leave no request or frames for a subsequent read.
 
+### World-specific welds
+
+[Bench](../envs/sim2real_bench/README.md#episode-scoring) supplies attachment declarations before Newton builds the scene. A weld can only join bodies in the same world. Simulation groups equality constraints by world and keeps each attachment mapped to its own row as the ordering changes.
+
+```mermaid
+flowchart LR
+    B[Bench declarations and scene width] --> I[Initialize welds in every world]
+    I --> M[Newton equality constraints]
+    E[Attachment event] -->|Selected worlds and optional relative pose| U[Update selected rows]
+    R[Episode reset] -->|Default enabled states for selected worlds| U
+    U --> M
+    M --> S[Solver]
+```
+
+Reset restores the declared enabled states and leaves stored relative poses intact. A task that attaches bodies at an episode-specific pose must provide that pose when it binds them again. An update without a world selection applies to every world.
+
 ### Solved rigid contact forces
 
 `newton_pair_force.py` owns individual normal-force reads and access to solved Newton contacts. `newton_pair_batch.py` owns batch eligibility and reduces all queries in one pass over the contacts.
