@@ -6,7 +6,6 @@ import math
 import os
 
 import numpy as np
-import torch
 from pxr import Sdf, UsdPhysics
 
 from sensetwin.envs.sim2real_bench.harness import BenchTaskDef, TaskAudioMeta
@@ -14,8 +13,8 @@ from .tac02_iec_geometry import BODY, BLADE, PICK_XY, PINS, RIM, SKIRT, SLOT, ST
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec, pose7_from_pos_quat, sample_arm_joint_noise
 from sensetwin.envs.sim2real_bench.servos import top_down_franka
 from sensetwin.sim.backends import RigidBodyMaterialBaseCfg
+from .task_pose import task_poses
 from sensetwin.envs.sim2real_bench.task_kit import (
-    _world_pose,
     poise_ready, FrankaWaypoint, FrankaWaypointController, obj_pos, obj_quat_xyzw,
     quat_rotate_vec, quat_up_z, quat_yaw, rigid_cfg, yaw_quat,
 )
@@ -223,9 +222,7 @@ def _controller(c):
 
 
 def _connector_poses(c):
-    names = ("plug", "deck", "guide")
-    rows = [_world_pose(c, name) for name in names]
-    return torch.stack(rows).detach().cpu().numpy().astype(np.float64)
+    return task_poses(c, ("plug", "deck", "guide"))
 
 
 def _blades_fit(tip, q, deck, frame):

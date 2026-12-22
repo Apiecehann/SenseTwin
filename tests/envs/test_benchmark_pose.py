@@ -7,10 +7,11 @@ import torch
 
 from sensetwin.envs.sim2real_bench.benchmark_state import BenchTaskContext
 from sensetwin.envs.sim2real_bench.tac_02_automotive_connector import (
+    DECK,
+    _connector_poses,
     task_tac_02_automotive_connector,
 )
 from sensetwin.envs.sim2real_bench.task_kit import obj_pos, obj_quat_xyzw
-
 
 
 def _scene():
@@ -73,11 +74,6 @@ def test_bookshelf_scores_local_target_in_translated_world():
 
 
 def test_connector_only_scores_the_world_with_an_aligned_plug():
-    from sensetwin.envs.sim2real_bench.tac_02_automotive_connector import (
-        DECK,
-        task_tac_02_automotive_connector,
-    )
-
     scene = _Scene(
         deck=_entity([0., 0.]),
         guide=_entity([0., 0.]),
@@ -131,3 +127,19 @@ def test_connector_uses_current_world_poses_for_each_check():
     success, metrics = check(ctx)
     assert not success
     assert metrics["depth_mm"] == pytest.approx(45)
+
+
+@pytest.mark.parametrize("scripted", [False, True])
+def test_connector_batch_matches_individual_pose_reads(scripted):
+    scene = _Scene(
+        plug=_connector_body(0.029),
+        deck=_connector_body(0.0),
+        guide=_connector_body(0.0),
+    )
+    scene.env_origins = torch.tensor([[0., 0., 0.], [0.1, -0.2, 0.3]])
+    ctx = BenchTaskContext(scene=scene, env_id=1, scripted=scripted)
+    expected = [
+        obj_pos(ctx, name).tolist() + obj_quat_xyzw(ctx, name).tolist()
+        for name in scene
+    ]
+    assert _connector_poses(ctx).tolist() == expected
