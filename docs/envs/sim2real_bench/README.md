@@ -39,7 +39,7 @@ flowchart LR
   C --> A[Clear shared audio traces]
 ```
 
-Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
+Assigned worlds restore articulated props to their initial joint state and position targets. Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
 
 For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.
 
@@ -58,6 +58,8 @@ The environment returns the standard task spec, observation manager and action m
 `benchmark_env.py`, `benchmark_lifecycle.py`, `benchmark_actions.py`, `benchmark_episodes.py`, `benchmark_surfaces.py`, `benchmark_state.py`, `benchmark_scene.py`, `benchmark_config.py` and `benchmark_render.py` own the runtime and render contract. `collector*.py` owns scripted dataset collection and HDF5 writing. `harness*.py` owns scripted preview, capture and report artifacts; `harness_montage.py` owns the observer layout and composition. `observer_product.py` owns the observer reference layer the preview attaches to the loaded native renderer. Task files under `tasks_*.py` own task geometry, controllers, success predicates and episode sampling.
 
 ## Episode scoring
+
+The board insertion mechanism checks blade alignment against the slot guides before moving the latches. A closed latch holds the module in its seated pose while the gripper releases it.
 
 Each active world accumulates evidence from its first control step until reset or completion. Scripted demonstrations and policy rollouts use the same task tracker. The controller chooses actions. The tracker observes motion and contact and can also change the simulated scene, for example by attaching a seated cap or moving a latch. A scripted controller failure or detected divergence overrides the task result.
 

@@ -22,6 +22,7 @@ class Asset:
         self.speed = torch.ones(4, 6)
         self.data = NS(
             default_joint_pos=NS(torch=torch.zeros(4, 1)),
+            default_joint_vel=NS(torch=torch.zeros(4, 1)),
             joint_pos_target=NS(torch=self.position.clone()),
             joint_pos_limits=NS(torch=torch.tensor([[[-2, 2]]] * 4)),
             default_root_state=NS(torch=self.root.clone()),
@@ -194,3 +195,14 @@ def test_instance_reset_precedes_inherited_batch():
     reset_evaluation_wave(env, {2: (1, 81)})
     env.reset.assert_called_once_with(seed=81, env_ids=[2])
     assert env.scene.writes == 0
+
+
+def test_partial_reset_restores_prop_joints():
+    env = setup().env
+    item = env.scene["item"]
+    item.data.default_joint_pos.torch[:, 0] = torch.arange(4)
+    item.data.default_joint_vel.torch[:, 0] = 0.25
+    env.reset_seeded_batch(((3, 11), (1, 12)))
+    assert item.position[:, 0].tolist() == [-1, 1, -1, 3]
+    assert item.velocity[:, 0].tolist() == [1, 0.25, 1, 0.25]
+    assert torch.equal(item.data.joint_pos_target.torch, item.position)

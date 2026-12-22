@@ -46,6 +46,24 @@ def _unload(c, gap):
         c.unload_time_s = c.time_s
 
 
+def _in_guides(c, rel, q):
+    # The keyed blade must face the slot, allowing the scripted cocking.
+    ram = obj_quat_xyzw(c, "ram")
+    # Quaternion distance uses half the 6 degree orientation tolerance.
+    if abs(np.dot(ram, q)) < math.cos(math.radians(3)):
+        return False
+    across = quat_rotate_vec(q, (1, 0, 0))
+    along = quat_rotate_vec(q, (0, 1, 0))
+    edge = rel + quat_rotate_vec(ram, (0, 0, -0.025))
+    half = quat_rotate_vec(ram, (0, 0.061, 0))
+    # Inner walls at 5.18 mm minus blade half-width of 1.3 mm.
+    span = np.array([edge - half, edge + half])
+    return all((
+        max(abs(span @ across)) < 0.00388,
+        max(abs(span @ along)) < 0.066,
+    ))
+
+
 def board(ctx, spec, poses, opened):
     deck, q, n = spec[:3]
     ctx.latch_open_rad = opened
@@ -54,11 +72,15 @@ def board(ctx, spec, poses, opened):
     ctx.release_time_s = None
     ctx.peak_insert_force_n = 0.0
 
-    def close(c, h):
+    def close(c, h, rel):
         progress = np.clip((0.045 - h) / 0.011, 0, 1)
         angle = opened * (1 - progress)
         if angle >= c.latch_open_rad:
             return
+        if _in_guides(c, rel, q):
+            snap(c, progress, angle)
+
+    def snap(c, progress, angle):
         _guide(c, opened)
         if progress >= 0.86:
             angle = 0.0
@@ -81,10 +103,9 @@ def board(ctx, spec, poses, opened):
         ram = obj_pos(c, "ram")
         rel = ram - deck
         h = float(rel @ n)
-        aligned = np.linalg.norm(rel - h * n) < 0.022
         held = near(tool(c, c.servo), ram, 0.075)
-        if all((aligned, held, width < 0.022, h >= 0.028)):
-            close(c, h)
+        if all((held, width < 0.022, 0.028 <= h < 0.045)):
+            close(c, h, rel)
 
     return update
 

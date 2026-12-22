@@ -7,6 +7,7 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
+from .benchmark_joints import reset_joints
 from .benchmark_scoring import after_control, before_control
 from .benchmark_sampling import _SamplingMixin
 from sensetwin.envs.sim2real_bench.benchmark_state import (
@@ -207,15 +208,7 @@ class _LifecycleMixin(_SamplingMixin):
             robot = self.scene[name]
             default = robot.data.default_joint_pos.torch[ids].clone()
             self._add_robot_noise(default, name, ids)
-            robot.write_joint_position_to_sim_index(
-                position=default, env_ids=ids
-            )
-            robot.write_joint_velocity_to_sim_index(
-                velocity=torch.zeros_like(default), env_ids=ids
-            )
-            target = robot.data.joint_pos_target.torch.clone()
-            target[ids] = default
-            robot.set_joint_position_target(target)
+            reset_joints(robot, ids, default)
 
     def _add_robot_noise(
         self,
@@ -248,6 +241,7 @@ class _LifecycleMixin(_SamplingMixin):
         origins = self.scene.env_origins[ids]
         for name in self.scene.benchmark_entity_names:
             entity = self.scene[name]
+            reset_joints(entity, ids)
             if not hasattr(entity, "write_root_pose_to_sim_index"):
                 continue
             poses = self._entity_poses(name, ids, origins)

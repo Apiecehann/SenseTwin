@@ -11,6 +11,7 @@ from sensetwin.sim.backends.newton_welds import relative_pose
 from .aud01_props import visual_hulls
 from .aud05_instrument import HOLE_Y, PEG, STRING_X, STRING_Z
 from .aud05_tuning import LINE_DENSITY, ORIGIN, SCALE, TENSION_PER_RAD
+from .benchmark_joints import reset_joints
 from .benchmark_scoring import Tracker
 from .score_pouring import place
 from .servos import aloha_top_down
@@ -35,14 +36,7 @@ def mount(c):
 
 def _reset_shaft(c, uk):
     ids = torch.tensor([c.env_id], device=c.device)
-    default = uk.data.default_joint_pos.torch[ids].clone()
-    uk.write_joint_position_to_sim_index(position=default, env_ids=ids)
-    uk.write_joint_velocity_to_sim_index(
-        velocity=torch.zeros_like(default), env_ids=ids
-    )
-    target = uk.data.joint_pos_target.torch.clone()
-    target[ids] = default
-    uk.set_joint_position_target(target)
+    reset_joints(uk, ids)
 
 
 def _shells(entity, names):

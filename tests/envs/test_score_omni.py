@@ -110,6 +110,7 @@ def test_board_must_open_jaws_after_snap(delay, expected):
     c = episode(2)
     goal = target(c, "slot_board", 0, 0, 0.032)
     c.scene["ram"].pose[1, :3] = torch.tensor(goal) + Scene.env_origins[1]
+    c.scene["ram"].pose[1, 3:] = c.scene["slot_board"].pose[1, 3:]
     c.servo.move(goal)
     c.pair_forces["ram_slot"] = 3.5
     assert not step(c)
@@ -209,6 +210,7 @@ def test_board_matches_script_with_same_evidence():
     for c in (model, script):
         origin = c.scene.env_origins[1]
         c.scene["ram"].pose[1, :3] = torch.tensor(goal) + origin
+        c.scene["ram"].pose[1, 3:] = c.scene["slot_board"].pose[1, 3:]
         c.servo.move(goal)
         c.servo.positions[1] = torch.tensor(goal) + origin
         assert not step(c)
@@ -219,3 +221,26 @@ def test_board_matches_script_with_same_evidence():
     assert scoring.score(script.task, script) == scoring.score(
         model.task, model,
     )
+
+
+@pytest.mark.parametrize("dx,dy,yaw", [
+    (0, 0, 180), (0, 0, 90), (0, 0, 5), (0.01, 0, 0), (0, 0.01, 0),
+])
+def test_misaligned_board_cannot_snap(dx, dy, yaw):
+    from scipy.spatial.transform import Rotation
+
+    c = episode(2)
+    goal = target(c, "slot_board", dx, dy, 0.032)
+    board = Rotation.from_quat(c.scene["slot_board"].pose[1, 3:].numpy())
+    ram = board * Rotation.from_euler("z", yaw, degrees=True)
+    pose = c.scene["ram"].pose[1]
+    pose[:3] = torch.tensor(goal) + Scene.env_origins[1]
+    pose[3:] = torch.tensor(ram.as_quat())
+    initial = pose.clone()
+    c.servo.move(goal)
+    assert not step(c)
+    c.servo.move(goal, 0.035)
+    assert not step(c)
+    assert not c.latch_clicked
+    assert not c.events
+    assert torch.equal(pose, initial)
