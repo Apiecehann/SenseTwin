@@ -28,15 +28,49 @@ Runtime entry points supply a Bench task id, a batch width, the requested simula
 
 ## Outgoing Connections
 
+Bench sends the current pair and pad selectors to [simulation for solved rigid contact forces](../../sim/README.md#solved-rigid-contact-forces).
+
 The environment returns the standard task spec, observation manager and action manager surfaces, device-resident camera and tactile observations, per-environment episode records, and current scene state. Collection converts those values into its existing HDF5 schema; evaluation converts them into its existing trial and summary records. The preview returns the observer montage and its `presentation.json`, whose observer frames are not policy observations.
 
 ## Source Ownership
+
+`benchmark_force_binding.py` selects and caches the contact monitors' sampling mode. `benchmark_sampling.py` tracks force peaks and publishes them to task contexts and callbacks.
 
 `benchmark_env.py`, `benchmark_lifecycle.py`, `benchmark_actions.py`, `benchmark_episodes.py`, `benchmark_surfaces.py`, `benchmark_state.py`, `benchmark_scene.py`, `benchmark_config.py` and `benchmark_render.py` own the runtime and render contract. `collector*.py` owns scripted dataset collection and HDF5 writing. `harness*.py` owns scripted preview, capture and report artifacts; `harness_montage.py` owns the observer layout and composition. `observer_product.py` owns the observer reference layer the preview attaches to the loaded native renderer. Task files under `tasks_*.py` own task geometry, controllers, success predicates and episode sampling.
 
 ## Sensors
 
 Camera and tactile data use the normal sensor configuration and `read_sensed` path. Bench tactile hardware uses rigid Robotiq or ALOHA finger assets with the calibrated optical tactile renderer and native pair-force monitors; it does not substitute VBD soft-pad entries. The credit-card checkpoint therefore keeps the `scene`, `wrist`, `pad_left` and `pad_right` names and axis order it was trained with.
+
+## Contact sampling
+
+Bench enables automatic batching by default. Each new configuration takes its default from the process environment. An explicit configuration choice takes precedence. An invalid process setting raises an error when used as the default. Disabling batching forces individual reads throughout the control step.
+
+```mermaid
+flowchart TD
+  Start[Clear pair and pad peaks] --> Scene[Advance physics and update scene]
+  Scene --> Check{Batching enabled and all monitors eligible?}
+  Check -->|Yes| Batch[Bind or reuse batch and read together]
+  Check -->|No| Single[Read pairs then pads in monitor order]
+  Batch --> Peaks[Update per-environment running peaks]
+  Single --> Peaks
+  Peaks --> Gate[For each environment record contacts if a collision gate exists]
+  Gate --> Callback[If registered run contact callback with running pair peaks]
+  Callback -->|Next substep| Scene
+  Callback -->|Last substep| Sync[Publish pair and pad peaks and maximum finger force]
+  Sync --> Sample[For each environment sample its collision gate if present]
+  Sample --> Post[Run post-physics callback if registered]
+```
+
+After each sampled scene update, Bench checks the current monitors against [simulation's native CUDA requirements](../../sim/README.md#solved-rigid-contact-forces). A single custom or incompatible monitor selects individual reads for the entire sample. Replacing or reordering monitors triggers a fresh decision on the next sample. Running peaks follow monitor names across mode changes. Batch construction and sampling errors propagate without retrying the sample individually.
+
+Batching also requires the pair and pad monitor names to match their respective peak dictionaries, regardless of order. If a callback removes a monitor, individual sampling preserves its recorded peak for publication through the end of the step.
+
+In batch mode, contact callbacks share one host transfer of running pair peaks per substep. Without a contact callback, the first transfer occurs at step end, when Bench publishes pair and pad peaks together. Each environment's gate runs before its corresponding callback.
+
+Bench retains any invalid contact index reported by simulation across substeps and monitor replacements within the control step. It checks this status with the peaks before invoking a contact callback or publishing final forces. A failure aborts the step before scoring.
+
+Settling advances physics without sampling contacts. Reset preserves the existing scope of episode and sensor updates. Floating-point summation may vary within tolerance, but scores and audio events must agree exactly across both paths.
 
 ## Invariants
 

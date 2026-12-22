@@ -9,37 +9,31 @@ class PairNormalForce:
     def __init__(self, manager, first, second, num_envs, device):
         self.manager, self.num_envs, self.device = manager, num_envs, device
         model = manager.get_model()
+        self._layout = tuple(model.shape_label)
         self.first = torch.tensor(
-            [any(word in label for word in first) for label in model.shape_label],
+            [any(word in label for word in first) for label in self._layout],
             device=device,
         )
         self.second = torch.tensor(
-            [any(word in label for word in second) for label in model.shape_label],
+            [any(word in label for word in second) for label in self._layout],
             device=device,
         )
-        self.world = torch.tensor(
-            [
-                (
-                    int(match.group(1))
-                    if (match := re.search(r"/env_(\d+)/", label))
-                    else -1
-                )
-                for label in model.shape_label
-            ],
-            device=device,
-            dtype=torch.long,
-        )
+        worlds = [
+            int(match.group(1))
+            if (match := re.search(r"/env_(\d+)/", label))
+            else -1
+            for label in self._layout
+        ]
+        self._max_world = max(worlds, default=-1)
+        self.world = torch.tensor(worlds, device=device, dtype=torch.long)
         if not self.first.any() or not self.second.any():
             raise ValueError("contact pair does not match the built scene")
 
     def read(self):
-        contacts = self.manager.get_contacts()
-        if contacts.force is None:
-            raise RuntimeError(
-                "solved contact forces are required for audio interactions"
-            )
+        contacts = solved_contacts(self.manager)
         count = min(
-            int(contacts.rigid_contact_count.numpy()[0]), contacts.rigid_contact_max
+            int(contacts.rigid_contact_count.numpy()[0]),
+            contacts.rigid_contact_max,
         )
         result = torch.zeros(self.num_envs, device=self.device)
         if not count:
@@ -58,3 +52,15 @@ class PairNormalForce:
         load = (force * normal).sum(-1).abs()
         result.scatter_add_(0, world[pair], load[pair])
         return result
+
+
+_NATIVE_READ = PairNormalForce.read
+
+
+def solved_contacts(manager):
+    contacts = manager.get_contacts()
+    if contacts.force is None:
+        raise RuntimeError(
+            "solved contact forces are required for audio interactions"
+        )
+    return contacts
