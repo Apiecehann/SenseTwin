@@ -92,7 +92,8 @@ def _eval_vec(v, ctx) -> torch.Tensor:
     val = v(ctx) if callable(v) else v
     if isinstance(val, torch.Tensor):
         return val.to(device=ctx.device, dtype=torch.float32)
-    return torch.tensor([float(x) for x in val], device=ctx.device, dtype=torch.float32)
+    values = np.asarray(list(val), dtype=np.float32)
+    return torch.tensor(values, device=ctx.device, dtype=torch.float32)
 
 
 def _eval_rot(r, ctx) -> torch.Tensor | None:
