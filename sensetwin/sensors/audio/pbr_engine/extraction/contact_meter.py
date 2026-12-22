@@ -5,14 +5,13 @@ import math
 import numpy as np
 import zlib
 from dataclasses import replace
-from scipy.signal import lfilter
+from ..core.numeric import numeric
 from typing import Any
 
 from .regex import SR
 from ..core.observation import DiscreteStrikeEvent
 from .dsp import (
     _causal_hold_to_48k,
-    _causal_one_pole_lp,
     _causal_stream_48k,
     _mute_outside,
 )
@@ -20,40 +19,44 @@ from .dsp import (
 
 def _release_contact_work(watts, active, tau_s):
     """Spend metered work over sustained contact and discard credit on release."""
-    result = np.zeros_like(watts)
-    edges = np.flatnonzero(np.diff(active.astype(np.int8), prepend=0, append=0))
-    for start, stop in edges.reshape(-1, 2):
-        result[start:stop] = _causal_one_pole_lp(watts[start:stop], tau_s)
-    return result
+    if not len(watts):
+        return np.zeros_like(watts)
+    data = np.concatenate((watts, active))
+    return numeric(663, (tau_s, SR), data, len(watts))
+
+
+def _funded(event, energy, ratio):
+    velocity = event.v_impact_m_s
+    if velocity is not None:
+        velocity *= ratio
+    return replace(event, energy_j=energy, v_impact_m_s=velocity)
+
+
+def _ordered_events(events, count):
+    for event in sorted(events, key=lambda e: e.time_s):
+        sample = int(round(event.time_s * SR))
+        if 0 <= sample < count:
+            yield sample, event
+
 
 def _partition_contact_meter(watts, events, release_s):
-    """Reserve event joules before releasing continuous work from a causal reservoir."""
-    residual = np.empty_like(watts)
-    alpha = -math.expm1(-1/(SR*release_s))
-    pole = 1.-alpha
-    state = 0.  # filter state in watts; state/alpha is unspent sample work
-    start = 0
-    funded = []
-    for event in sorted(events, key=lambda e: e.time_s):
-        at = int(round(event.time_s*SR))
-        if not 0 <= at < len(watts):
-            continue
-        if at > start:
-            residual[start:at], final = lfilter([alpha], [1., -pole], watts[start:at], zi=[state])
-            state = final[0]
-        # State includes carried credit. Multiple events at one sample see
-        # the same arrival exactly once through the residual filter state.
-        available = max(0., watts[at]+state/alpha)
-        debit = min(available, event.energy_j*SR)
-        if debit > 0:
-            ratio = math.sqrt(debit/(event.energy_j*SR))
-            velocity = None if event.v_impact_m_s is None else event.v_impact_m_s*ratio
-            funded.append(replace(event, energy_j=debit/SR, v_impact_m_s=velocity))
-        state -= alpha*debit
-        start = at
-    if start < len(watts):
-        residual[start:], _ = lfilter([alpha], [1., -pole], watts[start:], zi=[state])
-    return np.maximum(residual, 0.), funded
+    """Reserve discrete-event work before continuous release."""
+    n = len(watts)
+    if not n:
+        return np.empty_like(watts), []
+    ordered = list(_ordered_events(events, n))
+    params = [SR, release_s]
+    for sample, event in ordered:
+        params.extend((sample, event.energy_j))
+    data = numeric(666, params, watts, n + 2 * len(ordered))
+    debits = data[n:].reshape(-1, 2)
+    funded = [
+        _funded(event, energy, ratio)
+        for (_, event), (energy, ratio) in zip(ordered, debits)
+        if energy > 0.
+    ]
+    return data[:n], funded
+
 
 def _deterministic_physical_seed(
     setup_tokens: Any = None,
@@ -74,8 +77,11 @@ def _compress_heavy_load(load_arr: np.ndarray, knee_n: float = 5.0) -> np.ndarra
     """Logarithmic heavy-preload compression above `knee_n` so rail/groove slides never clip while preserving light strokes."""
     if not math.isfinite(knee_n) or knee_n <= 0.0:
         raise ValueError(f"knee_n must be finite and positive, got {knee_n!r}")
-    ld = np.maximum(np.where(np.isfinite(load_arr), np.asarray(load_arr, dtype=np.float64), 0.0), 0.0)
-    return np.where(ld > knee_n, knee_n * (1.0 + np.log(np.maximum(ld / knee_n, 1.0))), ld)
+    load = np.asarray(load_arr, dtype=float)
+    if not load.size:
+        return load.copy()
+    return numeric(662, (knee_n,), load, load.size).reshape(load.shape)
+
 
 def _contact_live(times_s, active, n_samples) -> np.ndarray:
     """48 kHz gate flag of one contact-active channel."""

@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 from ..core.constants import SR
-from scipy.signal import lfilter
+from ..core.filters import lfilter
 from .geometry_parts import _resolve_contact_geometry
 
 

@@ -1,0 +1,436 @@
+{
+  "episode": "seed42 FP64 22 s, 48 kHz receiver, 768 kHz reference",
+  "release_samples": [
+    226703,
+    423444,
+    626701,
+    823432
+  ],
+  "event_errors": [
+    "absolute normal Ns",
+    "tangent vector norm Ns",
+    "absolute pick work J"
+  ],
+  "exact_replay_blocks": [
+    "200/1600 diagnostics off",
+    "1499/227 plus contact edges diagnostics on"
+  ],
+  "diagnostics": "Recovery runs are [start sample, length]. Refresh histograms index retries per port attempt. Recovery excludes first-entry retries and forced solves.",
+  "local": "same fine opening state, first interval then next 48",
+  "dll_sha256": "67a7ad380dad9d0977f664f6e82380c09280b0c70ad379234cc18c8126829f9d",
+  "A": {
+    "audit": {
+      "blocks": 220,
+      "peak_residual_j": 3.6847264255683807e-14,
+      "exact_replay_blocks": [
+        1174,
+        1271
+      ]
+    },
+    "diagnostics": {
+      "fallback_reasons": {
+        "port_limit": 0.0,
+        "refresh_limit": 0.0,
+        "endpoint_residual": 0.0
+      },
+      "longest_fallback_run": 0,
+      "fallback_runs": [],
+      "forced": 0,
+      "entries": [
+        225743,
+        421984,
+        625709,
+        821997
+      ],
+      "refined": 4843,
+      "entry_retries": [],
+      "planned_subdivisions": 4843,
+      "interval_trials": 1108184,
+      "full_solver_trials": 57023,
+      "reduced_trials": 1051161,
+      "mechanical_substeps": 1165207,
+      "harmonic_propagations": 2330414,
+      "refresh_retries_histogram": [
+        1051153,
+        4
+      ],
+      "crossings": 0,
+      "fallback": 0,
+      "port_samples": 1051157,
+      "fallback_rate": 0.0,
+      "fallback_at_contact": 0,
+      "fallback_samples": [],
+      "fallback_time_fraction": 0.0,
+      "fallback_total_ns": 0,
+      "sample_ns_p50_95_99_max": [
+        2100.0,
+        2300.0,
+        7300.0,
+        563300.0
+      ],
+      "contact_ns_total": 195297100,
+      "force_steps": 1165207,
+      "port_iterations": 2477746,
+      "step_percentiles_50_95_99_100": [
+        1.0,
+        1.0,
+        1.0,
+        32.0
+      ]
+    },
+    "pressure": {
+      "relative_l2": 0.0007353158547543456,
+      "peak_error_pa": 4.746912268894024e-07,
+      "tail_relative_l2": 0.2117124180178153,
+      "tail_peak_error_pa": 1.2502957197791238e-09,
+      "peak_delta_cents": [
+        0.0021538747627269416,
+        0.0020849106575862005,
+        0.002152458980801028,
+        0.002092388640774225
+      ],
+      "phase_delta_rad": [
+        0.0008342556001559753,
+        0.0007000556381489019,
+        0.0009007915988205216,
+        0.0007549049811490609
+      ]
+    },
+    "release_delta_samples": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "work_relative_errors": [
+      1.7276415434919201e-06,
+      1.6272966626429408e-06,
+      1.7236871725501146e-06,
+      1.7373377140250668e-06
+    ],
+    "passive_peak_j": 2.9783453656878736e-10,
+    "passive_relative_l2": 0.0003397951566734756,
+    "passive_peak_error_j": 9.721881102087826e-14,
+    "events": [
+      {
+        "index": 225743,
+        "track": {
+          "first": [
+            5.954216748254643e-15,
+            4.655224036359446e-15,
+            1.4552396082971377e-16
+          ],
+          "following_ms": [
+            2.939233567576295e-10,
+            8.484975470773543e-12,
+            1.6426840680375215e-11
+          ]
+        },
+        "local": {
+          "first": [
+            5.925387136546107e-15,
+            4.659616703654914e-15,
+            1.437540798734723e-16
+          ],
+          "following_ms": [
+            2.939282330493213e-10,
+            8.486455161000766e-12,
+            1.6427033050309385e-11
+          ]
+        }
+      },
+      {
+        "index": 421984,
+        "track": {
+          "first": [
+            3.0746567518033928e-15,
+            2.496120399426646e-15,
+            1.0836291453820193e-16
+          ],
+          "following_ms": [
+            3.704790497229237e-10,
+            1.8283652572915708e-11,
+            2.4733200609168487e-11
+          ]
+        },
+        "local": {
+          "first": [
+            2.397054406294357e-15,
+            2.540830276895949e-15,
+            6.176481291403124e-17
+          ],
+          "following_ms": [
+            3.7035160288177505e-10,
+            1.8904338487437677e-11,
+            2.471817174815285e-11
+          ]
+        }
+      },
+      {
+        "index": 625709,
+        "track": {
+          "first": [
+            1.1615803224944734e-15,
+            1.1332648206452611e-15,
+            2.4835732334669944e-17
+          ],
+          "following_ms": [
+            3.1385943044689496e-10,
+            8.956157312198818e-12,
+            1.826669078739876e-11
+          ]
+        },
+        "local": {
+          "first": [
+            1.0902217498199045e-15,
+            1.124914857778727e-15,
+            2.1039565324815965e-17
+          ],
+          "following_ms": [
+            3.139351113674139e-10,
+            8.661860966249864e-12,
+            1.828961238343283e-11
+          ]
+        }
+      },
+      {
+        "index": 821997,
+        "track": {
+          "first": [
+            5.698799273619472e-15,
+            5.309584465279734e-15,
+            1.6300945527417448e-16
+          ],
+          "following_ms": [
+            3.6900301115383717e-10,
+            2.1122184929207736e-11,
+            2.425923249256554e-11
+          ]
+        },
+        "local": {
+          "first": [
+            6.040076865921061e-15,
+            5.294955208257429e-15,
+            1.85867691220186e-16
+          ],
+          "following_ms": [
+            3.6910156677409525e-10,
+            2.1071681725635002e-11,
+            2.4265896855713077e-11
+          ]
+        }
+      }
+    ],
+    "passed": true
+  },
+  "B": {
+    "audit": {
+      "blocks": 220,
+      "peak_residual_j": 3.684871626957055e-14,
+      "exact_replay_blocks": [
+        1174,
+        1271
+      ]
+    },
+    "diagnostics": {
+      "fallback_reasons": {
+        "port_limit": 0.0,
+        "refresh_limit": 0.0,
+        "endpoint_residual": 0.0
+      },
+      "longest_fallback_run": 0,
+      "fallback_runs": [],
+      "forced": 0,
+      "entries": [
+        225743,
+        421984,
+        625709,
+        821997
+      ],
+      "refined": 4847,
+      "entry_retries": [
+        225743,
+        421984,
+        625709,
+        821997
+      ],
+      "planned_subdivisions": 4843,
+      "interval_trials": 1108194,
+      "full_solver_trials": 57033,
+      "reduced_trials": 1051161,
+      "mechanical_substeps": 1165227,
+      "harmonic_propagations": 2330454,
+      "refresh_retries_histogram": [
+        1051153,
+        4
+      ],
+      "crossings": 0,
+      "fallback": 0,
+      "port_samples": 1051157,
+      "fallback_rate": 0.0,
+      "fallback_at_contact": 0,
+      "fallback_samples": [],
+      "fallback_time_fraction": 0.0,
+      "fallback_total_ns": 0,
+      "sample_ns_p50_95_99_max": [
+        2100.0,
+        2300.0,
+        2600.0,
+        468900.0
+      ],
+      "contact_ns_total": 194218200,
+      "force_steps": 1165227,
+      "port_iterations": 2477749,
+      "step_percentiles_50_95_99_100": [
+        1.0,
+        1.0,
+        1.0,
+        32.0
+      ]
+    },
+    "pressure": {
+      "relative_l2": 0.0007353071832838384,
+      "peak_error_pa": 4.7469893299035074e-07,
+      "tail_relative_l2": 0.21171740696835006,
+      "tail_peak_error_pa": 1.2502837035308278e-09,
+      "peak_delta_cents": [
+        0.0021538747627269416,
+        0.0020849134626312062,
+        0.0021524941563023617,
+        0.002092396643820918
+      ],
+      "phase_delta_rad": [
+        0.0008342555989792779,
+        0.0007000557500650452,
+        0.0009007994553175919,
+        0.0007549002322075299
+      ]
+    },
+    "release_delta_samples": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "work_relative_errors": [
+      1.727641636306565e-06,
+      1.6272855470900183e-06,
+      1.7236787696051081e-06,
+      1.7373444092250168e-06
+    ],
+    "passive_peak_j": 2.978345265160119e-10,
+    "passive_relative_l2": 0.0003398267938989038,
+    "passive_peak_error_j": 9.722886379633836e-14,
+    "events": [
+      {
+        "index": 225743,
+        "track": {
+          "first": [
+            5.952340056764393e-15,
+            4.65540016036195e-15,
+            1.454130947145187e-16
+          ],
+          "following_ms": [
+            2.93923458478175e-10,
+            8.484978483954227e-12,
+            1.6426846517860407e-11
+          ]
+        },
+        "local": {
+          "first": [
+            5.923510196613282e-15,
+            4.659792836821579e-15,
+            1.4364319995712415e-16
+          ],
+          "following_ms": [
+            2.9392833480367474e-10,
+            8.48645830870408e-12,
+            1.6427038882901774e-11
+          ]
+        }
+      },
+      {
+        "index": 421984,
+        "track": {
+          "first": [
+            3.0740599260895925e-15,
+            2.4961702705606143e-15,
+            1.0832149886852248e-16
+          ],
+          "following_ms": [
+            3.704764852704281e-10,
+            1.8283909458168968e-11,
+            2.4733016755027387e-11
+          ]
+        },
+        "local": {
+          "first": [
+            2.3964572026072054e-15,
+            2.5408804674130564e-15,
+            6.172337135638551e-17
+          ],
+          "following_ms": [
+            3.7034903917098106e-10,
+            1.890461262374686e-11,
+            2.4717987926200724e-11
+          ]
+        }
+      },
+      {
+        "index": 625709,
+        "track": {
+          "first": [
+            1.16152011151373e-15,
+            1.1332747856168341e-15,
+            2.4831897138518004e-17
+          ],
+          "following_ms": [
+            3.138534255240425e-10,
+            8.955702632251174e-12,
+            1.8266339883042632e-11
+          ]
+        },
+        "local": {
+          "first": [
+            1.0901642459009549e-15,
+            1.1249245869287678e-15,
+            2.1035888389964074e-17
+          ],
+          "following_ms": [
+            3.139291055918753e-10,
+            8.661418986409468e-12,
+            1.828926191266365e-11
+          ]
+        }
+      },
+      {
+        "index": 821997,
+        "track": {
+          "first": [
+            5.696309277259586e-15,
+            5.309794297231042e-15,
+            1.6283850104878069e-16
+          ],
+          "following_ms": [
+            3.689958120772745e-10,
+            2.112364172193853e-11,
+            2.4258739497039942e-11
+          ]
+        },
+        "local": {
+          "first": [
+            6.037588441855364e-15,
+            5.2951641286601086e-15,
+            1.8569684289450936e-16
+          ],
+          "following_ms": [
+            3.690943683808682e-10,
+            2.1073148634263123e-11,
+            2.4265403821764812e-11
+          ]
+        }
+      }
+    ],
+    "passed": true
+  }
+}

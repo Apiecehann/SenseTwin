@@ -1,6 +1,6 @@
 # A05 empirical pitch
 
-The [empirical preview](aud05.md#empirical-preview) estimates opening prestress once per episode. The task evaluates shaft motion independently.
+The [empirical preview](aud05.md#empirical-preview) uses native calibration to estimate opening prestress once per episode. [Seed 42 calibration](../../../tests/envs/test_a05_calibration.py) checks the opening model independently of the [mechanical refinement criterion](../../sensors/audio/pbr_engine/render/strings.md#candidate-sample-policy). The task evaluates shaft motion independently.
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,7 @@ Run `python -m tests.envs.pitch_a05 listening.wav 2.59 4.02` with the actual rec
 
 ## Prescribed semitone comparison
 
-Run `python -m tests.envs.a05_interval` from the repository root with the accepted v4 seed 42 capture in `outputs/pbr_acoustic_preview/empirical/a05_tuned/final/seed42`. The `outputs/pbr_acoustic_preview/empirical/a05_interval` directory receives a full receiver WAV, a short comparison (original first) and metrics. This acoustic experiment makes no claim about robot reach, grip, speed or tuning success.
+Run `python -m tests.envs.a05_interval` from the repository root with the [seed 42 motion fixture](../../../tests/envs/fixtures/seed42.npz). The `outputs/pbr_acoustic_preview/empirical/a05_interval` directory receives a full receiver WAV, a short comparison (original first) and metrics. This acoustic experiment makes no claim about robot reach, grip, speed or tuning success.
 
 ```mermaid
 flowchart LR

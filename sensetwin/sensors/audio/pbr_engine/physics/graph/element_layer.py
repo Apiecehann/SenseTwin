@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...material.si.catalog import resolve_si_material
 from ..faces import piston
 from ..modal.shell import _shear_patch
@@ -16,9 +17,7 @@ from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_MIN_ETA = 1.0e-5
 _LOAD_ROOTS = np.asarray([0.0, 3.831706, 7.015587])
-_ORDERS = np.arange(1, 4)
 
 
 def _shear_modes(mat, spec: ElementSpec) -> tuple[float, float, float]:
@@ -32,23 +31,15 @@ def _shear_modes(mat, spec: ElementSpec) -> tuple[float, float, float]:
     )
     load = SimpleNamespace(radius_m=spec.profile.load_radius_m)
     depth, span, patch_area = _shear_patch(geometry, load)
-    shear_speed = math.sqrt(
-        mat.contact_modulus_pa
-        / (2.0 * (1.0 + mat.poisson) * mat.density_kg_m3)
-    )
-    kh = PI * depth / span
-    tangent = math.tanh(kh)
-    share = 0.5 * (1.0 - tangent ** 2 + tangent / kh)
-    inertia = mat.density_kg_m3 * patch_area * depth * share / 4.0
-    return shear_speed / (2.0 * span), inertia, patch_area
+    params = [depth, span, patch_area, mat.contact_modulus_pa,
+              mat.poisson, mat.density_kg_m3]
+    frequency, inertia = en.run(844, params, 2, [])
+    return frequency, inertia, patch_area
 
 
 def _damping(mat, frequency: float, profile: LayerProfile) -> float:
-    eta = mat.loss_factor_eta * (max(frequency, 1.0) / 250.0) ** (
-        mat.eta_freq_exp
-    )
-    eta = (eta + profile.boundary_eta) * profile.damping_scale
-    return max(eta, _MIN_ETA)
+    return float(en.damping(mat, [frequency], profile.boundary_eta,
+                            profile.damping_scale)[0])
 
 
 def _mode_weight(mat, spec: ElementSpec, frequency: float,
@@ -66,16 +57,13 @@ def _radiation(mat, frequency: float, area: float, weight: float,
     fraction = profile.velocity_fraction
     if fraction is None:
         fraction = 1.0 - mat.porosity_fibrous
-    ka = 2.0 * PI * frequency * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    resistance = AIR_IMPEDANCE * area * sigma * fraction ** 2
-    return resistance * weight / inertia
+    return en.radiation([frequency], area, inertia, weight*fraction**2)[0]
 
 
 def _port_map(spec: ElementSpec, profile: LayerProfile, mass: float,
               weight: float) -> dict[str, np.ndarray]:
     local_mass = profile.local_mass_kg or mass
-    value = profile.port_factor * math.sqrt(weight / local_mass)
+    value = en.coupling(weight, local_mass, profile.port_factor)[0]
     return {port.id: np.full((1, 1), value) for port in spec.ports}
 
 
@@ -89,27 +77,11 @@ def _compression_modes(mat, spec: ElementSpec,
         raise ValueError(
             f"layer {spec.id!r}: compression needs a full load profile"
         )
-    depth = float(profile.load_depth_m)
-    area = min(length * width, PI * profile.load_radius_m ** 2)
-    radius = math.sqrt(area / PI)
-    compliance = (
-        thickness * (1.0 - mat.poisson ** 2) / mat.contact_modulus_pa
-        + depth * (1.0 - float(profile.load_poisson) ** 2)
-        / float(profile.load_modulus_pa)
-    )
-    areal_mass = (float(profile.load_mass_kg) / area
-                  + mat.density_kg_m3 * thickness / 3.0)
-    shear = mat.contact_modulus_pa / (2.0 * (1.0 + mat.poisson))
-    stiffness = 1.0 / compliance + shear * thickness / 3.0 * (
-        _LOAD_ROOTS / radius
-    ) ** 2
-    frequencies = np.sqrt(stiffness / areal_mass) / (2.0 * PI)
-    masses = areal_mass * area / _ORDERS
-    weights = (1.0 / _ORDERS) / np.sum(1.0 / _ORDERS)
-    radiation_area = min(
-        length * width, PI * (profile.load_radius_m + thickness) ** 2
-    )
-    return frequencies, masses, weights, radiation_area
+    params = [length, width, thickness, profile.load_radius_m,
+              mat.poisson, mat.contact_modulus_pa, mat.density_kg_m3,
+              *fields]
+    values = en.run(843, params, 10, _LOAD_ROOTS)
+    return (*values[:9].reshape(3, 3), values[9])
 
 
 def _build_compression(spec: ElementSpec, mat,
@@ -134,7 +106,7 @@ def _build_shear(spec: ElementSpec, mat,
         element_id=spec.id,
         kind="layer",
         M=np.eye(1),
-        K=np.diag([(2.0 * PI * frequency) ** 2]),
+        K=en.stiffness([frequency]),
         damping_eta=np.asarray([_damping(mat, frequency, profile)]),
         port_maps=_port_map(spec, profile, mass, weight),
         radiation_resistance=np.asarray([

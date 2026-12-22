@@ -48,18 +48,26 @@ class Body:
     decay_per_s: np.ndarray  # amplitude decay
 
 
+def check_mesh(body, strings):
+    require(len(strings), "missing strings")
+    m = np.size(body.omega)
+    require(m, "missing body modes")
+    omega = array(body.omega, (m,))
+    loss = array(body.decay_per_s, (m,))
+    require((omega >= 0).all() and (loss >= 0).all(), "active body")
+    traces = [s.check(m) for s in strings]
+    n = m + 3 * sum(s.spans - 1 for s in strings)
+    return omega, loss, traces, n
+
+
 class Mesh:
     """Order: body modes, interior nodes by string, axial take-ups."""
 
     def __init__(self, body, strings):
         strings = tuple(strings)
-        require(len(strings), "missing strings")
-        self.modes = m = np.size(body.omega)
-        omega = array(body.omega, (m,))
-        loss = array(body.decay_per_s, (m,))
-        require(np.min(omega) >= 0 and np.min(loss) >= 0, "active body")
-        traces = [s.check(m) for s in strings]
-        self.ndof = n = m + 3 * sum(s.spans - 1 for s in strings)
+        omega, loss, traces, n = check_mesh(body, strings)
+        self.modes = m = len(omega)
+        self.ndof = n
         size = n + len(strings)
         self.mass = np.ones(n)
         self.drag = np.zeros(n)

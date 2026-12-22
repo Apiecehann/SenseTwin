@@ -145,18 +145,13 @@ def _is_rail_punch(ctx, norm, frame):
 
 def _apply_rail_punch(ctx, rel, quat, frame):
     """Shift the punch contact toward the loaded low edge of the rough face."""
-    from scipy.spatial.transform import Rotation
+    from ....core.numeric import numeric
     punch_quat = ctx.poses[frame, ctx.ia, 3:7]
-    face = Rotation.from_quat(punch_quat).apply([0.0, 0.0, 1.0])
-    face = Rotation.from_quat(quat).inv().apply(face)
     ctx.radius, ctx.height, ctx._ = ctx.geometry["primary_dims_m"]
-    rel[:2] -= face[:2] * ctx.height / 2.0
-    # Pressure over rough asperities is biased toward the low edge.
-    # A flat punch has <x^2> = a^2/3.
     secondary = resolve_si_material(ctx.geometry["secondary_material"])
-    roughness = secondary.surface_roughness_m
-    tilt = face[:2] * ctx.radius / max(roughness, 1e-12)
-    rel[:2] += ctx.radius * tilt / (3.0 + np.linalg.norm(tilt))
+    params = (ctx.radius, ctx.height, secondary.surface_roughness_m)
+    pose = np.concatenate((quat, punch_quat, rel[:2]))
+    rel[:2] = numeric(667, params, pose, 2)
 
 
 def _finish_event_scene(ctx):

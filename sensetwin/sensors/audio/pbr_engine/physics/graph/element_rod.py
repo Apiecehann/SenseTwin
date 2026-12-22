@@ -1,12 +1,12 @@
 """Thin rod element: bending and axial modes of a wire or cylinder."""
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...material.si.catalog import resolve_si_material
+from ...core.constants import PI
 from ..modal.shapes import cosine_shape
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -16,32 +16,22 @@ from ..faces import cosine_rod, disk_pair
 from ..radiation import PlateAperture
 
 _BEND_ORDERS = np.arange(1, 5)
-_MIN_ETA = 1.0e-5
 _FIXED_END_LOSS = 0.035
 
 
 def _frequencies(mat, length: float, diameter: float) -> np.ndarray:
-    wave = (_BEND_ORDERS + 0.5) * PI / length
-    correction = np.sqrt(1.0 + (wave * diameter / 4.0) ** 2)
-    bend = (wave ** 2 * diameter * mat.wave_speed_m_s
-            / (8.0 * PI * correction))
-    axial = mat.wave_speed_m_s / (2.0 * length)
-    return np.concatenate((bend, [axial]))
+    params = [length, diameter, mat.wave_speed_m_s]
+    return en.run(820, params, _BEND_ORDERS.size + 1, [])
 
 
 def _damping(mat, frequencies: np.ndarray, boundary: str) -> np.ndarray:
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    if boundary == "clamped":
-        eta = eta + _FIXED_END_LOSS
-    return np.maximum(eta, _MIN_ETA)
+    loss = _FIXED_END_LOSS if boundary == "clamped" else 0.
+    return en.damping(mat, frequencies, loss)
 
 
 def _radiation(frequencies: np.ndarray, masses: np.ndarray,
                area: float) -> np.ndarray:
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma / masses
+    return en.radiation(frequencies, area, masses)
 
 
 def build_rod(spec: ElementSpec) -> ComponentModel:
@@ -56,7 +46,7 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
     labels = (("rod_bend",) * _BEND_ORDERS.size + ("rod_axial",))
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    mapping = np.ones((frequencies.size, 1)) / np.sqrt(masses)[:, None]
+    mapping = en.coupling(1., masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
     rows = [
         (int(index), 0, float(frequencies[index]),
@@ -80,7 +70,7 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
         element_id=spec.id,
         kind="rod",
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=_damping(mat, frequencies, spec.boundary)[order],
         port_maps=maps,
         radiation_resistance=_radiation(

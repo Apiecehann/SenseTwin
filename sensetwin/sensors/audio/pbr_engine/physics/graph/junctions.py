@@ -7,6 +7,7 @@ import numpy as np
 
 from .contact_linear import contact_values, support_values
 from .fluid import fluid_blocks, port_weight
+from .numeric import accumulate, combine, energy
 from .model import ComponentModel
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, split_port_ref
 from .tangential_contact import add_tangential_contact
@@ -64,15 +65,8 @@ def _require_channels(junction: JunctionSpec,
     return channels
 
 
-def _normalized_rows(rows):
-    normalized = []
-    for row in rows:
-        norm = np.linalg.norm(row)
-        normalized.append(row / norm if norm > 0.0 else row)
-    return normalized
-
-
-def _frame_line_glue(junction: JunctionSpec, context: JunctionContext) -> bool:
+def _frame_line_glue(junction: JunctionSpec,
+                     context: JunctionContext) -> bool:
     return all(_port(ref, context)[1].kind == "frame_line"
                for ref in junction.ports)
 
@@ -82,10 +76,9 @@ def _glue(junction: JunctionSpec,
     maps = [_global_map(ref, context) for ref in junction.ports]
     _require_channels(junction, maps)
     out = _empty(context.size)
-    rows = [(maps[0] - other).T for other in maps[1:]]
-    out.rows = rows
-    if _frame_line_glue(junction, context):
-        out.rows = _normalized_rows(rows)
+    normalize = _frame_line_glue(junction, context)
+    out.rows = [combine(maps[0], other, normalize=normalize).T
+                for other in maps[1:]]
     return out
 
 
@@ -100,19 +93,14 @@ def _spring(junction: JunctionSpec,
             context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports[:2]]
     _require_channels(junction, maps)
-    direction = maps[0] - maps[1]
-    out = _empty(context.size)
-    if junction.stiffness_n_m:
-        out.K = junction.stiffness_n_m * (direction @ direction.T)
-    if junction.damping_ns_m:
-        out.D = junction.damping_ns_m * (direction @ direction.T)
-    return out
+    return JunctionMatrices(*energy(
+        combine(*maps), junction.stiffness_n_m, junction.damping_ns_m))
 
 
 def _fluid(junction: JunctionSpec,
            context: JunctionContext) -> JunctionMatrices:
     signs = junction.signs or (1.0,) * len(junction.ports)
-    direction = np.zeros((context.size, 1))
+    maps, weights = [], []
     for ref, sign in zip(junction.ports, signs):
         element, port = _port(ref, context)
         weight = port_weight(port, element)
@@ -121,28 +109,18 @@ def _fluid(junction: JunctionSpec,
             raise ValueError(
                 f"junction {junction.id!r}: fluid ports need one channel"
             )
-        direction += sign * weight * mapping
+        maps.append(mapping)
+        weights.append((sign, weight))
+    direction = combine(*maps, weights=weights)
     mass, stiffness, damping = fluid_blocks(junction, context.size, direction)
     return JunctionMatrices(mass, stiffness, damping)
-
-
-def _product_matrices(context: JunctionContext, product: np.ndarray,
-                      stiffness: float | None,
-                      damping: float | None) -> JunctionMatrices:
-    out = _empty(context.size)
-    if stiffness:
-        out.K = stiffness * product
-    if damping:
-        out.D = damping * product
-    return out
 
 
 def _support(junction: JunctionSpec,
              context: JunctionContext) -> JunctionMatrices:
     mapping = _global_map(junction.ports[0], context)
-    product = mapping @ mapping.T
-    stiffness, damping = support_values(junction, context)
-    return _product_matrices(context, product, stiffness, damping)
+    values = support_values(junction, context)
+    return JunctionMatrices(*energy(mapping, *values))
 
 
 def _line_length(ref: str, junction: JunctionSpec,
@@ -155,9 +133,11 @@ def _line_length(ref: str, junction: JunctionSpec,
     return float(port.length_m)
 
 
-def _line_weight(junction: JunctionSpec, context: JunctionContext,
-                 channels: int) -> float:
-    return _line_length(junction.ports[0], junction, context) / channels
+def _line_blocks(junction, context, direction):
+    weight = _line_length(junction.ports[0], junction, context)
+    return JunctionMatrices(*energy(
+        direction, junction.line_stiffness_n_m2,
+        junction.line_damping_ns_m2, weight, direction.shape[1]))
 
 
 def _line_support(junction: JunctionSpec,
@@ -167,12 +147,7 @@ def _line_support(junction: JunctionSpec,
         raise ValueError(
             f"junction {junction.id!r}: line_support needs sampled channels"
         )
-    weight = _line_weight(junction, context, mapping.shape[1])
-    product = weight * (mapping @ mapping.T)
-    return _product_matrices(
-        context, product, junction.line_stiffness_n_m2,
-        junction.line_damping_ns_m2,
-    )
+    return _line_blocks(junction, context, mapping)
 
 
 def _check_line_lengths(junction: JunctionSpec,
@@ -195,23 +170,15 @@ def _line_contact(junction: JunctionSpec,
         raise ValueError(
             f"junction {junction.id!r}: line_contact needs sampled channels"
         )
-    weight = _line_weight(junction, context, maps[0].shape[1])
-    direction = maps[0] - maps[1]
-    product = weight * (direction @ direction.T)
-    return _product_matrices(
-        context, product, junction.line_stiffness_n_m2,
-        junction.line_damping_ns_m2,
-    )
+    return _line_blocks(junction, context, combine(*maps))
 
 
 def _contact(junction: JunctionSpec,
              context: JunctionContext) -> JunctionMatrices:
     maps = [_global_map(ref, context) for ref in junction.ports]
     _require_channels(junction, maps)
-    direction = maps[0] - maps[1]
-    product = direction @ direction.T
-    stiffness, damping = contact_values(junction, context)
-    out = _product_matrices(context, product, stiffness, damping)
+    values = contact_values(junction, context)
+    out = JunctionMatrices(*energy(combine(*maps), *values))
     add_tangential_contact(junction, context.components, context.offsets,
                            context.size, out)
     return out
@@ -219,7 +186,7 @@ def _contact(junction: JunctionSpec,
 
 def _ring_contact(junction: JunctionSpec,
                   context: JunctionContext) -> JunctionMatrices:
-    """A sampled ring meeting one scalar face at the pair's total stiffness."""
+    """A sampled ring meeting one scalar face at total stiffness."""
     maps = [_global_map(ref, context) for ref in junction.ports]
     ring = max(maps, key=lambda mapping: mapping.shape[1])
     scalar = min(maps, key=lambda mapping: mapping.shape[1])
@@ -229,10 +196,9 @@ def _ring_contact(junction: JunctionSpec,
             f"junction {junction.id!r}: ring_contact needs one ring and "
             "one scalar port"
         )
-    direction = ring - scalar
-    product = direction @ direction.T / channels
-    stiffness, damping = contact_values(junction, context)
-    return _product_matrices(context, product, stiffness, damping)
+    direction = combine(ring, np.broadcast_to(scalar, ring.shape))
+    return JunctionMatrices(*energy(
+        direction, *contact_values(junction, context), divisor=channels))
 
 
 _HANDLERS = {
@@ -257,14 +223,9 @@ def build_junctions(spec: AssemblySpec, components: list[ComponentModel],
         {component.element_id: component for component in components},
         elements, offsets, total,
     )
-    total_M = np.zeros((total, total))
-    total_K = np.zeros((total, total))
-    total_D = np.zeros((total, total))
-    rows: list[np.ndarray] = []
+    result = _empty(total)
     for junction in spec.junctions:
         block = _HANDLERS[junction.kind](junction, context)
-        total_M += block.M
-        total_K += block.K
-        total_D += block.D
-        rows.extend(block.rows)
-    return JunctionMatrices(total_M, total_K, total_D, rows)
+        accumulate(result, (block.M, block.K, block.D))
+        result.rows.extend(block.rows)
+    return result

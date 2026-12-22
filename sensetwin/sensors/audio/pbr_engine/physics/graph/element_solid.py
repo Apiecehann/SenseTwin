@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from ..faces import Face, aperture as face_aperture
 from ..faces import block, disk_piston, piston, piston_pair, sphere, torsion
@@ -22,7 +24,6 @@ from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_MIN_ETA = 1.0e-5
 _SPHERE_ORDERS = np.arange(2, 6)
 
 
@@ -74,10 +75,8 @@ def _block_modes(mat, dims, grain_axis):
 
 
 def _sphere_families(mat, radius):
-    shear = mat.wave_speed_m_s / math.sqrt(2.0 * (1.0 + mat.poisson))
-    frequencies = (shear * np.sqrt((_SPHERE_ORDERS - 1)
-                                   * (_SPHERE_ORDERS + 2))
-                   / (2.0 * PI * radius))
+    params = [mat.wave_speed_m_s, mat.poisson, radius]
+    frequencies = en.run(845, params, len(_SPHERE_ORDERS), _SPHERE_ORDERS)
     labels = tuple("spheroidal" for _ in _SPHERE_ORDERS)
     faces = tuple(
         sphere(radius, (int(order),)) for order in _SPHERE_ORDERS
@@ -100,20 +99,16 @@ def _area(spec: ElementSpec) -> float:
 
 
 def _damping(mat, frequencies: np.ndarray) -> np.ndarray:
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    return np.maximum(eta, _MIN_ETA)
+    return en.damping(mat, frequencies)
 
 
 def _radiation(frequencies: np.ndarray, masses: np.ndarray,
                area: float) -> np.ndarray:
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma / masses
+    return en.radiation(frequencies, area, masses)
 
 
 def _port_map(masses: np.ndarray) -> np.ndarray:
-    return np.ones((masses.size, 1)) / np.sqrt(masses)[:, None]
+    return en.coupling(1., masses)[:, None]
 
 
 def _kept_port_maps(spec: ElementSpec, faces, labels, frequencies,
@@ -164,7 +159,7 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
         element_id=spec.id,
         kind="solid",
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=damping[order],
         port_maps=maps,
         radiation_resistance=resistance[order],

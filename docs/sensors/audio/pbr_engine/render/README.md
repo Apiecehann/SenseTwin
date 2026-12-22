@@ -1,5 +1,28 @@
 # Pressure rendering
 
+Render advances timed acoustic inputs and publishes pressure, state and audit evidence together.
+
+## Candidate session
+
+Render submits prepared jobs to the [shared core binding](../core/README.md#shared-native-binding). Existing renderer imports expose the same descriptors and numerical submission interface.
+
+Under the [native migration contract](../README.md#native-migration-contract), Python accepts consecutive physical endpoints with absolute timing, coordinate convention, stable element identities and reproducible initial scene and calibration. Reject gaps, overlaps and invalid bindings. Recording alone stores these inputs without loading the acoustic library or compiling a graph. Online rendering consumes only data through the observation deadline. Offline rendering reads the same sequence without advancing the robot clock.
+
+```mermaid
+flowchart LR
+    D[Timed endpoints] -->|Opt in| A[Drive archive]
+    A -->|Offline| T[Native interpolation and sample clock]
+    D -->|Online| T
+    M[Compiled component and instance] --> T
+    T --> P[Physics trial]
+    P --> F[Receiver and audit staging]
+    F -->|Whole call succeeds| C[Commit]
+    C --> O[Online observation]
+    C -->|Optional| R[Result archive]
+```
+
+Both modes use the same compiled model and [sample policy](strings.md#candidate-sample-policy). A successful call delivers the requested sample count synchronously. Publish only after every internal batch and device operation completes. On failure report the category, absolute sample and affected element where applicable. Restore the call entry state including mechanics, air, contact, receiver history, delay lines, clock, cumulative accounts, recorder position and pending output. Snapshots at any committed endpoint preserve continuation independently of external block size.
+
 ## Connected assembly execution
 
 The string session receives [compiled assembly data](../physics/README.md#time-domain-assemblies) and measured boundary trajectories. The session owns [block advancement and replay](strings.md#connected-solve-and-precision-trials). Advance all strings on the shared body in one coupled step. `string_records.py` preserves their identities for replay. The [numerical trials](string_trials.md) run separately from production. Return completed pressure blocks, work and replay evidence to the [Bench recorder](../../../../envs/sim2real_bench/README.md#a05-ukulele-tuning).
@@ -432,7 +455,7 @@ The stream core advances each supplied bank through silent samples as well as ac
 - Group, assembly and timeline renderers report continuous work and discrete event credit once for the completed sum. The [reference formula](physics.md#physical-direct-impact-radiation) converts a compact one-metre pressure track to equivalent full-space joules. Listener diagnostics use receiver geometry and count event credit only for arrivals inside the clip. Neither credit changes sample amplitudes.
 - The graph is the model interface for new scenes; scene templates calibrate generic graphs to objects. Group rendering never selects a shape by family name.
 - The native execution library is mandatory. The renderer requires `sdt_pbr_run_jobs` and rejects a library without that generic ABI at construction.
-- Automatic backend selection never converts unavailable CUDA or insufficient host/device/scratch budget into CPU/NumPy execution. Eligible Warp work hard fails with the requested backend, device and reason; budget failures also state the rejected byte estimate. Native moving geometry and native forced dynamics remain explicit production authorities, not CUDA fallbacks. NumPy contraction and CPU retarded references require explicit selection; empty inputs, zero-energy windows and constant-input reuse remain equivalent skips.
+- Automatic backend selection never converts unavailable CUDA or insufficient host/device/scratch budget into CPU execution. Eligible Warp work hard fails with the requested backend, device and reason; budget failures also state the rejected byte estimate. Native moving geometry and native forced dynamics remain explicit production authorities, not CUDA fallbacks. The legacy `numpy` selector requests CPU execution, including native FP64 host contraction. Small contractions may also run on the host. Empty inputs, zero-energy windows and constant-input reuse remain equivalent skips.
 - Render depends on physics for plans, evidence for contact-pair data, material for priors and core for the observation.
 - Statistical friction consumes the core bounded chunk and pair-aggregation contract. Render does not import the audio automatic-contact producer.
 

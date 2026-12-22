@@ -6,6 +6,8 @@ import math
 
 import numpy as np
 
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
@@ -122,9 +124,7 @@ def _wall_coordinates(spec, mat, geom):
     )
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    damping = (mat.loss_factor_eta
-               * (np.maximum(frequencies, 1.0) / 250.0)
-               ** mat.eta_freq_exp)
+    damping = en.damping(mat, frequencies, floor=0.)
     if spec.support_bending_n_m is not None:
         damping = damping + _foot_loss(
             spec, frequencies, geom.dims_m[1], dz_bend,
@@ -139,7 +139,7 @@ def _wall_coordinates(spec, mat, geom):
         element_id=spec.id,
         kind="wall",
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=np.maximum(damping, _MIN_ETA)[order],
         port_maps=maps,
         radiation_resistance=np.zeros(count),

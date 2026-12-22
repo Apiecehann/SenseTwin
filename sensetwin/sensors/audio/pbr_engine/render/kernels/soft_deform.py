@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy.signal import butter, lfilter, sosfilt
+from ...core.filters import butter, lfilter, sosfilt
 
 from ...core.constants import AIR_IMPEDANCE
 from .deform import surface_radiation_efficiency

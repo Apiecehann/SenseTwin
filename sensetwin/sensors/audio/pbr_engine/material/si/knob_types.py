@@ -55,11 +55,12 @@ class PrincipledAcousticKnobs:
             raise TypeError(f"Expected PrincipledAcousticKnobs, got {type(other).__name__}")
         alpha = _validate_unit("t", t)
         base_m = self.base_material if alpha == 0.0 else (other.base_material if alpha == 1.0 else None)
+        data = [[getattr(obj, key) for key in _KNOB_NAMES]
+                for obj in (self, other)]
+        from ...core.numeric import numeric
+        values = numeric(616, [alpha], data, len(_KNOB_NAMES))
         return PrincipledAcousticKnobs(
-            **{
-                k_name: (1.0 - alpha) * getattr(self, k_name) + alpha * getattr(other, k_name)
-                for k_name in _KNOB_NAMES
-            },
+            **dict(zip(_KNOB_NAMES, map(float, values))),
             base_material=base_m,
         )
 

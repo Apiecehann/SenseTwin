@@ -2,6 +2,8 @@
 
 One-sentence responsibility: provide SI material priors, perceptual knobs, authored presets and the measured-strip library.
 
+Under the [candidate execution contract](../README.md#native-migration-contract), Python retains authored catalogs and preset selection. Native computation owns SI projection, measured-strip smoothing and derived calibration values. Supply physical properties to the [element compiler](../physics/README.md#candidate-element-contract).
+
 ```mermaid
 flowchart LR
     KNOBS[si/knobs] --> KNOBTYPES[si/knob_types]

@@ -7,7 +7,7 @@ from ...core.observation import CausalSceneObservation
 from ..kernels.modes import (
     band_filter, current_listener, project_source,
 )
-from scipy.signal import butter, sosfilt
+from ...core.filters import butter, sosfilt
 from ..kernels.fluid import liquid_entry
 from ...physics.modal.plate import plate_work_fraction
 from dataclasses import replace

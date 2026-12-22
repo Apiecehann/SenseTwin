@@ -5,7 +5,6 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 import numpy as np
-from scipy.spatial.distance import cdist
 
 from ..core.constants import C_AIR
 from .radiation_budget import Budget, fp64_bytes
@@ -71,9 +70,14 @@ def _base_view(track_geometry):
 
 
 def _local_receiver(receiver, transforms):
+    from ..core.numeric import numeric
+
     local = receiver
+    if not receiver.size:
+        return receiver
     for rotation, translation in transforms:
-        local = (local - translation) @ rotation
+        pose = np.concatenate((np.ravel(translation), np.ravel(rotation)))
+        local = numeric(705, pose, local, local.size).reshape(local.shape)
     return local
 
 
@@ -94,17 +98,23 @@ def _local_inputs(points, receivers, times, receiver_at, sample_rate,
     return points, receiver, times, base.pose, base
 
 
-def _current_distance(points, receivers):
-    distance = cdist(points, receivers)
-    if np.any(distance <= 0.0) or not np.all(np.isfinite(distance)):
-        return None
-    return distance
+def _current_distance(points, receivers, minimum_distance=0.0):
+    from ..core.numeric import numeric
+
+    shape = len(points), len(receivers)
+    count = shape[0] * shape[1]
+    if not count:
+        return np.empty(shape)
+    packed = np.concatenate((points.ravel(), receivers.ravel()))
+    distance = numeric(703, [len(points), minimum_distance], packed, count)
+    return distance.reshape(shape) if distance[0] else None
 
 
 def _subsonic_bound(points, geometry):
-    translation, rotation = geometry.motion_speeds
-    radius = float(np.max(np.linalg.norm(points, axis=1)))
-    return (translation + rotation * radius) / C_AIR < 1.0
+    from ..core.numeric import numeric
+
+    params = [*geometry.motion_speeds, C_AIR]
+    return bool(numeric(704, params, points, 1)[0])
 
 
 def _valid_ratio(ratio):
@@ -177,10 +187,10 @@ def _attempt_geometry(points, receiver, base, times, plan_bytes,
         return None
     host = plan_bytes + _block_budget(points, times)
     _checked_budget(Budget(host=host), "native")
-    current = _current_distance(points, base.local_receiver(receiver))
+    current = _current_distance(
+        points, base.local_receiver(receiver), minimum_distance)
     if current is None:
         return None
-    np.maximum(current, minimum_distance, out=current)
     return bracket[0], current
 
 
@@ -226,9 +236,9 @@ def moving_distance(points, receivers, times, receiver_at, sample_rate,
     return None if plan is None else plan.distance(points)
 
 
-def dispatch_moving_distance(points, receivers, times, receiver_at, sample_rate,
-                              track_geometry, *, minimum_distance=0.0,
-                              backend="auto"):
+def dispatch_moving_distance(points, receivers, times, receiver_at,
+                             sample_rate, track_geometry, *,
+                             minimum_distance=0.0, backend="auto"):
     """Use native retarded geometry; CPU reference requires explicit opt-in."""
     if backend not in ("auto", "native", "numpy"):
         raise ValueError("backend must be 'auto', 'native' or 'numpy'")
@@ -237,26 +247,35 @@ def dispatch_moving_distance(points, receivers, times, receiver_at, sample_rate,
         minimum_distance=minimum_distance)
     if distance is not None:
         return distance
-    if backend != "numpy":
-        local = _local_inputs(
-            points, receivers, times, receiver_at, sample_rate, track_geometry)
-        if local is not None and not _subsonic_bound(local[0], local[4]):
-            from .retarded_time import RetardedTimeError
+    args = points, receivers, times, receiver_at, sample_rate, track_geometry
+    return _unavailable(args, backend, minimum_distance)
 
-            raise RetardedTimeError(
-                "retarded geometry needs subsonic source motion")
-        if _native_batch.get() is None:
-            reason = "native executor is not bound"
-        else:
-            reason = "native geometry is unsupported or invalid"
-        raise RuntimeError(
-            f"moving radiation geometry backend=native device=cpu "
-            f"unavailable; reason={reason}")
+
+def _unavailable(args, backend, minimum_distance):
+    local = _local_inputs(*args)
+    if backend != "numpy":
+        _reject_unavailable(local)
+    return _reference(local, args, minimum_distance)
+
+
+def _reject_unavailable(local):
+    if local is not None and not _subsonic_bound(local[0], local[4]):
+        from .retarded_time import RetardedTimeError
+
+        raise RetardedTimeError(
+            "retarded geometry needs subsonic source motion")
+    reason = ("native executor is not bound" if _native_batch.get() is None
+              else "native geometry is unsupported or invalid")
+    raise RuntimeError(
+        f"moving radiation geometry backend=native device=cpu "
+        f"unavailable; reason={reason}")
+
+
+def _reference(local, args, minimum_distance):
     from .posed_geometry import _TrackGeometry
     from .radiation_geometry_warp import cpu_tracked_distance
 
-    local = _local_inputs(
-        points, receivers, times, receiver_at, sample_rate, track_geometry)
+    points, receivers, times, receiver_at, sample_rate, track_geometry = args
     if local is None:
         return cpu_tracked_distance(
             points, receivers, times, receiver_at, sample_rate, track_geometry,

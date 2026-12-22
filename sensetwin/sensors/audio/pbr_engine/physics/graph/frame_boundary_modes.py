@@ -11,8 +11,9 @@ from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
 from ..modal.plate import _plate_area_mean, _plate_is_clamped
 from ..modal.shapes import plate_shape
+from .numeric import run
 from .contact_patch import plate_grid
-from .constraint_modes import _condense, _mode, _rigidities
+from .constraint_modes import _condense, _field, _mode, _rigidities
 from .plate_frame_line import FrameEdge, frame_edge
 
 CHANNELS = ("w0", "w1", "dw0", "dw1", "twist0", "twist1")
@@ -50,16 +51,19 @@ class FrameBoundaryModes:
 
 
 def _orthonormal_mass(stiffness, mass, correction, coupling):
-    values, vectors = np.linalg.eigh(mass)
-    if np.any(values <= 0.0):
-        raise ValueError("Frame boundary coordinates have no independent mass")
-    transform = vectors / np.sqrt(values)
-    return (transform.T @ stiffness @ transform, np.eye(len(values)),
-            correction @ transform, coupling @ transform, transform)
+    m, b = correction.shape
+    try:
+        values = run(803, [m, b], 2*b*(m+b), stiffness, mass, correction,
+                     coupling).reshape(-1, b)
+    except ValueError as exc:
+        raise ValueError(
+            "Frame boundary coordinates have no independent mass") from exc
+    k, transform, c, u = np.split(values, [b, 2*b, 2*b+m])
+    return k, np.eye(b), c, u, transform
 
 
 def _hermite(position: np.ndarray, channel: int):
-    """One endpoint Hermite basis, its derivatives and physical length power."""
+    """Hermite basis, derivatives and physical length power."""
     h00 = 2 * position ** 3 - 3 * position ** 2 + 1
     h10 = position ** 3 - 2 * position ** 2 + position
     h01 = -2 * position ** 3 + 3 * position ** 2
@@ -123,17 +127,10 @@ def _length_scale(edge: FrameEdge, channel: int, dims, power: int):
 
 def boundary_lift(edge: FrameEdge, channel: int, dims, U, V):
     """One lift and its normalized second derivatives on the plate grid."""
-    along, normal = _coordinates(edge, dims, U, V)
-    value, first, second, power = _along(edge, channel, along)
-    across, normal_first, normal_second = _across(channel, normal)
-    length = _length_scale(edge, channel, dims, power)
-    scaled = value * length
-    tangent_second = second * across * length
-    normal_second = scaled * normal_second
-    mixed = edge.sign * first * normal_first * length
-    uu, vv = ((normal_second, tangent_second) if edge.axis == 0
-              else (tangent_second, normal_second))
-    return scaled * across, uu, vv, mixed
+    length = _length_scale(edge, channel, dims, int(channel in (2, 3)))
+    params = [edge.axis, edge.side, channel, edge.sign, length,
+              *_BUBBLE_FACTORS[channel]]
+    return _field(833, params, U, V)
 
 
 def _lifts(spec, ports):
@@ -204,7 +201,8 @@ def boundary_trace(edge: FrameEdge, channel: int, dims, correction, rows,
                    target: FrameEdge | None = None) -> np.ndarray:
     """One boundary coordinate's interleaved w, slope and twist on its edge."""
     target = edge if target is None else target
-    positions = target.positions if positions is None else np.asarray(positions)
+    positions = (target.positions if positions is None
+                 else np.asarray(positions))
     trace = lift_trace(edge, channel, target, dims, positions)
     offset = (positions[:, None] - 0.5) * target.length * target.tangent
     points = np.asarray(target.port.position) + offset

@@ -1,7 +1,7 @@
 """Uncalibrated A05 preview with a nylon A string."""
 
-import math
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -12,9 +12,8 @@ from sensetwin.sensors.audio.pbr_engine.physics.cavity_modes import (
     box_modes,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.exterior import piston
-from sensetwin.sensors.audio.pbr_engine.physics.exterior_fit import (
-    ExteriorState,
-)
+from sensetwin.sensors.audio.pbr_engine.core.numeric import numeric
+from sensetwin.sensors.audio.pbr_engine.render.compiled_model import calibrate
 from sensetwin.sensors.audio.pbr_engine.physics.graph.instrument import (
     BridgePort,
     InstrumentGraph,
@@ -34,9 +33,27 @@ FLEX = "empirical A05 v3, uncalibrated nylon and progressive pick"
 COMPENSATED = "empirical A05 v4, uncalibrated compensated nylon preload"
 SYMPATHETIC = COMPENSATED + ", shared bridge with passive B (+3% mass/m)"
 RADIUS = 0.00033
-AREA = math.pi * RADIUS**2
-NYLON = 1140 * AREA
-RATIO = NYLON / LINE_DENSITY
+
+
+def _properties(nominal=0.0):
+    inputs = (RADIUS, 1140, 2.6e9, LINE_DENSITY, TENSION_PER_RAD,
+              nominal, 365, 638, 970, 0)
+    result = numeric(900, (), inputs, 14)
+    area, mass, ratio, axial, bending, gain, passive, tip, neck, preload = (
+        result[:10].tolist()
+    )
+    return SimpleNamespace(
+        AREA=area, NYLON=mass, RATIO=ratio, axial=axial, bending=bending,
+        gain=gain, passive=passive, tip=tip, neck=neck, preload=preload,
+        omega=result[10:],
+    )
+
+
+def __getattr__(name):
+    # Keep public material constants available without loading at import.
+    if name in ("AREA", "NYLON", "RATIO"):
+        return getattr(_properties(), name)
+    raise AttributeError(name)
 
 
 def _bridge():
@@ -49,57 +66,54 @@ def _bridge():
     return BridgePort("bridge", bridge)
 
 
-def _string(preload):
-    rigidity = 2.6e9 * AREA
+def _string(preload, props):
     return StringElement(
-        "A", SCALE, NYLON, preload, rigidity, rigidity * RADIUS**2 / 4,
+        "A", SCALE, props.NYLON, preload, props.axial, props.bending,
         decay_per_s=2.3, spans=13, relaxation_s=6e-7,
     )
 
 
-def _air():
+def _air(props):
     top = Rectangle("wall", (0, 0, 0), (0.1, 0.1, 0))
     hole = Rectangle("aperture", (0.11, 0, 0), (0.15, 0.04, 0))
     modes = box_modes((0.25, 0.14, 0.05), 1500, [top, hole])
     # Effective neck including end corrections, mass-normalized.
-    neck = 1 / math.sqrt(1.2 * 0.0016 * 0.045)
-    ports = np.array([[4.0, 1.7, -1.0, 0], [0, 0, 0, neck]])
-    return Load(CavityState(modes), -ports)
+    ports = np.array([[-4.0, -1.7, 1.0, -0.0],
+                      [-0.0, -0.0, -0.0, props.neck]])
+    return Load(CavityState(modes), ports)
 
 
 def nylon(nominal_preload, *, progressive=False):
     """Scale tension with line mass to retain nominal pitch."""
     reference = FLEX if progressive else REFERENCE
-    graph = _graph((_string(nominal_preload * RATIO),), progressive)
+    props = _properties(nominal_preload)
+    graph = _graph((_string(props.preload, props),), progressive, props)
     return _build(graph, reference)
 
 
-def _graph(strings, progressive):
-    body = Body(
-        2 * math.pi * np.array([365, 638, 970, 0]),
-        np.array([115., 170., 235., 105.]),
-    )
-    pick = PickContact("A", 9, 0.001 + RADIUS, 360.0, 0.14, 0.05)
+def _graph(strings, progressive, props):
+    body = Body(props.omega, np.array([115., 170., 235., 105.]))
+    pick = PickContact("A", 9, props.tip, 360.0, 0.14, 0.05)
     if progressive:
         pick = replace(pick, progressive_m=40e-6, damping_s_m=1.0)
     saddles = tuple(Saddle(s.name, "bridge", np.eye(3)) for s in strings)
     return InstrumentGraph(body, strings, (_bridge(),), saddles, pick,
-                           (_air(),))
+                           (_air(props),))
 
 
 def _build(graph, reference):
-    center = ORIGIN + [0, 0.16, TOP]
-    paths = np.array([[np.linalg.norm(center - MIC)]])
-    disk = piston(
-        np.linspace(150, 1500, 32), 0.1 / math.sqrt(math.pi), paths[:, 0]
-    )
     compiled = compile_instrument(graph)
     cavity, = compiled.loads
-    area = cavity.state.modes.area_m2
-    trace = (area @ -cavity.trace / 0.01)[None, :]
+    inputs = (ORIGIN, [0, 0.16, TOP], MIC, cavity.state.modes.area_m2,
+              cavity.trace)
+    result = numeric(901, (), np.concatenate(inputs, axis=None), 41)
+    center = result[:3]
+    paths = result[3:4].reshape(1, 1)
+    disk = piston(result[9:], result[4], paths[:, 0])
+    trace = result[5:9].reshape(1, 4)
     return Instrument(
         reference,
-        TENSION_PER_RAD * RATIO,
+        _properties().gain,
         compiled.body,
         compiled.strings,
         compiled.pick,
@@ -112,53 +126,41 @@ def _build(graph, reference):
     )
 
 
-def _compliance(model, omega):
-    body = model.body
-    s = 1j * omega
-    dry = body.omega**2 + s * (s + 2 * body.decay_per_s)
-    cavity, = model.cavities
-    modes = cavity.state.modes
-    ports = modes.area_m2[:, None] * modes.pressure
-    air = cavity.trace.T @ ports
-    stiffness = s**2 / (s**2 + modes.omega**2)
-    disk = ExteriorState(model.exterior, model.sources)
-    z = disk.impedance([omega / (2 * math.pi)])[0]
-    trace = model.outward_trace
-    load = (air * stiffness) @ air.T + s * trace.T @ z @ trace
-    bridge = model.driven().bridge[1:]
-    response = bridge @ np.linalg.solve(np.diag(dry) + load, bridge.T)
-    poles = np.linalg.eigvals(response)
-    return poles[np.argmax(np.abs(poles))].real
-
-
 def _compensation(model, hz):
     wire = model.driven()
-    omega = 2 * SR * math.tan(math.pi * hz / SR)
-    # Fundamental wavenumber of the fixed-end difference operator.
-    k = math.pi / SCALE * np.sinc(0.5 / wire.spans)
-    fixed = NYLON * (omega / k)**2 - wire.bending_nm2 * k**2
-    # Effective extra speaking length is tension times compliance.
-    return fixed * (1 + 2 * fixed * _compliance(model, omega) / SCALE)
+    cavity, = model.cavities
+    modes = cavity.state.modes
+    trace = model.outward_trace
+    disk, _ = calibrate(model.exterior, model.distances_m, trace)
+    fit = disk.state
+    inputs = (
+        [SR, hz, SCALE, wire.kg_per_m, wire.bending_nm2, wire.spans],
+        model.body.omega, model.body.decay_per_s, len(modes.omega),
+        modes.omega, modes.area_m2, modes.pressure, cavity.trace,
+        trace, fit.band_hz[[0, -1]], len(fit._w), fit._w, fit._d, fit._b,
+        wire.bridge[1:],
+    )
+    return numeric(903, (), np.concatenate(inputs, axis=None), 1)[0]
 
 
 def _opening_preload(ctx):
     angle = ctx.scene["ukulele"].data.joint_pos.torch[0, 0].item()
-    angle -= getattr(ctx, "shaft_zero", 0.0)
-    initial = ctx.target_hz * 2 ** (ctx.initial_cents / 1200)
-    tension = (2 * SCALE * initial) ** 2 * LINE_DENSITY
-    model = nylon(tension + angle * TENSION_PER_RAD, progressive=True)
-    wire = model.driven()
-    hz = math.sqrt(wire.preload_n / NYLON) / (2 * SCALE)
-    return _compensation(model, hz)
+    props = _properties()
+    inputs = (SCALE, LINE_DENSITY, TENSION_PER_RAD, ctx.target_hz,
+              ctx.initial_cents, angle, getattr(ctx, "shaft_zero", 0.0),
+              props.RATIO, props.NYLON)
+    nominal, hz = numeric(902, (), inputs, 2)
+    return _compensation(nylon(nominal, progressive=True), hz)
 
 
 def settled_graph(preload_n, *, sympathetic=False):
     """Use an already compensated A preload, including the opening angle."""
-    active = _string(preload_n)
+    props = _properties()
+    active = _string(preload_n, props)
     if sympathetic:
-        passive = replace(active, name="B", kg_per_m=1.03 * NYLON)
-        return _graph((active, passive), True)
-    return _graph((active,), True)
+        passive = replace(active, name="B", kg_per_m=props.passive)
+        return _graph((active, passive), True, props)
+    return _graph((active,), True, props)
 
 
 def settled(preload_n, *, sympathetic=False):

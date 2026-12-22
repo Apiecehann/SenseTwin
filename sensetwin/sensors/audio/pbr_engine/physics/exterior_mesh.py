@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
+
+from ..core.numeric import numeric
 
 from .exterior import real_array, require
 
@@ -14,10 +14,12 @@ def _shell_labels(tri):
     )
     i = index.ravel()
     j = np.roll(i.reshape(-1, 3), 1, axis=1).ravel()
-    edges = coo_matrix((np.ones(len(i)), (i, j))).tocsr()
-    require(edges.nnz == len(i), "duplicate directed edge")
-    require((edges != edges.T).nnz == 0, "open or inconsistent shell")
-    _, label = connected_components(edges)
+    edges = np.column_stack((i, j))
+    unique = np.unique(edges, axis=0)
+    require(len(unique) == len(i), "duplicate directed edge")
+    reverse = np.unique(edges[:, ::-1], axis=0)
+    require(np.array_equal(unique, reverse), "open or inconsistent shell")
+    label = numeric(748, [], edges, len(vertices))
     return label[i[::3]]
 
 

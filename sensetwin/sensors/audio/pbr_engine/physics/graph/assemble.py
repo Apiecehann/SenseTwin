@@ -7,7 +7,6 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, PI
 from ...material.si.prior import SIMaterialPrior
 from ..bank import ModalBank
 from ..faces import Face
@@ -18,12 +17,11 @@ from .inertia import ModalInertia, mass_inertia
 from .junctions import build_junctions
 from .contact_patch import boundary_names
 from .model import ComponentModel
+from .numeric import assembled, modal_outputs, project, run
 from .radiation_model import assembly_radiation_source
 from .reduce import keep_in_band, nullspace, solve_modes
 from .spec import AssemblySpec, split_port_ref
 from .traction import assembled_vector_pickups, freeze_traction_arrays
-
-_MASS_ONLY_REFERENCE_HZ = 100.0
 
 
 @dataclass(frozen=True)
@@ -78,8 +76,7 @@ def _offsets(components: list[ComponentModel]) -> dict[str, int]:
     return offsets
 
 
-def _block_diagonal(components: list[ComponentModel], attribute: str,
-                    total: int) -> np.ndarray:
+def _block_diagonal(components, attribute, total):
     out = np.zeros((total, total))
     start = 0
     for component in components:
@@ -90,46 +87,10 @@ def _block_diagonal(components: list[ComponentModel], attribute: str,
     return out
 
 
-def _damping_blocks(components: list[ComponentModel], total: int) -> np.ndarray:
-    out = np.zeros((total, total))
-    start = 0
-    for component in components:
-        size = component.M.shape[0]
-        if component.damping_matrix is not None:
-            out[start:start + size, start:start + size] = (
-                component.damping_matrix)
-            start += size
-            continue
-        scale = np.sqrt(np.diag(component.M) * np.diag(component.K))
-        scale = np.where(scale > 0.0, scale,
-                         2.0 * PI * _MASS_ONLY_REFERENCE_HZ)
-        out[start:start + size, start:start + size] = np.diag(
-            component.damping_eta * scale
-        )
-        start += size
-    return out
-
-
-def _cores(components: list[ComponentModel], offsets: dict[str, int],
-           vectors: np.ndarray, column: int) -> list[tuple]:
-    """Each component's strongest coordinate in one assembled mode."""
-    found = []
-    for component in components:
-        start = offsets[component.element_id]
-        block = vectors[start:start + component.M.shape[0], column]
-        index = int(np.argmax(np.abs(block)))
-        found.append((component, index, float(np.abs(block[index]))))
-    return found
-
-
-def _dominant(components: list[ComponentModel], offsets: dict[str, int],
-              vectors: np.ndarray) -> tuple[tuple[ComponentModel, int], ...]:
-    """The component and coordinate carrying most of each assembled mode."""
-    return tuple(
-        max(_cores(components, offsets, vectors, column),
-            key=lambda core: core[2])[:2]
-        for column in range(vectors.shape[1])
-    )
+def _dominant(components, indices):
+    locations = [(part, i) for part in components
+                 for i in range(part.M.shape[0])]
+    return tuple(locations[int(index)] for index in indices)
 
 
 def _labels(dominant) -> tuple[str, ...]:
@@ -179,13 +140,6 @@ def _mode_wavenumbers(dominant):
     return np.asarray(pairs, dtype=float)
 
 
-def _mode_damping(vectors: np.ndarray, damping: np.ndarray,
-                  frequencies: np.ndarray) -> np.ndarray:
-    projected = np.diag(vectors.T @ damping @ vectors)
-    omega = 2.0 * PI * np.maximum(frequencies, 1.0e-12)
-    return np.maximum(projected / omega, 1.0e-5)
-
-
 def _pickups(spec: AssemblySpec, components: list[ComponentModel],
              offsets: dict[str, int], vectors: np.ndarray) -> np.ndarray:
     by_id = {component.element_id: component for component in components}
@@ -195,18 +149,10 @@ def _pickups(spec: AssemblySpec, components: list[ComponentModel],
         component = by_id[element_id]
         block = component.port_maps[port_id]
         start = offsets[element_id]
-        rows.append(block.T @ vectors[start:start + block.shape[0]])
+        rows.append(project(block, vectors[start:start + block.shape[0]]))
     if not rows:
         return np.zeros((0, vectors.shape[1]))
     return np.vstack(rows)
-
-
-def _constraint_condition(reduction) -> float:
-    singular = reduction.singular_values
-    rank = reduction.rank
-    if rank > 0 and singular[rank - 1] > 0:
-        return float(singular[0] / singular[rank - 1])
-    return float("inf")
 
 
 def _frequency_bounds(frequencies: np.ndarray, kept: int) -> tuple:
@@ -219,17 +165,18 @@ def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
                  frequencies: np.ndarray) -> AssemblyDiagnostics:
     total = int(modes.frequency_hz.size)
     minimum, maximum = _frequency_bounds(frequencies, kept)
+    count, fraction, condition = _summary(reduction, total, kept)
+    grounded = any(j.kind == "ground" for j in spec.junctions)
     return AssemblyDiagnostics(
-        rank=reduction.rank,
-        condition=_constraint_condition(reduction),
-        n_coordinates=int(reduction.N.shape[0]),
-        n_modes=kept,
-        truncated_modes=int(total - kept),
-        truncated_fraction=float((total - kept) / total) if total else 0.0,
-        grounded=any(junction.kind == "ground" for junction in spec.junctions),
-        min_frequency_hz=minimum,
-        max_frequency_hz=maximum,
-    )
+        reduction.rank, condition, int(reduction.N.shape[0]), kept,
+        int(count), float(fraction), grounded, minimum, maximum)
+
+
+def _summary(reduction, total, kept):
+    rank = reduction.rank
+    extremes = reduction.singular_values[[0, rank-1]] if rank else [0., 1.]
+    count, fraction, condition = run(514, [total, kept], 3, extremes)
+    return count, fraction, float(condition) if rank else float("inf")
 
 
 def _named_ports(spec: AssemblySpec) -> dict[str, frozenset[str]]:
@@ -248,13 +195,8 @@ def _compile(spec: AssemblySpec,
     components = build_components(spec.elements, named, component_cache)
     offsets = _offsets(components)
     total = sum(component.M.shape[0] for component in components)
-    M = _block_diagonal(components, "M", total)
-    K = _block_diagonal(components, "K", total)
-    damping = _damping_blocks(components, total)
     junction = build_junctions(spec, components, offsets)
-    M += junction.M
-    K += junction.K
-    damping += junction.D
+    M, K, damping = assembled(components, junction)
     rows = junction.rows
     constraints = np.vstack(rows) if rows else np.zeros((0, total))
     reduction = nullspace(constraints)
@@ -266,16 +208,14 @@ def _compile(spec: AssemblySpec,
     # here can only mean silence, never a family nobody compiled.
     frequencies = modes.frequency_hz[keep]
     vectors = modes.vectors[:, keep]
-    eta_struct = _mode_damping(vectors, damping, frequencies)
     gain, mean_square = radiation_metrics(
         components, offsets, vectors, frequencies)
-    r_eff = 4.0 * PI * mean_square / AIR_IMPEDANCE
-    eta = eta_struct + r_eff / (2.0 * PI * frequencies)
-    rt60 = np.log(1000.0) / (PI * frequencies * eta)
+    eta, r_eff, rt60, indices = modal_outputs(
+        vectors, damping, frequencies, mean_square)
     pickups = _pickups(spec, components, offsets, vectors)
     port_vectors, port_vector_frames = assembled_vector_pickups(
         components, offsets, vectors)
-    dominant = _dominant(components, offsets, vectors)
+    dominant = _dominant(components, indices)
     labels = _labels(dominant)
     faces = _mode_faces(dominant)
     inertia = _mode_inertia(dominant)
@@ -286,9 +226,9 @@ def _compile(spec: AssemblySpec,
                      plate_wavenumbers=_mode_wavenumbers(dominant),
                      radiation_source=source)
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}
-    material = next((c.material for c in components if c.material is not None),
-                    None)
-    diagnostics = _diagnostics(spec, reduction, modes, int(np.sum(keep)),
+    materials = (c.material for c in components if c.material is not None)
+    material = next(materials, None)
+    diagnostics = _diagnostics(spec, reduction, modes, len(frequencies),
                                frequencies)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
                             faces, inertia, radiation_source=source,

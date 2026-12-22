@@ -119,7 +119,9 @@ class DeviceGainTrack:
                 self.stream.synchronize()
                 real = self.real.detach().cpu().numpy()
                 imag = self.imag.detach().cpu().numpy()
-        return np.asarray(real + 1j * imag, dtype=np.complex128)
+        from .radiation_warp_host import complex_array
+
+        return complex_array(real, imag)
 
 
 def _allocate(torch, prepared, shape, kind, device):

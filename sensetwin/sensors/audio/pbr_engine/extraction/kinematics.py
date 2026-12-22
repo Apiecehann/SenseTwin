@@ -8,6 +8,7 @@ import math
 import numpy as np
 from numbers import Real
 
+from ..core.numeric import numeric
 from ..core.observation import DiscreteStrikeEvent
 
 
@@ -20,50 +21,48 @@ def _joint_linear_velocity(velocity, unit, radius):
         return velocity
     raise ValueError(f"Unknown joint velocity unit {unit!r}")
 
-def _keyway_kinematics(trace_path, meta, times, linear, radius, reach, socket, mass):
-    """Resolve surface travel and the available work when a gripper lets go."""
-    speed = linear.copy()
-    available = np.full(len(times), np.inf)
-    rotation_speed = np.zeros_like(speed)
-    if trace_path is None or socket is None or not meta.get("fps") or "first_row" not in meta:
-        return speed, rotation_speed, available
-    from scipy.spatial.transform import Rotation
+def _jaw_state(row):
+    jaws = np.asarray(row.get("jaw_force_n", []))
+    if jaws.size and np.any(jaws > 0.):
+        return 1.
+    if jaws.size and np.all(jaws == 0.):
+        return 0.
+    return -1.
+
+
+def _key_row(rows, index):
+    if not 0 <= index < len(rows):
+        return {}
+    row = rows[index]
+    return row if isinstance(row, dict) else {}
+
+
+def _key_packet(row, time, speed):
+    pose = np.asarray(row.get("peg_pose", []), dtype=float).ravel()
+    if pose.size != 7 or not np.all(np.isfinite(pose)):
+        pose = np.zeros(7)
+    return time, speed, *pose, _jaw_state(row)
+
+
+def _keyway_kinematics(trace_path, meta, times, linear, radius, reach,
+                       socket, mass):
+    """Resolve surface travel and available work after gripper release."""
+    if not all((trace_path, socket is not None, meta.get("fps"),
+                "first_row" in meta, len(times))):
+        available = np.full(len(times), np.inf)
+        return linear.copy(), np.zeros_like(linear), available
     rows = json.loads(trace_path.read_bytes())
-    previous = None
-    kinetic = 0.
-    for k, t in enumerate(times):
-        index = int(meta["first_row"]) + math.floor(t*meta["fps"] + 1.e-9)
-        row = rows[index] if isinstance(rows, list) and 0 <= index < len(rows) else {}
-        pose = np.asarray(row.get("peg_pose", []) if isinstance(row, dict) else [], dtype=float).ravel()
-        if pose.size != 7 or not np.all(np.isfinite(pose)) or np.linalg.norm(pose[3:]) == 0.:
-            previous = None
-            kinetic = 0.
-            continue
-        orientation = Rotation.from_quat(pose[3:])
-        # The fixture origin can lie below the bore. Horizontal distance
-        # alone suffices to reject contact while still at the pickup cradle.
-        if np.linalg.norm(pose[:2] - socket[:2]) > reach:
-            speed[k] = 0.
-            kinetic = 0.
-        elif previous is not None:
-            dt = t-times[k-1]
-            delta = pose[:3]-previous[:3]
-            angular = (Rotation.from_quat(previous[3:]).inv()*orientation).as_rotvec()/dt
-            omega = np.linalg.norm(angular)
-            # The depth sidecar may already include rotation. When the measured
-            # angular motion dominates, use its direction in body coordinates.
-            if radius*omega > abs(linear[k]):
-                speed[k] = math.copysign(radius*omega, angular[np.argmax(abs(angular))])
-            # Upper bound the rotating key's inertia by its bounding radius.
-            next_kinetic = .5*mass*(np.dot(delta, delta)/dt**2 + (reach*omega)**2)
-            jaws = np.asarray(row.get("jaw_force_n", []))
-            if jaws.size and np.any(jaws > 0.):
-                rotation_speed[k] = radius*omega
-            if jaws.size and np.all(jaws == 0.):
-                available[k] = max(0., kinetic-next_kinetic-mass*9.81*delta[2])/dt
-            kinetic = next_kinetic
-        previous = pose
-    return speed, rotation_speed, available
+    rows = rows if isinstance(rows, list) else []
+    packets = []
+    for t, speed in zip(times, linear):
+        index = int(meta["first_row"]) + math.floor(t * meta["fps"] + 1.e-9)
+        packets.append(_key_packet(_key_row(rows, index), t, speed))
+    params = (radius, reach, mass, *socket[:2])
+    data = numeric(668, params, packets, 3 * len(times))
+    speed, rotation, available = data.reshape(-1, 3).T
+    available[available < 0.] = np.inf
+    return speed, rotation, available
+
 
 def _drawer_stops(times, velocity, mass, limits, positions=None, initial=0., tolerance=0.):
     if not len(times):

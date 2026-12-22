@@ -6,8 +6,8 @@ import math
 import os
 from pathlib import Path
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 
+from ...core.numeric import numeric
 from .catalog import MATERIAL_PRESETS
 from .material_preset import PBRMaterialPreset
 
@@ -201,36 +201,19 @@ class PBRAcousticLibrary:
         """Mean slope and its spatial derivative under a translating contact."""
         # Where a material has no laser scan, sample its own correlated
         # roughness prior. Reusing an unrelated scan imports its spectrum.
-        if strip_name in self._strip_cache or (self.scrape_dir / (strip_name+".bytes")).is_file():
+        measured = (strip_name in self._strip_cache or
+                    (self.scrape_dir / (strip_name+".bytes")).is_file())
+        if measured:
             heights, dx, _ = self.load_scrape_strip(strip_name)
         else:
-            dx = correlation_m/4
-            field = np.random.default_rng(seed).standard_normal(16384)
-            heights = gaussian_filter1d(field, 2., mode="wrap")
-        # The integral of slope over the patch is its endpoint height difference.
-        # Averaging the two fractional end samples preserves sub-cell motion.
-        n = len(heights)
-        x = travel_m / dx + seed % n
-        span = np.maximum(aperture_m / dx, 1.)
-        def height(coord):
-            base = np.floor(coord)
-            # Mirror the ends of a finite scan so the tile has no height step.
-            period = 2*max(1, n-1)
-            i = base.astype(np.int64) % period
-            j = (i+1) % period
-            a = heights[np.minimum(i, period-i) % n]
-            b = heights[np.minimum(j, period-j) % n]
-            return a + (coord-base)*(b-a)
-        rms = np.sqrt(np.mean(np.diff(heights)**2)) if n > 1 else 0.
-        scale = max(rms, 1.e-15)
-        front, back = x+span/2, x-span/2
-        slope = (height(front)-height(back))/(span*scale)
-        # The aperture integral of curvature is the difference between
-        # the slopes at its edges. Independent edge slopes add in variance.
-        gradient_front = height(front+.5)-height(front-.5)
-        gradient_back = height(back+.5)-height(back-.5)
-        curvature = (gradient_front-gradient_back)/(span*dx*scale)
-        return slope, curvature
+            dx = correlation_m / 4
+            heights = np.random.default_rng(seed).standard_normal(16384)
+        x, span = np.broadcast_arrays(travel_m, aperture_m)
+        if not x.size:
+            return np.empty(x.shape), np.empty(x.shape)
+        params = np.r_[dx, seed % len(heights), not measured, heights]
+        data = numeric(600, params, np.stack((x, span)), 2*x.size)
+        return tuple(data.reshape((2, *x.shape)))
 
     def eval_scrape_grain_envelope(
         self,
@@ -242,39 +225,30 @@ class PBRAcousticLibrary:
         """Distance-locked macro grain envelope from real MIT Clatter laser-scanned surface strips (zero 1mm low-freq rumble!)."""
         if depth <= 0.0 or len(pos_m_48k) == 0:
             return np.ones(len(pos_m_48k), dtype=np.float64)
-        if strip_name in self._strip_grain_cache:
-            env_cells, cell_dx_m = self._strip_grain_cache[strip_name]
-        else:
-            if strip_name in self._strip_cache:
-                canon_key = strip_name
-                raw_h, dx_m, _ = self._strip_cache[strip_name]
-            else:
-                canon_key, _ = self._resolve_scrape_strip_path(strip_name)
-                raw_h, dx_m, _ = self.load_scrape_strip(strip_name)
-            if canon_key not in self._strip_grain_cache:
-                # Group into ~3.5 mm macro wood-grain / mineral-pore cells (256 laser samples = 3.57 mm -> ~140 Hz max at 0.5 m/s,
-                # strictly modulating broadband amplitude by ±depth rather than additive low-freq pressure -> zero rumble/warble!)
-                blk = 256
-                n_c = max(16, len(raw_h) // blk)
-                need = n_c * blk
-                tiled = raw_h[:need] if len(raw_h) >= need else np.resize(raw_h, need)
-                dh = np.abs(np.diff(tiled, prepend=tiled[0])).reshape(n_c, blk)
-                cell_rms = np.sqrt(np.mean(dh * dh, axis=1) + 1.0e-24)
-                log_env = np.log(cell_rms + 1.0e-15)
-                log_env -= gaussian_filter1d(log_env, 12.0, mode="wrap")
-                std_e = max(float(np.std(log_env)), 1.0e-9)
-                norm_env = np.clip(log_env / (2.2 * std_e), -1.0, 1.0)
-                env_cells = norm_env.astype(np.float64)
-                cell_dx_m = blk * dx_m
-                self._strip_grain_cache[canon_key] = (env_cells, cell_dx_m)
-            else:
-                env_cells, cell_dx_m = self._strip_grain_cache[canon_key]
+        env_cells, cell_dx_m = self._grain_cells(strip_name)
         n_cells = len(env_cells)
         start_cell = int((seed * 2654435761) % n_cells)
-        coord = start_cell + (pos_m_48k / max(cell_dx_m, 1.0e-4))
-        i0 = np.floor(coord).astype(np.int64) % n_cells
-        i1 = (i0 + 1) % n_cells
-        frac = coord - np.floor(coord)
-        frac_sm = frac * frac * (3.0 - 2.0 * frac)
-        val = (1.0 - frac_sm) * env_cells[i0] + frac_sm * env_cells[i1]
-        return 1.0 + depth * val
+        params = np.r_[start_cell, cell_dx_m, depth, env_cells]
+        data = numeric(602, params, pos_m_48k, pos_m_48k.size)
+        return data.reshape(pos_m_48k.shape)
+
+    def _grain_cells(self, strip_name):
+        if strip_name in self._strip_grain_cache:
+            return self._strip_grain_cache[strip_name]
+        if strip_name in self._strip_cache:
+            key = strip_name
+            raw_h, dx_m, _ = self._strip_cache[strip_name]
+        else:
+            key, _ = self._resolve_scrape_strip_path(strip_name)
+            raw_h, dx_m, _ = self.load_scrape_strip(strip_name)
+        return self._prepare_grain(key, raw_h, dx_m)
+
+    def _prepare_grain(self, key, raw_h, dx_m):
+        if key in self._strip_grain_cache:
+            return self._strip_grain_cache[key]
+        block = 256
+        count = max(16, len(raw_h) // block)
+        cells = numeric(601, [block], raw_h, count)
+        result = (cells, block * dx_m)
+        self._strip_grain_cache[key] = result
+        return result

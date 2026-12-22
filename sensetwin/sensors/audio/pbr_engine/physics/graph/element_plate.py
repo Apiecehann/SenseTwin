@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from ...material.si.prior import SIMaterialPrior
 from ..bodies import BodyGeometrySpec
@@ -68,10 +70,7 @@ def _body_mass(mat: SIMaterialPrior, spec: ElementSpec,
 
 
 def _ring_points(port, samples: int) -> np.ndarray:
-    angles = 2.0 * PI * np.arange(samples) / samples
-    x = port.position[0] + port.radius_m * np.cos(angles)
-    y = port.position[1] + port.radius_m * np.sin(angles)
-    return np.column_stack((x, y, np.full(samples, port.position[2])))
+    return en.ring(port.position, port.radius_m, samples)
 
 
 def _point_map(port, geom, rows):
@@ -101,12 +100,7 @@ def _line_points(port) -> np.ndarray:
         raise ValueError(f"plate line port {port.id!r} needs a direction")
     if port.length_m is None:
         raise ValueError(f"plate line port {port.id!r} needs length_m")
-    unit = direction / norm
-    offsets = ((np.arange(port.samples) + 0.5) / port.samples - 0.5)
-    offsets = offsets[:, None] * float(port.length_m) * unit
-    xy = np.asarray(port.position[:2], dtype=float) + offsets
-    z = np.full(port.samples, port.position[2])
-    return np.column_stack((xy, z))
+    return en.line(port, (*direction, 0.))
 
 
 def _line_map(port, geom, rows):
@@ -140,19 +134,12 @@ def _port_map(port, geom, rows) -> np.ndarray:
 
 
 def _radiation(geom, rows) -> np.ndarray:
-    resistance = np.empty(len(rows), dtype=float)
-    for index, (m, n, hz, _) in enumerate(rows):
-        area = geom.area_m2 / (m * n)
-        ka = 2.0 * PI * hz * math.sqrt(area / PI) / C_AIR
-        sigma = ka * ka / (1.0 + ka * ka)
-        resistance[index] = AIR_IMPEDANCE * area * sigma
-    return resistance
+    areas = [geom.area_m2 / (m*n) for m, n, _, _ in rows]
+    return en.radiation([row[2] for row in rows], areas)
 
 
 def _material_damping(mat, frequencies: np.ndarray) -> np.ndarray:
-    damping = (mat.loss_factor_eta
-               * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    return np.maximum(damping, 1.0e-5)
+    return en.damping(mat, frequencies)
 
 
 def _back(spec: ElementSpec, geom: BodyGeometrySpec) -> BackSide | None:
@@ -196,7 +183,7 @@ def _plain_plate(spec: ElementSpec, mat, geom, rows, face, faces):
         element_id=spec.id,
         kind="plate",
         M=np.eye(len(rows)),
-        K=np.diag((2.0 * PI * frequencies) ** 2),
+        K=en.stiffness(frequencies),
         damping_eta=_material_damping(mat, frequencies),
         port_maps=port_maps,
         radiation_resistance=_radiation(geom, rows),

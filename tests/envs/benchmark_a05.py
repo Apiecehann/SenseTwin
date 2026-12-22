@@ -42,12 +42,12 @@ def render(payload, digest, count, limit, width):
 
 def solve():
     start = perf_counter()
-    payload, original, pairs, _ = fixture.prepare()
+    archive, result, pairs, _ = fixture.prepare()
+    payload, digest = archive
     prepare_s = perf_counter() - start
-    digest = sha256(payload).hexdigest()
     limit = 240000
     runs = [
-        render(payload, digest, original.size, limit, width)
+        render(payload, digest, result[0].size, limit, width)
         for width in (200, 1600)
     ]
     fixture.require(
@@ -115,11 +115,11 @@ def steps(env, observer, ctx, controller, frames):
 def prefix(task, env, observer, mode):
     import torch
     from sensetwin.envs.sim2real_bench import strict_audio
-    from sensetwin.envs.sim2real_bench.benchmark_scripted import prepare_script
+    from sensetwin.envs.sim2real_bench import benchmark_scripted
 
     start = perf_counter()
     env.reset(seed=42, env_ids=[0])
-    ctx = prepare_script(env, observer is None)
+    ctx = benchmark_scripted.prepare_script(env, observer is None)
     controller = task.controller_factory(ctx)
     env.settle(8, render=observer is not None)
     torch.cuda.synchronize()
@@ -147,8 +147,8 @@ def live(mode):
     from sensetwin.envs.sim2real_bench import strict_recording
 
     sources = {
-        module.__name__: sha256(Path(module.__file__).read_bytes()).hexdigest()
-        for module in (strict_audio, strict_recording)
+        m.__name__: sha256(Path(m.__file__).read_bytes()).hexdigest()
+        for m in (strict_audio, strict_recording)
     }
     fixture.require(mode in ("on", "off", "camera"), "unknown mode")
     task = task_aud_05_bimanual_ukulele_tuning()

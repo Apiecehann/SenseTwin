@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from scipy.linalg import expm
 from .core.constants import C_AIR, RHO_AIR
 
 from .physics.loaded.kernels import (

@@ -1,5 +1,19 @@
 # Contact interval synthesis
 
+## Candidate assembly audit
+
+For [assembly sessions](README.md#candidate-session), accumulate signed tuning and pick work, original changes in storage, frictional heat, damping and radiation independently of perturbation coordinates. Discard rejected trials in full. Keep the original tolerances and never repair energy after the solve. The 4,800-sample acceptance window only groups measurements.
+
+```mermaid
+flowchart LR
+    P[Accepted sample] --> W[Physical work and storage]
+    P --> L[Heat and radiation]
+    W & L --> B[Read-only balance]
+    B --> T[Staged evidence]
+```
+
+Force elimination failure and compare the recovered trajectory with a direct full solve from the same sample start. Force failure of that full solve in the last internal batch and verify that retrying the entire call reproduces an untouched session.
+
 This document defines the target [render boundary](README.md#interval-execution) for high-frequency vibration driven by Newton observations. The [session balance and debug comparison](../../README.md#session-balance-and-debug-comparison) apply to strict point sessions. The acceptance gates below describe the evidence required for each path.
 
 ## Advancing an observation

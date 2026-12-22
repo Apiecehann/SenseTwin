@@ -24,14 +24,14 @@ from sensetwin.sensors.audio.pbr_engine.physics.string_pick import Pick
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     Shaft,
     StringRecorder,
-    shaft_rate,
 )
 
 from sensetwin.sensors.audio.pbr_engine.render.string_session import (
     StringSession,
 )
 
-from .aud05_sensing import blade_at, endpoint, node_frame
+from .aud05_capture import row, sample
+from .aud05_drive import interpolate, project
 
 MISSING = (
     "Supply A05 Instrument measurements for the settled string bank, "
@@ -87,10 +87,9 @@ class Instrument:
         )
 
 
-def sample(time_s):
-    x = time_s * SR
-    require(abs(round(x) - x) < 1e-6, "unaligned A05 sample boundary")
-    return round(x)
+def endpoint(ctx, frame):
+    data = row(ctx).cpu().numpy().astype(float)
+    return project(data[None, :], frame)[0], data[7]
 
 
 class Drive:
@@ -100,11 +99,10 @@ class Drive:
         require(isinstance(data, Instrument), MISSING)
         wire = data.driven()
         self.calibration = data
-        self.frame = node_frame(data.pick.node / wire.spans)
+        self.frame = (data.pick.node, wire.spans)
         self.tip, self.zero = endpoint(ctx, self.frame)
         self.recorder = data.recorder(self.tip, retain)
-        self.nut = np.zeros(len(data.strings))
-        self.rate = shaft_rate(data.strings, data.pick, data.tension_n_rad)
+        self.angle = self.zero
         self.angles = [self.zero] if retain else None
         self.stride = None
 
@@ -119,20 +117,15 @@ class Drive:
         return self.render([endpoint(ctx, self.frame)], count)
 
     def render(self, endpoints, count):
-        nut, tip = self.nut, self.tip
-        nuts, tips = [], []
-        for next_tip, angle in endpoints:
-            next_nut = (angle - self.zero) * self.rate
-            nuts.append(np.linspace(nut, next_nut, count + 1)[1:])
-            tips.append(np.linspace(tip, next_tip, count + 1)[1:])
-            nut, tip = next_nut, next_tip
-        block = self.recorder.render(
-            self.recorder.position, np.vstack(nuts), np.vstack(tips),
+        positions, angles = zip((self.tip, self.angle), *endpoints)
+        nuts, tips = interpolate(
+            positions, angles, self.calibration, zero=self.zero, stride=count,
         )
+        block = self.recorder.render(self.recorder.position, nuts, tips)
         self.stride = count
         if self.angles is not None:
-            self.angles.extend(angle for _, angle in endpoints)
-        self.nut, self.tip = nut, tip
+            self.angles.extend(angles[1:])
+        self.tip, self.angle = endpoints[-1]
         return block
 
     def complete(self, samples):
@@ -172,12 +165,8 @@ class FrameDrive(Drive):
         self.used += 1
 
     def endpoints(self):
-        point, basis = self.frame
         rows = self.rows.cpu().numpy().astype(float)
-        return [
-            (basis @ (blade_at(row[:3], row[3:7]) - point), float(row[7]))
-            for row in rows
-        ]
+        return list(zip(project(rows, self.frame), rows[:, 7], strict=True))
 
     def flush(self, publish):
         require(self.used == self.steps, "missing receiver intervals")

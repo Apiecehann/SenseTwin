@@ -5,7 +5,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE, C_AIR
 from ...material.si.catalog import resolve_si_material
-from scipy.signal import lfilter
+from ...core.filters import lfilter
 
 from .modes import band_filter
 from .phases import event_phases

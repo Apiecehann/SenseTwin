@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 from dataclasses import replace
-from scipy.signal import lfilter
+from ...core.filters import lfilter
 
 from ...material.si.catalog import resolve_si_material
 from .track_bed import _bed_tracks

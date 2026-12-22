@@ -113,6 +113,16 @@ def _attempt(points, receivers, times, receiver_at, sample_rate):
         receiver = _sampled(receiver_at, times)
     except ValueError:
         return None
+    runtime = _required_runtime()
+    try:
+        return _gpu_distance(runtime, points, receiver)
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            "static radiation geometry backend=warp device=cuda "
+            f"failed; reason={error!r}") from error
+
+
+def _required_runtime():
     from .radiation_warp import _load_runtime
 
     try:
@@ -125,12 +135,7 @@ def _attempt(points, receivers, times, receiver_at, sample_rate):
         raise RuntimeError(
             "static radiation geometry backend=warp device=cuda "
             "unavailable; reason=runtime loader returned no runtime")
-    try:
-        return _gpu_distance(runtime, points, receiver)
-    except (ImportError, OSError, RuntimeError, ValueError) as error:
-        raise RuntimeError(
-            "static radiation geometry backend=warp device=cuda "
-            f"failed; reason={error!r}") from error
+    return runtime
 
 
 def static_distance(points, receivers, times, receiver_at, sample_rate, *,
@@ -145,18 +150,32 @@ def static_distance(points, receivers, times, receiver_at, sample_rate, *,
     if backend not in ("auto", "warp", "numpy"):
         raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
     started = perf_counter()
-    if not _eligible(points, times, min_elements):
-        _record(timings, "cpu", started)
-        return None
-    if backend == "numpy":
-        _record(timings, "numpy", started, reason="explicit numpy backend")
+    if not _use_gpu(points, times, min_elements, backend, timings, started):
         return None
     distance = _attempt(points, receivers, times, receiver_at, sample_rate)
     shape = (len(points), len(times))
+    return _finish(distance, shape, minimum_distance, timings, started)
+
+
+def _use_gpu(points, times, min_elements, backend, timings, started):
+    if not _eligible(points, times, min_elements):
+        _record(timings, "cpu", started)
+        return False
+    if backend == "numpy":
+        _record(timings, "numpy", started, reason="explicit numpy backend")
+        return False
+    return True
+
+
+def _finish(distance, shape, minimum_distance, timings, started):
     if not _valid_output(distance, shape):
         _record(timings, "cpu", started, reason="geometry fallback")
         return None
-    distance = np.maximum(distance, minimum_distance)
+    if minimum_distance:
+        from ..core.numeric import numeric
+
+        distance = numeric(
+            706, [minimum_distance], distance, distance.size).reshape(shape)
     _record(timings, "warp", started)
     return distance
 

@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from dataclasses import replace
 import math
 
-from scipy.spatial.transform import Rotation, Slerp
+import numpy as np
+
+from ...core.numeric import numeric
 
 from .model import GroupObject, GroupObjectError
 
@@ -110,13 +112,12 @@ def _interpolated_rotation(left, right, fraction):
     if left is None and right is None:
         return None
     matrices = (_rotation_matrix(left), _rotation_matrix(right))
-    rotations = Rotation.from_matrix(matrices)
-    matrix = Slerp((0.0, 1.0), rotations)([fraction])[0].as_matrix()
+    matrix = numeric(749, [fraction], matrices, 9).reshape(3, 3)
     return tuple(tuple(float(value) for value in row) for row in matrix)
 
 
 def _rotation_matrix(rotation):
-    return Rotation.identity().as_matrix() if rotation is None else rotation
+    return np.eye(3) if rotation is None else rotation
 
 
 def _check_members(objects, base_objects) -> None:

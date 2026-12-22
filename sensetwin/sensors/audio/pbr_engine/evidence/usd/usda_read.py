@@ -9,7 +9,7 @@ from pathlib import Path
 from .usda_blocks import _parse_usda_tree
 from .usda_bounds import _primitive_world_bounds, component_geometry
 from .usda_text import _mask_usda, attr, numbers
-from .usda_xform import _transform
+from .usda_xform import _transform, compose
 from .usda_scan import _finalize_scene, _scan_nodes
 
 
@@ -71,7 +71,7 @@ def _resolve_node_transforms(nodes):
                         + '/' + node['name'])
         xf = _transform(body, _masked=body_masked)
         if parent and '!resetXformStack!' not in body:
-            xf = parent['xf'] @ xf
+            xf = compose(parent['xf'], xf)
         node['xf'] = xf
 
 

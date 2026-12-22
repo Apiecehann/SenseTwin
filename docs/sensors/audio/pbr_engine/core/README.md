@@ -2,6 +2,20 @@
 
 One-sentence responsibility: define the engine-wide contracts that every other module may depend on, and depend on no engine module itself.
 
+Under the [candidate execution contract](../README.md#native-migration-contract), core retains shared measurement definitions. Native numerical work includes frame transformations, contact work, friction motion and microphone response. Preserve the distinction between missing and unloaded measurements.
+
+## Shared native binding
+
+Core owns the synchronous batch descriptors and the numerical submission interface. Domain callers supply operation inputs and receive completed results or a native error. The binding keeps buffers alive until completion and reuses the loaded batch for the selected library unless the caller supplies one.
+
+```mermaid
+flowchart LR
+    Domains[Acoustic domains] --> Numeric[Core numerical submission]
+    Numeric --> Batch[Core batch binding]
+    Render[Renderer] --> Batch
+    Batch --> Native[Native job execution]
+```
+
 ## Interval evidence
 
 Core defines a versioned physical timeline shared by [audio](../../README.md#approved-interval-boundary), [physics](../physics/README.md#interval-models) and [render](../render/README.md#interval-execution). Preserve the two sides of each contact, their stable surface coordinates, the common wrench reference, the measured interval, validity and lifecycle. Distinguish a valid unloaded contact, separation and an unknown measurement. An episode reset ends continuity.

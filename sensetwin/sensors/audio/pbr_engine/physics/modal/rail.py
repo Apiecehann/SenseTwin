@@ -5,7 +5,6 @@ import numpy as np
 from ...core.constants import AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
 from ..bank import ModalBank
 from ..listener import BodyRadiationGroup, BodyRadiationSource
-from scipy.linalg import eigh
 from numpy.polynomial import legendre
 from .plate import _wood_axes
 from .quadrature import weighted_inner
@@ -83,9 +82,11 @@ def _wall_stiffness(mat, geom, basis):
 
 def _wall_modes(stiffness, inertia, order):
     """Lowest audible modes with unit generalized mass."""
+    from ..numeric_physical import modes
+
     mode_count = 12  # same modal truncation as the horizontal plate bank
-    omega2, vectors = eigh(stiffness, inertia,
-                           subset_by_index=(0, mode_count-1))
+    omega2, vectors = modes(stiffness, inertia)
+    omega2, vectors = omega2[:mode_count], vectors[:, :mode_count]
     audible = (omega2 > 0) & (omega2 <= (2*PI*AUDIO_BAND_HZ)**2)
     return np.sqrt(omega2[audible])/(2*PI), vectors[:order**2, audible]
 

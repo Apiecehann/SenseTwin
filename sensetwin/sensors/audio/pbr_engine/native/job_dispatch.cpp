@@ -1,6 +1,5 @@
 // Unified synchronous, transactional native batch dispatcher.
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -40,7 +39,9 @@ void reject_arguments(int count, int32_t *statuses) {
 bool arguments_valid(const PbrJob *jobs, int count,
                      const PbrBatchOptions *options, int32_t *statuses) {
     if (all_true({options_valid(options), count >= 0,
-                  buffers_valid(jobs, count, statuses)})) return true;
+                  buffers_valid(jobs, count, statuses)})) {
+        return count == 0 || statuses_clear(jobs, count, options, statuses);
+    }
     reject_arguments(count, statuses);
     return false;
 }
@@ -119,62 +120,33 @@ void build_one_layout(const PbrJob &job, int32_t &status, JobLayout &layout) {
 void build_layouts(const PbrJob *jobs, int count, int32_t *statuses,
                    std::vector<JobLayout> &layouts) {
     for (int i = 0; i < count; ++i) {
-        build_one_layout(jobs[i], statuses[i], layouts[static_cast<size_t>(i)]);
+        build_one_layout(jobs[i], statuses[i], layouts[size_t(i)]);
     }
 }
 
-int policy_failure(const PolicyState &state, int count, int32_t *statuses) {
+bool policy_valid(const PolicyState &state) {
 #ifdef PBR_WITH_SDT
-    if (state.any_sdt && state.any_non_sdt) {
-        fill_statuses(statuses, count, -1);
-        return -1;
-    }
+    return !(state.any_sdt && state.any_non_sdt);
 #else
     (void)state;
-    (void)count;
-    (void)statuses;
+    return true;
 #endif
-    return 0;
-}
-
-int descriptor_failure(const int32_t *statuses, int count) {
-    return lowest_status(statuses, count);
-}
-
-int scratch_failure(const std::vector<JobLayout> &layouts, int count,
-                    int32_t *statuses, ScratchPlan &plan) {
-    if (make_scratch_plan(layouts, plan)) return 0;
-    fill_statuses(statuses, count, -1);
-    return -1;
-}
-
-int alias_failure(const std::vector<JobLayout> &layouts, int count,
-                  int32_t *statuses) {
-    if (layouts_are_compatible(layouts)) return 0;
-    fill_statuses(statuses, count, -1);
-    return -1;
-}
-
-int first_failure(const std::array<int, 4> &failures) {
-    for (int failure : failures) {
-        if (failure != 0) return failure;
-    }
-    return 0;
 }
 
 int preflight(const PbrJob *jobs, int count, std::vector<JobLayout> &layouts,
-              int32_t *statuses, ScratchPlan &plan) {
+              int32_t *statuses, ScratchPlan &plan,
+              const PbrBatchOptions *options) {
     PolicyState state;
     classify_policies(jobs, count, state, statuses);
     validate_sdt_rates(jobs, count, statuses);
     build_layouts(jobs, count, statuses, layouts);
-    const std::array<int, 4> failures = {
-        policy_failure(state, count, statuses),
-        descriptor_failure(statuses, count),
-        scratch_failure(layouts, count, statuses, plan),
-        alias_failure(layouts, count, statuses),
-    };
-    return first_failure(failures);
+    reserve_metadata(layouts.front(), jobs, count, options, statuses);
+    if (all_true({
+            policy_valid(state), lowest_status(statuses, count) == 0,
+            make_scratch_plan(layouts, plan), layouts_are_compatible(layouts),
+        })) return 0;
+    fill_statuses(statuses, count, -1);
+    return -1;
 }
 
 int execute_one(const PbrJob &job, const JobLayout &layout, JobTemps &temps,
@@ -262,10 +234,11 @@ int execute_stage(const PbrJob *jobs, int count,
     return commit_batch(layouts, temps, statuses);
 }
 
-int run_validated(const PbrJob *jobs, int count, int32_t *statuses) {
+int run_validated(const PbrJob *jobs, int count, int32_t *statuses,
+                  const PbrBatchOptions *options) {
     std::vector<JobLayout> layouts(static_cast<size_t>(count));
     ScratchPlan plan;
-    const int checked = preflight(jobs, count, layouts, statuses, plan);
+    int checked = preflight(jobs, count, layouts, statuses, plan, options);
     if (checked != 0) return checked;
     return execute_stage(jobs, count, layouts, plan, statuses);
 }
@@ -276,7 +249,7 @@ int run_batch(const PbrJob *jobs, int count,
     if (count == 0) return 0;
     (void)ParallelRuntime::instance();
     fill_statuses(statuses, count, 0);
-    return run_validated(jobs, count, statuses);
+    return run_validated(jobs, count, statuses, options);
 }
 
 }  // namespace

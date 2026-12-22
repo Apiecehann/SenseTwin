@@ -30,7 +30,7 @@ SIZES = {
     "PbrPortWorkJob": 80, "PbrPortIntervalJob": 80,
     "PbrReconstructionJob": 40,
     "PbrLinearIntervalJob": 120, "PbrNonlinearIntervalJob": 128,
-    "PbrJob": 200, "PbrBatchOptions": 8,
+    "PbrNumericJob": 48, "PbrJob": 200, "PbrBatchOptions": 8,
 }
 
 

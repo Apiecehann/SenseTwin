@@ -3,7 +3,7 @@ from collections import defaultdict
 import math
 
 import numpy as np
-from scipy.signal import lfilter
+from ..core.filters import lfilter
 
 from .rigid import modal
 

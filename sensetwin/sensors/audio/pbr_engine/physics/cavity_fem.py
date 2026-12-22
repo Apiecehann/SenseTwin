@@ -6,11 +6,10 @@ from itertools import combinations
 from typing import Literal
 
 import numpy as np
-from scipy.linalg import eigh
-from scipy.sparse.csgraph import connected_components
-from scipy.sparse import coo_matrix
 
 from ..core.constants import C_AIR
+from ..core.numeric import numeric
+from .numeric_physical import modes
 from .cavity_modes import CavityModes, Port
 
 
@@ -42,9 +41,8 @@ def _connected(owners, count):
     if max(map(len, owners.values())) > 2:
         raise ValueError("nonmanifold face")
     pairs = [pair for pair in owners.values() if len(pair) == 2]
-    indices = np.array(pairs, dtype=int).reshape(-1, 2).T
-    matrix = coo_matrix((np.ones(len(pairs)), indices), (count, count))
-    if connected_components(matrix, directed=False)[0] != 1:
+    labels = numeric(748, [], pairs, count)
+    if np.any(labels != labels[0]):
         raise ValueError("disconnected cavity")
     return {key for key, value in owners.items() if len(value) == 1}
 
@@ -109,7 +107,9 @@ def tetra_modes(vertices_m, tetrahedra, cutoff_hz, patches):
     available = _boundary(cells)
     k, m = _matrices(points, cells)
     upper = (2 * np.pi * cutoff_hz / C_AIR) ** 2
-    values, shapes = eigh(k, m, subset_by_value=(-np.inf, upper))
+    values, shapes = modes(k, m)
+    keep = values <= upper
+    values, shapes = values[keep], shapes[:, keep]
     if not values.size or np.any(values[1:] <= 0):
         raise ValueError("unresolved cavity nullspace")
     values[0] = 0

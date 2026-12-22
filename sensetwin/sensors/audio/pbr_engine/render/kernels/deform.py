@@ -5,7 +5,7 @@ import math
 import numpy as np
 from ...core.constants import AIR_IMPEDANCE
 from ...material.si.catalog import resolve_si_material
-from scipy.signal import lfilter
+from ...core.filters import lfilter
 
 from .modes import band_filter, modal_kernel
 from .soft import _pulse_train

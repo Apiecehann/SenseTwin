@@ -5,7 +5,6 @@ import math
 import os
 from pathlib import Path
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 
 
 @dataclass(frozen=True)

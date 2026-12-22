@@ -1,7 +1,8 @@
 """USD prim scanning and compiled-plan finalization."""
 from __future__ import annotations
+from ..numbers import converted, scaled
 
-import numpy as np
+from ...core.numeric import numeric
 import re
 
 from .usda_bounds import _primitive_world_bounds, component_geometry
@@ -53,7 +54,7 @@ def _scan_joint(node, body, masked, unit, kg, properties, joint_links,
               for key in ('lowerLimit', 'upperLimit')]
     if all(v is not None for v in limits) and limits[0] < limits[1]:
         properties.setdefault('joint_limits_m',
-                              tuple(v*unit for v in limits))
+                              converted(limits, unit))
     if 'bend' in node['name'].lower():
         _scan_bend_drive(body, masked, kg, properties)
 
@@ -69,9 +70,9 @@ def _scan_bend_drive(body, masked, kg, properties):
             properties['beam_accel_damping_s1'] = damping
         return
     if stiffness is not None and stiffness > 0:
-        properties['beam_stiffness_n_m'] = stiffness * kg
+        properties['beam_stiffness_n_m'] = scaled(stiffness, kg)
     if damping is not None:
-        properties['beam_damping_ns_m'] = damping * kg
+        properties['beam_damping_ns_m'] = scaled(damping, kg)
 
 
 def _drive_type(body, masked):
@@ -99,10 +100,11 @@ def _scan_body_properties(node, masked, unit, kg, mass_scopes, properties):
     body = node['body']
     val_mass = attr(body, 'physics:mass', _masked=masked)
     if val_mass is not None and val_mass > 0:
-        mass_scopes.append((node, val_mass * kg))
+        mass_scopes.append((node, scaled(val_mass, kg)))
     val_dens = attr(body, 'physics:density', _masked=masked)
     if val_dens is not None and val_dens > 0:
-        properties.setdefault('density_kg_m3', val_dens * (kg / unit ** 3))
+        density = converted([val_dens], kg, unit, -3)[0]
+        properties.setdefault('density_kg_m3', density)
     _scan_flag(node, masked, properties, 'physics:kinematicEnabled',
                'kinematic', inverted=False)
     _scan_flag(node, masked, properties, 'physics:rigidBodyEnabled',
@@ -127,7 +129,7 @@ def _scan_inertia(node, masked, unit, kg, properties):
     if inertia:
         properties.setdefault(
             'inertia_kg_m2',
-            tuple(numbers(inertia[1]) * kg * unit ** 2))
+            converted(numbers(inertia[1]), kg, unit, 2))
 
 
 def _scan_primitive(node, body, masked, unit, bound_mat, state):
@@ -140,7 +142,7 @@ def _scan_primitive(node, body, masked, unit, bound_mat, state):
     state['shapes'].append(node['kind'])
     if pmeta:
         state['prim_metas'].append(pmeta)
-    dims = hi - lo
+    dims = numeric(622, [0], (lo, hi), 9)[6:]
     if 'bristle' in node['name'].lower():
         properties['bristle_count'] = properties.get('bristle_count', 0) + 1
     if bound_mat:
@@ -181,7 +183,8 @@ def _reconcile_masses(state):
     if len(top_masses) == 1:
         properties['mass_kg'] = top_masses[0][1]
         return
-    properties['mass_kg'] = sum(m for _, m in top_masses)
+    masses = [m for _, m in top_masses]
+    properties['mass_kg'] = float(numeric(634, [0], masses, 1)[0])
     properties['rigid_body_masses_kg'] = {
         n['name']: m for n, m in top_masses}
     properties['multi_rigid_body'] = True
@@ -200,9 +203,7 @@ def _assemble_joint_links(state):
         boxes = [part['bounds_m'] for part in state['bound_parts']
                  if part['path'].startswith(path + '/')]
         if boxes:
-            link['dims_m'] = tuple(
-                np.max(np.asarray(boxes)[:, 1], axis=0)
-                - np.min(np.asarray(boxes)[:, 0], axis=0))
+            link['dims_m'] = tuple(numeric(622, [0], boxes, 9)[6:])
         properties['joint_links'][joint] = link
 
 
@@ -211,10 +212,9 @@ def _finalize_scene(state):
     if 'rail_bounds_m' in properties:
         properties['rail_bounds_m'] = tuple(properties['rail_bounds_m'])
     if state['bounds']:
-        arr = np.asarray(state['bounds'], dtype=np.float64)
-        properties['dims_m'] = tuple(arr.max(axis=0) - arr.min(axis=0))
-        properties['bounds_m'] = (tuple(arr.min(axis=0)),
-                                  tuple(arr.max(axis=0)))
+        lo, hi, dims = numeric(622, [0], state['bounds'], 9).reshape(3, 3)
+        properties['dims_m'] = tuple(dims)
+        properties['bounds_m'] = (tuple(lo), tuple(hi))
     if len(state['shapes']) == 1 and len(state['prim_metas']) == 1:
         properties.update(state['prim_metas'][0])
     if state['hinge_links']:

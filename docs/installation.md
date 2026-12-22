@@ -49,6 +49,10 @@ The helper configures `sensetwin/sensors/audio/pbr_engine/native/CMakeLists.txt`
 python scripts/build_native.py --sdt --sdt-include /path/to/SDT/src --sdt-objects /path/to/SDT/objects.a
 ```
 
+CMake finds Eigen 3.4.0 or fetches the pinned source. Eigen internal threading is disabled. On Windows x64 it also fetches the hash-checked scipy-openblas32 0.3.34.237.2 wheel for single-threaded graph mode and singular value solves. Other targets use Eigen for these operations.
+
+For Windows x64 distribution keep `libscipy_openblas.dll`, `OpenBLAS-LICENSE.txt` and `tbb12.dll` beside the main library. CMake stages the OpenBLAS runtime and notice after linking. Verify the complete directory before deployment.
+
 The default CMake build auto-discovers and requires oneTBB. Production `pbr_principled` and the optional `pbr_sdt` bridge export exactly `sdt_pbr_run_jobs`; the 13 legacy production exports are removed. Instrumented test builds expose separate test-only entry points. `scripts/render_sonic_bench_pbr.py` builds the release library through CMake. Release SDT inputs remain external to this repository. See the [native execution contract](sensors/audio/pbr_engine/README.md#native-execution-architecture) and [current verification criteria](sensors/audio/pbr_engine/regression.md#verification-layers).
 
 ## 3. Asset Setup

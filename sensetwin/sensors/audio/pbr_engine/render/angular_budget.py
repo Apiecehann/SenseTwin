@@ -170,7 +170,7 @@ def signed_work(bank, drive, component):
 
 
 def _increments(step, initial, acceleration):
-    from scipy.signal import lfilter
+    from ..core.filters import lfilter
 
     a, b, c, d, q, v = step[:6]
     x, y = initial

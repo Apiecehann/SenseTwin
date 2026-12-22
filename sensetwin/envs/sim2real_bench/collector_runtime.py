@@ -162,8 +162,7 @@ def _run_attempt(
     ctx = prepare_script(env, headless)
     controller = task.controller_factory(ctx)
     env.settle(8)
-    env.enable_contact_audio()
-    strict_audio.start(env, ctx, task, dataset=dataset)
+    strict_audio.start_collection(env, ctx, task, dataset)
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(

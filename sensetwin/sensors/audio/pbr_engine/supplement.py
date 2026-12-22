@@ -10,7 +10,8 @@ samples stay bit-exact to the physical input.
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import butter, sosfilt
+from .core.filters import butter, sosfilt
+from .core.numeric import numeric
 
 from .core.constants import SR
 from .core.observation import CausalSceneObservation
@@ -100,13 +101,6 @@ def _blendable(obs: CausalSceneObservation, n: int) -> bool:
     return n > 0 and _is_fluid_supplement_eligible(obs)
 
 
-def _rms(values: np.ndarray) -> float:
-    """Root-mean-square of a selected window; zero for an empty selection."""
-    if np.size(values) == 0:
-        return 0.0
-    return float(np.sqrt(np.mean(values ** 2)))
-
-
 def _submerged_mask(obs: CausalSceneObservation, n: int) -> np.ndarray:
     """Wet sample mask clipped or padded to the physical track length."""
     mask = np.zeros(n, dtype=bool)
@@ -157,13 +151,9 @@ def _submerged_gate(obs: CausalSceneObservation, n: int):
     """Flow gate, ducking mask and wet window; None when nothing is wet."""
     pw_main = _expand_channel(obs.power_w_48k, n)
     pw_aux = _expand_channel(obs.aux_power_w_48k, n)
-    if float(np.max(pw_main)) <= 1.0e-8 and float(np.max(pw_aux)) <= 1.0e-8:
-        return None
     sub_mask = _submerged_mask(obs, n)
-    if not np.any(sub_mask):
-        return None
-    flow = np.maximum(pw_main, 0.0) + 0.55 * np.maximum(pw_aux, 0.0)
-    base_gate = np.where(sub_mask, np.sqrt(flow / (flow + 0.018)), 0.0)
+    tracks = np.concatenate((pw_main, pw_aux, sub_mask))
+    base_gate = numeric(664, (), tracks, n)
     duck = np.ones(n, dtype=np.float64)
     _duck_droplets(duck, obs, n)
     _duck_events(duck, obs, n)
@@ -171,14 +161,6 @@ def _submerged_gate(obs: CausalSceneObservation, n: int):
     if not np.any(wet_active):
         return None
     return base_gate, duck, wet_active
-
-
-def _limited_mix(wet_mix: np.ndarray, rms_phys_wet: float) -> np.ndarray:
-    """Match the wet window RMS and soft-limit it to the physical ceiling."""
-    rms_mix = _rms(wet_mix)
-    if rms_mix > rms_phys_wet > 1.0e-12:
-        wet_mix = wet_mix * (rms_phys_wet / rms_mix)
-    return 0.95 * np.tanh(wet_mix / 0.95)
 
 
 class WorldSonusFluidSupplement:
@@ -195,18 +177,6 @@ class WorldSonusFluidSupplement:
         neu = _expand_channel(neural_raw_48k, n)
         return sosfilt(self._lp_sos, sosfilt(self._hp_sos, neu))
 
-    def _wet_levels(self, phys: np.ndarray, neural_raw_48k: np.ndarray,
-                    n: int, base_gate: np.ndarray, wet_active: np.ndarray):
-        """Gated texture and both wet RMS values; None when either is silent."""
-        rms_phys = _rms(phys[wet_active])
-        gated = self._filtered_texture(neural_raw_48k, n) * base_gate
-        rms_tex = _rms(gated[wet_active])
-        if rms_phys < 1.0e-8 or rms_tex < 1.0e-9:
-            return None, 0.0, 0.0
-        cap = 2.8 * rms_tex
-        gated = cap * np.tanh(gated / max(cap, 1.0e-9))
-        return gated, rms_phys, _rms(gated[wet_active])
-
     def blend(
         self,
         phys_mono_48k: np.ndarray,
@@ -222,17 +192,11 @@ class WorldSonusFluidSupplement:
             return phys_mono_48k.copy()
         base_gate, duck, wet_active = gate
 
-        phys = phys_mono_48k.astype(np.float64, copy=True)
-        gated, rms_phys_wet, rms_tex_wet = self._wet_levels(
-            phys, neural_raw_48k, n, base_gate, wet_active)
-        if gated is None:
-            return phys_mono_48k.copy()
-        # Calibrate on wet_active BEFORE the partial duck factors, so ducking
-        # attenuates texture honestly and protected windows contribute nothing.
+        texture = self._filtered_texture(neural_raw_48k, n)
         rel_db = _relative_db(self.supplement_rel_db, obs)
-        ratio = 10.0 ** (rel_db / 20.0) * rms_phys_wet / max(rms_tex_wet, 1e-12)
-        wet = phys[wet_active] + (gated * ratio * duck)[wet_active]
-        wet_mix = _limited_mix(wet, rms_phys_wet)
+        tracks = (phys_mono_48k, texture, base_gate, duck)
+        selected = np.concatenate([track[wet_active] for track in tracks])
+        wet_mix = numeric(665, (rel_db,), selected, selected.size // 4)
 
         # Dry and fully ducked samples stay bit-for-bit identical to the input.
         out = phys_mono_48k.copy()

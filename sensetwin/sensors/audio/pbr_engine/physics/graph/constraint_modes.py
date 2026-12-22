@@ -20,10 +20,10 @@ from ..modal.shapes import plate_shape
 from .contact_patch import (
     boundary_edge,
     patch_grid,
-    patch_multiplier,
     plate_grid as _grid,
     validate_element,
 )
+from .numeric import run
 from .spec import ElementSpec, PortSpec
 from .element_plate import _line_points
 
@@ -50,42 +50,6 @@ class BoundaryModes:
     coupling: np.ndarray
     correction: np.ndarray
     grid: tuple
-
-
-def _factor(order: int, clamped: bool):
-    """The plate's mode factor along one axis and its two derivatives."""
-    if not clamped:
-
-        def shape(x):
-            return (np.sin(math.pi * order * x),
-                    math.pi * order * np.cos(math.pi * order * x),
-                    -(math.pi * order) ** 2 * np.sin(math.pi * order * x))
-
-        return shape
-
-    def held(x):
-        sine, cosine = np.sin(math.pi * x), np.cos(math.pi * x)
-        value = sine * np.sin(math.pi * order * x)
-        first = (math.pi * cosine * np.sin(math.pi * order * x)
-                 + math.pi * order * sine * np.cos(math.pi * order * x))
-        second = (-(math.pi ** 2) * (1.0 + order ** 2) * value
-                  + 2.0 * math.pi ** 2 * order * cosine
-                  * np.cos(math.pi * order * x))
-        return value, first, second
-
-    return held
-
-
-def _profile(clamped: bool):
-    """The edge-to-edge settlement: one on the ported edge, zero opposite."""
-    if not clamped:
-        return lambda x: (x, np.ones_like(x), np.zeros_like(x))
-
-    def held(x):
-        return (3.0 * x * x - 2.0 * x ** 3, 6.0 * x - 6.0 * x * x,
-                6.0 - 12.0 * x)
-
-    return held
 
 
 def _side(points: np.ndarray, axis: int, half: float):
@@ -131,51 +95,17 @@ def named_ports(spec: ElementSpec, named: frozenset[str]):
     )
 
 
-def _edge_coordinates(edge, U, V):
-    """Tangent and inward normal coordinates, with the outward side."""
-    axis, side = edge[:2]
-    normal = (U, V)[axis]
-    if side < 0.0:
-        normal = 1.0 - normal
-    return (U, V)[1 - axis], normal, side
-
-
-def _line_settlement(edge, clamped, U, V):
-    """The full-edge interface wave and its second derivatives."""
-    across, normal, side = _edge_coordinates(edge, U, V)
-    s0, s1, s2 = _factor(1, clamped)(across)
-    v0, v1, v2 = _profile(clamped)(normal)
-    first, second = s2 * v0, s0 * v2
-    uu, vv = (first, second) if edge[0] == 1 else (second, first)
-    return s0 * v0, uu, vv, s1 * v1 * side
-
-
-def _patch_derivatives(edge, v0, v1, v2):
-    """Second and mixed normalized derivatives of the across-edge profile."""
-    axis, side = edge[:2]
-    zero = np.zeros_like(v0)
-    if axis == 1:
-        return zero, v2, 0.0, side * v1
-    return v2, zero, side * v1, 0.0
-
-
-def _patch_settlement(edge, clamped, dims, U, V):
-    """A local C2 tangent bump times the across-edge settlement."""
-    _, normal, _ = _edge_coordinates(edge, U, V)
-    v0, v1, v2 = _profile(clamped)(normal)
-    uu, vv, gx, gy = _patch_derivatives(edge, v0, v1, v2)
-    bump, bu, bv, buu, bvv = patch_multiplier(edge, dims, U, V)
-    xx = buu * v0 + bump * uu
-    yy = bvv * v0 + bump * vv
-    xy = bu * gy + bv * gx
-    return bump * v0, xx, yy, xy
+def _field(operation, params, U, V):
+    if not U.size:
+        return np.empty((4, *U.shape))
+    data = run(operation, params, 4*U.size, U, V)
+    return data.reshape(4, *U.shape)
 
 
 def _settlement(edge, clamped, dims, U: np.ndarray, V: np.ndarray):
-    """The interface settlement and its second derivatives, normalized."""
-    if len(edge) == 2:
-        return _line_settlement(edge, clamped, U, V)
-    return _patch_settlement(edge, clamped, dims, U, V)
+    center, radius = edge[2:] if len(edge) > 2 else (0., 0.)
+    params = [*edge[:2], clamped, dims[1-edge[0]], center, radius]
+    return _field(832, params, U, V)
 
 
 def settlement_value(edge, clamped, dims, points: np.ndarray) -> np.ndarray:
@@ -205,41 +135,12 @@ def constraint_value(edge, clamped, dims, points, correction, rows,
 def _rigidities(mat: SIMaterialPrior, thickness: float):
     """The plate's four Kirchhoff rigidities, from its bending law."""
     axes, shear = _wood_axes(mat)
-    plate = mat.youngs_pa * thickness ** 3
-    d11 = plate / (12.0 * (1.0 - mat.poisson ** 2 * axes[2]))
-    d22 = axes[2] * d11
-    return d11, d22, mat.poisson * d22, plate * shear.lt / 12.0
-
-
-def _mass(areal: float, dims, weights, chi, psi) -> float:
-    """The plate's areal-mass inner product of two trial shapes."""
-    value = float(np.sum(weights * chi[0] * psi[0]))
-    return areal * dims[0] * dims[1] * value
-
-
-def _energy(rigidity, dims, weights, chi, psi) -> float:
-    """The plate's bending energy inner product of two trial shapes."""
-    d11, d22, d12, d66 = rigidity
-    a, b = dims[0], dims[1]
-    square = a * a * b * b
-    density = (d11 * chi[1] * psi[1] / a ** 4
-               + d22 * chi[2] * psi[2] / b ** 4
-               + d12 * (chi[1] * psi[2] + chi[2] * psi[1]) / square
-               + 4.0 * d66 * chi[3] * psi[3] / square)
-    return a * b * float(np.sum(weights * density))
+    params = [mat.youngs_pa, thickness, mat.poisson, axes[2], shear.lt]
+    return run(836, params, 4, [])
 
 
 def _mode(rows, index: int, clamped: bool, U, V):
-    """One plate mode's shape and second derivatives on the grid."""
-    p, p1, p2 = _factor(rows[index][0], clamped)(U)
-    q, q1, q2 = _factor(rows[index][1], clamped)(V)
-    return p * q, p2 * q, p * q2, p1 * q1
-
-
-def _matrix(form, left, right) -> np.ndarray:
-    """One bilinear form's values between two lists of trial shapes."""
-    return np.asarray([[form(first, second) for second in right]
-                       for first in left], dtype=float)
+    return _field(831, [*rows[index][:2], clamped], U, V)
 
 
 def _condense(rigidity, areal, dims, weights, lifts, modes, rows):
@@ -251,25 +152,11 @@ def _condense(rigidity, areal, dims, weights, lifts, modes, rows):
     negative, and the boundary mass is the settlement's own mass plus the
     interior motion it carries.
     """
-    masses = np.asarray([row[3] for row in rows], dtype=float)
-    root = np.sqrt(masses)
-
-    def stiffness_form(first, second):
-        return _energy(rigidity, dims, weights, first, second)
-
-    def mass_form(first, second):
-        return _mass(areal, dims, weights, first, second)
-
-    diagonal = np.diag(_matrix(stiffness_form, modes, modes)) / masses
-    load = _matrix(stiffness_form, modes, lifts) / root[:, None]
-    inertia = _matrix(mass_form, modes, lifts) / root[:, None]
-    stiffness = _matrix(stiffness_form, lifts, lifts)
-    mass = _matrix(mass_form, lifts, lifts)
-    correction = -load / diagonal[:, None]
-    stiffness = stiffness + load.T @ correction
-    mass = (mass + inertia.T @ correction + correction.T @ inertia
-            + correction.T @ correction)
-    return stiffness, mass, correction, correction + inertia
+    n, m, b = weights.size, len(modes), len(lifts)
+    params = [n, m, b, *dims[:2], areal, *rigidity]
+    result = run(802, params, 2*b*(m+b), [row[3] for row in rows],
+                 weights, modes, lifts).reshape(-1, b)
+    return tuple(np.split(result, [b, 2*b, 2*b+m]))
 
 
 def boundary_modes(spec: ElementSpec, geom: BodyGeometrySpec,

@@ -21,13 +21,16 @@ class Pick:
     def bind(self, mesh):
         require(0 <= self.string < len(mesh.nodes), "unknown string")
         nodes = mesh.nodes[self.string]
-        require(1 <= self.node <= len(nodes), "invalid contact node")
+        self.check(len(nodes))
+        return nodes[self.node - 1]
+
+    def check(self, interior_nodes):
+        require(1 <= self.node <= interior_nodes, "invalid contact node")
         data = self.radius_m, self.stiffness_n_m, self.slip_m_s
         require((array(data, (3,)) > 0).all(), "invalid pick properties")
         require(0 <= self.friction < np.inf, "invalid friction")
         extra = array((self.progressive_m, self.damping_s_m), (2,))
         require((extra >= 0).all(), "invalid pick flexure")
-        return nodes[self.node - 1]
 
     def compression(self, relative):
         return max(0., self.radius_m - np.linalg.norm(relative))

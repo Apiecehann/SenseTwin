@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import re
-from scipy.spatial.transform import Rotation
+from ...core.numeric import numeric
 
 from .usda_blocks import _find_bracket_span
 from .usda_regex import _DELIM_RE, _NUMBER_RE, _OP_NAME_RE
@@ -100,13 +100,14 @@ def _transform(text, _clean=False, _masked=None):
             idx = 'XYZ'.index(kind[-1])
             local[idx, idx] = v[0]
         elif kind == 'orient' and len(v) == 4:
-            local[:3, :3] = Rotation.from_quat(v[[1, 2, 3, 0]]).as_matrix()
+            local[:3, :3] = numeric(604, [0], v, 9).reshape(3, 3)
         elif kind.startswith('rotate'):
             axes = kind[6:].lower()
             if axes and all(a in 'xyz' for a in axes):
                 angles = [v['xyz'.index(axis)] for axis in axes] if len(v) == 3 else v[0]
-                local[:3, :3] = Rotation.from_euler(axes, angles, degrees=True).as_matrix()
-        result = result @ (np.linalg.inv(local) if invert else local)
+                order = ['xyz'.index(a) for a in axes]
+                local[:3, :3] = numeric(605, order, angles, 9).reshape(3, 3)
+        result = compose(result, local, invert)
     return result
 
 def _read_axis_token(raw: str, masked: str) -> str:
@@ -133,3 +134,8 @@ def _read_axis_token(raw: str, masked: str) -> str:
         m = re.match(r'["\']([XYZ])["\']', raw[j:j + 4])
         if m:
             return m.group(1)
+
+
+def compose(parent, local, invert=False):
+    data = np.stack((parent, local))
+    return numeric(603, [invert], data, 16).reshape(4, 4)

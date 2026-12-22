@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import AUDIO_BAND_HZ
 from ...material.si.catalog import resolve_si_material
 from ..faces import aperture as face_aperture
 from ..faces import beam
@@ -18,7 +20,6 @@ from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 
 _CLAMPED_BEND_LOSS = 0.04
-_MIN_ETA = 1.0e-5
 
 
 def _point_map(port, length: float, boundary: str, basis: str,
@@ -32,8 +33,8 @@ def _point_map(port, length: float, boundary: str, basis: str,
 def _bending_frequencies(mat, length: float,
                          height: float, boundary: str) -> np.ndarray:
     roots = BENDING_ROOTS[boundary]
-    scale = mat.wave_speed_m_s*height/math.sqrt(12.0)
-    return scale*(roots/length)**2/(2.0*PI)
+    params = [mat.wave_speed_m_s, height, length]
+    return en.run(846, params, len(roots), roots)
 
 
 def _axial_frequency(mat, length: float, boundary: str) -> float:
@@ -48,17 +49,13 @@ def _modal_masses(mass: float, boundary: str, basis: str,
 
 def _damping(mat, frequencies: np.ndarray, basis: str,
              boundary: str) -> np.ndarray:
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    if basis == "bending" and boundary == "clamped":
-        eta = eta + _CLAMPED_BEND_LOSS
-    return np.maximum(eta, _MIN_ETA)
+    held = basis == "bending" and boundary == "clamped"
+    loss = _CLAMPED_BEND_LOSS if held else 0.
+    return en.damping(mat, frequencies, loss)
 
 
 def _radiation(frequencies: np.ndarray, area: float) -> np.ndarray:
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma
+    return en.radiation(frequencies, area)
 
 
 def build_beam(spec: ElementSpec) -> ComponentModel:
@@ -100,7 +97,7 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
         element_id=spec.id,
         kind="beam",
         M=np.eye(order.size),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=with_parallel_damping(
             spec, _damping(mat, frequencies[order], spec.beam_basis,
                            spec.boundary),

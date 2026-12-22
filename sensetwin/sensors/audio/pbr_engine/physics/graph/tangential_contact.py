@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .numeric import accumulate, combine, energy, project
 from .spec import JunctionSpec, split_port_ref
 
 
@@ -38,7 +39,7 @@ def _relative_map(junction: JunctionSpec, components, offsets,
     # Both posed maps act in group axes; project onto the first port's
     # tangential basis before forming relative motion.
     tangent = blocks[0].frame[:, 1:]
-    return maps[0] @ tangent - maps[1] @ tangent
+    return combine(*(project(block.T, tangent) for block in maps))
 
 
 def add_tangential_contact(junction: JunctionSpec, components, offsets,
@@ -49,6 +50,4 @@ def add_tangential_contact(junction: JunctionSpec, components, offsets,
     if not stiffness and not damping:
         return
     relative = _relative_map(junction, components, offsets, size)
-    product = relative @ relative.T
-    out.K += stiffness * product
-    out.D += damping * product
+    accumulate(out, energy(relative, stiffness, damping))

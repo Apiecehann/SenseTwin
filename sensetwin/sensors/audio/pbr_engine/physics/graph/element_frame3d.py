@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...material.si.catalog import resolve_si_material
 from .frame3d_geometry import beam_for_port, beams, edges
 from .frame3d_aperture import FrameAperture
@@ -15,6 +17,7 @@ from .frame3d_math import (
 )
 from .inertia import mass_inertia
 from .model import ComponentModel
+from .numeric import project
 from .spec import ElementSpec
 
 _MIN_ETA = 1.0e-5
@@ -49,14 +52,12 @@ def validate_frame3d(spec: ElementSpec) -> None:
 
 
 def _port_map(port, spec):
-    beam = beam_for_port(port, spec.dims_m)
-    offsets = ((np.arange(port.samples) + 0.5) / port.samples - 0.5)
-    points = (np.asarray(port.position)
-              + offsets[:, None] * port.length_m
-              * np.asarray(port.direction))
+    beam_for_port(port, spec.dims_m)
+    points = en.line(port, port.direction)
     fields = rigid_field(points, max(spec.dims_m))
-    normal = np.asarray(port.normal, dtype=float)
-    return np.einsum("a,nai->in", normal, fields)
+    values = project(fields.transpose(1, 0, 2).reshape(3, -1),
+                     np.asarray(port.normal)[:, None])
+    return values.reshape(-1, 6).T
 
 
 def _rigid_frame(spec: ElementSpec, mat) -> ComponentModel:

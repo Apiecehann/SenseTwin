@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...material.si.catalog import resolve_si_material
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -12,47 +14,23 @@ _MIN_ETA = 1.0e-5
 _LABELS = ("frame_heave", "frame_tilt_x", "frame_tilt_y")
 
 
-def _segments(spec: ElementSpec):
-    width, height, _ = spec.dims_m
-    return (
-        ((0.0, -height / 2.0), (width, (1.0, 0.0))),
-        ((0.0, height / 2.0), (width, (1.0, 0.0))),
-        ((-width / 2.0, 0.0), (height, (0.0, 1.0))),
-        ((width / 2.0, 0.0), (height, (0.0, 1.0))),
-    )
-
-
 def _shapes(points, dims):
     points = np.atleast_2d(points)
-    return np.column_stack((
-        np.ones(len(points)),
-        2.0 * points[:, 0] / dims[0],
-        2.0 * points[:, 1] / dims[1],
-    ))
+    xyz = np.column_stack((points[:, :2], np.zeros(len(points))))
+    return en.rigid_head(dims, 1., 1., 1., xyz).T
 
 
 def _mass_matrix(spec, mat):
-    nodes, weights = np.polynomial.legendre.leggauss(16)
-    section = spec.section_area_m2
-    if section is None:
-        section = spec.dims_m[2] ** 2
-    mass = np.zeros((3, 3))
-    for origin, (length, direction) in _segments(spec):
-        offset = (nodes[:, None] * direction) * length / 2.0
-        points = np.asarray(origin) + offset
-        shape = _shapes(points, spec.dims_m)
-        weight = weights * length / 2.0
-        mass += section * shape.T @ (weight[:, None] * shape)
-    return mat.density_kg_m3 * mass
+    area = spec.section_area_m2
+    if area is None:
+        area = spec.dims_m[2] ** 2
+    params = [*spec.dims_m[:2], area, mat.density_kg_m3]
+    return np.diag(en.run(840, params, 3, []))
 
 
-def _port_map(port, dims, scale):
-    direction = np.asarray(port.direction[:2], dtype=float)
-    unit = direction / np.linalg.norm(direction)
-    offsets = ((np.arange(port.samples) + 0.5) / port.samples - 0.5)
-    points = np.asarray(port.position[:2]) + offsets[:, None] * (
-        float(port.length_m) * unit)
-    return (_shapes(points, dims) / scale).T
+def _port_map(port, dims, masses):
+    points = en.line(port, port.direction)
+    return en.rigid_head(dims, *masses, points)
 
 
 def _expected_ports(dims):
@@ -90,10 +68,10 @@ def build_frame(spec: ElementSpec) -> ComponentModel:
     validate_frame(spec)
     mat = resolve_si_material(spec.material)
     physical = _mass_matrix(spec, mat)
-    scale = np.sqrt(np.diag(physical))
+    scale = np.diag(physical)
     maps = {port.id: _port_map(port, spec.dims_m, scale)
             for port in spec.ports}
-    mass = float(np.sum(physical[0]))
+    mass = float(physical[0, 0])
     return ComponentModel(
         element_id=spec.id,
         kind="frame",

@@ -5,16 +5,13 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ...material.si.catalog import resolve_si_material
 from ..faces import piston
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
-
-_ORDERS = np.arange(1, 5)
-_LOG_1000 = math.log(1000.0)
-
 
 def _pad(mat, dims):
     x, y, z = dims
@@ -23,32 +20,18 @@ def _pad(mat, dims):
         raise ValueError(
             "a porous pad needs a fibrous material with porosity above 0.5"
         )
-    area = x * y
-    mass = mat.density_kg_m3 * area * z
-    radius = math.sqrt(area / PI)
-    drainage = math.sqrt(z * radius)
-    slow = mat.wave_speed_m_s * math.sqrt(1.0 - phi)
-    frequencies = slow * np.sqrt(_ORDERS) / (4.0 * drainage)
-    weights = (1.0 / _ORDERS) / np.sum(1.0 / _ORDERS)
-    masses = mass / (2.0 * _ORDERS)
-    return mass, area, frequencies, masses, weights
+    params = [x, y, z, mat.density_kg_m3, mat.wave_speed_m_s, phi]
+    values = en.run(841, params, 14, [])
+    return (*values[:2], *values[2:].reshape(3, 4))
 
 
 def _resistance(frequencies, area, weights):
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma * weights
+    return en.radiation(frequencies, area, weight=weights)
 
 
 def _frame_loss(mat, frequencies, resistance):
-    # Material, drainage and contact with the rigid backing.
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    eta += mat.porosity_fibrous + mat.loss_factor_eta + 0.004
-    # Measured pole Q and decay time constrain total loss. The assembled
-    # bank adds air loss separately, once, from the same piston resistance.
-    minimum = np.maximum(1.0 / 2.2, _LOG_1000 / (PI * frequencies * 0.018))
-    return np.maximum(eta, minimum - resistance / (2.0 * PI * frequencies))
+    params = [mat.loss_factor_eta, mat.eta_freq_exp, mat.porosity_fibrous]
+    return en.run(842, params, len(frequencies), frequencies, resistance)
 
 
 def build_porous(spec: ElementSpec) -> ComponentModel:
@@ -66,13 +49,13 @@ def compression_component(spec, mat, mass, local_mass, area, frequencies,
     damping = _frame_loss(mat, frequencies, unit)
     count = min(spec.max_modes, frequencies.size)
     order = np.argsort(frequencies, kind="stable")[:count]
-    column = 0.5 * np.sqrt(weights / local_mass)[:, None]
+    column = en.coupling(weights, local_mass, .5)[:, None]
     maps = {port.id: column[order] for port in spec.ports}
     return ComponentModel(
         element_id=spec.id,
         kind=spec.kind,
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=damping[order],
         port_maps=maps,
         radiation_resistance=unit[order],

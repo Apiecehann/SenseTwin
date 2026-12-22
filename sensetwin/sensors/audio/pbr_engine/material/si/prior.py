@@ -1,7 +1,8 @@
 """SI material prior with derived elastic and friction fields."""
 from __future__ import annotations
 from dataclasses import dataclass, field, replace
-from math import isfinite, isinf, log10, sqrt
+from math import isfinite, isinf
+from functools import cached_property
 import re
 
 from .prior_knobs import SIMaterialKnobsMixin
@@ -12,6 +13,7 @@ from .knobs import (
     _MU_SPAN,
     _OPTIONAL_POS_FLOOR,
     _knob,
+    _inv_knob,
     _knob_optional,
     _validate_unit,
 )
@@ -67,25 +69,30 @@ class SIMaterialPrior(SIMaterialKnobsMixin):
             tr = float(self.transverse_modulus_ratio)
             if not isfinite(tr) or tr <= 0.0:
                 raise ValueError(f"SIMaterialPrior.transverse_modulus_ratio must be positive finite, got {tr!r}")
+
+    @cached_property
+    def _elastic(self):
+        params = [self.category == "wood", self.is_liquid, _MU_MIN, _MU_SPAN]
+        data = [self.youngs_pa, self.contact_modulus_pa,
+                self.transverse_modulus_ratio or 0., self.poisson,
+                self.density_kg_m3, self.mu_dynamic]
+        from ...core.numeric import numeric
+        return tuple(map(float, numeric(615, params, data, 5)))
+
     @property
     def contact_modulus_perp_pa(self):
-        """Transverse indentation modulus for a broad face of wood stock."""
-        if self.transverse_modulus_ratio is not None:
-            return self.contact_modulus_pa * self.transverse_modulus_ratio
-        return self.youngs_pa * (1.6 / 12.) if self.category == "wood" else self.contact_modulus_pa
+        return self._elastic[0]
+
     @property
     def is_liquid(self) -> bool:
         return self.category == "liquid"
     @property
     def bulk_modulus_pa(self) -> float:
         """Bulk modulus K in Pa (liquids store K directly in youngs_pa)."""
-        if self.is_liquid:
-            return self.youngs_pa
-        denom = max(3.0 * (1.0 - 2.0 * self.poisson), 1.0e-9)
-        return self.youngs_pa / denom
+        return self._elastic[1]
     @property
     def wave_speed_m_s(self):
-        return sqrt(self.youngs_pa / self.density_kg_m3)
+        return self._elastic[2]
     @property
     def rigidity(self):
         return _knob(self.wave_speed_m_s, *_KNOB_LOG_RANGES["rigidity"])
@@ -103,7 +110,7 @@ class SIMaterialPrior(SIMaterialKnobsMixin):
         return _knob(self.contact_modulus_pa, *_KNOB_LOG_RANGES["contact_hardness"])
     @property
     def friction(self):
-        return min(1.0, max(0.0, (self.mu_dynamic - _MU_MIN) / _MU_SPAN)) if isfinite(self.mu_dynamic) else 0.0
+        return self._elastic[3]
     @property
     def shell_hollowness(self):
         """Intrinsic swatch is solid. Bind the dimensionless h/L when geometry is known."""
@@ -112,11 +119,11 @@ class SIMaterialPrior(SIMaterialKnobsMixin):
     def hollowness_for_aspect_ratio(h_over_length: float):
         if not isfinite(h_over_length) or h_over_length <= 0.0:
             raise ValueError(f"Aspect ratio must be finite and positive, got {h_over_length!r}")
-        return min(1.0, max(0.0, -log10(h_over_length) / _HOLLOWNESS_DECADE_SPAN))
+        return _knob(h_over_length, 0., -_HOLLOWNESS_DECADE_SPAN)
     @staticmethod
     def aspect_ratio_for_hollowness(hollowness: float) -> float:
         h = _validate_unit("shell_hollowness", hollowness)
-        return 10.0 ** (-_HOLLOWNESS_DECADE_SPAN * h)
+        return _inv_knob(h, 0., -_HOLLOWNESS_DECADE_SPAN)
     @property
     def fluid_viscosity(self):
         return _knob_optional(self.viscosity_cst, *_KNOB_LOG_RANGES["fluid_viscosity"])
@@ -157,40 +164,15 @@ class SIMaterialPrior(SIMaterialKnobsMixin):
             category=cat,
             base=base if base.category == cat else None,
         )
-        if cat == "liquid":
-            poisson = 0.5
-            surf_t = (1.0 - alpha) * self.surface_tension_n_m + alpha * other.surface_tension_n_m
-            if surf_t <= 0.0:
-                surf_t = max(0.020, 0.072 - 0.045 * blended_knobs.fluid_viscosity)
-            eta_exp = 0.0
-            hardness = float("inf")
-            trans_ratio = None
-            youngs = out.youngs_pa
-            if cross_phase:
-                # Match bulk modulus K smoothly across solid <-> liquid boundary.
-                k_a, k_b = self.bulk_modulus_pa, other.bulk_modulus_pa
-                youngs = (k_a ** (1.0 - alpha)) * (k_b ** alpha)
-        else:
-            raw_nu = (1.0 - alpha) * self.poisson + alpha * other.poisson
-            poisson = min(0.5 - 1.0e-6, raw_nu) if cross_phase else raw_nu
-            surf_t = 0.0
-            eta_exp = (1.0 - alpha) * self.eta_freq_exp + alpha * other.eta_freq_exp
-            # Interpolate yield compliance (1 / H) continuously so finite <-> +inf hardness never jumps.
-            comp_a = 0.0 if isinf(self.indentation_hardness_pa) else (1.0 / self.indentation_hardness_pa)
-            comp_b = 0.0 if isinf(other.indentation_hardness_pa) else (1.0 / other.indentation_hardness_pa)
-            comp = (1.0 - alpha) * comp_a + alpha * comp_b
-            hardness = (1.0 / comp) if comp > 0.0 else float("inf")
-            # Interpolate transverse contact ratio continuously across wood <-> isotropic boundaries.
-            tr_a = self.contact_modulus_perp_pa / self.contact_modulus_pa
-            tr_b = other.contact_modulus_perp_pa / other.contact_modulus_pa
-            trans_ratio = (1.0 - alpha) * tr_a + alpha * tr_b
-            youngs = out.youngs_pa
-            if cross_phase:
-                k_a, k_b = self.bulk_modulus_pa, other.bulk_modulus_pa
-                k_blend = (k_a ** (1.0 - alpha)) * (k_b ** alpha)
-                youngs = k_blend * 3.0 * (1.0 - 2.0 * poisson)
-
-        mu_s = (1.0 - alpha) * self.mu_static + alpha * other.mu_static
+        params = [alpha, cat == "liquid", cross_phase,
+                  blended_knobs.fluid_viscosity, out.youngs_pa]
+        data = [self._blend_input(), other._blend_input()]
+        from ...core.numeric import numeric
+        values = numeric(617, params, data, 7)
+        poisson, surf_t, eta_exp, hard, ratio, mu_s, youngs = map(
+            float, values)
+        hardness = hard or float("inf")
+        trans_ratio = ratio or None
         return replace(
             out,
             youngs_pa=youngs,
@@ -201,3 +183,9 @@ class SIMaterialPrior(SIMaterialKnobsMixin):
             indentation_hardness_pa=hardness,
             transverse_modulus_ratio=trans_ratio,
         )
+
+    def _blend_input(self):
+        hard = self.indentation_hardness_pa
+        return [self.poisson, self.surface_tension_n_m, self.eta_freq_exp,
+                0. if isinf(hard) else hard, self._elastic[4], self.mu_static,
+                self.bulk_modulus_pa]

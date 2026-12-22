@@ -88,6 +88,11 @@ def options():
 def _audio_options(ap):
     from sensetwin.sensors.audio.rigid_work import add_option
     add_option(ap)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--drive-only", action="store_true",
+                      help="Record A05 endpoints without audio")
+    mode.add_argument("--record-drive", action="store_true",
+                      help="Also record A05 endpoints during strict audio")
     ap.add_argument(
         "--strict-audio", metavar="MODULE:FACTORY",
         help="Require measured audio from a local calibration factory",
@@ -123,9 +128,16 @@ def _check_preview(ap, args):
 
 
 def _checked(ap, args):
+    if args.drive_only and any((args.strict_audio, args.verify_a04_preview)):
+        ap.error("--drive-only excludes online audio options")
+    return _strict_options(ap, args)
+
+
+def _strict_options(ap, args):
     settings = (args.strict_outputs, args.microphone_model,
                 args.microphone_overrides, args.microphone_seed)
-    requested = any((args.verify_strict_audio, args.no_save_strict_audio,
+    requested = any((args.record_drive, args.verify_strict_audio,
+                     args.no_save_strict_audio,
                      any(value is not None for value in settings)))
     if requested and args.strict_audio is None:
         ap.error("strict audio options require --strict-audio")
@@ -161,9 +173,6 @@ def collect(task, args):
 
 
 def resolve(args):
-    from sensetwin.envs.sim2real_bench.strict_audio import selected
-    from sensetwin.envs.sim2real_bench.strict_recording import OUTPUTS
-
     tasks = all_tasks()
     if args.task_id not in tasks:
         print(f"Unknown task_id: {args.task_id}. Available: {sorted(tasks)}")
@@ -173,8 +182,18 @@ def resolve(args):
     if args.verify_a04_preview:
         task.verify_a04_preview = True
         return task
+    return _audio_task(task, args)
+
+
+def _audio_task(task, args):
+    from sensetwin.envs.sim2real_bench.strict_audio import selected
+    from sensetwin.envs.sim2real_bench.strict_recording import OUTPUTS
+
+    if args.drive_only:
+        from sensetwin.envs.sim2real_bench.aud05_capture import configure
+        return configure(task, only=True)
     return selected(
-        task, args.strict_audio,
+        task, args.strict_audio, record_drive=args.record_drive,
         verify=args.verify_strict_audio,
         persist=not args.no_save_strict_audio,
         outputs=value_or_default(args.strict_outputs, OUTPUTS),

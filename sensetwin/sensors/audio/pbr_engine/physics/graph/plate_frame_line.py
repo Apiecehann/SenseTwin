@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...core.constants import PI
+from .numeric import run
 from .spec import AssemblySpecError, PortSpec
 
 _TOLERANCE = 1.0e-9
@@ -79,7 +79,7 @@ def _candidate(port: PortSpec, dims, axis: int):
 
 
 def frame_edge(port: PortSpec, dims) -> FrameEdge:
-    """Resolve a centered full-edge frame_line port, rejecting partial edges."""
+    """Resolve a centered frame_line port on one full edge."""
     candidates = [_candidate(port, dims, axis) for axis in (0, 1)]
     matches = [candidate for candidate in candidates if candidate is not None]
     if len(matches) != 1:
@@ -92,34 +92,12 @@ def frame_edge(port: PortSpec, dims) -> FrameEdge:
     return FrameEdge(port, axis, side, sign, float(dims[1 - axis]))
 
 
-def _factor(order: int, coordinate: np.ndarray, clamped: bool):
-    """A one-dimensional plate factor and its normalized first derivative."""
-    angle = PI * order * coordinate
-    if not clamped:
-        return np.sin(angle), PI * order * np.cos(angle)
-    base = np.sin(PI * coordinate)
-    first = PI * np.cos(PI * coordinate)
-    value = base * np.sin(angle)
-    derivative = first * np.sin(angle) + base * PI * order * np.cos(angle)
-    return value, derivative
-
-
 def bending_trace(edge: FrameEdge, dims, clamped: bool, rows) -> np.ndarray:
-    """Bending modes as interleaved w, dw/ds and outward normal slope."""
-    uv = np.clip(0.5 + edge.points[:, :2] / np.asarray(dims[:2]), 0.0, 1.0)
-    trace = np.zeros((len(rows), 3 * edge.port.samples))
-    for index, (m, n, _, mass) in enumerate(rows):
-        p, dp = _factor(m, uv[:, 0], clamped)
-        q, dq = _factor(n, uv[:, 1], clamped)
-        scale = math.sqrt(mass)
-        trace[index, 0::3] = p * q / scale
-        if edge.axis == 0:
-            slope, twist = p * dq, dp * q
-        else:
-            slope, twist = dp * q, p * dq
-        trace[index, 1::3] = edge.sign * slope / dims[edge.along] / scale
-        trace[index, 2::3] = edge.side * twist / dims[edge.axis] / scale
-    return trace
+    n, m = edge.port.samples, len(rows)
+    params = [n, m, edge.axis, *dims[:2], clamped, edge.sign, edge.side]
+    if not m:
+        return np.empty((0, 3*n))
+    return run(834, params, 3*n*m, edge.points, rows).reshape(m, 3*n)
 
 
 def rigid_trace(edge: FrameEdge, dims, mass: float) -> np.ndarray:

@@ -209,7 +209,9 @@ def _metadata_views(wp, metadata, task_count):
 
 def _split_output(tasks, flat):
     count = flat.size // 2
-    values = flat[:count] + 1j * flat[count:]
+    from .radiation_warp_host import complex_array
+
+    values = complex_array(flat[:count], flat[count:])
     if not np.all(np.isfinite(values)):
         raise ValueError("batch propagation geometry is invalid")
     result = []

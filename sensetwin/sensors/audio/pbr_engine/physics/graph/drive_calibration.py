@@ -15,40 +15,46 @@ not restate a frequency table.
 """
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
 from ...core.constants import AUDIO_BAND_HZ
 from ..face_value import value as face_value
 from ..faces import aperture as face_aperture
 from .assembly_radiation import _redirect
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 from .drive_profile import DriveProfile
+
+
+def _order(face, rule):
+    if rule not in ("order", "shell"):
+        return 1
+    if face is None or not face.order:
+        return 1
+    return face.order[0]
+
+
+def _weights(profile, labels, faces, frequencies, limit):
+    if not len(faces):
+        return np.empty(0)
+    rule = profile.weight_rule
+    params = [profile.taper_hz, profile.transit_corner_hz or 0.,
+              1 if profile.resolved_contact else 3, profile.axial_share,
+              profile.axisymmetric_weight or 0., rule == "block",
+              rule == "shell", limit]
+    modes = [(hz, label == profile.taper_label, label == "axisymmetric",
+              label == "shell", _order(face, rule))
+             for hz, label, face in zip(frequencies, labels, faces)]
+    return en.run(822, params, len(modes), modes)
 
 
 def raw_weights(profile: DriveProfile, labels, faces,
                 frequencies: np.ndarray) -> np.ndarray:
-    """The family's per-mode weight before its own normalization."""
-    rule = profile.weight_rule
-    if rule == "block":
-        return _block_weights(profile, labels, frequencies)
-    if rule == "order":
-        return _order_weights(faces)
-    if rule == "shell":
-        return _shell_weights(profile, labels, faces)
-    return np.ones(len(faces), dtype=float)
+    return _weights(profile, labels, faces, frequencies, 0.)
 
 
 def mode_weights(profile: DriveProfile, labels, faces,
                  frequencies: np.ndarray) -> np.ndarray:
-    """The family's weights, normalized the way the body normalizes them.
-
-    The body states one weight per audible mode, so the normalizing sum is
-    taken over the audio band only: a coordinate the assembly would drop as
-    out of band must not dilute the weights of the modes it keeps.
-    """
-    weights = raw_weights(profile, labels, faces, frequencies)
-    return weights / max(float(np.sum(weights[_audible(frequencies)])), 1.0)
+    return _weights(profile, labels, faces, frequencies, AUDIO_BAND_HZ)
 
 
 def _audible(frequencies: np.ndarray) -> np.ndarray:
@@ -58,7 +64,7 @@ def _audible(frequencies: np.ndarray) -> np.ndarray:
 
 def point_coupling(profile: DriveProfile, weights: np.ndarray) -> np.ndarray:
     """The port coupling a unit pickup carries on every mode."""
-    return profile.port_factor * np.sqrt(weights / profile.local_mass_kg)
+    return en.coupling(weights, profile.local_mass_kg, profile.port_factor)
 
 
 def point_maps(ports, faces, coupling: np.ndarray) -> dict[str, np.ndarray]:
@@ -69,7 +75,7 @@ def point_maps(ports, faces, coupling: np.ndarray) -> dict[str, np.ndarray]:
             0.0 if face is None else face_value(face, port.position)
             for face in faces
         ], dtype=float)
-        maps[port.id] = (shape * coupling).reshape(len(faces), 1)
+        maps[port.id] = en.scaled(shape, coupling)
     return maps
 
 
@@ -122,13 +128,7 @@ def grouped_aperture(faces, frequencies: np.ndarray,
     """Project every audible mode onto the surface it actually moves."""
     values = np.asarray(frequencies, dtype=float)
     masses = np.asarray(masses, dtype=float)
-    groups: dict[tuple, tuple[list[int], object]] = {}
-    for index in np.flatnonzero(_audible(values)):
-        face = faces[index]
-        if face is None:
-            continue
-        indices, _ = groups.setdefault(face.surface, ([], face))
-        indices.append(int(index))
+    groups = _surface_groups(faces, values)
     built = []
     for indices, face in groups.values():
         rows = aperture_rows(
@@ -139,48 +139,18 @@ def grouped_aperture(faces, frequencies: np.ndarray,
     return GroupedAperture(built, len(faces))
 
 
-def _block_weights(profile: DriveProfile, labels,
-                   frequencies: np.ndarray) -> np.ndarray:
-    weights = np.ones(len(labels), dtype=float)
-    if profile.taper_label and profile.taper_hz > 0.0:
-        for index, label in enumerate(labels):
-            if label == profile.taper_label:
-                weights[index] = 1.0 / (
-                    1.0 + (float(frequencies[index]) / profile.taper_hz) ** 4)
-    if profile.transit_corner_hz is not None:
-        weights /= 1.0 + (frequencies / profile.transit_corner_hz) ** 2
-    return weights
-
-
-def _order_weights(faces) -> np.ndarray:
-    return np.asarray([_order(face) for face in faces], dtype=float)
-
-
-def _order(face) -> float:
-    order = face.order[0] if face is not None and face.order else 1
-    return 1.0 / max(float(order), 1.0)
-
-
-def _shell_weights(profile: DriveProfile, labels, faces) -> np.ndarray:
-    weights = np.zeros(len(labels), dtype=float)
-    for index, label in enumerate(labels):
-        if label == "axisymmetric":
-            weights[index] = profile.axisymmetric_weight or 0.0
+def _surface_groups(faces, values):
+    groups = {}
+    for index in np.flatnonzero(_audible(values)):
+        face = faces[index]
+        if face is None:
             continue
-        order = _circumferential_order(faces[index])
-        coherence = (2.0 / order if profile.resolved_contact
-                      else (2.0 / order) ** 3)
-        weights[index] = (coherence if label == "shell"
-                          else coherence * profile.axial_share)
-    return weights
-
-
-def _circumferential_order(face) -> float:
-    order = face.order[0] if face is not None and face.order else 2
-    return max(float(order), 2.0)
+        indices, _ = groups.setdefault(face.surface, ([], face))
+        indices.append(int(index))
+    return groups
 
 
 def transit_corner_hz(mat, dims) -> float:
     """The transverse transit band a thin body's mobility falls away above."""
-    return (mat.wave_speed_m_s / (2.0 * max(dims))
-            / math.sqrt(2.0 * (1.0 + mat.poisson)))
+    params = [mat.wave_speed_m_s, max(dims), mat.poisson]
+    return float(en.run(823, params, 1, [])[0])

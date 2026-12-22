@@ -1,8 +1,10 @@
 """Authored asset inventory and scene body resolution."""
 from __future__ import annotations
+from .numbers import converted, radius_from_dims
+
+from ..core.numeric import numeric
 
 import json
-import math
 import numpy as np
 from ..material.si.catalog import resolve_si_material
 from .usd.usda_bounds import component_geometry
@@ -59,7 +61,8 @@ def _modal_dims_for_shape(body, shape, dims):
         return (dims[0], dims[2], dims[1]), None
     if shape == 'solid_sphere':
         r = body.get('primitive_radius_m')
-        rad = float(r) if (_is_finite_number(r) and r > 0) else min(dims) / 2.0
+        valid = _is_finite_number(r) and r > 0
+        rad = float(r) if valid else radius_from_dims(dims)
         return (rad, rad, rad), rad
     if shape == 'solid_cylinder':
         if (_is_finite_number(body.get('primitive_radius_m'))
@@ -69,14 +72,7 @@ def _modal_dims_for_shape(body, shape, dims):
             rad = float(body['primitive_radius_m'])
             h = float(body['primitive_height_m'])
             return (rad, h, rad), rad
-        dx, dy, dz = dims
-        d_xy, d_yz, d_xz = abs(dx - dy), abs(dy - dz), abs(dx - dz)
-        if d_xy <= d_yz and d_xy <= d_xz:
-            rad, h = min(dx, dy) / 2.0, dz
-        elif d_yz <= d_xz:
-            rad, h = min(dy, dz) / 2.0, dx
-        else:
-            rad, h = min(dx, dz) / 2.0, dy
+        rad, h = map(float, numeric(631, [0], dims, 2))
         return (rad, h, rad), rad
     return dims, None
 
@@ -139,8 +135,8 @@ def _merge_archived_asset(info, asset, archived):
     if 'kinematic_enabled' in archived:
         arch_info['kinematic'] = archived['kinematic_enabled']
     if 'diagonal_inertia' in archived:
-        arch_info['inertia_kg_m2'] = tuple(
-            x * kg * (unit ** 2) for x in archived['diagonal_inertia'])
+        arch_info['inertia_kg_m2'] = converted(
+            archived['diagonal_inertia'], kg, unit, 2)
     for part in archived.get('shapes', ()):
         pdims = part.get('dims_m')
         if pdims:
@@ -174,11 +170,9 @@ def _apply_inertia_dims(info):
             or not info.get('inertia_kg_m2'):
         return
     inertia = info['inertia_kg_m2']
-    squares = [6.0 * (sum(inertia) - 2.0 * v) / info['mass_kg']
-               for v in inertia]
-    if all(math.isfinite(v) and v > 0 for v in squares):
-        info.update(dims_m=tuple(math.sqrt(v) for v in squares),
-                    basis='inertia_equivalent_box')
+    dims = numeric(626, [info['mass_kg']], inertia, 3)
+    if all(v > 0 for v in dims):
+        info.update(dims_m=tuple(dims), basis='inertia_equivalent_box')
         info.setdefault('shape', 'solid_block')
 
 
@@ -239,7 +233,7 @@ def _infer_solid_mass_kg(body, dims, shape, mat_hint, fallback_mat):
         density = chosen.density_kg_m3
     if _is_finite_number(body.get('primitive_volume_m3')) \
             and body['primitive_volume_m3'] > 0:
-        return density * float(body['primitive_volume_m3'])
-    fraction = {'solid_sphere': math.pi / 6.0,
-                'solid_cylinder': math.pi / 4.0}.get(shape, 1.0)
-    return density * math.prod(dims) * fraction
+        dims = (body['primitive_volume_m3'],)
+        shape = None
+    divisor = {'solid_sphere': 6., 'solid_cylinder': 4.}.get(shape, 0.)
+    return float(numeric(627, [density, divisor], dims, 1)[0])

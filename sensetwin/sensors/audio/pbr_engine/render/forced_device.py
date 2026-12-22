@@ -18,6 +18,7 @@ from ..physics.radiation_surfaces import _surfaces
 from .friction_prepared import FrictionRenderError
 from .friction_windows import prepare_host_window
 from .listener import active_listener
+from .native_batch import numeric
 from .rigid.pulse import _native_modes
 from .windows import receiver_sampler
 
@@ -123,11 +124,15 @@ def _runtime():
         raise RuntimeError(
             "forced device audio backend=cuda device=cuda "
             f"unavailable; reason={error!r}") from error
-    if not available or devices < 1:
+    _check_cuda(available, devices)
+    return torch, wp
+
+
+def _check_cuda(available, devices):
+    if devices < 1:
         raise RuntimeError(
             "forced device audio backend=cuda device=cuda unavailable; "
             f"reason=torch_available={available}, warp_devices={devices}")
-    return torch, wp
 
 
 def _stream(torch, stream):
@@ -220,7 +225,7 @@ def _enqueue_async(window, worker, caller, torch):
 
 def _enqueue(window, stream):
     host, source, surface = window.host, window.source, window.surface
-    times = np.arange(host.geometry_count, dtype=float) / SR
+    times = numeric(700, [SR], [], host.geometry_count)
     context = host.listener_context()
     receiver_at = receiver_sampler(context)
     geometry = _TrackGeometry(

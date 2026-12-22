@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .numeric import numeric
+
 
 @dataclass(frozen=True)
 class ContactPointEvent:
@@ -19,14 +21,7 @@ class ContactPointEvent:
 
 def impulse_work_j(points):
     """Partition discrete work using common frozen contact arms."""
-    midpoint = dict(points)
-    for name in ("relative_velocity_m_s", "relative_angular_velocity_rad_s"):
-        before = points[name].astype(np.float64)
-        after = points.get("post_" + name)
-        if after is None or after.shape != before.shape:
-            raise ValueError(f"missing or misaligned post_{name}")
-        midpoint[name] = (before + after) * 0.5
-    return signed_work_j(midpoint)
+    return _work(points, True)
 
 
 def signed_work_j(points):
@@ -36,30 +31,37 @@ def signed_work_j(points):
     Both relative velocities are body zero minus body one. Torque is a
     free couple at point_world_m. All vectors use the world frame.
     """
-    normal = points["normal_a_to_b"].astype(np.float64)
-    axial, slide = _power(
-        normal, points["force_on_body0_world_n"],
-        points["relative_velocity_m_s"])
-    spin, roll = _power(
-        normal, points["torque_on_body0_contact_nm"],
-        points["relative_angular_velocity_rad_s"])
+    return _work(points, False)
+
+
+def _work(points, impulse):
+    vectors = [
+        points["normal_a_to_b"],
+        points["force_on_body0_world_n"],
+        points["torque_on_body0_contact_nm"],
+        points["relative_velocity_m_s"],
+        points["relative_angular_velocity_rad_s"],
+    ]
+    if impulse:
+        vectors.extend(_after(points, vectors[3:]))
     dt = np.repeat(points["duration_s"], points["point_count"])
-    work = np.column_stack((axial, slide, roll, spin)) * dt[:, None]
-    if not np.isfinite(work).all():
-        raise ValueError("non-finite contact work")
-    return work
+    if not dt.size:
+        return np.empty((0, 4))
+    return _submit_work(vectors, dt)
 
 
-def _power(normal, load, motion):
-    load = load.astype(np.float64)
-    motion = motion.astype(np.float64)
-    norm_sq = _dot(normal, normal)
-    axial = _dot(load, normal) * _dot(motion, normal) / norm_sq
-    # Cross both operands to rotate their tangents by the same quarter
-    # turn. Subtracting axial power from total can erase small work.
-    tangent = _dot(np.cross(load, normal), np.cross(motion, normal))
-    return axial, tangent / norm_sq
+def _submit_work(vectors, dt):
+    try:
+        data = numeric(661, dt, np.column_stack(vectors), dt.size * 4)
+    except ValueError as exc:
+        raise ValueError("non-finite contact work") from exc
+    return data.reshape(-1, 4)
 
 
-def _dot(left, right):
-    return np.einsum("ij,ij->i", left, right)
+def _after(points, motion):
+    names = ("relative_velocity_m_s", "relative_angular_velocity_rad_s")
+    for name, before in zip(names, motion):
+        after = points.get("post_" + name)
+        if after is None or after.shape != before.shape:
+            raise ValueError(f"missing or misaligned post_{name}")
+        yield after

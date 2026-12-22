@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .numeric import project, run
 from .frame3d_geometry import beams, corners
 
 
@@ -15,19 +16,11 @@ def skew(vector):
 def rigid_field(points, length):
     """Scaled rigid displacement field at world points."""
     points = np.atleast_2d(points)
-    fields = np.zeros((len(points), 3, 6))
-    fields[:, :, :3] = np.eye(3)
-    fields[:, 0, 3] = -0.0
-    fields[:, 1, 4] = -0.0
-    fields[:, 2, 5] = -0.0
-    x, y, z = points.T
-    fields[:, 1, 3] = -np.asarray(z, dtype=float) / length
-    fields[:, 2, 3] = -np.asarray(-y, dtype=float) / length
-    fields[:, 0, 4] = -np.asarray(-z, dtype=float) / length
-    fields[:, 2, 4] = -np.asarray(x, dtype=float) / length
-    fields[:, 0, 5] = -np.asarray(y, dtype=float) / length
-    fields[:, 1, 5] = -np.asarray(-x, dtype=float) / length
-    return fields
+    if not len(points):
+        return np.empty((0, 3, 6))
+    integral = np.issubdtype(points.dtype, np.integer)
+    values = run(810, [length, integral], 18*len(points), points)
+    return values.reshape(-1, 3, 6)
 
 
 def section_area(spec) -> float:
@@ -41,17 +34,10 @@ def rigid_mass(spec, mat):
     """Consistent rigid mass of twelve rails about the cage centre."""
     length = max(spec.dims_m)
     points = np.asarray(corners(spec.dims_m))
-    nodes, weights = np.polynomial.legendre.leggauss(2)
-    mass = np.zeros((6, 6))
-    area = section_area(spec)
-    for start, end, span, *_ in beams(spec.dims_m):
-        samples = ((points[start] + points[end]) / 2
-                   + nodes[:, None] * span / 2 * (points[end] - points[start])
-                   / span)
-        fields = rigid_field(samples, length)
-        mass += mat.density_kg_m3 * area * np.einsum(
-            "n,nai,naj->ij", weights * span / 2, fields, fields)
-    return mass
+    members = [[*points[a], *points[b], span]
+               for a, b, span, *_ in beams(spec.dims_m)]
+    params = [length, mat.density_kg_m3, section_area(spec)]
+    return run(811, params, 36, members).reshape(6, 6)
 
 
 def hermite(position):
@@ -65,12 +51,12 @@ def hermite(position):
 
 def normalization(mass):
     """Cholesky transform to unit modal mass and effective masses."""
-    lower = np.linalg.cholesky(mass)
-    inverse = np.linalg.inv(lower)
-    effective = 1.0 / np.diag(np.linalg.inv(mass))
-    return lower, inverse, effective
+    n = len(mass)
+    values = run(805, [n], n*(2*n+1), mass)
+    lower, inverse = values[:2*n*n].reshape(2, n, n)
+    return lower, inverse, values[2*n*n:]
 
 
 def normalized_map(mapping, inverse):
     """Physical port map into mass-normalized coordinates."""
-    return inverse @ mapping
+    return project(inverse.T, mapping)

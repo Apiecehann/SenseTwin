@@ -1,7 +1,9 @@
 """Declared shape and envelope resolution for scene bodies."""
 from __future__ import annotations
+from .numbers import converted, scaled
 
-import math
+from ..core.numeric import numeric
+
 import re
 from dataclasses import dataclass
 
@@ -53,6 +55,14 @@ def _positive_triple(body):
     return triple
 
 
+def _metres(*millimetres):
+    return converted(millimetres, 1., 1000., -1)
+
+
+def _measure(value, fallback=None):
+    return _metres(value)[0] if value else fallback
+
+
 def _shape_query(body, protocol, mass, material) -> _ShapeQuery:
     """Read the note, radius and envelope every resolver needs."""
     role = body.get("role", "").lower()
@@ -63,12 +73,12 @@ def _shape_query(body, protocol, mass, material) -> _ShapeQuery:
     height_mm = _number(r"\bh\s*=\s*([\d.]+)\s*mm", note)
     block = re.search(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*"
                       r"[x×]\s*(\d+(?:\.\d+)?)\s*mm", note)
-    dims = tuple(float(v)/1000.0 for v in block.groups()) if block else None
+    dims = _metres(*block.groups()) if block else None
     return _ShapeQuery(
         body=body, protocol=protocol, mass=mass, material=material,
         role=role, note=note, raw_radius=raw_radius,
-        radius=radius_mm/1000.0 if radius_mm else raw_radius,
-        height=height_mm/1000.0 if height_mm else None,
+        radius=_measure(radius_mm, raw_radius),
+        height=_measure(height_mm),
         dims=dims, authored=_positive_triple(body))
 
 
@@ -102,15 +112,20 @@ def _catch_plate(q):
             "fixed_static")
 
 
+def _tread_depth(q):
+    bounds = q.protocol.get("step_bounds_m", ())
+    if bounds:
+        return float(numeric(635, [0], bounds, 1)[0]) or q.raw_radius
+    return q.raw_radius
+
+
 def _stair_tread(q):
     if "tread" not in q.role:
         return None
-    bounds = q.protocol.get("step_bounds_m", ())
-    spans = sorted(end - start for start, end in bounds if end > start)
-    depth = spans[len(spans)//2] if spans else q.raw_radius
+    depth = _tread_depth(q)
     dims = q.dims
     if _positive(q.raw_radius) and _positive(depth):
-        dims = (2.0*float(q.raw_radius), float(depth), float(depth))
+        dims = (scaled(q.raw_radius, 2.), float(depth), float(depth))
     return "stair_tread", dims, "fixed_static"
 
 
@@ -118,18 +133,18 @@ def _domino(q):
     if "domino" not in q.role:
         return None
     size = q.protocol.get("domino_size_m")
-    dims = tuple(sorted(size, reverse=True)) if size else (q.authored or q.dims)
+    dims = q.authored or q.dims
+    if size:
+        dims = tuple(sorted(size, reverse=True))
     return "solid_block", dims, "table_resting"
 
 
 def _hollow_box(q):
     if "hollow_wood_box_lid" not in q.role:
         return None
-    dims = q.dims
+    dims = q.authored or q.dims
     if q.protocol.get("box_size_m"):
         dims = tuple(float(v) for v in q.protocol["box_size_m"])
-    elif q.authored:
-        dims = q.authored
     return "closed_hollow_box", dims, "edge_clamped"
 
 
@@ -137,11 +152,9 @@ def _porous_mat(q):
     if "fabric_mat" not in q.role:
         return None
     thickness = q.protocol.get("mat_thickness_m")
-    dims = q.dims
+    dims = q.authored or q.dims
     if _positive(q.raw_radius) and _positive(thickness):
         dims = (float(q.raw_radius), float(q.raw_radius), float(thickness))
-    elif q.authored:
-        dims = q.authored
     return "porous_mat", dims, "table_resting"
 
 
@@ -161,14 +174,13 @@ def _vessel_dims(q, shape):
     if not _positive(q.radius):
         return q.authored or q.dims
     rad = float(q.radius)
-    height = q.height or q.protocol.get("plate_height_m") or 0.28*rad
+    height = q.height or q.protocol.get("plate_height_m") or scaled(rad, .28)
     if not (_positive(q.mass) and _positive(height)):
         return q.authored or q.dims
     density = resolve_si_material(q.material).density_kg_m3
-    rise = (2.0*rad*float(height) if shape == "open_cyl_vessel"
-            else float(height)**2)
-    area = math.pi*(rad**2 + rise)
-    return rad, float(height), float(q.mass)/(density*area)
+    params = [shape == "open_cyl_vessel"]
+    gauge = numeric(623, params, [rad, height, q.mass, density], 1)
+    return rad, float(height), float(gauge[0])
 
 
 def _slender_cylinder(q):
@@ -182,10 +194,9 @@ def _shaft_dimensions(q):
     """A rounded tip and the equivalent shaft have distinct radii."""
     if q.height is not None or not _positive(q.mass):
         return q.radius, q.height
-    volume = float(q.mass)/resolve_si_material(q.material).density_kg_m3
-    height = (2.0*q.protocol.get("tool_half_height", 0.0)
-              or 8.0*(volume/(8.0*math.pi))**(1.0/3.0))
-    return math.sqrt(volume/(math.pi*height)), height
+    density = resolve_si_material(q.material).density_kg_m3
+    half_height = q.protocol.get("tool_half_height", 0.)
+    return tuple(map(float, numeric(624, [half_height], [q.mass, density], 2)))
 
 
 def _cylinder_dims(q, shaft, height):
@@ -214,7 +225,7 @@ def _cube_dims(q):
     if q.dims is not None:
         return q.dims
     side = _number(_SIDE_PATTERN, q.note)
-    return (side/1000.0,)*3 if side else None
+    return _metres(side)*3 if side else None
 
 
 _SHAPE_RESOLVERS = (

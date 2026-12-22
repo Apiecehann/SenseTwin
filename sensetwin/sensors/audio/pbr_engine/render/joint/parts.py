@@ -2,6 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
+from ...core.filters import fftconvolve
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ...physics.bodies import BodyGeometrySpec
 from ..constants import _CAPTIVE_RELAXATION_S
@@ -180,7 +181,7 @@ class JointPartsMixin:
                 continue
             count = max(2, math.ceil(SR*(event.tau_c_s or 0.)))
             front = np.sin(math.pi*(np.arange(count)+.5)/count)
-            pulse = np.convolve(ring, front/front.sum())
+            pulse = fftconvolve(ring, front/front.sum())
             size = min(n-at, len(pulse))
             power = SR*event.energy_j*share*radiation/resistance
             out[at:at+size] += (math.sqrt(power*AIR_IMPEDANCE/(2*math.pi))

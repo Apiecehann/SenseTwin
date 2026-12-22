@@ -2,6 +2,8 @@
 
 One-sentence responsibility: turn authored telemetry, scene evidence and material hints into a prefix-causal observation, including granular event scheduling.
 
+Under the [candidate execution contract](../README.md#native-migration-contract), Python retains evidence lookup and event scheduling. Native computation owns kinematics, causal filtering, contact metering, resampling and excitation budgets. Preserve the time order and funding of measured events.
+
 ## Recorded contact evidence
 
 When recorded impacts are supplied, retain their time, location and energy through extraction. Preserve simultaneous measured friction and its mechanism coverage in the [core observation](../core/README.md#mechanism-evidence). Keep motion-based authored effects separate from measured contact evidence.

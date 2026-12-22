@@ -120,6 +120,8 @@ def execute_preview(
 
 
 def _start_audio(env, headless, ctx, task):
+    if getattr(task, 'drive_only', False):
+        return strict_audio.start(env, ctx, task)
     if strict_audio.start(env, ctx, task):
         env.enable_contact_audio()
     else:

@@ -9,13 +9,15 @@ import numpy as np
 
 from ..core.constants import C_AIR, PI
 from .radiation_kernel import (
-    ABSOLUTE_PHASE, _phase_offset, propagation_kernel,
+    ABSOLUTE_PHASE, _phase_offset,
 )
 from .radiation_track_routing import (
     apply_finalizers, apply_scales as _apply_scales, begin_finalizers,
     defer_scatter,
     defer_or_apply_scale, reset_finalizers, take_finalizers,
 )
+from .radiation_warp_host import _add_result, _numpy_accumulate
+
 _MIN_GPU_ELEMENTS = 65_536
 _RUNTIME = None
 _BATCH = ContextVar("radiation_node_batch", default=None)
@@ -68,30 +70,24 @@ def _prepare(distances, frequencies, weights, modes):
 def _validate_out(out, frequency_count, sample_count, modes):
     if not np.iscomplexobj(out):
         raise ValueError("output must be complex")
-    if out.ndim == 2:
-        expected = (frequency_count, sample_count)
-        if modes.shape[0] != frequency_count:
-            raise ValueError("frequency modes need one row per frequency")
-        if out.shape != expected:
-            raise ValueError(f"output must have shape {expected}")
-        return True
-    if out.ndim != 3:
-        raise ValueError("output must have two or three dimensions")
-    expected = (frequency_count, sample_count, modes.shape[0])
+    expected = _output_shape(out.ndim, frequency_count, sample_count, modes)
     if out.shape != expected:
         raise ValueError(f"output must have shape {expected}")
-    return False
+    return out.ndim == 2
 
 
-def _numpy_accumulate(distance, frequency, weight, modes, out,
-                      frequency_modes):
-    kernel = propagation_kernel(
-        distance[None], frequency[:, None, None], ABSOLUTE_PHASE)
-    weighted = kernel * weight[None, None, :]
-    if frequency_modes:
-        out += np.einsum("fn,ftn->ft", modes, weighted)
-    else:
-        out += np.einsum("rn,ftn->ftr", modes, weighted)
+def _output_shape(ndim, frequencies, samples, modes):
+    if ndim == 3:
+        return frequencies, samples, modes.shape[0]
+    if ndim != 2:
+        raise ValueError("output must have two or three dimensions")
+    return _frequency_shape(frequencies, samples, modes)
+
+
+def _frequency_shape(frequencies, samples, modes):
+    if modes.shape[0] != frequencies:
+        raise ValueError("frequency modes need one row per frequency")
+    return frequencies, samples
 
 
 def _record(timings, backend, started, **values):
@@ -105,11 +101,6 @@ def _record(timings, backend, started, **values):
 def _device_array(wp, device, values):
     host = np.ascontiguousarray(values, dtype=np.float64)
     return wp.array(host, dtype=wp.float64, device=device)
-
-
-def _add_result(out, real, imag, frequency_modes):
-    delta = real + 1j * imag
-    out += delta[..., 0] if frequency_modes else delta
 
 
 def _gpu_accumulate(runtime, distance, frequency, weight, modes, out,
@@ -152,7 +143,7 @@ def _gpu_accumulate(runtime, distance, frequency, weight, modes, out,
     real = out_real.numpy()
     imag = out_imag.numpy()
     d2h_ms = (perf_counter() - started) * 1.0e3
-    _add_result(out, real, imag, frequency_modes)
+    _add_result(out, real, imag)
     return {"h2d_ms": h2d_ms, "kernel_ms": kernel_ms, "d2h_ms": d2h_ms}
 
 
@@ -225,6 +216,10 @@ def _limit(min_elements):
 def _runtime_for(work, limit):
     if work <= 0 or work < limit:
         return None
+    return _required_runtime()
+
+
+def _required_runtime():
     try:
         runtime = _load_runtime()
     except (ImportError, OSError, RuntimeError) as error:
@@ -263,8 +258,8 @@ def accumulate_nodes(distances, frequencies, weights, modes, out, *,
                       min_elements=None, timings=None, backend="auto"):
     """Add one absolute-phase contraction to a complex NumPy output.
 
-    Auto requires Warp CUDA for eligible work. Small/empty work retains the
-    inexpensive NumPy path; ``backend='numpy'`` explicitly selects it.
+    Auto requires Warp CUDA for eligible work. Small work and the legacy
+    'numpy' selector use native FP64 host contraction.
     """
     if backend not in ("auto", "warp", "numpy"):
         raise ValueError("backend must be 'auto', 'warp' or 'numpy'")
@@ -274,22 +269,27 @@ def accumulate_nodes(distances, frequencies, weights, modes, out, *,
     frequency_modes = _validate_out(
         out, len(frequency), len(distance), mode)
     work = _workload(distance, frequency, mode, out)
-    if backend == "numpy":
-        _numpy_accumulate(distance, frequency, weight, mode, out,
-                          frequency_modes)
-        _record(timings, "numpy", started)
-        return
-    runtime = _runtime_for(work, _limit(min_elements))
+    runtime = _select_runtime(work, min_elements, backend)
     if runtime is None:
         _numpy_accumulate(distance, frequency, weight, mode, out,
                           frequency_modes)
         _record(timings, "numpy", started)
         return
+    metrics = _run_gpu(
+        runtime, distance, frequency, weight, mode, out, frequency_modes)
+    _record(timings, "warp", started, **metrics)
+
+
+def _run_gpu(*args):
     try:
-        metrics = _gpu_accumulate(
-            runtime, distance, frequency, weight, mode, out, frequency_modes)
+        return _gpu_accumulate(*args)
     except (ImportError, OSError, RuntimeError) as error:
         raise RuntimeError(
             "radiation contraction backend=warp device=cuda "
             f"failed; reason={error!r}") from error
-    _record(timings, "warp", started, **metrics)
+
+
+def _select_runtime(work, min_elements, backend):
+    if backend == "numpy":
+        return None
+    return _runtime_for(work, _limit(min_elements))

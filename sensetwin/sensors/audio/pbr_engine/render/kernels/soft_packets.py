@@ -2,7 +2,7 @@
 import math
 
 import numpy as np
-from scipy.signal import butter, sosfilt
+from ...core.filters import butter, sosfilt
 
 from .modes import _filter_duration
 

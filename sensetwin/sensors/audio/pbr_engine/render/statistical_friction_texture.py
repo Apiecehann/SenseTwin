@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import math
 import numpy as np
-from scipy.signal import firwin, fftconvolve
+from ..core.filters import firwin, fftconvolve
 
 from ..core.constants import C_AIR, SR
 

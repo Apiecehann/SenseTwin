@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import numpy as np
+from ...core.filters import fftconvolve
 from ...core.constants import AIR_IMPEDANCE, C_AIR, RECEIVER_DISTANCE_M
 from ...core.contact_law import hertz_duration, reduced_modulus
 from ...material.si.catalog import resolve_si_material
@@ -132,7 +133,7 @@ def _bed_scatter(obs, props, events, grain, wall, sr, mic_gain, *, phase_seed):
         force = np.sin(math.pi*(np.arange(count)+.5)/count)**1.5
         force *= sr*math.sqrt(2*mass*event.energy_j)/force.sum()
         derivative = np.diff(force, prepend=0., append=0.)*sr
-        direct = (np.convolve(derivative, aperture)*rho_air*radius**3
+        direct = (fftconvolve(derivative, aperture)*rho_air*radius**3
                   / (2*C_AIR*mass*math.sqrt(3)*RECEIVER_DISTANCE_M))
         # Surface collisions also send normal momentum to the receiver wall.
         _, corner, freq, _ = grain_response(grain, wall, span, gauge, sr, velocity,

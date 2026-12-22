@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import math
 
 import numpy as np
-from scipy.signal import butter, lfilter, sosfilt
+from ...core.filters import fftconvolve
+from ...core.filters import butter, lfilter, sosfilt
 
 from ...core.constants import SR
 
@@ -37,7 +38,7 @@ def build_radiation_events(renderer, plan, pulses, derivatives, n, seed):
         count = min(n - start, len(force) + len(aperture) - 1
                     + math.ceil(8 * SR / contact.cutoff_hz))
         size = min(count, len(force))
-        direct = np.convolve(slope[:size], aperture)[:count]
+        direct = fftconvolve(slope[:size], aperture)[:count]
         sources = _event_sources(
             renderer, plan, contact, force, direct, size, count, start, seed)
         events.append(RadiationEvent(

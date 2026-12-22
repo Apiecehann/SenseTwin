@@ -15,10 +15,11 @@ motion moves: a piston or a tilt, with a back when specified.
 """
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 
 import numpy as np
+
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 
 from ...core.constants import PI
 from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
@@ -69,15 +70,11 @@ def _port_head(port, dims, mass) -> np.ndarray:
         from .plate_frame_line import frame_edge, rigid_trace
 
         return rigid_trace(frame_edge(port, dims), dims, mass)
-    tilt_mass = math.sqrt(mass / TILT_MASS_SHARE)
     points = _gauge(port)
     if points is None:
-        return np.asarray([[1.0 / math.sqrt(mass)], [0.0], [0.0]])
-    return np.vstack((
-        np.full(len(points), 1.0 / math.sqrt(mass)),
-        2.0 * points[:, 0] / (dims[0] * tilt_mass),
-        2.0 * points[:, 1] / (dims[1] * tilt_mass),
-    ))
+        points = [[0., 0., 0.]]
+    tilt = mass / TILT_MASS_SHARE
+    return en.rigid_head(dims, mass, tilt, tilt, points)
 
 
 class _SilentAperture:

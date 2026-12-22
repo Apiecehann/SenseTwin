@@ -1,7 +1,8 @@
 """Resolve authored scene friction before any render or physics fallback."""
 from __future__ import annotations
 
-import math
+from ..core.numeric import numeric
+
 
 from ..core.observation_validation import (
     authored_contact_materials,
@@ -43,7 +44,7 @@ def _material_mu(materials) -> float:
             prior.mu_dynamic,
             f"object {object_id!r}, port {port!r}, material {material!r}",
         ))
-    return math.sqrt(math.prod(values))
+    return float(numeric(628, [1.], values, 1)[0])
 
 
 def _material_source(materials) -> str:

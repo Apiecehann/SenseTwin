@@ -7,9 +7,10 @@ from types import MappingProxyType
 import numpy as np
 
 from ..string_bridge import Load
-from ..string_mesh import Body, Mesh, String, array, require
+from ..string_mesh import Body, String, array, check_mesh, require
 from ..string_pick import Pick
 from .assemble import CompiledAssembly
+from .numeric import run
 from .traction import (
     assembly_traction_frame,
     assembly_traction_map,
@@ -22,8 +23,10 @@ def dry_body(assembly: CompiledAssembly) -> Body:
     bank = assembly.bank
     resistance = bank.radiation_resistance
     require(resistance is not None, "missing radiation resistance")
-    omega = 2 * np.pi * bank.frequency_hz
-    return Body(omega, (omega * bank.loss_eta - resistance) / 2)
+    n = len(bank.frequency_hz)
+    data = run(931, [2 * np.pi], 2*n, bank.frequency_hz, bank.loss_eta,
+               resistance)
+    return Body(data[:n], data[n:])
 
 
 @dataclass(frozen=True)
@@ -125,20 +128,18 @@ def _connections(graph):
 
 def _strand(element, edge, traces):
     frame = array(edge.frame, (3, 3))
-    require(np.linalg.det(frame) > 0, "expected right-handed saddle")
-    trace = rotate_traction_map(traces[edge.port].T, frame).T
+    trace = rotate_traction_map(traces[edge.port].T, frame, saddle=True).T
     props = vars(element).copy()
     del props["name"]
     return String(bridge=trace, **props)
 
 
-def _coordinates(mesh, elements):
-    start = mesh.modes
+def _coordinates(start, ndof, elements):
     result = {}
     for index, element in enumerate(elements):
         end = start + 3 * (element.spans - 1)
         result[element.name] = StringCoordinates(
-            index, slice(start, end), mesh.ndof + index,
+            index, slice(start, end), ndof + index,
         )
         start = end
     return MappingProxyType(result)
@@ -161,12 +162,12 @@ def compile_instrument(graph: InstrumentGraph) -> CompiledInstrument:
     require(modes, "missing body modes")
     traces = {p.name: array(p.trace, (3, modes)) for p in graph.ports}
     strings = tuple(_strand(s, links[s.name], traces) for s in graph.strings)
-    mesh = Mesh(graph.body, strings)
-    coordinates = _coordinates(mesh, graph.strings)
+    *_, ndof = check_mesh(graph.body, strings)
+    coordinates = _coordinates(modes, ndof, graph.strings)
     contact = vars(graph.pick).copy()
     contact["string"] = coordinates[graph.pick.string].index
     pick = Pick(**contact)
-    pick.bind(mesh)
+    pick.check(strings[pick.string].spans - 1)
     return CompiledInstrument(
         graph.body, strings, pick, _loads(graph.loads, modes), coordinates,
     )

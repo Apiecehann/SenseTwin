@@ -151,7 +151,7 @@ def _sensors(
         height=height,
         include_wrist=False,
         include_tactile=False,
-        include_audio=audio,
+        include_audio=audio and not getattr(task, "drive_only", False),
     )
     entries = tuple(
         entry

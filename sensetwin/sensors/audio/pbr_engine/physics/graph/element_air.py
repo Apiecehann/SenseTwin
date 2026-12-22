@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from ...core.constants import C_AIR, PI, RHO_AIR
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import C_AIR, RHO_AIR
 from ..faces import piston
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -27,13 +29,11 @@ def _ports(spec: ElementSpec) -> dict[str, np.ndarray]:
 def build_air(spec: ElementSpec) -> ComponentModel:
     """Compile a sealed cavity into a two-coordinate Ritz model."""
     length, width, height = spec.dims_m
-    area = length * width
-    volume = area * height
-    air_mass = RHO_AIR * volume
-    bulk = RHO_AIR * C_AIR ** 2 * area / height
-    mass = air_mass * np.asarray([[1.0 / 3.0, 1.0 / PI],
-                                  [1.0 / PI, 0.5]])
-    stiffness = np.diag([bulk, bulk * PI ** 2 / 2.0])
+    params = [length, width, height, RHO_AIR, C_AIR]
+    values = en.run(837, params, 7, [])
+    air_mass = values[0]
+    mass = values[1:5].reshape(2, 2)
+    stiffness = np.diag(values[5:])
     return ComponentModel(
         element_id=spec.id,
         kind="air_volume",

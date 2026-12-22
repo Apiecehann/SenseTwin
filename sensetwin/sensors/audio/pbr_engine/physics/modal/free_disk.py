@@ -5,8 +5,16 @@ from functools import lru_cache
 from numbers import Integral
 
 import numpy as np
-from scipy.optimize import brentq
-from scipy.special import iv, jv
+
+from ...core.numeric import numeric
+
+
+def _basis(n, k):
+    data = np.asarray(k)
+    if not data.size:
+        return np.empty((2, *data.shape))
+    raw = numeric(746, [n], data, 2 * data.size)
+    return raw.reshape(2, *data.shape)
 
 
 def edge(order, k, poisson):
@@ -16,25 +24,13 @@ def edge(order, k, poisson):
     that Laplacian for transverse shear and add the twist derivative.
     """
     n = order
-    value = np.array([jv(n, k), iv(n, k)])
-    slope = n * value + k * np.array([-jv(n + 1, k), iv(n + 1, k)])
+    value = _basis(n, k)
+    j, i = _basis(n + 1, k)
+    slope = n * value + k * np.array([-j, i])
     eigen = np.array([-k * k, k * k])
     moment = eigen * value - (1 - poisson) * (slope - n * n * value)
     shear = eigen * slope - (1 - poisson) * n * n * (slope - value)
     return moment, shear
-
-
-def _det(k, order, poisson):
-    (a, b), (c, d) = edge(order, k, poisson)
-    return a * d - b * c
-
-
-def _roots(order, poisson, limit):
-    # Exclude the rigid k=0 nullspace. Resolve each radial half-wave.
-    grid = np.arange(0.5, limit + 0.25, 0.25)
-    negative = _det(grid, order, poisson) < 0
-    for i in np.flatnonzero(np.diff(negative)):
-        yield brentq(_det, grid[i], grid[i + 1], args=(order, poisson))
 
 
 @dataclass(frozen=True)
@@ -53,14 +49,16 @@ class Mode:
         phase = self.order * np.arctan2(y, x)
         angular = np.sin(phase) if self.sine else np.cos(phase)
         z = self.k * ratio
-        shape = jv(self.order, z) + self.mixture * iv(self.order, z)
+        j, i = _basis(self.order, z)
+        shape = j + self.mixture * i
         return self.scale * angular * shape
 
 
 def _family(k, n, poisson, r, weight):
     (a, b), _ = edge(n, k, poisson)
     mixture = -a / b
-    radial = jv(n, k * r) + mixture * iv(n, k * r)
+    j, i = _basis(n, k * r)
+    radial = j + mixture * i
     mean_square = (2 if n == 0 else 1) * (weight @ (r * radial ** 2))
     scale = 1 / np.sqrt(mean_square)
     phases = (False, True) if n else (False,)
@@ -85,8 +83,9 @@ def free_modes(poisson, count):
     # Weyl estimate k ~ 2 sqrt(count), with extra radial and angular
     # coverage. Check the retained spectrum fits inside the search.
     limit = int(3 * np.sqrt(count)) + 6
-    roots = sorted((k, n) for n in range(limit + 4)
-                   for k in _roots(n, poisson, limit))
+    size = 4 * limit * (limit + 4)
+    grid = numeric(745, [limit, poisson], [], size).reshape(limit + 4, -1)
+    roots = sorted((grid[n, i], int(n)) for n, i in zip(*np.nonzero(grid)))
     nodes, weights = np.polynomial.legendre.leggauss(64)
     modes = []
     for k, n in roots:

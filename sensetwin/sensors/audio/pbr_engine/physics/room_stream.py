@@ -4,7 +4,8 @@ from copy import copy, deepcopy
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.spatial.transform import Rotation
+
+from ..core.numeric import numeric
 
 from ..core.constants import C_AIR, SR
 from ..core.microphone import MicrophonePose
@@ -53,9 +54,9 @@ def _group(packets, count):
 def _receive(active, pose, polar, count, residual):
     if not active:
         return np.pad(residual, (0, count))
-    rotation = Rotation.from_quat(pose.quaternion_xyzw)
     world = np.stack([p.direction for p in active])
-    taps = polar.taps(rotation.inv().apply(world))
+    local = numeric(750, pose.quaternion_xyzw, world, world.size)
+    taps = polar.taps(local.reshape(world.shape))
     size = max(count + taps.shape[1] - 1, len(residual))
     output = np.pad(residual, (0, size - len(residual)))
     for packet, response in zip(active, taps):

@@ -1,6 +1,8 @@
 """Rigid pair fields and rail fixtures for scene bodies."""
 from __future__ import annotations
 
+from ..core.numeric import numeric
+
 import math
 from pathlib import Path
 
@@ -248,21 +250,11 @@ def rail_fixture_fields(geometry, bodies, asset_root, fixture_path=None):
         base = fixtures[0].get("floor_dims_m")
         board_dims = geometry.get("secondary_dims_m")
         if len(bounds) == 2 and base and board_dims:
-            c0 = ((bounds[0][0][0] + bounds[0][1][0]) / 2.0, (bounds[0][0][1] + bounds[0][1][1]) / 2.0)
-            c1 = ((bounds[1][0][0] + bounds[1][1][0]) / 2.0, (bounds[1][0][1] + bounds[1][1][1]) / 2.0)
-            dx, dy = abs(c0[0] - c1[0]), abs(c0[1] - c1[1])
-            sep_axis = 0 if dx >= dy else 1
-            run_axis = 1 - sep_axis
-            spacing = math.hypot(dx, dy)
-            board_span = board_dims[sep_axis]
-            if 0.0 < spacing < board_span:
-                radii = [max((hi[2] - lo[2]) / 2.0, 0.0) for lo, hi in bounds]
-                rail_vol = sum(
-                    math.pi * (rad ** 2) * max(hi[run_axis] - lo[run_axis], 0.0)
-                    for rad, (lo, hi) in zip(radii, bounds)
-                )
-                volume = math.prod(base) + rail_vol
-                radius = sum(radii) / len(radii)
+            density = resolve_si_material("steel").density_kg_m3
+            data = numeric(630, [*base, density], bounds, 4)
+            spacing, axis, radius, mass = map(float, data)
+            sep_axis = int(axis)
+            if 0.0 < spacing < board_dims[sep_axis]:
                 result.update(
                     rail_spacing_m=spacing,
                     rail_sep_axis=sep_axis,
@@ -270,6 +262,6 @@ def rail_fixture_fields(geometry, bodies, asset_root, fixture_path=None):
                     fixture_thickness_m=base[2],
                     rail_radius_m=radius,
                     fixture_mass_kg=fixtures[0].get("mass_kg")
-                    or resolve_si_material("steel").density_kg_m3 * volume,
+                    or mass,
                 )
     return result

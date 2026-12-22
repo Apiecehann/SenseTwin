@@ -5,6 +5,8 @@ import numpy as np
 from ...material.si.catalog import resolve_si_material
 from ..disk_aperture import _grid
 from ..radiation import SurfaceAperture, cylinder_surface
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+from .frame3d_math import rigid_field
 from .inertia import mass_inertia
 from .model import ComponentModel, VectorPortMap
 from .rod_ritz import displacement, solve
@@ -25,22 +27,20 @@ def _geometry(element):
 
 
 def _masses(length, radius, mass, count):
-    tilt = .25 + (length / radius)**2 / 12
-    return mass * np.r_[1., 1., 1., .5, tilt, tilt, np.ones(count)]
+    params = [length, radius, mass, 0.]
+    result = en.run(825, params, 3*(count+6), np.zeros(count))
+    return result.reshape(3, -1)[2]
 
 
 def _field(basis, points):
-    radius = basis[1][1]
-    xyz = np.atleast_2d(points)
-    shifts = np.broadcast_to(np.eye(3), (len(xyz), 3, 3))
-    turns = np.cross(shifts, xyz[:, None, :] / radius)
-    return np.concatenate((shifts, turns, displacement(basis, xyz)), axis=1)
+    rigid = rigid_field(points, basis[1][1]).transpose(0, 2, 1)
+    return np.concatenate((rigid, displacement(basis, points)), axis=1)
 
 
 def _port(port, basis, masses):
     frame = channel_frame(port.normal, port.direction)
     field = _field(basis, port.position)[0]
-    return VectorPortMap((field @ frame) / np.sqrt(masses[:, None]), frame)
+    return VectorPortMap(en.vector_map(frame, field, masses), frame)
 
 
 def _surface(length, radius, highest):
@@ -61,7 +61,9 @@ def _surface(length, radius, highest):
 def _aperture(basis, frequencies, masses):
     half, radius, _ = basis[1]
     points, normals, weights = _surface(2 * half, radius, max(frequencies))
-    values = np.einsum("nmc,nc->mn", _field(basis, points), normals)
+    field = _field(basis, points)
+    n, m, _ = field.shape
+    values = en.run(827, [n, m], n*m, normals, field).reshape(m, n)
 
     def shape(index, _):
         return values[index]
@@ -73,9 +75,9 @@ def build_vector_rod(element, damping):
     validate_rod(element)
     mat, mass, waves, basis = _geometry(element)
     half, radius, _ = basis[1]
-    omega2 = np.r_[np.zeros(6), waves * mat.wave_speed_m_s**2]
-    freq = np.sqrt(omega2) / (2 * np.pi)
-    masses = _masses(2 * half, radius, mass, len(waves))
+    params = [2*half, radius, mass, mat.wave_speed_m_s]
+    result = en.run(825, params, 3*(len(waves)+6), waves)
+    omega2, freq, masses = result.reshape(3, -1)
     maps = {p.id: _port(p, basis, masses) for p in element.ports}
     rigid = ("rod_tx", "rod_ty", "rod_tz", "rod_rx", "rod_ry", "rod_rz")
     return ComponentModel(
@@ -101,12 +103,12 @@ def rod_sampler(element, port, rows, rotation):
     _, mass, _, basis = _geometry(element)
     anchor = np.asarray(port.position)
     reference = displacement(basis, anchor)[0]
-    projection = rows[6:].T / np.sqrt(mass)
+    masses = np.full(len(rows)-6, mass)
 
     def sample(offset):
-        point = anchor + rotation.T @ offset
+        point = en.local_point(anchor, rotation, offset)
         surface_normal(element.dims_m, point)
         change = displacement(basis, point)[0] - reference
-        return projection @ change @ rotation.T
+        return en.elastic(rows[6:], rotation, masses, change)
 
     return sample

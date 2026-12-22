@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import pi, sqrt
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt, sosfreqz
+from ..core.filters import butter, fftconvolve, sosfilt, filter_variance
 
 from ..core.constants import C_AIR, SR
 from .kernels.modes import finite_sum
@@ -77,7 +77,7 @@ def _contact(mark, grain, rng, nominal):
     cloud *= rng.random(len(t)) < .11
     cloud[0] = 1.
     variance = 1 + .11 * (finite_sum(-2 / (.014 * SR), len(t)) - 1)
-    return np.convolve(tap / sqrt(variance), cloud)
+    return fftconvolve(tap / sqrt(variance), cloud)
 
 
 class TinStream(ParticleStream):
@@ -108,8 +108,7 @@ class TinStream(ParticleStream):
 
 def _variance(band):
     """Stationary output variance for white unit-variance excitation."""
-    _, transfer = sosfreqz(band, worN=4096)
-    return float(np.mean(abs(transfer)**2))
+    return filter_variance(band)
 
 
 def _bed(tin, diameter, rng, nominal):
@@ -123,6 +122,8 @@ def _bed(tin, diameter, rng, nominal):
     tau = .066
     duration = tau * (.5 * (1 + .37**2) + 1.65**2 / 3)
     taps *= pressure_scale(nominal / (SR * duration * probability))
+    _ROLL = butter(3, (420, 1550), 'bandpass', fs=SR, output='sos')
+    _FINE = butter(4, (1350, 3500), 'bandpass', fs=SR, output='sos')
     roll = sosfilt(_ROLL, taps / sqrt(_variance(_ROLL)))
     fine = sosfilt(_FINE, taps / sqrt(_variance(_FINE)))
     shell = fftconvolve(taps, _response(tin, True, rng))[:len(t)]
@@ -133,8 +134,6 @@ def _bed(tin, diameter, rng, nominal):
     return texture * attack * np.minimum(1, (.245 - t) / .035)
 
 
-_ROLL = butter(3, (420, 1550), 'bandpass', fs=SR, output='sos')
-_FINE = butter(4, (1350, 3500), 'bandpass', fs=SR, output='sos')
 
 
 class SandStream(TinStream):

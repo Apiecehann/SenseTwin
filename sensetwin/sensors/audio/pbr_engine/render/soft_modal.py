@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import math
 
 import numpy as np
-from scipy.signal import lfilter
+from ..core.filters import lfilter
 
 from ..core.constants import AIR_IMPEDANCE, SR
 from ..core.contact_law import reduced_modulus

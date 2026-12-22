@@ -2,6 +2,8 @@
 
 One-sentence responsibility: read authored USD and scene documents, resolve body geometry and materials, and join them into addressable scene evidence.
 
+Under the [candidate execution contract](../README.md#native-migration-contract), Python retains document parsing, identity resolution and provenance. Native numerical preparation covers scene transforms, scaling, geometric inference and derived physical quantities. Preserve the authored source of each estimate.
+
 ```mermaid
 flowchart TD
     USD[usd/ parser] --> BODIES[bodies · body_shapes]

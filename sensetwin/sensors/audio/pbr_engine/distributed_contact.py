@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import replace
 import math
 import numpy as np
-from scipy.signal import butter, lfilter, sos2zpk, sosfilt
 from .core.constants import AIR_IMPEDANCE, C_AIR
 from .physics.contact import hertz_duration, reduced_modulus
 from .physics.modal.plate import plate_work_fraction

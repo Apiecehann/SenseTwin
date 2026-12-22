@@ -45,7 +45,8 @@ typedef enum PbrJobKind {
     PBR_JOB_LINEAR_INTERVAL = 18,
     PBR_JOB_NONLINEAR_INTERVAL = 19,
     PBR_JOB_STRINGS = 20,
-    PBR_JOB_KIND_COUNT = 21
+    PBR_JOB_NUMERIC = 21,
+    PBR_JOB_KIND_COUNT = 22
 } PbrJobKind;
 
 typedef struct PbrPreparePulsesJob {
@@ -199,6 +200,17 @@ typedef struct PbrForcedSparseSummaryJob {
     int32_t n_drive_samples;
     int32_t tail_samples;
 } PbrForcedSparseSummaryJob;
+typedef struct PbrNumericJob {
+    int32_t operation;
+    int32_t n_params;
+    int32_t n_input;
+    int32_t n_output;
+    const double *params;
+    const double *input;
+    double *output;
+    int32_t *error_index;
+} PbrNumericJob;
+
 typedef union PbrJobData {
     PbrPreparePulsesJob prepare_pulses;
     PbrImpactJob impact;
@@ -221,6 +233,7 @@ typedef union PbrJobData {
     PbrLinearIntervalJob linear_interval;
     PbrNonlinearIntervalJob nonlinear_interval;
     PbrStringsJob strings;
+    PbrNumericJob numeric;
 } PbrJobData;
 
 typedef struct PbrJob {
@@ -234,8 +247,8 @@ typedef struct PbrBatchOptions {
     int32_t abi_version;
 } PbrBatchOptions;
 
-// Version 2 requires forced-audio final state; other versions reject early.
-#define PBR_JOB_ABI_VERSION 2
+// Version 3 adds numerical operations; other versions reject early.
+#define PBR_JOB_ABI_VERSION 3
 
 // Status: 0 success; -1 invalid/unsupported/alias/scratch rejection;
 // -2 invalid native content/state or non-finite result; -3 contact pulse
@@ -247,8 +260,8 @@ typedef struct PbrBatchOptions {
 // the batch; exact output ranges may be shared and commit in descriptor
 // order. Pure SDT batches require one common sample rate and run
 // under one session. Audio jobs are additive; impact, pulse-table, SDT audio
-// and all metadata jobs replace their outputs. Statuses are the only
-// diagnostic writes on failure; user payload buffers are never published.
+// and all metadata jobs replace their outputs. On failure only statuses and
+// optional numeric error indices may be written.
 PBR_ABI int sdt_pbr_run_jobs(const PbrJob *jobs, int n_jobs,
                              const PbrBatchOptions *options,
                              int32_t *statuses);

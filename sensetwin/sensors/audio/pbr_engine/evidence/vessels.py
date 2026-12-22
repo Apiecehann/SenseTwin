@@ -8,7 +8,7 @@ from ..material.si.catalog import resolve_si_material
 from .usd.usda_read import read_asset
 from fnmatch import fnmatchcase
 from pathlib import Path
-from scipy.spatial.transform import Rotation
+from ..core.numeric import numeric
 
 from .materials import material_name
 from .numbers import _is_finite_number
@@ -22,7 +22,7 @@ def receiver_floor_dims(spawn):
         scale = (1.0, 1.0, 1.0)
     size = spawn.get("size")
     if isinstance(size, (list, tuple)) and len(size) == 3 and all(_is_finite_number(x) for x in size):
-        dims = tuple(float(x) * abs(float(s)) for x, s in zip(size, scale))
+        dims = tuple(numeric(609, scale, size, 3))
         if all(math.isfinite(v) and v > 0 for v in dims):
             return dims
         return None
@@ -46,7 +46,7 @@ def receiver_floor_dims(spawn):
     asset = read_asset(path)
     raw_dims = asset.get("floor_dims_m") or asset.get("dims_m")
     if raw_dims and len(raw_dims) == 3:
-        dims = tuple(float(v) * abs(float(s)) for v, s in zip(raw_dims, scale))
+        dims = tuple(numeric(609, scale, raw_dims, 3))
         if all(math.isfinite(v) and v > 0 for v in dims):
             return dims
     return None
@@ -59,7 +59,7 @@ def tread_at_point(bounds, point, support_dims):
     if support_dims:
         errors = [abs(extent - span) for extent in support_dims[:2]]
         if not math.isclose(*errors):
-            axis = int(np.argmin(errors))
+            axis = errors.index(min(errors))
             return next((i for i, (lo, hi) in enumerate(bounds) if lo <= point[axis] < hi), None)
     # Some protocols give only longitudinal bounds. Prefer an in-bounds
     # coordinate away from the centreline over a small lateral offset.
@@ -78,39 +78,67 @@ def seam_panels(body):
             panels.append((mat, np.asarray(part['bounds_m'], dtype=float)))
     return panels[:2]
 
+def _poses(body, state, count):
+    origin = body.get("center_m", (0., 0., 0.))
+    if state is not None and state.ndim == 2 and state.shape[1] >= 7:
+        return np.broadcast_to(state[:, :7], (count, 7))
+    return np.broadcast_to((*origin, 0., 0., 0., 0.), (count, 7))
+
+
+def _side(body, panels, channels, world_points):
+    points = channels.get("contact_point_support_m")
+    q = (1., 0., 0., 0.)
+    state = None
+    if points is None:
+        points = channels.get("contact_point_world_m", world_points)
+        q = body.get("rot_wxyz", q)
+        state = channels.get("support_state")
+    else:
+        body = {}
+    if points is None:
+        return None
+    return _classify_points(body, panels, state, points, q)
+
+
+def _classify_points(body, panels, state, points, q):
+    if not len(points):
+        return np.empty(0)
+    points = np.atleast_2d(points)
+    poses = _poses(body, state, len(points))
+    boxes = [bounds.ravel() for _, bounds in panels]
+    data = np.column_stack((points, poses))
+    result = numeric(618, np.concatenate([*boxes, q]), data, len(points)+1)
+    return result[1:] if result[0] else None
+
+
 def seam_fraction(body, channels, world_points):
     panels = seam_panels(body)
     names = [mat for mat, _ in panels] or body.get('panel_materials', ())
-    loads = {material_name(key[:-len('_plate_load_n')]): np.maximum(0., channels[key])
+    loads = {material_name(key[:-len('_plate_load_n')]): channels[key]
              for key in channels if key.endswith('_plate_load_n')}
     fraction = None
     if len(panels) == 2:
-        lo, hi = (bounds for _, bounds in panels)
-        direction = hi.mean(axis=0)-lo.mean(axis=0)
-        direction[2] = 0
-        norm = np.linalg.norm(direction)
-        if norm:
-            direction /= norm
-            edge = .5*(np.where(direction >= 0, lo[1], lo[0]) +
-                       np.where(direction >= 0, hi[0], hi[1]))
-            points = channels.get('contact_point_support_m')
-            world_points = channels.get('contact_point_world_m', world_points)
-            if points is None and world_points is not None:
-                from scipy.spatial.transform import Rotation
-                origin = body.get('center_m', (0., 0., 0.))
-                q = np.roll(body.get('rot_wxyz', (1., 0., 0., 0.)), -1)
-                state = channels.get('support_state')
-                if state is not None and state.ndim == 2 and state.shape[1] >= 7:
-                    origin = state[:, :3]
-                    recorded = state[:, 3:7]  # pose packets store XYZW
-                    q = np.where(np.linalg.norm(recorded, axis=1)[:, None] > 0, recorded, q)
-                points = Rotation.from_quat(q).inv().apply(world_points-origin)
-            if points is not None:
-                fraction = ((points-edge) @ direction >= 0.).astype(float)
-    if len(names) >= 2 and all(m in loads for m in names[:2]):
-        a, b = (loads[m] for m in names[:2])
-        fraction = np.divide(b, a+b, out=(np.zeros_like(b) if fraction is None else fraction), where=a+b > 0)
-    return fraction
+        fraction = _side(body, panels, channels, world_points)
+    if len(names) < 2:
+        return fraction
+    return _weight(loads, names, fraction)
+
+
+def _weight(loads, names, fraction):
+    if not all(m in loads for m in names[:2]):
+        return fraction
+    a, b = (loads[m] for m in names[:2])
+    fallback = 0. if fraction is None else fraction
+    data = np.stack(np.broadcast_arrays(a, b, fallback), axis=-1)
+    return _load_fraction(data)
+
+
+def _load_fraction(data):
+    if not data.size:
+        return np.empty(data.shape[:-1])
+    result = numeric(619, [0], data, data.size // 3)
+    return result.reshape(data.shape[:-1])
+
 
 def _seam_panel_interfaces(entries, support_name, bodies):
     """Extract ordered per-panel (material, mu, kd) interfaces for a multi-material support."""
@@ -165,28 +193,15 @@ def funnel_head(bodies):
     panels = [v for k, v in bodies.items() if k.startswith('funnel_') and v.get('dims_m') and v.get('center_m')]
     cup = bodies.get('support', {})
     if panels and cup.get('center_m') and cup.get('dims_m'):
-        def _world_z_top(body):
-            cx, cy, cz = body['center_m']
-            dx, dy, dz = body['dims_m']
-            hx, hy, hz = dx / 2.0, dy / 2.0, dz / 2.0
-            rot = body.get('rot_wxyz')
-            if rot is not None:
-                w, x, y, z = rot
-                norm = math.sqrt(w * w + x * x + y * y + z * z)
-                if norm > 0:
-                    rmat = Rotation.from_quat([x / norm, y / norm, z / norm, w / norm]).as_matrix()
-                    half_z = abs(rmat[2, 0]) * hx + abs(rmat[2, 1]) * hy + abs(rmat[2, 2]) * hz
-                    return cz + half_z
-            return cz + hz
-
-        lip = max(_world_z_top(v) for v in panels)
-        rim = _world_z_top(cup)
-        return max(0.0, lip - rim)
+        data = [(*v["center_m"], *v["dims_m"],
+                 *(v.get("rot_wxyz") or (1., 0., 0., 0.)))
+                for v in (cup, *panels)]
+        return float(numeric(620, [0], data, 1)[0])
     return None
 
 def bearing_radius(body, mass, bearing):
     dims = body.get("journal_dims_m")
     if dims:
         minor, middle, _ = sorted(dims)
-        return math.sqrt(minor * middle) / 2.0
-    return (3.0 * mass / (4.0 * math.pi * bearing.density_kg_m3)) ** (1.0 / 3.0)
+        return float(numeric(628, [.5], [minor, middle], 1)[0])
+    return float(numeric(629, [bearing.density_kg_m3], [mass], 1)[0])

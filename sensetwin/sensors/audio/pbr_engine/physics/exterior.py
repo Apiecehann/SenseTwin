@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.special import j1, struve
 
+
+from ..core.numeric import numeric
 from ..core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR
 
 
@@ -53,12 +54,9 @@ def piston(hz, radius_m, axial_distance_m):
     k = 2 * np.pi * f / C_AIR
     ka = k * radius
     require(ka.max() < 1e4, "unresolved piston")
-    r = 1 - j1(2 * ka) / ka
-    small = ka < 1e-3
-    x = ka[small] ** 2
-    r[small] = x / 2 - x**2 / 12
+    r, x = numeric(744, [], ka, 2 * len(f)).reshape(2, -1)
     area = np.array([np.pi * radius**2])
-    z = AIR_IMPEDANCE * area * (r + 1j * struve(1, 2 * ka) / ka)
+    z = AIR_IMPEDANCE * area * (r + 1j * x)
     delta = radius**2 / (np.hypot(d, radius) + d)
     phase = -1j * k[:, None]
     h = -AIR_IMPEDANCE * np.exp(phase * d) * np.expm1(phase * delta)

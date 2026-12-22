@@ -25,6 +25,7 @@ from .frame_boundary_modes import (
     frame_boundary_modes,
 )
 from .inertia import mass_inertia
+from .numeric import project, run
 from .model import ComponentModel
 from .plate_frame_line import frame_edge
 
@@ -67,7 +68,7 @@ def _maps(component, spec, geom, clamped, modes, rows, scale):
                                rows, column, scale[column])
                      for column in range(len(scale))]
         extra = np.vstack(extra)
-        maps[port.id] = np.vstack((base, modes.transform.T @ extra))
+        maps[port.id] = np.vstack((base, project(modes.transform, extra)))
     return maps
 
 
@@ -78,14 +79,14 @@ def _finite_matrices(modes):
 
 
 def _positive_mass(modes):
-    if np.min(np.linalg.eigvalsh(modes.mass)) <= 0.0:
+    if run(804, [len(modes.mass)], 1, modes.mass)[0] <= 0.0:
         raise ValueError("Frame boundary coordinates have no independent mass")
 
 
 def _psd_stiffness(modes):
     stiffness = modes.stiffness
     tolerance = 1.0e-10 * max(1.0, float(np.max(np.abs(stiffness))))
-    lowest = np.min(np.linalg.eigvalsh(stiffness))
+    lowest = run(804, [len(stiffness)], 1, stiffness)[0]
     if lowest < -tolerance:
         raise ValueError(
             "Frame boundary stiffness must be positive semidefinite")
@@ -106,7 +107,7 @@ def _field_matrix(modes, spec, rows, clamped, points):
         raw.append(boundary_value(
             edge, channel, spec.dims_m, points, modes.raw_correction,
             rows, column, clamped))
-    return modes.transform.T @ np.vstack(raw)
+    return project(modes.transform, np.vstack(raw))
 
 
 def _aperture(component, spec, geom, clamped, modes, masses, rows):

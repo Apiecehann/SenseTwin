@@ -1,5 +1,37 @@
 # String sessions
 
+## Candidate sample policy
+
+Only the replacement candidate follows this policy. The sections below describe the baseline, including its Python fallback and legacy replay. Hold the integration choice fixed by committed state, absolute sample time and available input. Both paths cover one audio interval.
+
+```mermaid
+flowchart TD
+    S[Save sample start] --> A{Already in contact?}
+    A -->|Yes| C[Two force-gradient substeps]
+    A -->|No| F[One symmetric impulse step]
+    F & C --> L{Large tension perturbation?}
+    L -->|Yes| M[Planned full solve with refined mechanics] --> V{Valid?}
+    V -->|Yes| T[Check valid trajectory]
+    V -->|No| X[Abort whole call]
+    L -->|No| Q{Port trial outcome}
+    Q -->|Elimination failed| H[Restore sample and solve fully once]
+    H -->|Converged| T[Check valid trajectory]
+    Q -->|Converged| T
+    H -->|Failed| X[Abort whole call]
+    Q -->|Invalid physics or input| X
+    T -->|Strategy B first entry on free trial| R[Discard trial and restore sample]
+    R --> C
+    T -->|Accepted| P[Stage receiver and accounts once]
+```
+
+Select A or B explicitly at sample zero for comparative trials. The opt-in response helper uses B when the argument is omitted. This leaves ordinary sessions unchanged pending [qualification](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates).
+
+Before port elimination, estimate relative tension change from the larger of nut displacement per span and peak geometric strain from transverse slopes, scaled by axial rigidity over tension. Above 0.0001 on any string, plan a full solve with mechanical subdivisions based on the fastest mode. This scale corresponds to about 0.087 cent under square-root pitch scaling. It controls integration accuracy independently of the task score. Count these solves separately from convergence recovery.
+
+Strategy A keeps the ordinary first-entry step. Strategy B tests the valid free trajectory even after a full retry. Detect and report traversals with both endpoints outside contact. Engaged samples including release start with two substeps. Tension refinement applies within either strategy. Use the same time integration for full recomputation. An exhausted iteration never qualifies as convergence. External block size, timing and audit outcomes have no role in selecting a step.
+
+After qualification the selected algorithm is the only production solver. The result archive identifies the drive, model, algorithm, numerical policy, precision, backend and receivers. Verify these on replay. Explicit model substitution for a new render requires renewed binding checks. Reject incomplete results, inner v1 through v3 and old checkpoints without importing or modifying them. Check outer recording compatibility independently of the native ABI and inner format.
+
 The archive preserves transverse strain rate loss, pick flexure law and normal dissipation alongside the mechanical model. Missing legacy contributions default to zero additional resistance and linear flexure.
 
 ## Work during tuning

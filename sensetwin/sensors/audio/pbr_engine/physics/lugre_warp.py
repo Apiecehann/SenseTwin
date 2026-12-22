@@ -120,17 +120,9 @@ def _scalar_params(params, sample_rate):
 
 def _configured_params(values):
     """Apply native clamps, including SDT's secondary coefficient clips."""
-    rate = values[0]
-    raw = dict(zip(_PARAM_NAMES, values[1:]))
-    ks = min(max(raw["k_static"], 0.0), 1.2)
-    kd = min(max(raw["k_dynamic"], 0.0), ks)
-    alpha = 1.0 - math.exp(-1.0 / (0.004 * rate))
-    return [rate, alpha, max(ks, kd), min(ks, 1.0), min(kd, 1.0),
-            max(raw["stribeck_vel"], 0.003),
-            min(max(raw["break_away"], 0.02), 0.95),
-            min(max(raw["bristle_stiffness"], 20.0), 2.5e5),
-            min(max(raw["bristle_dissipation"], 0.2), 5.0e3),
-            max(raw["viscosity"], 0.0)]
+    from ..core.numeric import numeric
+
+    return numeric(701, values, [], 10).tolist()
 
 
 def _valid_values(torch, slip, normal, modes, initial):

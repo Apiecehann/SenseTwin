@@ -6,7 +6,6 @@ from io import BytesIO
 import numpy as np
 
 from sensetwin.sensors.audio.online_pbr import SR
-from sensetwin.sensors.audio.pbr_engine.render.string_archive import restore
 
 from .collector_audio_scene import MIC
 from .strict_microphone import Microphone, Stream, decode
@@ -45,6 +44,7 @@ class Recording:
     fingerprint: str
     kind: str = "strings"
     layout: tuple[int, int, int] | None = None
+    raw: object | None = None
 
     @property
     def frames(self):
@@ -68,6 +68,10 @@ class Recording:
         return self.strings(samples)
 
     def strings(self, samples):
+        from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+            restore,
+        )
+
         gain = self.tension_n_rad
         require(np.asarray(gain).dtype.kind in "iuf", "invalid shaft gain")
         require(np.ndim(gain) == 0, "invalid shaft gain")
@@ -126,9 +130,15 @@ class Recording:
             kind=self.kind, strict_version=2, frames=self.frames,
             receiver_m=MIC, sample_rate=SR,
             **self.shaft(), **self.signals(selected),
+            **self.drive_identity(),
         )
         with path.open("xb") as output:
             output.write(stream.getbuffer())
+
+    def drive_identity(self):
+        if self.raw is None:
+            return {}
+        return dict(drive_sha256=self.raw.digest)
 
     def signals(self, selected):
         fields = {}

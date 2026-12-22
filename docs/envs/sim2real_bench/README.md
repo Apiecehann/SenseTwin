@@ -1,5 +1,17 @@
 # Sim2Real Bench
 
+## A05 candidate boundary
+
+Bench supplies [timed instrument observations](../../sensors/audio/pbr_engine/render/README.md#candidate-session) and the initial scene. It accepts committed pressure at the current observation deadline for tasks that consume live microphone input. A05 mechanical control and nominal pitch scoring can proceed with [drive recording alone](aud05.md#drive-selection).
+
+```mermaid
+flowchart LR
+    P[Physics clock] --> D[Raw instrument motion]
+    D --> S[Render session]
+    S -->|Online pressure| O[Bench observation]
+    D -->|Record only| A[Independent drive]
+```
+
 `sensetwin.envs.sim2real_bench` owns the 26 Bench task definitions and the native batch environment that executes them. A task definition supplies scene assets, episode sampling, success semantics, scripted demonstration behavior and sensor metadata. `BenchmarkEnv` owns the live scene, robot state, observations, actions, partial resets, success latches and episode records.
 
 ## Strict audio in scripted attempts

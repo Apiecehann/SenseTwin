@@ -10,9 +10,10 @@ them, so a free block keeps its bulk modes only.
 """
 from __future__ import annotations
 
-import math
 
 import numpy as np
+
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 
 from ..faces import (
     ON_AXIS, Face, aperture as face_aperture, piston, piston_pair, tilt,
@@ -45,14 +46,8 @@ def twist_mass_kg(mass: float, dims) -> float:
 
 def _port_head(port, dims, mass: float) -> np.ndarray:
     """The three rigid coordinates' normalized motion at one port."""
-    tilt_x = math.sqrt(tilt_mass_kg(mass, dims, 0))
-    tilt_y = math.sqrt(tilt_mass_kg(mass, dims, 1))
-    x, y, _ = port.position
-    return np.asarray([
-        [1.0 / math.sqrt(mass)],
-        [2.0 * x / (dims[0] * tilt_x)],
-        [2.0 * y / (dims[1] * tilt_y)],
-    ])
+    return en.rigid_head(dims, mass, tilt_mass_kg(mass, dims, 0),
+                         tilt_mass_kg(mass, dims, 1), [port.position])
 
 
 def _rigid_faces(dims, extra: bool = False) -> tuple[Face, ...]:

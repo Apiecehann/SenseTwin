@@ -1,5 +1,8 @@
 """Project authored geometry onto a scene observation."""
 from __future__ import annotations
+from .numbers import radius_from_dims
+
+from ..core.numeric import numeric
 
 import math
 import re
@@ -90,7 +93,7 @@ def _project_granular_particles(obs, bodies):
     if not particles:
         return
     particle = particles[0]
-    r_col = min(particle['dims_m']) / 2.0
+    r_col = radius_from_dims(particle['dims_m'])
     obs.sim_grain_radius_m = r_col
     obs.grain_radius_m = r_col
     if particle.get('mass_kg') is not None:
@@ -118,7 +121,7 @@ def _project_seam_panels(obs, entries, secondary_name, bodies):
 
 def _project_vessel(obs, active_vessel):
     vdims = active_vessel['dims_m']
-    obs.vessel_radius_m = min(vdims[:2]) / 2.0
+    obs.vessel_radius_m = radius_from_dims(vdims[:2])
     obs.vessel_height_m = vdims[2]
     if active_vessel.get('floor_dims_m'):
         obs.vessel_floor_thickness_m = active_vessel['floor_dims_m'][2]
@@ -133,11 +136,10 @@ def _project_bowl(obs, b):
             or depth > 2*radius:
         raise ValueError(
             "Invalid spherical cap radius, depth, density or mass")
-    rim = math.sqrt(depth*(2*radius-depth))
+    fields = [radius, depth, density, obs.target_mass_kg]
+    rim, gauge = map(float, numeric(625, [0], fields, 2))
     if rim == 0:
         raise ValueError("Closed sphere has no bowl aperture")
-    gauge = min(depth, obs.target_mass_kg
-                / (density*2*math.pi*obs.bowl_curvature_m*depth))
     obs.secondary_shape = 'thin_bowl_shell'
     obs.secondary_radius_m = obs.bowl_curvature_m
     obs.secondary_dims_m = (rim, depth, gauge)
@@ -173,7 +175,8 @@ def _screw_thread_materials(obs, a, b, names, source_mat, receiver_mat):
     parts = [part for part in b.get("bound_parts", ()) if part.get("dims_m")
              and material_name(part.get("material"))]
     if parts:
-        housing = max(parts, key=lambda part: math.prod(part["dims_m"]))
+        housing = max(parts, key=lambda part:
+                      numeric(627, [1., 0.], part["dims_m"], 1)[0])
         receiver_mat = material_name(housing["material"])
     return source_mat, receiver_mat
 
@@ -196,8 +199,8 @@ def _hinge_source_material(obs, a, source_mat):
     obs.primary_material = source_mat
     obs.primary_dims_m = obs.specimen_dims_m
     obs.primary_shape = 'flat_plate'
-    obs.mass_kg = (resolve_si_material(source_mat).density_kg_m3
-                   * math.prod(obs.specimen_dims_m))
+    density = resolve_si_material(source_mat).density_kg_m3
+    obs.mass_kg = float(numeric(627, [density, 0.], obs.specimen_dims_m, 1)[0])
     return source_mat
 
 
@@ -230,7 +233,7 @@ def _project_fluid_materials(obs, source_mat, receiver_mat):
 
 def _project_sphere_shaft(obs, a):
     length, width, thickness = sorted(a['shaft_dims_m'], reverse=True)
-    radius = math.sqrt(width * thickness) / 2.0
+    radius = float(numeric(628, [.5], [width, thickness], 1)[0])
     obs.primary_shape = 'solid_cylinder'
     obs.primary_dims_m = (radius, length, radius)
     obs.primary_radius_m = obs.rolling_radius_m = radius

@@ -6,7 +6,9 @@ from dataclasses import replace
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from ..disk_aperture import free_disk, radial_disk
 from ..faces import ON_AXIS, aperture as face_aperture
@@ -30,7 +32,6 @@ _AREA_MEANS = {
     "simply_supported": (0.5, -1.0 / 6.0),
     "clamped": (1.0 / 3.0, 0.0),
 }
-_MIN_ETA = 1.0e-5
 
 
 def _modal_masses(mat, radius: float, thickness: float,
@@ -61,7 +62,7 @@ def _ring_map(port, radius: float, masses: np.ndarray, count: int,
     column = [disk_shape(index, radial, boundary) for index in range(count)]
     values = np.repeat(
         np.asarray(column, dtype=float)[:, None], port.samples, axis=1)
-    return values / np.sqrt(masses)[:, None]
+    return en.scaled(values, en.coupling(1., masses))
 
 
 _PORT_MAPS = {
@@ -82,16 +83,11 @@ def _port_map(port, radius: float, masses: np.ndarray, count: int,
 
 
 def _damping(mat, frequencies: np.ndarray) -> np.ndarray:
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    return np.maximum(eta, _MIN_ETA)
+    return en.damping(mat, frequencies)
 
 
 def _radiation(radius: float, frequencies: np.ndarray) -> np.ndarray:
-    area = PI * radius * radius
-    ka = 2.0 * PI * frequencies * radius / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    return AIR_IMPEDANCE * area * sigma
+    return en.radiation(frequencies, PI * radius * radius)
 
 
 def _with_rim(spec, mat, component, rows, named):
@@ -233,7 +229,7 @@ def _supported_plate(spec, named):
         element_id=spec.id,
         kind="plate",
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies) ** 2),
+        K=en.stiffness(frequencies),
         damping_eta=with_parallel_damping(
             spec, _damping(mat, frequencies), frequencies, masses),
         port_maps=port_maps,

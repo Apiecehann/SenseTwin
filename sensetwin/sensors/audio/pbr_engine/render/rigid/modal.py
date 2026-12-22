@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from ...core.filters import fftconvolve
 
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.contact_law import hertz_duration, reduced_modulus
@@ -163,9 +164,9 @@ def _readout_response(gain, track, index, at, size, velocity, accel,
                       pulse_norm):
     if track is None:
         response = gain.real * velocity + gain.imag * accel
-        return np.convolve(response, pulse_norm)[:size]
-    velocity = np.convolve(velocity, pulse_norm)[:size]
-    accel = np.convolve(accel, pulse_norm)[:size]
+        return fftconvolve(response, pulse_norm)[:size]
+    velocity = fftconvolve(velocity, pulse_norm)[:size]
+    accel = fftconvolve(accel, pulse_norm)[:size]
     gains = track[index, at:at + size]
     return gains.real * velocity + gains.imag * accel
 

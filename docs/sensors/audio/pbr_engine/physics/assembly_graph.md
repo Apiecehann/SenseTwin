@@ -1,5 +1,24 @@
 # Assembly graph compiler
 
+## Equilibrium and response
+
+For the candidate, freeze separable static forcing at the interval midpoint. Recenter the perturbation while preserving physical position and velocity. Include a given constant load once, either through the equilibrium shift or the forced solution. Keep cavity compliance, free inertia and nonzero initial storage. Evaluate geometric forces in physical coordinates and differentiate the residual actually used in the split.
+
+```mermaid
+flowchart LR
+    S[Physical state] --> E[Shift equilibrium]
+    E --> F[Forced propagation without new port loads]
+    F --> P[Trial port motion]
+    B[Constrained and damped response] --> P
+    P --> C[Corrected state and residual checks]
+    C -->|Refresh midpoint| F
+    C -->|Consistent| W[Original storage and work]
+```
+
+For a mass-normalized undamped mode, the unit-force displacement response is $2\sin^2(\omega h/2)/\omega^2$. At zero frequency use $h^2/2$ for displacement and $h$ for velocity directly. With diagonal response $R$ and motion map $B$, the port response is $B R B^T$. Include actual constraints, implicit midpoint damping and split order in the applied operator. Cache full and subdivided operators separately. Changing model, step, mapping, linear coefficients or damping invalidates affected entries.
+
+Check the corrected port residual and midpoint nonlinearity separately. Refresh frozen terms only when inconsistent. Verify merged damping and endpoint force reuse against full propagation, including changes of input or state that invalidate reuse. An element without a verified response participates in a full solve.
+
 One-sentence responsibility: turn an authored graph of physical elements and junctions into one mass-normalized modal bank whose resolved surfaces and source data drive direct listener pressure through the generic native job ABI, while preserving the independent one-metre source-domain reference.
 
 The compiler is the framework layer. It knows a finite vocabulary of physical elements and constraints, never an object name or a scene name. A scene template chooses elements, dimensions, materials, ports and calibration values; the template is the only place that knows a legacy shape. The compiler does not import the scene templates.

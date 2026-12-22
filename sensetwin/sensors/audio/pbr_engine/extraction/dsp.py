@@ -1,9 +1,8 @@
 """Causal resampling and smoothing helpers."""
 from __future__ import annotations
 
-import math
 import numpy as np
-from scipy.signal import lfilter
+from ..core.numeric import numeric
 
 from ..core.constants import SR
 
@@ -16,11 +15,8 @@ def _causal_zoh_at(
 ) -> np.ndarray:
     if len(t_src) == 0 or len(t_q) == 0:
         return np.full(len(t_q), float(pre_val), dtype=np.float64)
-    idx = np.searchsorted(t_src, t_q, side="right") - 1
-    out = v_src[np.clip(idx, 0, len(v_src) - 1)].astype(
-        np.float64, copy=True)
-    out[idx < 0] = float(pre_val)
-    return out
+    params = np.concatenate(([0., pre_val], t_src, v_src))
+    return numeric(652, params, t_q, len(t_q))
 
 
 def _causal_hold_to_48k(
@@ -36,6 +32,13 @@ def _causal_hold_to_48k(
     if len(t) == 0 or len(v) == 0 or n_samples <= 0:
         return np.full(max(0, int(n_samples)), float(pre_val),
                        dtype=np.float64)
+    _validate_hold(t, v)
+    v_clean = np.where(np.isfinite(v), v, 0.0)
+    params = np.concatenate(([sr, pre_val], t, v_clean))
+    return numeric(652, params, (), n_samples)
+
+
+def _validate_hold(t, v):
     if len(t) != len(v):
         raise ValueError(
             "Mismatched time/value lengths in _causal_hold_to_48k: "
@@ -45,21 +48,13 @@ def _causal_hold_to_48k(
         raise ValueError(
             "Timestamps in _causal_hold_to_48k must be finite and "
             "non-decreasing")
-    v_clean = np.where(np.isfinite(v), v, 0.0)
-    q = np.arange(n_samples, dtype=np.float64) / float(sr)
-    idx = np.searchsorted(t, q, side="right") - 1
-    out = v_clean[np.clip(idx, 0, len(v_clean) - 1)].astype(
-        np.float64, copy=True)
-    out[idx < 0] = float(pre_val)
-    return out
 
 
 def _causal_one_pole_lp(x: np.ndarray, tau_s: float,
                         sr: int = SR) -> np.ndarray:
     if len(x) == 0 or tau_s <= 0.0:
         return x.copy()
-    alpha = 1.0 - math.exp(-1.0 / max(tau_s * sr, 1.0))
-    return lfilter([alpha], [1.0, -(1.0 - alpha)], x)
+    return numeric(653, (tau_s, sr, 0.), x, len(x))
 
 
 def _causal_lp_from_init(x_48k: np.ndarray, tau_s: float,
@@ -67,7 +62,7 @@ def _causal_lp_from_init(x_48k: np.ndarray, tau_s: float,
     """Low-pass a channel that starts at a known initial value."""
     if len(x_48k) == 0 or tau_s <= 0.0:
         return x_48k.copy()
-    return init_val + _causal_one_pole_lp(x_48k - init_val, tau_s)
+    return numeric(653, (tau_s, SR, init_val), x_48k, len(x_48k))
 
 
 def _causal_stream_48k(times_s: np.ndarray, values: np.ndarray,

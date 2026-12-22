@@ -5,8 +5,11 @@ from copy import copy
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
-from ..body.gains import _far_field_m
+from .numeric_radiation import (
+    amplitude as native_amplitude, coherent as native_coherent,
+    power as native_power, project as native_project,
+    receivers as native_receivers,
+)
 from ..sided_kernel import (
     FULL_DIRECTIONS,
     FULL_WEIGHTS,
@@ -17,19 +20,16 @@ from ..radiation_warp import flush_nodes, node_batch
 
 
 def _fallback_amplitude(component: ComponentModel) -> np.ndarray:
-    resistance = np.asarray(component.radiation_resistance)
-    if np.any(resistance < 0.0):
-        raise ValueError("Radiation resistance must be nonnegative")
-    return np.sqrt(AIR_IMPEDANCE / (4.0 * PI) * resistance)
+    return native_amplitude(np.asarray(component.radiation_resistance))
 
 
-def _project(aperture, block: np.ndarray,
-             frequencies: np.ndarray) -> np.ndarray:
-    out = np.empty(len(frequencies), dtype=complex)
-    for index, frequency in enumerate(frequencies):
-        gain = aperture.gain_at(float(frequency))
-        out[index] = np.dot(block[:, index], gain)
-    return out
+def _project(aperture, block, frequencies, distance=1.):
+    if not len(frequencies):
+        return np.empty(0, complex)
+    gains = np.asarray([aperture.gain_at(float(f)) for f in frequencies])
+    values, _ = native_project(
+        block, frequencies, gains[:, None, :], distance)
+    return values[:, 0]
 
 
 def _track(aperture, frequencies, receivers):
@@ -82,7 +82,9 @@ def _receiving_fallback(component, block, frequencies):
 
 def _scalar_receiving(component, aperture, block, frequencies):
     if aperture is None:
-        return block.T @ _fallback_amplitude(component)
+        gains = np.broadcast_to(
+            _fallback_amplitude(component), (len(frequencies), 1, len(block)))
+        return native_project(block, frequencies, gains)[0][:, 0]
     from .drive_calibration import GroupedAperture
 
     if not len(frequencies) or isinstance(aperture, GroupedAperture):
@@ -94,23 +96,14 @@ def _finish_receiving(projection):
     if projection is None:
         return None
     aperture, block, frequencies, projected = projection
-    wave = 2.0 * PI * frequencies / C_AIR
-    gains = projected[:, 0, :] * np.exp(1j * wave)[:, None]
-    receiving = np.einsum("fc,cf->f", gains, block)
-    return _refine_cancelled_gains(
-        aperture, block, frequencies, projected[:, 0, :], receiving)
-
-
-def _refine_cancelled_gains(aperture, block, frequencies, projected,
-                            receiving):
-    """Keep scalar reference values for cancellation-sensitive near zeros."""
-    scale = np.sum(np.abs(projected) * np.abs(block.T), axis=1)
-    tolerance = 64.0 * np.finfo(float).eps * np.maximum(scale, 1.0)
-    sensitive = np.abs(receiving) <= tolerance
-    for index in np.flatnonzero(sensitive):
-        receiving[index] = np.dot(
-            block[:, index], aperture.gain_at(float(frequencies[index])))
-    return receiving
+    values, sensitive = native_project(
+        block, frequencies, projected, phase=True)
+    # Re-evaluate cancellation-sensitive gains in the scalar aperture.
+    mask = sensitive[:, 0]
+    if mask.any():
+        values[mask, 0] = _project(
+            aperture, block[:, mask], frequencies[mask])
+    return values[:, 0]
 
 
 def _component_face(component: ComponentModel):
@@ -173,24 +166,17 @@ def _redirect(aperture, receiver):
 
 def _far_field_distance(faces, frequencies: np.ndarray) -> float:
     """One common far-field receiver distance for coherent components."""
-    highest = float(np.max(frequencies, initial=1.0))
-    rows = [((), highest, 1.0)]
-    distances = [
-        _far_field_m(face, rows) if face is not None else 4.0
-        for face in faces
-    ]
-    return max(distances, default=4.0)
+    return native_receivers(faces, frequencies, ())[0]
 
 
 def _directional_total(apertures, blocks, receiving, receiver,
                         distance, frequencies):
-    total = np.zeros(len(frequencies), dtype=complex)
+    parts = []
     for aperture, block, local in zip(apertures, blocks, receiving):
         redirected = _redirect(aperture, receiver)
-        contribution = (local if redirected is None else
-                        _project(redirected, block, frequencies) * distance)
-        total += contribution
-    return total
+        parts.append(local if redirected is None else
+                     _project(redirected, block, frequencies, distance))
+    return native_coherent(parts)
 
 
 def _directional_projection(aperture, block, receivers, frequencies):
@@ -207,9 +193,8 @@ def _finish_direction(projection, local, distance, frequencies):
         return local
     if projected is None:
         return None
-    wave = 2.0 * PI * frequencies / C_AIR
-    projected *= distance * np.exp(1j * wave)[:, None, None]
-    return np.einsum("fsc,cf->fs", projected, block).T
+    return native_project(
+        block, frequencies, projected, distance, phase=True)[0].T
 
 
 @node_batch()
@@ -221,21 +206,18 @@ def radiation_metrics(components: list[ComponentModel],
     apertures, blocks, projections, faces, spectral_faces = _metric_inputs(
         components, offsets, vectors, frequencies)
     directions, weights = _direction_set(spectral_faces)
-    distance = _far_field_distance(faces, frequencies)
-    receivers = distance * np.asarray(directions)
+    distance, receivers = native_receivers(faces, frequencies, directions)
     directional = [_directional_projection(
         aperture, block, receivers, frequencies)
         for aperture, block in zip(apertures, blocks)]
     flush_nodes()
     receiving = [fallback if projection is None else _finish_receiving(
         projection) for projection, fallback in projections]
-    gain = np.sum(receiving, axis=0)
+    gain = native_coherent(receiving)
     totals = _metric_totals(
         apertures, blocks, receiving, directional, receivers, distance,
         frequencies)
-    weights = np.asarray(weights)
-    mean = np.sum(weights[:, None] * np.abs(totals) ** 2, axis=0)
-    return gain, mean
+    return gain, native_power(weights, totals)
 
 
 def _metric_inputs(components, offsets, vectors, frequencies):
@@ -268,13 +250,14 @@ def _metric_totals(apertures, blocks, receiving, directional, receivers,
             for receiver in receivers
         ])
     else:
-        totals = np.zeros((len(receivers), len(frequencies)), dtype=complex)
-        for contribution in contributions:
-            totals += contribution
+        shape = (len(receivers), len(frequencies))
+        totals = native_coherent(
+            [np.broadcast_to(item, shape) for item in contributions])
     return totals
 
 
 def radiation_gain(components: list[ComponentModel], offsets: dict[str, int],
-                   vectors: np.ndarray, frequencies: np.ndarray) -> np.ndarray:
+                   vectors: np.ndarray,
+                   frequencies: np.ndarray) -> np.ndarray:
     """Coherent complex one-metre gain of every assembled mode."""
     return radiation_metrics(components, offsets, vectors, frequencies)[0]

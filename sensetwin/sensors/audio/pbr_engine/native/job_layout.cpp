@@ -1,5 +1,6 @@
 // Serial, side-effect-free layout and alias checks for every job descriptor.
 #include "job_layout.h"
+#include "job_numeric.hpp"
 #include "shared_job.hpp"
 #include "string_layout.hpp"
 #include "port_layout.hpp"
@@ -217,6 +218,7 @@ constexpr std::array<LayoutExecutor, PBR_JOB_KIND_COUNT> kLayoutExecutors = {{
     },
     shared_layout, string_layout, port_layout, interval_layout,
     reconstruction_layout, linear_layout, nonlinear_layout, string_layout,
+    numeric_layout,
 }};
 
 }  // namespace

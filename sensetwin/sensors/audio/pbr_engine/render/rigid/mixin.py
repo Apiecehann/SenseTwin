@@ -5,8 +5,8 @@ import math
 import numpy as np
 from ...core.constants import C_AIR, SR
 from ...core.observation import CausalSceneObservation
-from scipy.signal import butter
-from scipy.signal import sosfilt
+from ...core.filters import butter
+from ...core.filters import sosfilt
 
 from dataclasses import dataclass
 from typing import Any

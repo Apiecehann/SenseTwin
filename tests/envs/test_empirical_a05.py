@@ -79,8 +79,7 @@ def test_contact():
     assert sum(i.pick_work_j for i in block.intervals) > 0
     assert block.pressure_pa.any()
     assert block.closing.radiated_j > 0
-    from tests.envs.revoice_a05 import balance
-    from tests.envs.compare_a05 import energy
+    from tests.envs.compare_a05 import balance, energy
     energy(np.array([balance(rest), balance(block)]))
 
 

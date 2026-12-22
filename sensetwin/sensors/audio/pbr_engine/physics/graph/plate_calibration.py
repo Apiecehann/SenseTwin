@@ -1,11 +1,10 @@
 """Scene-calibrated plate model: boundary loss and port coupling."""
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
-from ...core.constants import PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
 from ..faces import aperture as face_aperture
 from ..modal.plate import _plate_area_mean, _plate_phi
 from .element_plate import (
@@ -17,38 +16,16 @@ from .element_plate import (
 )
 from .inertia import mass_inertia
 from .model import ComponentModel
+from .drive_calibration import transit_corner_hz
 from .plate_profile import PlateProfile
 from .spec import ElementSpec
 
-_MIN_ETA = 1.0e-5
-
-
-def _raw_weights(rows, profile: PlateProfile) -> np.ndarray:
-    if not profile.legacy_weights:
-        return np.ones(len(rows))
-    orders = np.asarray([m * n for m, n, _, _ in rows], dtype=float)
-    if profile.resolved_contact:
-        return np.ones(len(rows))
-    return 1.0 / orders ** 2
-
-
-def _corner_weights(weights: np.ndarray, frequencies: np.ndarray,
-                    mat, geom, profile: PlateProfile) -> np.ndarray:
-    if not profile.corner_rolloff:
-        return weights
-    corner = (mat.wave_speed_m_s / (2.0 * max(geom.dims_m))
-              / math.sqrt(2.0 * (1.0 + mat.poisson)))
-    return weights / (1.0 + (frequencies / corner) ** 2)
-
 
 def _calibrated_weights(rows, mat, geom, profile: PlateProfile) -> np.ndarray:
-    frequencies = np.asarray([hz for _, _, hz, _ in rows])
-    weights = _raw_weights(rows, profile)
-    weights = _corner_weights(weights, frequencies, mat, geom, profile)
-    total = float(np.sum(weights))
-    if total <= 0.0:
-        return np.ones(len(rows))
-    return weights / max(total, 1.0)
+    legacy = profile.legacy_weights and not profile.resolved_contact
+    corner = (transit_corner_hz(mat, geom.dims_m)
+              if profile.corner_rolloff else 0)
+    return en.run(824, [legacy, corner], len(rows), rows)
 
 
 def _calibrated_eta(mat, geom, rows, profile: PlateProfile):
@@ -60,12 +37,9 @@ def _calibrated_eta(mat, geom, rows, profile: PlateProfile):
     """
     frequencies = np.asarray([hz for _, _, hz, _ in rows])
     weights = _calibrated_weights(rows, mat, geom, profile)
-    material_eta = (mat.loss_factor_eta
-                    * (np.maximum(frequencies, 1.0) / 250.0)
-                    ** mat.eta_freq_exp)
-    eta = ((material_eta + profile.boundary_eta)
-           * profile.damping_scale)
-    return np.maximum(eta, _MIN_ETA), weights
+    eta = en.damping(mat, frequencies, profile.boundary_eta,
+                     profile.damping_scale)
+    return eta, weights
 
 
 def _calibrated_point(port, geom, rows, coupling: np.ndarray,
@@ -74,21 +48,20 @@ def _calibrated_point(port, geom, rows, coupling: np.ndarray,
         return coupling[:, None]
     points = np.asarray([port.position], dtype=float)
     shape = [_plate_phi(geom, points, m, n)[0] for m, n, _, _ in rows]
-    return (np.asarray(shape) * coupling)[:, None]
+    return en.scaled(shape, coupling)
 
 
 def _calibrated_area(port, geom, rows, coupling: np.ndarray,
                      profile: PlateProfile):
     shape = [_plate_area_mean(geom, m, n) for m, n, _, _ in rows]
-    return (np.asarray(shape) * coupling)[:, None]
+    return en.scaled(shape, coupling)
 
 
 def _calibrated_ring(port, geom, rows, coupling: np.ndarray,
                      profile: PlateProfile):
     points = _ring_points(port, port.samples)
-    columns = [_plate_phi(geom, points, m, n) * coupling[index]
-               for index, (m, n, _, _) in enumerate(rows)]
-    return np.asarray(columns, dtype=float)
+    columns = [_plate_phi(geom, points, m, n) for m, n, _, _ in rows]
+    return en.scaled(columns, coupling)
 
 
 def _calibrated_line(port, geom, rows, coupling: np.ndarray,
@@ -100,13 +73,12 @@ def _calibrated_line(port, geom, rows, coupling: np.ndarray,
     coupling; the line's own sampling rule is the element's.
     """
     points = _line_points(port)
-    columns = [_plate_phi(geom, points, m, n) * coupling[index]
-               for index, (m, n, _, _) in enumerate(rows)]
-    return np.asarray(columns, dtype=float)
+    columns = [_plate_phi(geom, points, m, n) for m, n, _, _ in rows]
+    return en.scaled(columns, coupling)
 
 
 def _calibrated_frame_line(port, geom, rows, coupling, profile):
-    return _frame_line_map(port, geom, rows) * coupling[:, None]
+    return en.scaled(_frame_line_map(port, geom, rows), coupling)
 
 
 _CALIBRATED_PORTS = {
@@ -132,8 +104,8 @@ def _calibrated_coupling(rows, weights: np.ndarray, profile: PlateProfile,
                          local_mass: float) -> np.ndarray:
     if profile.physical_ports:
         modal_mass = np.asarray([mass for _, _, _, mass in rows])
-        return 1.0 / np.sqrt(modal_mass)
-    return profile.port_factor * np.sqrt(weights / local_mass)
+        return en.coupling(1., modal_mass)
+    return en.coupling(weights, local_mass, profile.port_factor)
 
 
 def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
@@ -156,7 +128,7 @@ def build_calibrated_plate(mat, geom, rows, spec: ElementSpec,
         element_id=spec.id,
         kind="plate",
         M=np.eye(len(rows)),
-        K=np.diag((2.0 * PI * frequencies) ** 2),
+        K=en.stiffness(frequencies),
         damping_eta=eta,
         port_maps=port_maps,
         radiation_resistance=_radiation(geom, rows),

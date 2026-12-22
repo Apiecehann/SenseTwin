@@ -13,6 +13,7 @@ import math
 import numpy as np
 
 from .model import ComponentModel, VectorPortMap
+from .numeric import project, run
 from .spec import PortSpec
 
 _FRAME_TOLERANCE = 1.0e-10
@@ -78,7 +79,8 @@ def traction_channels(component: ComponentModel, port_id: str,
                       tangent_x, tangent_y, *, frame=None) -> VectorPortMap:
     """Combine a legacy normal column with explicit tangent maps."""
     columns = [_normal_channel(component, port_id), tangent_x, tangent_y]
-    checked = [_channel_column(component, port_id, value) for value in columns]
+    checked = [_channel_column(component, port_id, value)
+               for value in columns]
     if frame is None:
         raise TractionError("Traction channels need an explicit 3D frame")
     return VectorPortMap(np.hstack(checked), frame)
@@ -108,7 +110,8 @@ def _rigid_geometry(dims, tilt_inertias) -> tuple:
     dimensions = np.asarray(dims[:2], dtype=float)
     inertias = np.asarray(tilt_inertias, dtype=float)
     if np.any(dimensions <= 0.0) or np.any(inertias <= 0.0):
-        raise TractionError("Rigid traction needs positive dimensions/inertia")
+        raise TractionError(
+            "Rigid traction needs positive dimensions/inertia")
     return dimensions, inertias
 
 
@@ -175,10 +178,11 @@ def modal_traction_map(component: ComponentModel, mode_vectors,
     if vectors.ndim != 2 or offset < 0 or offset + size > vectors.shape[0]:
         raise TractionError("Mode vectors do not match component coordinates")
     block = vectors[offset:offset + size]
-    return _readonly(block.T @ columns, "modal traction map")
+    return _readonly(project(block, columns), "modal traction map")
 
 
-def assembled_vector_pickups(components, offsets, vectors) -> tuple[dict, dict]:
+def assembled_vector_pickups(components, offsets,
+                             vectors) -> tuple[dict, dict]:
     """Project vector B matrices and retain their physical channel frames."""
     vectors = _readonly(vectors, "assembled mode vectors")
     rows, frames = {}, {}
@@ -189,21 +193,28 @@ def assembled_vector_pickups(components, offsets, vectors) -> tuple[dict, dict]:
         for port_id, mapping in component.vector_port_maps.items():
             ref = f"{component.element_id}.{port_id}"
             rows[ref] = _readonly(
-                block.T @ mapping.columns, "assembled traction map")
+                project(block, mapping.columns), "assembled traction map")
             frames[ref] = mapping.frame
     return rows, frames
 
 
-def rotate_traction_map(modal_map, rotation) -> np.ndarray:
+def _check_rotation(data, saddle):
+    if saddle and data[0] <= 0:
+        raise TractionError("expected right-handed saddle")
+    if not data[1]:
+        raise TractionError("Traction rotation must be orthonormal")
+
+
+def rotate_traction_map(modal_map, rotation, *, saddle=False) -> np.ndarray:
     """Express modal force columns in a rotated contact/group frame."""
     mapping = _readonly(modal_map, "modal traction map")
     rotation = _readonly(rotation, "traction rotation")
     if mapping.ndim != 2 or mapping.shape[1] != 3 or rotation.shape != (3, 3):
         raise TractionError("Traction rotation needs a modes-by-3 map")
-    if not np.allclose(rotation.T @ rotation, np.eye(3),
-                       rtol=0.0, atol=_FRAME_TOLERANCE):
-        raise TractionError("Traction rotation must be orthonormal")
-    return _readonly(mapping @ rotation.T, "rotated modal traction map")
+    data = run(930, [_FRAME_TOLERANCE], mapping.size + 2, rotation, mapping)
+    _check_rotation(data, saddle)
+    rotated = data[2:].reshape(mapping.shape)
+    return _readonly(rotated, "rotated modal traction map")
 
 
 def _frozen_matrix(value) -> np.ndarray:
@@ -216,7 +227,8 @@ def _frozen_matrix(value) -> np.ndarray:
 def freeze_traction_arrays(vectors, frames) -> tuple[dict, dict]:
     """Copy assembled traction data into immutable numeric arrays."""
     if set(vectors) != set(frames):
-        raise TractionError("Traction maps and frames must name the same ports")
+        raise TractionError(
+            "Traction maps and frames must name the same ports")
     matrices = {ref: _frozen_matrix(value) for ref, value in vectors.items()}
     directions = {ref: _readonly(value, "assembled traction frame")
                   for ref, value in frames.items()}
@@ -224,7 +236,7 @@ def freeze_traction_arrays(vectors, frames) -> tuple[dict, dict]:
 
 
 def assembly_traction_map(compiled, ref: str) -> np.ndarray:
-    """Read one assembled modes-by-3 traction matrix by full port reference."""
+    """Read one assembled modes-by-3 traction matrix by port reference."""
     mapping = compiled.port_vectors.get(ref)
     if mapping is None:
         raise TractionError(

@@ -309,7 +309,9 @@ Peak working set was 5.27 GiB, PyTorch allocations peaked at 70.9 MiB and sample
 
 ## A05 timing
 
-Run `python -m tests.envs.benchmark_a05 OUTPUT solve` with the [seed 42 interval fixture](../../../../tests/envs/a05_interval.py) installed. Use separate processes with `off`, `on` and `camera` in place of `solve` for the scripted prefix. Compare the first observation and subsequent control steps separately. Keep deep verification outside the online budget.
+For response solver qualification use the [paired accuracy and timing procedure](render/string_trials.md#paired-results). Compare the recorded library hashes with the build under test before applying those results.
+
+Run `python -m tests.envs.benchmark_a05 OUTPUT solve` with the [seed 42 motion fixture](../../../../tests/envs/fixtures/seed42.npz). Use separate processes with `off`, `on` and `camera` in place of `solve` for the scripted prefix. Compare the first observation and subsequent control steps separately. Keep deep verification outside the online budget.
 
 ```mermaid
 flowchart LR

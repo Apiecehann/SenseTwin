@@ -9,6 +9,7 @@ import numpy as np
 from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 from sensetwin.sensors.audio.online_pbr import SR
 
+from . import aud05_capture
 from .strict_microphone import Stream, microphone
 from .strict_recording import (
     OUTPUTS, Recording, WIDTH, close, require, selection,
@@ -18,7 +19,7 @@ from .strict_recording import (
 def configure(
     task, factory, *, verify=False, persist=True, outputs=OUTPUTS,
     microphone_model="empirical_reference", microphone_overrides=None,
-    microphone_seed=0, microphone_polar=None,
+    microphone_seed=0, microphone_polar=None, record_drive=False,
 ):
     """Return an independent task with a per-attempt calibration factory."""
     require(callable(factory), "provide a settled calibration factory")
@@ -31,6 +32,8 @@ def configure(
     )
     configured.strict_polar = microphone_polar
     configured.strict_outputs = selection(outputs)
+    if record_drive:
+        return aud05_capture.configure(configured, factory=factory)
     return configured
 
 
@@ -99,12 +102,21 @@ def _binding(env, ctx, task):
 
 
 def start(env, ctx, task, *, dataset=False):
+    if getattr(task, "drive_only", False):
+        aud05_capture.Capture(ctx, None, None)
+        return True
+    return _start_receiver(env, ctx, task, dataset)
+
+
+def _start_receiver(env, ctx, task, dataset):
     factory = getattr(task, "strict_calibration", None)
     if factory is None:
         return False
     bind, owner = _binding(env, ctx, task)
     sensor = _sensor(env)
     model = factory(ctx)
+    if getattr(task, 'record_drive', False):
+        aud05_capture.Capture(ctx, factory, model)
     mic = task.strict_microphone.bind(model, sensor.cfg, task.strict_polar)
     receiver = Receiver(env, sensor, mic)
     receiver.select(task, dataset)
@@ -127,18 +139,19 @@ def finish_attempt(ctx, frames, success, metrics):
     if not success:
         return None
     recording = finish(ctx, frames)
-    if recording is not None and ctx.strict_receiver.verify:
+    if getattr(getattr(ctx, "strict_receiver", None), "verify", False):
         metrics["strict_audio_verified"] = True
     return recording
 
 
 def finish(ctx, frames):
     receiver = getattr(ctx, "strict_receiver", None)
-    if receiver is not None:
-        return receiver.finish(frames)
+    result = receiver.finish(frames) if receiver is not None else None
+    return aud05_capture.finish(ctx, frames, result)
 
 
 def save(recording, path, task=None):
+    aud05_capture.save(recording, path)
     if not isinstance(recording, Recording):
         return
     if getattr(task, "persist_strict_audio", True):
@@ -278,3 +291,9 @@ class Receiver:
             recording.verify()
             self.recording = recording
         return recording
+
+
+def start_collection(env, ctx, task, dataset):
+    if not getattr(task, "drive_only", False):
+        env.enable_contact_audio()
+    start(env, ctx, task, dataset=dataset)

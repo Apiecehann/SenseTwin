@@ -7,6 +7,7 @@ import numpy as np
 from ..faces import aperture, sphere
 from ..modal.sphere import displacement, surface
 from .drive_calibration import aperture_rows
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 from .inertia import mass_inertia
 from .model import ComponentModel, VectorPortMap
 from .spec import AssemblySpecError
@@ -49,7 +50,7 @@ def _maps(spec, masses):
     for port in spec.ports:
         frame = channel_frame(port.normal, port.direction)
         unit = surface(port.position, spec.dims_m[0])
-        columns = displacement(unit) @ frame / np.sqrt(masses[:, None])
+        columns = en.vector_map(frame, displacement(unit), masses)
         vectors[port.id] = VectorPortMap(columns, frame)
     scalar = {key: item.columns[:, :1] for key, item in vectors.items()}
     return scalar, vectors
@@ -62,13 +63,9 @@ def build_sphere(spec, mat, mass):
     _require(not mat.is_liquid and mat.category != "wood", "isotropic solid")
     _require(mat.transverse_modulus_ratio is None, "isotropic stock")
     radius = spec.dims_m[0]
-    shear = mat.youngs_pa / (2 * (1 + mat.poisson))
-    # Integral of x_i^2 over a ball divided by volume is R^2 / 5.
-    scale = 5 / (mat.density_kg_m3 * radius**2)
-    moduli = np.array([0.] * 6 + [2 * shear] * 5 + [3 * mat.bulk_modulus_pa])
-    omega2 = scale * moduli
-    frequencies = np.sqrt(omega2) / (2 * math.pi)
-    masses = mass * np.array([1.] * 3 + [.4] * 3 + [.2] * 6)
+    params = [mat.youngs_pa, mat.poisson, mat.density_kg_m3,
+              radius, mat.bulk_modulus_pa, mass]
+    omega2, frequencies, masses = en.run(826, params, 36, []).reshape(3, 12)
     scalar, vectors = _maps(spec, masses)
     faces = tuple(sphere(radius, (1, i)) for i in range(12))
     rows = aperture_rows(faces, frequencies, masses)
@@ -90,12 +87,11 @@ def sphere_sampler(element, port, rows, rotation, inertia):
     radius = element.dims_m[0]
     anchor = surface(port.position, radius)
     masses = np.array([item.value for item in inertia[6:]])
-    projected = rows[6:].T / np.sqrt(masses)
 
     def sample(offset):
-        point = np.asarray(port.position) + rotation.T @ offset
+        point = en.local_point(port.position, rotation, offset)
         unit = surface(point, radius)
         delta = displacement(unit - anchor)[6:]
-        return projected @ delta @ rotation.T
+        return en.elastic(rows[6:], rotation, masses, delta)
 
     return sample

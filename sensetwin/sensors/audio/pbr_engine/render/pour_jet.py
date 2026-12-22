@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import exp, expm1, isfinite, pi, sqrt
 
 import numpy as np
-from scipy.signal import iirpeak, lfilter
+from ..core.filters import iirpeak, lfilter
 
 from ..core.constants import AIR_IMPEDANCE, C_AIR, SR
 from .particle_sources import require

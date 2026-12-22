@@ -1,5 +1,6 @@
 // Typed descriptor execution; all outputs point at transactional temporaries.
 #include "job_execute.h"
+#include "job_numeric.hpp"
 
 #include "continuous_bank.h"
 #include "forced_bank.h"
@@ -147,7 +148,7 @@ constexpr Executor kExecutors[] = {
     execute_fluid, execute_lugre, execute_sparse_summary, execute_moving,
     execute_shared, execute_string, execute_port, execute_interval,
     execute_reconstruction, execute_linear, execute_nonlinear,
-    execute_string,
+    execute_string, execute_numeric,
 };
 
 }  // namespace

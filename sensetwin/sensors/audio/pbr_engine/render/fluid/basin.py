@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 from typing import Any
-from scipy.signal import butter, sosfilt
+from ...core.filters import butter, sosfilt
 
 from ...core.constants import SR
 from ...core.observation import CausalSceneObservation

@@ -1,12 +1,14 @@
 """Rigid-wall pressure modes with reciprocal boundary work ports."""
 
 from dataclasses import dataclass
-from itertools import combinations, product
+from itertools import combinations
+from math import floor, prod
 from typing import Literal
 
 import numpy as np
 
 from ..core.constants import C_AIR, RHO_AIR
+from ..core.numeric import numeric
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,8 @@ class CavityModes:
             raise ValueError("incomplete cavity trace")
         if not np.isfinite(self.mean).all():
             raise ValueError("nonfinite trace")
-        self.pressure = self.mean * (C_AIR * np.sqrt(RHO_AIR))
+        pressure = numeric(933, [C_AIR, RHO_AIR], self.mean, self.mean.size)
+        self.pressure = pressure.reshape(self.mean.shape)
 
 
 class CavityState:
@@ -110,15 +113,6 @@ def _disjoint(first, second):
         raise ValueError("overlapping patches")
 
 
-def _trace(kind, bounds, wave, scale):
-    lo, hi, axis = bounds
-    size = hi - lo
-    center = (hi + lo) / 2
-    spread = np.sinc(wave * size / (2 * np.pi))
-    mean = scale * np.prod(np.cos(wave * center) * spread, axis=1)
-    return Port(kind, np.prod(np.delete(size, axis)), mean)
-
-
 def _dimensions(lengths_m, cutoff_hz):
     lengths = np.asarray(lengths_m, dtype=float)
     if lengths.shape != (3,) or not np.all((0 < lengths) & (lengths < np.inf)):
@@ -138,17 +132,16 @@ def box_modes(lengths_m, cutoff_hz, patches):
 
 
 def _cosines(lengths, cutoff, patches, bounds):
-    counts = np.floor(2 * lengths * cutoff / C_AIR).astype(int) + 1
-    triples = np.array(list(product(*map(range, counts))))
-    cycles = triples / (2 * lengths)
-    hz = C_AIR * np.linalg.norm(cycles, axis=1)
-    order = np.argsort(hz, kind="stable")
-    keep = order[hz[order] <= cutoff]
-    wave = 2 * np.pi * cycles[keep]
-    factors = 2.0 ** np.count_nonzero(wave, axis=1)
-    scale = np.sqrt(factors / lengths.prod())
+    counts = [floor(2 * size * cutoff / C_AIR) + 1 for size in lengths]
+    capacity = prod(counts) + 1
+    blocks = [lengths, *(b[:2] for b in bounds)]
+    size = (len(bounds) + 1) * capacity
+    packed = np.concatenate(blocks, axis=None)
+    rows = numeric(932, [*counts, C_AIR, cutoff], packed, size)
+    spectrum, *traces = rows.reshape(-1, capacity)
+    modes = slice(1, 1 + int(spectrum[0]))
     ports = [
-        _trace(p.kind, b, wave, scale)
-        for p, b in zip(patches, bounds, strict=True)
+        Port(p.kind, row[0], row[modes].copy())
+        for p, row in zip(patches, traces, strict=True)
     ]
-    return CavityModes(2 * np.pi * hz[keep], ports)
+    return CavityModes(spectrum[modes], ports)

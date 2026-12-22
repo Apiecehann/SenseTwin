@@ -5,7 +5,8 @@ from collections import defaultdict
 import math
 
 import numpy as np
-from scipy.optimize import nnls
+
+from ...core.numeric import numeric
 
 
 def pulse_masses(state):
@@ -63,9 +64,8 @@ def _compression(inverse, speed):
     """Minimize 1/2 J' A J - v' J subject to nonnegative impulses."""
     if np.any(speed <= 0):
         raise ValueError("Impact requires a positive approach speed")
-    lower = np.linalg.cholesky(inverse)
-    # A = L L'. Completing the square gives ||L' J - L^-1 v||^2.
-    return nnls(lower.T, np.linalg.solve(lower, speed))[0]
+    data = np.concatenate((inverse.ravel(), speed))
+    return numeric(741, [], data, len(speed))
 
 
 def _single_mass(state, index):

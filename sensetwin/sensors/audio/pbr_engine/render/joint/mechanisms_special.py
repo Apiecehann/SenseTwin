@@ -2,6 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
+from ...core.filters import fftconvolve
 from ...core.constants import AIR_IMPEDANCE, C_AIR, RHO_AIR, SR
 from ..kernels.modes import band_filter, project_source
 from ...evidence.materials import material_name
@@ -133,7 +134,7 @@ def _render_seated_parts(self, state):
         count = max(2, math.ceil(SR*(event.tau_c_s or 0.)))
         front = np.sin(math.pi*(np.arange(count)+.5)/count)
         transit = max(1, math.ceil(2*SR*math.sqrt(area/math.pi)/C_AIR))
-        front = np.convolve(front, np.ones(transit))
+        front = fftconvolve(front, np.ones(transit))
         front *= SR/front.sum()
         delta_v = math.sqrt(2*event.energy_j/state.mass)
         front *= RHO_AIR*area*delta_v/(2*math.pi)

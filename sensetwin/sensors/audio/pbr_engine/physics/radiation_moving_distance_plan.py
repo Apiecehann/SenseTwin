@@ -1,8 +1,6 @@
 """Reusable native moving-distance plans with explicit CPU reference access."""
 from __future__ import annotations
 
-import numpy as np
-
 from .radiation_budget import Budget
 
 
@@ -45,6 +43,9 @@ class PreparedMovingDistance:
         results = self.batch.moving_distances(
             requests, sample_rate=self.sample_rate,
             minimum_distance=self.minimum_distance)
+        return self._checked_results(results)
+
+    def _checked_results(self, results):
         results = list(results)
         if any(distance is None for distance in results):
             raise self._failure("native executor rejected the geometry")
@@ -64,11 +65,10 @@ class PreparedMovingDistance:
         points = _positions(points, "points")
         host = self.plan_bytes + _block_budget(points, self.times)
         _checked_budget(Budget(host=host), "native")
-        distance = _current_distance(points, self.current_receiver)
-        if distance is None:
+        current = _current_distance(
+            points, self.current_receiver, self.minimum_distance)
+        if current is None:
             return None
-        current = np.maximum(
-            distance, self.minimum_distance, out=distance)
         return (self.track, points, self.receiver, self.times, current,
                 self.ratios, self.travel)
 

@@ -32,6 +32,7 @@ from .element_plate import (
     _ring_points,
 )
 from .inertia import mass_inertia
+from .numeric import run
 from .model import ComponentModel, VectorPortMap
 from .spec import AssemblySpecError, ElementSpec, PortSpec
 
@@ -75,23 +76,18 @@ def _matrices(component: ComponentModel, modes, rows, coupling,
               require_stiffness: bool = True):
     """The component's matrices with the boundary block appended."""
     total = component.M.shape[0]
-    offset = total - len(rows)
-    scale = np.sqrt(np.diag(modes.mass))
+    scale = np.diag(modes.mass)
     if np.any(~np.isfinite(scale)) or np.any(scale <= 0.0):
         raise ValueError("A boundary constraint coordinate has no mass")
     if require_stiffness and np.any(np.diag(modes.stiffness) <= 0.0):
         raise ValueError("A boundary constraint coordinate has no stiffness")
     count = scale.size
-    pair = np.outer(scale, scale)
-    M = np.zeros((total + count, total + count))
-    M[:total, :total] = component.M
-    M[offset:total, total:] = coupling / scale
-    M[total:, offset:total] = (coupling / scale).T
-    M[total:, total:] = modes.mass / pair
-    K = np.zeros_like(M)
-    K[:total, :total] = component.K
-    K[total:, total:] = modes.stiffness / pair
-    return M, K, scale
+    size = total + count
+    result = run(835, [total, count, len(rows)], count + 2*size*size,
+                 component.M, component.K, modes.mass, modes.stiffness,
+                 coupling)
+    mass, stiffness = result[count:].reshape(2, size, size)
+    return mass, stiffness, result[:count]
 
 
 def _maps(component: ComponentModel, spec: ElementSpec, geom,

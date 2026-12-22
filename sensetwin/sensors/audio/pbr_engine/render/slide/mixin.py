@@ -2,11 +2,11 @@
 from __future__ import annotations
 import math
 import numpy as np
-from scipy.signal import butter
+from ...core.filters import butter
 from ...core.constants import AIR_IMPEDANCE, C_AIR, SR
 from ..constants import _CAPTIVE_RELAXATION_S
 from ..kernels.patches import asperity_excitation
-from scipy.signal import lfilter, sosfilt
+from ...core.filters import lfilter, sosfilt
 from ..kernels.modes import (
     current_listener, listener_anchor, project_source,
     signed_pressure, traction_modes,

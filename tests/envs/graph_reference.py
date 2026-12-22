@@ -1,9 +1,8 @@
 """Compare independently initialized FP64 A05 grids at a common receiver.
 
-Run python -m tests.envs.graph_reference_grid ROOT N for each subdivision
-N in 1, 2, 4, 8, 16 on Windows with a fresh absolute temporary ROOT.
-Then run python -m tests.envs.graph_reference ROOT. The finest grid is
-a time refinement of the same spatial and constitutive model.
+Generate the five grids with the historical 2814d28a checkout and its ABI.
+Run python -m tests.envs.graph_reference ROOT on those independent outputs.
+The finest grid refines time for the same spatial and constitutive model.
 """
 
 import json

@@ -7,14 +7,13 @@ from .knobs import (
     _CATEGORY_ETA_EXP,
     _CATEGORY_POISSON,
     _CATEGORY_STRIP,
-    _DEFAULT_MU_RATIO,
     _KNOB_LOG_RANGES,
     _KNOB_NAMES,
-    _MU_MIN,
-    _MU_SPAN,
-    _MU_STATIC_MAX,
     _infer_category,
     _inv_knob,
+    _friction,
+    _tension,
+    _youngs,
     _validate_unit,
 )
 
@@ -69,10 +68,7 @@ def _resolve_category(knobs, category, ref):
 def _friction_pair(priors, clean):
     if "friction" not in clean:
         return priors.mu_dynamic, priors.mu_static
-    mu_d = _MU_MIN + _MU_SPAN * clean["friction"]
-    ratio = priors.mu_static / max(priors.mu_dynamic, _MU_MIN)
-    mu_s = min(_MU_STATIC_MAX, max(mu_d, mu_d * ratio))
-    return mu_d, mu_s
+    return _friction(clean["friction"], priors)
 
 
 def _base_values(knobs, ref):
@@ -106,16 +102,11 @@ def _base_values(knobs, ref):
         *_KNOB_LOG_RANGES["fracture_toughness"],
         zero_means_absent=True,
     )
-    mu_d = _MU_MIN + _MU_SPAN * knobs.friction
-    if ref is not None:
-        mu_ratio = ref.mu_static / max(ref.mu_dynamic, _MU_MIN)
-    else:
-        mu_ratio = _DEFAULT_MU_RATIO
-    mu_s = min(_MU_STATIC_MAX, max(mu_d, mu_d * mu_ratio))
+    mu_d, mu_s = _friction(knobs.friction, ref)
     return _KnobValues(
         wave_speed=c_wave,
         rho=rho,
-        youngs=rho * (c_wave ** 2),
+        youngs=_youngs(rho, c_wave),
         contact_modulus=e_loc,
         eta=eta,
         roughness=rough,
@@ -132,7 +123,7 @@ def _liquid_phase(ref, knobs):
     if ref is not None and ref.surface_tension_n_m > 0.0:
         tension = ref.surface_tension_n_m
     else:
-        tension = max(0.020, 0.072 - 0.045 * knobs.fluid_viscosity)
+        tension = _tension(knobs.fluid_viscosity)
     return _PhaseFields(
         category="liquid",
         poisson=0.5,
@@ -185,7 +176,7 @@ def _override_values(priors, clean):
     rho = _override(clean, "density", priors.density_kg_m3)
     youngs = priors.youngs_pa
     if "rigidity" in clean or "density" in clean:
-        youngs = rho * (c_wave ** 2)
+        youngs = _youngs(rho, c_wave)
     mu_d, mu_s = _friction_pair(priors, clean)
     return _KnobValues(
         wave_speed=c_wave,
@@ -232,7 +223,7 @@ def _override_phase(priors, clean, values):
     if "contact_hardness" in clean and wood:
         # Preserve the stock transverse calibration ratio so editing
         # contact_hardness scales perpendicular stiffness monotonically.
-        trans = priors.contact_modulus_perp_pa / priors.contact_modulus_pa
+        trans = priors._elastic[4]
     if "fluid_viscosity" not in clean:
         return _PhaseFields(
             category=priors.category,
@@ -246,7 +237,7 @@ def _override_phase(priors, clean, values):
     if values.viscosity > 0.0:
         tension = priors.surface_tension_n_m
         if tension <= 0.0:
-            tension = max(0.020, 0.072 - 0.045 * clean["fluid_viscosity"])
+            tension = _tension(clean["fluid_viscosity"])
         return _PhaseFields(
             category="liquid",
             poisson=0.5,

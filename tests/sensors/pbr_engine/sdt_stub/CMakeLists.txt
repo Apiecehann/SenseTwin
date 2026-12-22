@@ -46,6 +46,7 @@ set(PBR_KERNEL_SOURCES
   string_solver.cpp
   job_dispatch.cpp
   job_execute.cpp
+  job_numeric.cpp
   job_alias.cpp
   job_layout.cpp
   job_layout_descriptors.cpp

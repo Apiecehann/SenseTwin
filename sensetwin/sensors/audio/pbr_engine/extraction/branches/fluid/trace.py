@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from scipy.signal import lfilter
+from ....core.filters import lfilter
 
 from ....core.calibration import fluid_viscosity_from_metadata
 from ....evidence.vessels import funnel_head

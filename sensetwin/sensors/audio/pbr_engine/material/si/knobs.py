@@ -43,19 +43,25 @@ _DEFAULT_MU_RATIO = 0.42 / 0.32
 _HOLLOWNESS_DECADE_SPAN = 2.7
 
 def _knob(value: float, origin: float, span: float) -> float:
-    return min(1.0, max(0.0, (log10(value) - origin) / span)) if isfinite(value) and value > 0.0 else 0.0
+    if not isfinite(value) or value <= 0.0:
+        return 0.0
+    from ...core.numeric import numeric
+    return float(numeric(610, [origin, span, 0.], [value], 1)[0])
 
 def _knob_optional(value: float, origin: float, span: float) -> float:
     """Zero-preserving optional-trait knob: 0.0 iff absent, strictly > 0.0 for any positive SI value."""
     if not isfinite(value) or value <= 0.0:
         return 0.0
-    return min(1.0, max(_OPTIONAL_POS_FLOOR, (log10(value) - origin) / span))
+    params = [origin, span, _OPTIONAL_POS_FLOOR]
+    from ...core.numeric import numeric
+    return float(numeric(610, params, [value], 1)[0])
 
 def _inv_knob(knob: float, origin: float, span: float, *, zero_means_absent: bool = False) -> float:
     k = _validate_unit("knob", knob)
     if zero_means_absent and k == 0.0:
         return 0.0
-    return 10.0 ** (origin + span * k)
+    from ...core.numeric import numeric
+    return float(numeric(611, [origin, span], [k], 1)[0])
 
 def _validate_unit(name: str, value: float) -> float:
     v = float(value)
@@ -113,3 +119,20 @@ _CATEGORY_STRIP = {
     "metal": "sanded_acrylic",
     "polymer": "sanded_acrylic",
 }
+
+
+def _friction(value, ref):
+    params = [_MU_MIN, _MU_SPAN, _MU_STATIC_MAX]
+    pair = (ref.mu_static, ref.mu_dynamic) if ref else (_DEFAULT_MU_RATIO, 1.)
+    from ...core.numeric import numeric
+    return tuple(map(float, numeric(612, params, [value, *pair], 2)))
+
+
+def _youngs(rho, speed):
+    from ...core.numeric import numeric
+    return float(numeric(613, [0], [rho, speed], 1)[0])
+
+
+def _tension(value):
+    from ...core.numeric import numeric
+    return float(numeric(614, [0], [value], 1)[0])

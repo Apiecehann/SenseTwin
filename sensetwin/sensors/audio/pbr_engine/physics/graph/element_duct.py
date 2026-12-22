@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import PI, RHO_AIR
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import RHO_AIR
 from ..radiation import SurfaceAperture, tube_mouths
 from .inertia import volume_inertia
 from .model import ComponentModel
@@ -50,9 +52,8 @@ def _aperture(spec: ElementSpec, length: float, width: float,
 def build_duct(spec: ElementSpec) -> ComponentModel:
     """Compile an open air plug into one volume-displacement coordinate."""
     length, width, height = spec.dims_m
-    area = width * height
-    end = _END_CORRECTION * math.sqrt(area / PI)
-    inertance = RHO_AIR * (length + end) / area
+    params = [length, width, height, RHO_AIR, _END_CORRECTION]
+    inertance, mass = en.run(839, params, 2, [])
     maps = {port.id: np.asarray([[1.0]]) for port in spec.ports}
     return ComponentModel(
         element_id=spec.id,
@@ -64,7 +65,7 @@ def build_duct(spec: ElementSpec) -> ComponentModel:
         radiation_resistance=np.zeros(1),
         labels=("air_plug",),
         material=None,
-        total_mass_kg=RHO_AIR * area * length,
+        total_mass_kg=mass,
         aperture=_aperture(spec, length, width, height),
         modal_inertia=(volume_inertia(inertance),),
     )

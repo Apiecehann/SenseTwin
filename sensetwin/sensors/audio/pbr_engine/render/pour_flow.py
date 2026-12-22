@@ -5,7 +5,7 @@ from dataclasses import replace
 from math import expm1, pi, sqrt
 
 import numpy as np
-from scipy.signal import lfilter
+from ..core.filters import lfilter
 
 from ..core.constants import C_AIR, SR
 from .particle_sources import require

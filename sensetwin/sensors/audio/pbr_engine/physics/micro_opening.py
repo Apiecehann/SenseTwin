@@ -1,11 +1,10 @@
 """Isolated CPU trial of one measured patch between two vibrating ports."""
 
 from dataclasses import dataclass
-from math import fsum, isclose, isfinite, ulp
+from math import fsum, isfinite
 from typing import NamedTuple
 
-from scipy.optimize import brentq
-
+from ..core.numeric import numeric
 from .prefix_balance import Infeasible
 
 
@@ -104,93 +103,25 @@ class Sample(NamedTuple):
     work_j: float
 
 
-def _slope(a, b):
-    """Divided difference of half the squared positive part."""
-    low, high = sorted((a, b))
-    if high <= 0:
-        return 0.
-    if low >= 0:
-        return .5 * (low + high)
-    return .5 * high * (high / (high - low))
+def _port(port):
+    return port.mass_kg, port.stiffness_n_m, port.damping_ns_m
 
 
-def _force(a, free, compliance, k):
-    # Endpoint depth = free - compliance * force. The elastic slope
-    # increases with depth, so the implicit force has exactly one root.
-    upper = k * _slope(a, free)
-    if upper == 0:
-        return 0.
-    closed = upper / (1 + .5 * k * compliance)
-    if min(a, free - compliance * closed) >= 0:
-        return closed
-
-    def residual(force):
-        return force - k * _slope(a, free - compliance * force)
-
-    return brentq(residual, 0., upper, xtol=ulp(0.))
+def _sample(row):
+    qa, va, qb, vb, gap, force, loss, work = map(float, row)
+    state = State(Motion(qa, va), Motion(qb, vb), gap)
+    return Sample(state, force, loss, work)
 
 
-def _advance(motion, speed, dt):
-    q, v = motion
-    return Motion(q + dt * speed, 2 * speed - v)
-
-
-def _step(patch, state, end_gap, dt):
-    va, ma = patch.a.response(state.a, dt)
-    vb, mb = patch.b.response(state.b, dt)
-    closing = state.gap_m - end_gap
-    depth = state.depth()
-    free = fsum((depth, closing, -dt * va, -dt * vb))
-    force = _force(depth, free, dt * (ma + mb), patch.stiffness())
-    va += ma * force
-    vb += mb * force
-    end = State(_advance(state.a, va, dt), _advance(state.b, vb, dt),
-                end_gap)
-    loss = patch.a.damping_ns_m * va ** 2 + patch.b.damping_ns_m * vb ** 2
-    sample = Sample(end, force, dt * loss, force * closing)
-    _finite(*end.a, *end.b, end_gap, *sample[1:])
-    return sample
-
-
-def _trial(patch, initial, step, terminal):
-    state = initial
-    result = []
-    distance = terminal - initial.gap_m
-    for i in range(1, step.samples + 1):
-        gap = initial.gap_m + distance * (i / step.samples)
-        gap = terminal if i == step.samples else gap
-        sample = _step(patch, state, gap, step.dt_s)
-        result.append(sample)
-        state = sample.state
-    return tuple(result)
-
-
-def fit_impulse(step, trial, forces):
-    """Every terminal gap trial restarts from the same opening state."""
-    def impulse(result):
-        return step.dt_s * fsum(forces(result))
-
-    def residual(terminal):
-        return impulse(trial(terminal)) - step.impulse_ns
-
-    gap, error = step.end_gap_m, step.gap_error_m
-    nominal = trial(gap)
-    if isclose(impulse(nominal), step.impulse_ns, rel_tol=1e-11):
-        return nominal
-    terminal = _bracket(residual, gap, error)
-    result = trial(terminal)
-    if not isclose(impulse(result), step.impulse_ns, rel_tol=1e-11):
-        raise Infeasible("Unresolved impulse")
-    return result
-
-
-def _bracket(residual, gap, error):
-    if error == 0:
-        raise Infeasible("Measured gap conflicts with impulse")
+def _trial(patch, initial, step, terminal, *, target=-1.):
+    params = (*_port(patch.a), *_port(patch.b), patch.stiffness(),
+              step.dt_s, terminal, target, step.gap_error_m)
+    state = (*initial.a, *initial.b, initial.gap_m)
     try:
-        return brentq(residual, gap - error, gap + error, xtol=ulp(0.))
+        raw = numeric(751, params, state, 8 * step.samples)
     except (ValueError, RuntimeError) as exc:
         raise Infeasible("No resolved impulse bracket") from exc
+    return tuple(map(_sample, raw.reshape(-1, 8)))
 
 
 def refine(patch: Patch, initial: State,
@@ -198,10 +129,8 @@ def refine(patch: Patch, initial: State,
     """Return a replacement force history only after the full trial passes."""
     _finite(*initial.a, *initial.b, initial.gap_m)
 
-    def trial(gap):
-        return _trial(patch, initial, step, gap)
-
-    history = fit_impulse(step, trial, lambda h: (s.force_n for s in h))
+    history = _trial(patch, initial, step, step.end_gap_m,
+                     target=step.impulse_ns)
     peak = max(s.state.depth() for s in history)
     pressure = max(peak, initial.depth(), 0.) * patch.foundation_pa_m
     if pressure > patch.max_pressure_pa:

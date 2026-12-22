@@ -7,7 +7,7 @@ from ...evidence.vessels import bearing_radius
 from ..kernels.soft import compliant_rubbing
 from ..kernels.modes import project_source
 from ..kernels.patches import joint_panel_pressure, patch_excitation
-from scipy.signal import lfilter
+from ...core.filters import lfilter
 from ...evidence.materials import material_name
 from dataclasses import replace
 from ...material.si.catalog import resolve_si_material

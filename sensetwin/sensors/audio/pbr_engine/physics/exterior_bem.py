@@ -1,7 +1,7 @@
 """Constant triangular elements for exterior Helmholtz radiation."""
 import numpy as np
-from scipy.spatial.distance import cdist
-from scipy.linalg import get_lapack_funcs, lu_factor, lu_solve
+
+from ..core.numeric import numeric
 
 from ..core.constants import C_AIR, RHO_AIR
 from .exterior import Exterior, frequencies, require
@@ -48,12 +48,12 @@ def _operators(mesh, ik):
 
 
 def _solve(matrix, rhs):
-    lu, piv = lu_factor(matrix)
-    condition = get_lapack_funcs("gecon", (lu,))
-    reciprocal, info = condition(lu, np.linalg.norm(matrix, 1))
-    require(info == 0 and reciprocal > 1e-4,
-            "ill-conditioned Helmholtz equation")
-    return lu_solve((lu, piv), rhs)
+    data = np.concatenate([part.ravel() for part in
+                           (matrix.real, matrix.imag, rhs.real, rhs.imag)])
+    raw = numeric(742, rhs.shape, data, 1 + 2 * rhs.size)
+    require(raw[0] > 1e-4, "ill-conditioned Helmholtz equation")
+    real, imag = raw[1:].reshape(2, *rhs.shape)
+    return real + 1j * imag
 
 
 def _resistance(mesh, k):
@@ -64,12 +64,13 @@ def _resistance(mesh, k):
     weights = np.repeat(mesh.area[:, None] * mesh.basis / 3, 3, axis=0)
 
     def gram(mirror):
-        distance = cdist(points, points * mirror)
-        return weights.T @ np.sinc(k * distance / np.pi) @ weights
+        n, m = weights.shape
+        data = np.concatenate((points.ravel(), weights.ravel()))
+        return numeric(743, [n, m, k, mirror], data, m*m).reshape(m, m)
 
     result = gram(1)
     if mesh.wall:
-        result += gram([-1, 1, 1])
+        result += gram(-1)
     return RHO_AIR * C_AIR * k**2 / (2 * np.pi) * result
 
 

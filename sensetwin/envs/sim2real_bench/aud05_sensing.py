@@ -24,6 +24,9 @@ LINE_DENSITY = 1780 * math.pi * 0.00043**2
 TENSION_PER_RAD = 4.6e9 * math.pi * 0.00043**2 / 0.402 * 0.0036 / 14.0
 
 
+BLADE = (0, 0.017, 0.003)
+
+
 def blade(c):
     root = obj_pos(c, "plectrum")
     quat = obj_quat_xyzw(c, "plectrum")
@@ -31,7 +34,7 @@ def blade(c):
 
 
 def blade_at(root, quat):
-    tip = root + quat_rotate_vec(quat, (0, 0.017, 0.003)) - ORIGIN
+    tip = root + quat_rotate_vec(quat, BLADE) - ORIGIN
     tip[:2] *= -1  # instrument coordinates after the half-turn on the table
 
     return tip
@@ -220,10 +223,15 @@ def check(c):
     }
 
 
-def node_frame(fraction):
-    """Locate the contact node on the asset's straight speaking segment."""
+def speaking_segment():
     nut = np.array([STRING_X, 0.161, STRING_Z])
     saddle = np.array([1.16 * STRING_X, -0.176, STRING_Z])
+    return nut, saddle
+
+
+def node_frame(fraction):
+    """Locate the contact node on the asset's straight speaking segment."""
+    nut, saddle = speaking_segment()
     direction = saddle - nut
     axis = direction / np.linalg.norm(direction)
     up = np.array([0.0, 0.0, 1.0])

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import math
 import numpy as np
-from scipy.signal import butter, lfilter, sos2zpk, sosfilt
+from ...core.filters import butter, lfilter, sosfilt
+from ...core.filters import filter_duration as _filter_duration
 
 from ..listener import (
     current_listener,
@@ -123,15 +124,6 @@ def _read_modal(bank, channels, n):
     if gain.ndim == 1:
         return np.sum(channels * gain[:, None], axis=0)
     return np.sum(channels * gain, axis=0)
-
-
-def _filter_duration(sos, sr, lo):
-    # Integrate until the slowest pole's energy falls below 1e-10.
-    _, poles, _ = sos2zpk(sos)
-    radius = np.clip(np.max(abs(poles)), 1.e-12, 1 - 1.e-12)
-    length = math.ceil(math.log(1.e-10) / (2 * math.log(radius)))
-    chunk = max(256, min(4096, math.ceil(12 * sr / lo)))
-    return min(max(chunk, length), int(60 * sr)), chunk
 
 
 def _filter_variance(sos, sr, lo):

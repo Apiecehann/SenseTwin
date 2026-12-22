@@ -125,7 +125,8 @@ def test_rejects_nonfinite_derived_modal_values(rt60, mass):
 
 
 def test_rejects_nonfinite_generated_coefficients(monkeypatch):
-    monkeypatch.setattr(
-        forced, "_zoh", lambda *args: (np.inf, 0.0, 0.0, 0.0))
+    packed = np.zeros(8)
+    packed[0] = np.inf
+    monkeypatch.setattr(forced, "_packed_coefficients", lambda *args: packed)
     with pytest.raises(ValueError, match="coefficients must be finite"):
         forced.forced_coefficients(np.array([_mode(100.0, 0.5)]), 48000.0)

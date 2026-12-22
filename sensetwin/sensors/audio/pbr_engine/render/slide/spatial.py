@@ -5,7 +5,7 @@ import math
 import zlib
 
 import numpy as np
-from scipy.signal import butter, lfilter, sosfilt
+from ...core.filters import butter, lfilter, sosfilt
 
 from ...core.constants import C_AIR, SR
 from ...evidence.selectors import contact_pair_names

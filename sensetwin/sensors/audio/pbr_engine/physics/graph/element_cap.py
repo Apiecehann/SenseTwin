@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..faces import aperture, cap
@@ -20,7 +22,6 @@ from .spec import ElementSpec
 _SUPPORT = {"free": "free", "clamped": "edge_clamped",
             "table_resting": "table_resting"}
 _ORDERS = np.arange(2, 7)
-_MIN_ETA = 1.0e-5
 
 
 def _cap_radius(radius: float, height: float) -> float:
@@ -71,18 +72,14 @@ def _families(mat, geom: BodyGeometrySpec,
 
 
 def _damping(mat, frequencies: np.ndarray) -> np.ndarray:
-    eta = (mat.loss_factor_eta
-           * (np.maximum(frequencies, 1.0) / 250.0) ** mat.eta_freq_exp)
-    return np.maximum(eta, _MIN_ETA)
+    return en.damping(mat, frequencies)
 
 
 def _radiation(frequencies: np.ndarray, masses: np.ndarray,
                normal: float, area: float) -> np.ndarray:
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
-    resistance = AIR_IMPEDANCE * area * sigma / masses
-    resistance[:-1] *= normal
-    return resistance
+    weights = np.full(len(masses), normal)
+    weights[-1] = 1.
+    return en.radiation(frequencies, area, masses, weights)
 
 
 def _point_map(port, spec: ElementSpec,
@@ -95,16 +92,13 @@ def _point_map(port, spec: ElementSpec,
                 for order in _ORDERS]
     columns.append(1.0)
     values = np.asarray(columns, dtype=float)[:, None]
-    return values / np.sqrt(masses)[:, None]
+    return en.scaled(values, en.coupling(1., masses))
 
 
 def _ring_points(port, spec: ElementSpec) -> np.ndarray:
     radius, height, _ = spec.dims_m
-    angles = 2.0*PI*np.arange(port.samples)/port.samples
-    ring_radius = port.radius_m or radius
-    z = np.full(port.samples, port.position[2])
-    return np.column_stack((
-        ring_radius*np.cos(angles), ring_radius*np.sin(angles), z))
+    return en.ring((0., 0., port.position[2]), port.radius_m or radius,
+                   port.samples)
 
 
 def _ring_map(port, spec: ElementSpec,
@@ -165,7 +159,7 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
         element_id=spec.id,
         kind="cap",
         M=np.eye(count),
-        K=np.diag((2.0 * PI * frequencies[order]) ** 2),
+        K=en.stiffness(frequencies[order]),
         damping_eta=damping[order],
         port_maps=port_maps,
         radiation_resistance=resistance[order],

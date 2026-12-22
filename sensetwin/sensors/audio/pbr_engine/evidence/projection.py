@@ -1,5 +1,6 @@
 """Body projection helpers for authored scene geometry."""
 from __future__ import annotations
+from .numbers import radius_from_dims
 
 from .assets import _infer_solid_mass_kg, _modal_dims_for_shape
 from .numbers import _is_finite_number
@@ -93,7 +94,7 @@ def _apply_body_shape(obs, prefix, body, dims, shape, first):
     setattr(obs, prefix + '_dims_m', modal_dims)
     if (first and obs.mechanism_kind == 'planar_guided_slide'
             and obs.slide_submode in {'spatula', 'stylus', 'ridged_scrape'}):
-        obs.primary_radius_m = min(dims) / 2.0
+        obs.primary_radius_m = radius_from_dims(dims)
     if shape_rad is not None:
         setattr(obs, prefix + '_radius_m', shape_rad)
 

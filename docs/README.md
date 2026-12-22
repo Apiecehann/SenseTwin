@@ -29,6 +29,40 @@ flowchart LR
 
 The [A05 configuration](envs/sim2real_bench/aud05.md#instrument-graph) is one use of the [assembly extension](sensors/audio/pbr_engine/physics/README.md#time-domain-assemblies). The [session contract](sensors/audio/pbr_engine/render/README.md#connected-assembly-execution) separates production execution from numerical trials.
 
+### Candidate acoustic execution
+
+The [native migration](sensors/audio/pbr_engine/README.md#native-migration-contract) takes effect after [A05 qualification](envs/sim2real_bench/aud05_validation.md#replacement-gates).
+
+```mermaid
+flowchart TB
+    B[Bench clock and scene] -->|Timed endpoints| D[Python session]
+    D -->|Optional recording| I[Drive archive]
+    I -->|Offline| D
+    D -->|Declarations and initial state| P[C++ graph compiler]
+    M[Materials and calibration] --> P
+    P -->|Model and port maps| R[C++ render session]
+    D -->|Advance| R
+    X[Extracted excitations] --> R
+    R <-->|Motion and reactions| S[C++ coupled physics]
+    R <-->|Scheduled device work| W[Warp]
+    R -->|Physical accounts| E[Independent audit]
+    R -->|Staged pressure and state| T[Call transaction]
+    E --> T
+    T -->|Commit or roll back| D
+    D -->|Online observation| B
+    D -->|Optional| O[Results]
+    click B href "envs/sim2real_bench/"
+    click D href "sensors/audio/pbr_engine/render/"
+    click P href "sensors/audio/pbr_engine/physics/"
+    click M href "sensors/audio/pbr_engine/material/"
+    click R href "sensors/audio/pbr_engine/render/"
+    click X href "sensors/audio/pbr_engine/extraction/"
+    click S href "sensors/audio/pbr_engine/physics/"
+    click W href "sensors/audio/pbr_engine/"
+    click E href "sensors/audio/pbr_engine/physics/"
+    click T href "sensors/audio/pbr_engine/render/"
+```
+
 ## Contact intervals across modules
 
 Newton retains sole control of the 6 kHz mechanical trajectory. The [strict point session](sensors/audio/README.md#approved-interval-boundary) consumes ordered substeps at observation boundaries. Its [transfer balance](sensors/audio/README.md#session-balance-and-debug-comparison) is independent of microphone count. The [acceptance gates](sensors/audio/pbr_engine/render/intervals.md#acceptance-gates) identify what must be verified for each supported path.

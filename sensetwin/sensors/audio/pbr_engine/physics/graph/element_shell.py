@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
+import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
+
+from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..faces import aperture, wall
@@ -62,7 +64,7 @@ def _port_map(port, spec: ElementSpec, masses: np.ndarray) -> np.ndarray:
         columns = [_point_shape(port, height, n, axial)
                    for axial in (False, True) for n in _ORDERS]
         values = np.asarray(columns, dtype=float)[:, None]
-        return values / np.sqrt(masses)[:, None]
+        return en.scaled(values, en.coupling(1., masses))
     if port.kind == "ring":
         return _ring_port_map(port, height, masses)
     raise ValueError(f"shell port {port.id!r} must be point or ring")
@@ -104,12 +106,8 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         np.full(ring.size, ring_mass),
         np.full(axial.size, ring_mass/2.0),
     ))
-    damping = np.maximum(mat.loss_factor_eta
-                         * (np.maximum(frequencies, 1.0) / 250.0)
-                         ** mat.eta_freq_exp, 1.0e-5)
+    damping = en.damping(mat, frequencies)
     area = 2.0 * PI * spec.dims_m[0] * spec.dims_m[1] / 4.0
-    ka = 2.0 * PI * frequencies * math.sqrt(area / PI) / C_AIR
-    sigma = ka * ka / (1.0 + ka * ka)
     radius, height, _ = spec.dims_m
     labels = tuple(["shell"] * len(ring) + ["axial_shell"] * len(axial))
     faces = tuple(
@@ -127,11 +125,11 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
         element_id=spec.id,
         kind="shell",
         M=np.eye(len(frequencies)),
-        K=np.diag((2.0 * PI * frequencies) ** 2),
+        K=en.stiffness(frequencies),
         damping_eta=with_parallel_damping(
             spec, damping, frequencies, masses),
         port_maps=port_maps,
-        radiation_resistance=AIR_IMPEDANCE * area * sigma,
+        radiation_resistance=en.radiation(frequencies, area),
         labels=labels,
         material=mat,
         total_mass_kg=geom.mass_kg,

@@ -231,9 +231,10 @@ delay = torch.tensor([[0.0, -0.5]], dtype=torch.float64, device='cuda')
 valid = delayed.fused_modal_readout_delayed(
     (value, value), value, value, torch.zeros_like(delay))
 delayed.to_host(valid)
-out = delayed.fused_modal_readout_delayed(
-    (value, value), value, value, delay)
+# CUDA may report the assertion on the next launch or at readback.
 try:
+    out = delayed.fused_modal_readout_delayed(
+        (value, value), value, value, delay)
     delayed.to_host(out)
 except RuntimeError as error:
     assert 'device-side assert' in str(error)

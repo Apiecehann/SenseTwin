@@ -1,6 +1,55 @@
 # Principled Physical Acoustic Engine
 
+## Native migration contract
+
+The baseline at 2814d28a remains the production reference until [qualification](../../../envs/sim2real_bench/aud05_validation.md#replacement-gates). Descriptions below of ABI v2, Python calculations and automatic numerical substitution describe that baseline. The candidate must satisfy the following contract before replacement.
+
+```mermaid
+flowchart LR
+    P[Python declarations and resource handles] --> Binding[Shared core binding]
+    Binding --> B[Synchronous batch ABI v3]
+    B --> C[Compile immutable model]
+    C --> I[Prepare private instance]
+    I --> W[Advance in call workspace]
+    W --> T{All results ready?}
+    T -->|Yes| S[Publish and snapshot committed state]
+    T -->|No| E[Discard and report failure]
+    S --> I
+```
+
+The candidate retains the single batch entry and fixed oneTBB scheduling. See [installation](../../../installation.md#native-acoustic-libraries) for Eigen, Windows x64 OpenBLAS and runtime distribution. Use strict FP64 and deterministic reductions. Preflight library compatibility, resource bounds, buffer ownership and staging capacity before execution. Missing libraries, incompatible ABI and unsupported sizes fail explicitly. Only recording raw observations can bypass acoustic preparation entirely.
+
+The migration target is native CPU numerical work, including preparation on either side of device transfers. Verify coverage per operation. The candidate adds numerical jobs for calibration, graph reduction, host geometry and contraction, filtering and string response. Passing those tests does not establish full engine coverage. Python retains declarations, validation of records, resource lifetime, archive I/O, device scheduling and publication. Warp retains existing device operations and synchronization contracts. Simulation capture, robot control, downstream pitch estimation and offline experiment statistics stay outside this migration.
+
 The engine turns timed physical observations, geometry and material priors into 48 kHz listener pressure and source-specific energy reports.
+
+### Migration verification map
+
+Use these existing test families under `tests/sensors/pbr_engine` as starting points. Extend coverage and verify which backend actually ran. A passing instrument trajectory alone cannot qualify the engine.
+
+| Owner and numerical scope | Representative tests | Required comparison |
+| --- | --- | --- |
+| Native batch, model preparation and snapshots | `test_native_abi`, `test_native_batch`, `test_native_zero_length_alias` | Old library rejection, alias checks, staged memory limits and failure in a later batch |
+| Physics graph, strings, static calibration and constraints | `test_graph_compile`, `test_boundary_constraint_modes`, `test_instrument_graph`, `test_string_energy` | Full nullspace rank, repeated eigenspaces, moving equilibrium, zero modes, nonzero starts, disconnected ports and detuning |
+| Material, evidence and common calculations | `test_principled_knobs`, `test_evidence_and_materials`, `test_usd_reading`, `test_contact_record` | Geometry, calibration, coordinate conventions and signed work |
+| Cavity, exterior, loaded contact, body, modal and impact physics | `test_cavity_modes`, `test_exterior`, `test_loaded_state_derivatives`, `test_free_disk`, `test_physical_impact_plans` | Generalized modes, boundary elements, matrix functions, special functions and nonnegative fits against original cases |
+| Extraction, group, slide, friction, fluid, particles and deformation | `test_extraction_power_causality`, `test_group_render`, `test_slide_physics`, `test_friction_budget`, `test_fluid_energy`, `test_granular`, `test_soft` | Causal filtering, interpolation, event order and available energy |
+| Propagation, point loads, rooms, receivers and publication | `test_point_flight`, `test_room_paths`, `test_listener_projection`, `test_publication`, `test_system_audit` | Delays, pressure, filter tails and independent balances |
+| Warp preparation and transfer | `test_forced_device`, `test_posed_pose_warp`, `test_radiation_device_budget`, `test_lugre_lifetime` | Existing device tolerances, stream dependencies, memory budgets and failed transfers |
+| Render continuity and archives | `test_native_strings`, `test_string_session`, `test_string_archive` | Single and multiple strings, limits, same-backend sample identity, new round trips and old format rejection |
+
+```mermaid
+flowchart LR
+    C[C++ host preparation] --> D[Device inputs]
+    D --> W[Warp kernels on selected stream]
+    W -->|Device consumer| W
+    W -->|Required readback| H[Host staging]
+    H --> T[Call transaction]
+```
+
+Trace modal impact, continuous and forced banks, pose sampling, static and moving geometry, radiation projection and delayed readout, and optional friction. Keep device-resident intermediates where supported. Account separately for uploads and readbacks, including returned modal velocities and accelerations. Preserve existing device selection and failure policy. CPU alternatives belong in C++. Offline A05 requires no GPU.
+
+Run Release CTest with `PBR_BUILD_NATIVE_TESTS` enabled, both sensor suites under `tests/sensors/pbr_engine` and `tests/sensors/audio`, A05 tests under `tests/envs` and the [seed 42 replay and separate A/B trials](render/string_trials.md#episode-reproduction). Record skipped paths and inspect remaining host calls, including engine-level contact, geometry and supplemental helpers.
 
 ## Interval synthesis
 
