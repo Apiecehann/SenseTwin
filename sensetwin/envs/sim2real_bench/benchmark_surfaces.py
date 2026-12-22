@@ -141,8 +141,14 @@ def read_cameras(env: Any) -> torch.Tensor:
     for view in views:
         sensor = env.scene[camera_entity_name(view)]
         frame = frame_buffer(sensor).torch
-        frames.append(frame.to(torch.float32) / 255.0)
-    return torch.stack(frames, dim=1).reshape(env.num_envs, -1)
+        frames.append(frame)
+    return _normalized_rgb(frames).reshape(env.num_envs, -1)
+
+
+def _normalized_rgb(frames: list[torch.Tensor]) -> torch.Tensor:
+    batch = frames[0] if len(frames) == 1 else torch.stack(frames, dim=1)
+    batch = batch.to(torch.float32, copy=True)
+    return batch.div_(255.0)
 
 
 def _render_views(env: Any, views: tuple[str, ...]) -> None:

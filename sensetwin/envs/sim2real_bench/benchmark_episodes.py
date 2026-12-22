@@ -13,8 +13,9 @@ class _EpisodesMixin:
     """Latches each environment's first success and drains it once."""
 
     def _finish_successes(self, rewards: torch.Tensor) -> None:
+        values = rewards.tolist() if len(self._episodes) > 1 else rewards
         for env_id, state in enumerate(self._episodes):
-            self._finish_one(env_id, state, float(rewards[env_id]))
+            self._finish_one(env_id, state, float(values[env_id]))
 
     def _finish_one(
         self,
