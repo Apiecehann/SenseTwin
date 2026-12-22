@@ -378,6 +378,8 @@ def pill_counting():
             if light:
                 light.GetIntensityAttr().Set(power)
 
+    from .score_counting import Counting
+
     task = BenchTaskDef(
         task_id="aud_02_pill_counting",
         modality="audio",
@@ -406,4 +408,5 @@ def pill_counting():
         video_height=640,
     )
     task.weld_bank = bank
+    task._audio_tracker = Counting
     return task

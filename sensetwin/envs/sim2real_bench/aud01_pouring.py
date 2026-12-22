@@ -312,6 +312,8 @@ def pouring():
             "bilateral_grasp_peak_n": max((min(f) for f in c.pinch_loads), default=0.0),
         }
 
+    from .score_pouring import Pouring
+
     task = BenchTaskDef(
         task_id="aud_01_blind_pouring",
         modality="audio",
@@ -343,4 +345,5 @@ def pouring():
         video_height=640,
     )
     task.weld_bank = bank
+    task._audio_tracker = Pouring
     return task

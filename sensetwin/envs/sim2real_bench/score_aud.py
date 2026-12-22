@@ -124,15 +124,17 @@ class Sorting(Tracker):
 
 
 def make_tracker(ctx):
-    from .score_counting import Counting
-    from .score_pouring import Pouring
-    from .score_tuning import Tuning
+    # Legacy and Sim26 pouring share a task ID but use different evidence.
+    observer = vars(ctx.task).get("_audio_tracker")
+    if observer is None:
+        return Tracker()
+    return _sim26_tracker(ctx, observer)
 
+
+def _sim26_tracker(ctx, observer):
     if not ctx.scripted:
         ctx.phase_start_s = {}
     # A skipped physics step must still trigger the missing-evidence guard.
     if not ctx.scene:
         return Tracker()
-    observers = (Pouring, Counting, Sorting, Scrape, Tuning)
-    number = int(ctx.task.task_id.split("_")[1])
-    return observers[number - 1](ctx)
+    return observer(ctx)

@@ -410,7 +410,9 @@ def spatula_scrape() -> BenchTaskDef:
             "latched_touchdown": ctx.latched_handle_z is not None,
         }
 
-    return BenchTaskDef(
+    from .score_aud import Scrape
+
+    task = BenchTaskDef(
         task_id=TASK_ID,
         modality="audio",
         robot_mode="franka_robotiq",
@@ -439,3 +441,5 @@ def spatula_scrape() -> BenchTaskDef:
         camera_lookat=(0.46, 0.02, 0.07),
         camera_fov=45.0,
     )
+    task._audio_tracker = Scrape
+    return task

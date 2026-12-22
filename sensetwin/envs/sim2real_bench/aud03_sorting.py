@@ -159,7 +159,9 @@ def shake_sort():
             )
         return all(d["success"] for d in details), {"canisters": details}
 
-    return BenchTaskDef(
+    from .score_aud import Sorting
+
+    task = BenchTaskDef(
         task_id="aud_03_shake_classify_canister",
         modality="audio",
         robot_mode="franka_robotiq",
@@ -183,3 +185,5 @@ def shake_sort():
         video_width=640,
         video_height=640,
     )
+    task._audio_tracker = Sorting
+    return task

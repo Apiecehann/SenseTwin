@@ -287,6 +287,8 @@ def tuning():
             "measured_shaft_travel_deg": round(math.degrees(moved), 2),
         }
 
+    from .score_tuning import Tuning
+
     task = BenchTaskDef(
         task_id="aud_05_bimanual_ukulele_tuning",
         modality="audio",
@@ -326,4 +328,5 @@ def tuning():
         video_height=640,
     )
     task.weld_bank = bank
+    task._audio_tracker = Tuning
     return task
