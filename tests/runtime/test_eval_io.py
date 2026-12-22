@@ -10,7 +10,11 @@ import torch
 from scripts import eval_setup
 from scripts.eval_args import build_parser
 from scripts.eval_provenance import evaluation_checkpoint
-from scripts.eval_rollout import EvaluationRun, EvaluationWave
+from scripts.eval_rollout import (
+    EvaluationRun,
+    EvaluationWave,
+    _allocate_batch,
+)
 from scripts.video_export import _write_frames
 from sensetwin.envs import registry
 from sensetwin.learning import policies
@@ -144,3 +148,57 @@ def test_cuda_rewards_stay_on_device_until_report(wave):
     assert wave.returns == [0, 0, 0]
     wave._report_timeouts()
     assert [row["return"] for row in wave.state.trials] == [7, 3, 1]
+
+
+def test_batch_memory_limit_and_allocation_failure():
+    rgb = Mock(shape=(1200, 1800, 3))
+    rgb.numel.return_value = 1200 * 1800 * 3
+    assert _allocate_batch(rgb) == ()
+    rgb.new_empty.assert_not_called()
+    rgb.shape = (300, 400, 3)
+    rgb.numel.return_value = 300 * 400 * 3
+    rgb.new_empty.side_effect = torch.cuda.OutOfMemoryError()
+    assert _allocate_batch(rgb) == ()
+    rgb.new_empty.side_effect = RuntimeError("transfer failed")
+    with pytest.raises(RuntimeError, match="transfer failed"):
+        _allocate_batch(rgb)
+
+
+@pytest.fixture
+def cuda_wave(monkeypatch, wave):
+    pixels = torch.zeros((3, 2, 5, 4), device="cuda", dtype=torch.uint8)
+    monkeypatch.setattr(camera, "frame_rgb", lambda _: pixels[..., :3])
+    monkeypatch.setattr(EvaluationWave, "_reset", lambda _: None)
+    wave.setup.controller = NS(act=lambda _: None)
+    wave.setup.env.drain_episodes = lambda: ()
+    return pixels, wave
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_cuda_rollout_tail_and_order(cuda_wave):
+    pixels, wave = cuda_wave
+
+    def advance(_action):
+        pixels[0].add_(1)
+        return None, [0, 0, 0]
+
+    wave.setup.args.max_steps = 19
+    wave.setup.env.step = advance
+    wave.run()
+    assert len(wave.frame_batch) == 8
+    assert len(wave.state.rollout_frames) == 19
+    for index, frame in enumerate(wave.state.rollout_frames):
+        assert frame.flags.c_contiguous
+        np.testing.assert_array_equal(frame, index)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+def test_cuda_rollout_closes_after_error(cuda_wave):
+    pixels, wave = cuda_wave
+    pixels.fill_(17)
+    wave.setup.env.step = Mock(side_effect=RuntimeError("step failed"))
+    with pytest.raises(RuntimeError, match="step failed"):
+        wave.run()
+    pixels.zero_()
+    (snapshot,) = wave.state.rollout_frames
+    np.testing.assert_array_equal(snapshot, 17)

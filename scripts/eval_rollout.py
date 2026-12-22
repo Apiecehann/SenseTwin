@@ -63,6 +63,8 @@ class EvaluationWave:
     active: list[bool] = field(init=False)
     returns: list[float] = field(init=False)
     device_returns: Any = field(init=False, default=None)
+    frame_batch: Any = field(init=False, default=None)
+    pending: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         num_envs = self.setup.cfg.scene.num_envs
@@ -86,6 +88,7 @@ class EvaluationWave:
                 before_step=self._capture,
                 after_step=self._update_reward,
                 episode=self._finish_episode,
+                close=self._flush_frames,
                 done=lambda: not any(self.active),
             ),
         ).run()
@@ -106,8 +109,6 @@ class EvaluationWave:
     def _capture(self, _step: int) -> None:
         if not self._capture_episode_zero():
             return
-        import torch
-
         from sensetwin.sensors.vision.camera import (
             camera_entity_name,
             frame_rgb,
@@ -115,6 +116,16 @@ class EvaluationWave:
 
         sensor = self.setup.env.scene[camera_entity_name("scene")]
         rgb = frame_rgb(sensor)[0].detach()
+        if self.frame_batch is None and rgb.is_cuda:
+            self.frame_batch = _allocate_batch(rgb)
+        self._save_frame(rgb)
+
+    def _save_frame(self, rgb: Any) -> None:
+        import torch
+
+        if self.frame_batch is not None and len(self.frame_batch):
+            self._stage_frame(rgb)
+            return
         frame = rgb.to(
             "cpu",
             dtype=torch.uint8,
@@ -122,6 +133,23 @@ class EvaluationWave:
             memory_format=torch.contiguous_format,
         )
         self.state.rollout_frames.append(frame.numpy())
+
+    def _stage_frame(self, rgb: Any) -> None:
+        import torch
+
+        self.frame_batch[self.pending].copy_(rgb)
+        self.pending += 1
+        if self.pending == len(self.frame_batch):
+            self._flush_frames()
+        else:
+            # The renderer may overwrite its view on a different stream.
+            torch.cuda.current_stream(rgb.device).synchronize()
+
+    def _flush_frames(self) -> None:
+        if self.pending:
+            frames = self.frame_batch[:self.pending].cpu().numpy()
+            self.state.rollout_frames.extend(frames)
+            self.pending = 0
 
     def _update_reward(
         self,
@@ -235,6 +263,19 @@ class EvaluationWave:
         from sensetwin.sensors.audio.audio_sensor import audio_entity_name
 
         return self.setup.env.scene[audio_entity_name("mic")]
+
+
+def _allocate_batch(rgb: Any) -> Any:
+    import torch
+
+    # One byte per RGB channel. Cache an empty batch for direct copies.
+    capacity = min(8, (8 << 20) // max(1, rgb.numel()))
+    if capacity < 2:
+        return ()
+    try:
+        return rgb.new_empty((capacity, *rgb.shape), dtype=torch.uint8)
+    except torch.cuda.OutOfMemoryError:
+        return ()
 
 
 def evaluate_rollouts(setup: EvaluationSetup) -> EvaluationRun:
