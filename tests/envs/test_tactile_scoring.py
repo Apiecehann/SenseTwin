@@ -179,19 +179,21 @@ def test_bulb():
 
 
 @pytest.mark.parametrize("load,ok", [(0.015, False), (0.016, True)])
-def test_card(load, ok):
+@pytest.mark.parametrize("gap", [[], [0.20]])
+def test_card(load, ok, gap):
     c = context(5, "reader", "card")
     t = make_tracker(c)
     pose(c, "card", z=0.1)
     t.after(c)
     c.pair_forces["card_head"] = load
-    for y in np.linspace(-0.08, 0.08, 12):
+    trace = np.linspace(-0.08, 0.08, 12)
+    for y in [*trace[:6], *gap, *trace[6:]]:
         pose(c, "card", -0.004, y, 0.047)
         t.after(c)
     assert not t.result(c)[0]
     pose(c, "card", -0.004, 0.12, 0.047)
     t.after(c)
-    assert t.result(c)[0] == ok
+    assert t.result(c)[0] == (ok and not gap)
 
 
 def test_zip(monkeypatch):
