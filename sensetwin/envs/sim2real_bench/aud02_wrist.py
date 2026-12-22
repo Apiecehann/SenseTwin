@@ -18,13 +18,23 @@ def jar_lip(origin, axis):
     )
 
 
+def _link_poses(ctx, indices):
+    links = ctx.servo.robot.data.body_link_pose_w.torch
+    index = getattr(ctx, "env_id", 0)
+    poses = links[index, indices].cpu().numpy()
+    if not ctx.scripted:
+        poses[:, :3] -= ctx.scene.env_origins[index].cpu().numpy()
+    return poses
+
+
 def _read_chain(ctx):
     """Read the FR3 chain and current hardware joint limits."""
     from pxr import Usd, UsdPhysics
 
     robot = ctx.servo.robot
     ids = ctx.servo.arm_ids
-    q0 = robot.data.joint_pos.torch[0, ids].cpu().numpy().astype(float)
+    index = getattr(ctx, "env_id", 0)
+    q0 = robot.data.joint_pos.torch[index, ids].cpu().numpy().astype(float)
     stage = Usd.Stage.Open(robot.cfg.spawn.usd_path)
     joint_prims = {
         p.GetName(): UsdPhysics.RevoluteJoint(p)
@@ -33,7 +43,7 @@ def _read_chain(ctx):
     }
     names = [f"fr3_link{i}" for i in range(8)]
     indices = [robot.body_names.index(n) for n in names]
-    poses = robot.data.body_link_pose_w.torch[0, indices].cpu().numpy()
+    poses = _link_poses(ctx, indices)
     world = np.tile(np.eye(4), (8, 1, 1))
     world[:, :3, :3] = Rotation.from_quat(poses[:, 3:]).as_matrix()
     world[:, :3, 3] = poses[:, :3]
@@ -124,6 +134,12 @@ def _forward_model(ctx, shells):
         return axis, lip, low
 
     return q0, hardware, forward, cup
+
+
+def wrist_model(ctx, shells):
+    """Measure the loaded jar and FR3 chain for policy scoring."""
+    q0, _, forward, _ = _forward_model(ctx, shells)
+    return forward, q0
 
 
 def _pose_fitter(forward, hardware, cup):

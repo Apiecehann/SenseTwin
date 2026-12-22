@@ -11,6 +11,9 @@ import torch
 from sensetwin.sim.backends import UsdPhysicsRigidBodyCfg, RigidObjectCfg, UsdFileCfg
 from sensetwin.envs.kit import contact_material
 
+from .task_pose import obj_pos as obj_pos
+from .task_pose import obj_quat_xyzw as obj_quat_xyzw
+
 
 def yaw_quat(yaw_rad: float) -> tuple[float, float, float, float]:
     """Return IsaacLab-Newton (x, y, z, w) quaternion for pure Z rotation."""
@@ -57,14 +60,6 @@ def rigid_cfg(
     )
 
 
-def obj_pos(ctx, name: str) -> np.ndarray:
-    return ctx.scene[name].data.root_link_pose_w.torch[0, :3].detach().cpu().numpy().astype(np.float64)
-
-
-def obj_quat_xyzw(ctx, name: str) -> np.ndarray:
-    return ctx.scene[name].data.root_link_pose_w.torch[0, 3:7].detach().cpu().numpy().astype(np.float64)
-
-
 def quat_yaw(q_xyzw: np.ndarray) -> float:
     x, y, z, w = [float(v) for v in q_xyzw]
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
@@ -97,7 +92,8 @@ def _eval_vec(v, ctx) -> torch.Tensor:
     val = v(ctx) if callable(v) else v
     if isinstance(val, torch.Tensor):
         return val.to(device=ctx.device, dtype=torch.float32)
-    return torch.tensor([float(x) for x in val], device=ctx.device, dtype=torch.float32)
+    values = np.asarray(list(val), dtype=np.float32)
+    return torch.tensor(values, device=ctx.device, dtype=torch.float32)
 
 
 def _eval_rot(r, ctx) -> torch.Tensor | None:

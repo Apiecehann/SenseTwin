@@ -9,8 +9,9 @@ from typing import Any
 import numpy as np
 
 from . import strict_audio
-from .benchmark_scripted import controller_step, outcome, set_context
-from .benchmark_scripted import prepare_script
+from . import benchmark_scripted
+from .benchmark_scoring import outcome
+from .benchmark_scripted import controller_step as _controller_step
 from .episode_audit import EpisodeAudit
 from sensetwin.envs.sensed import read_sensed, sensed_specs
 from sensetwin.envs.sim2real_bench.benchmark_render import render_metadata
@@ -159,10 +160,10 @@ def _run_attempt(
 ) -> dict[str, Any]:
     started = time.monotonic()
     env.reset(seed=seed, env_ids=[0])
-    ctx = prepare_script(env, headless)
+    ctx = benchmark_scripted.prepare_script(env, headless)
     controller = task.controller_factory(ctx)
     env.settle(8)
-    strict_audio.start_collection(env, ctx, task, dataset)
+    benchmark_scripted.start_collection_audio(env, ctx, task, dataset)
     audit = EpisodeAudit(ctx)
     capture = EpisodeCapture(contract=env.sim2real_contract)
     capture.render = render_metadata(
@@ -179,7 +180,7 @@ def _run_attempt(
     diverged = False
     total_steps = int(round(task.duration_s * CONTROL_HZ))
     for step in range(total_steps):
-        set_context(ctx, step)
+        benchmark_scripted.set_context(ctx, step)
         diverged = _run_step(
             env,
             controller,
@@ -239,7 +240,7 @@ def _run_step(
     record_tactile: bool,
     step: int,
 ) -> bool:
-    if controller_step(controller, ctx):
+    if _controller_step(controller, ctx):
         return True
     env.advance(render=not headless)
     strict_audio.publish(env, ctx)

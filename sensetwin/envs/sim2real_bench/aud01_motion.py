@@ -7,6 +7,7 @@ import numpy as np
 from sensetwin.robots.robotiq import width_for_angle
 from sensetwin.sim.backends.newton_welds import relative_pose
 
+from .aud01_observe import observe, outlet, sample_turn
 from .servos import top_down_franka
 from .task_kit import (
     FrankaWaypoint,
@@ -14,17 +15,8 @@ from .task_kit import (
     obj_pos,
     obj_quat_xyzw,
     poise_ready,
-    quat_rotate_vec,
     quat_up_z,
 )
-
-TARGET = 21.60
-
-
-def outlet(c):
-    q = obj_quat_xyzw(c, "kettle")
-    return obj_pos(c, "kettle") + quat_rotate_vec(q, (0, 0.048, 0.095))
-
 
 def grasp(c, bank):
     c.pinch_loads.append(
@@ -60,11 +52,7 @@ def grasp(c, bank):
 
 
 def measure(c, bank):
-    c.phase_frames.setdefault(c.phase, c.step_idx)
-    lip_delta = outlet(c) - obj_pos(c, "mug")
-    if np.linalg.norm(lip_delta[:2]) <= 0.036:
-        c.rim_clearance = min(c.rim_clearance, lip_delta[2] - 0.118)
-
+    observe(c)
     maintain_grasp(c, bank)
 
 
@@ -78,9 +66,7 @@ def maintain_grasp(c, bank):
 
 
 def tilt(c, k):
-    water = c.continuum_water.latest
-    if c.turn is None and water.cup_ml >= TARGET - 2.5:
-        c.turn = water
+    sample_turn(c)
     # Ease into rotation, then meter slowly near the lip.
     step = np.clip((56.0 - c.current_angle) * 0.12, 0.13, 1.15)
     step = min(step, (k + 1) * 0.08)

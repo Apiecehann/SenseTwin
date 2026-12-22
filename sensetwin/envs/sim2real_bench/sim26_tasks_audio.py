@@ -12,7 +12,7 @@ from .harness import BenchTaskDef
 from .task_kit import rigid_cfg, yaw_quat
 
 
-def _with_microphone(task):
+def _with_microphone(task, *, required_events=None):
     build = task.build_entities
     pos = {
         "aud_05_bimanual_ukulele_tuning": (.620, .145, 0.),
@@ -22,11 +22,19 @@ def _with_microphone(task):
 
     orig_var = task.build_entities_variant
 
+    def mic():
+        return rigid_cfg(
+            "BOYA_BY_MM1", microphone(), pos, yaw_quat(yaw), kinematic=True
+        )
+
     def entities():
-        return {**build(), "microphone": rigid_cfg("BOYA_BY_MM1", microphone(), pos, yaw_quat(yaw), kinematic=True)}
+        return {**build(), "microphone": mic()}
+
+    def entities_variant(vid=0):
+        return {**orig_var(vid), "microphone": mic()}
 
     if orig_var is not None:
-        task.build_entities_variant = lambda vid=0: {**orig_var(vid), "microphone": rigid_cfg("BOYA_BY_MM1", microphone(), pos, yaw_quat(yaw), kinematic=True)}
+        task.build_entities_variant = entities_variant
 
     make_controller = task.controller_factory
     assess = task.check_success
@@ -45,6 +53,11 @@ def _with_microphone(task):
         return policy
 
     def check(ctx):
+        if required_events and required_events not in vars(ctx):
+            raise RuntimeError(
+                f"{task.task_id} cannot score without {required_events} "
+                "events. Advance physics before scoring."
+            )
         ok, metrics = assess(ctx)
         return ok, {**metrics, "phase_start_s": ctx.phase_start_s}
 
@@ -56,7 +69,7 @@ def _with_microphone(task):
             if previous_hook is not None:
                 previous_hook(stage)
             root = "/World/envs/env_0/LabStudio/Light_"
-            # Large low fill cards give the vertical satin metal a broad highlight.
+            # Wide fill cards give the satin metal a broad highlight.
             fill = UsdLux.RectLight.Get(stage, root + "FrontFill")
             fill.GetWidthAttr().Set(1.30)
             fill.GetHeightAttr().Set(1.22)
@@ -74,11 +87,11 @@ def _with_microphone(task):
 
 
 def task_aud_01_blind_pouring_sim26():
-    return _with_microphone(pouring())
+    return _with_microphone(pouring(), required_events="continuum_water")
 
 
 def task_aud_02_pill_counting():
-    return _with_microphone(pill_counting())
+    return _with_microphone(pill_counting(), required_events="unpacked")
 
 
 def task_aud_03_shake_classify_canister():

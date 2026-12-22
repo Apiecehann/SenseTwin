@@ -112,8 +112,10 @@ def sample(rng, variant_id, seed):
 
 
 def tuning():
+    from .score_tuning import Tuning
+
     bank = welds()
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="aud_05_bimanual_ukulele_tuning",
         modality="audio",
         robot_mode="aloha_bimanual",
@@ -158,3 +160,6 @@ def tuning():
         video_width=640,
         video_height=640,
     )
+    task.weld_bank = bank
+    task._audio_tracker = Tuning
+    return task

@@ -113,6 +113,8 @@ def _start_receiver(env, ctx, task, dataset):
     if factory is None:
         return False
     bind, owner = _binding(env, ctx, task)
+    worlds = getattr(env, "num_envs", 1)
+    require(worlds == 1, "strict audio requires one Bench world")
     sensor = _sensor(env)
     model = factory(ctx)
     if getattr(task, 'record_drive', False):
@@ -130,7 +132,7 @@ def _start_receiver(env, ctx, task, dataset):
 
 def publish(env, ctx):
     receiver = getattr(ctx, "strict_receiver", None)
-    if receiver is not None:
+    if receiver is not None and not receiver.current(env):
         receiver.commit(env)
 
 
@@ -207,6 +209,9 @@ class Receiver:
         require(block.start_sample == self.received, "receiver clock gap")
         self.blocks.append(block.pressure_pa.copy())
         self.received += len(block.pressure_pa)
+
+    def current(self, env):
+        return self.frames > 0 and self.step == env.sim.get_physics_step_count()
 
     def commit(self, env):
         step = env.sim.get_physics_step_count()
@@ -291,9 +296,3 @@ class Receiver:
             recording.verify()
             self.recording = recording
         return recording
-
-
-def start_collection(env, ctx, task, dataset):
-    if not getattr(task, "drive_only", False):
-        env.enable_contact_audio()
-    start(env, ctx, task, dataset=dataset)

@@ -147,7 +147,9 @@ def pill_counting():
         1,
     )
 
-    return BenchTaskDef(
+    from .score_counting import Counting
+
+    task = BenchTaskDef(
         task_id="aud_02_pill_counting",
         modality="audio",
         robot_mode="franka_robotiq",
@@ -187,3 +189,6 @@ def pill_counting():
         video_width=640,
         video_height=640,
     )
+    task.weld_bank = bank
+    task._audio_tracker = Counting
+    return task

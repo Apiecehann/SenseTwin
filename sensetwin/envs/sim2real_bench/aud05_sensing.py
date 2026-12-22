@@ -201,7 +201,7 @@ def check(c):
     cents, moved, rest_error = metrics(c)
     return all(
         (
-            c.phase == "retract",
+            _retracted(c),
             len(plucks) >= 3,
             cents is not None and cents < 1,
             rest_error < 1,
@@ -221,6 +221,12 @@ def check(c):
         "final_error_cents": None if cents is None else round(cents, 2),
         "measured_shaft_travel_deg": round(math.degrees(moved), 2),
     }
+
+
+def _retracted(c):
+    if getattr(c, "scripted", True):
+        return c.phase == "retract"
+    return c.retracted
 
 
 def speaking_segment():

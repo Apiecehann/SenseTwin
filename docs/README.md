@@ -333,6 +333,19 @@ flowchart LR
 
 The receiving lifecycle belongs to [runtime](runtime/README.md#same-run-pbr-audio-collection): it saves `audio/audio_observation.npz` and `audio/automatic_contacts.npz` for episode 0 before reset, closes the environment, applies contacts and renders the WAV/MP4. The producing scene and payload contracts belong to [envs](envs/README.md#audio-listener-boundary) and [sensors/audio](sensors/audio/README.md#audio-renderer-strategies). Collection writes no RRD and does not use the recording-dependent replay API. Both consumers use the streaming apply/render boundary while retaining their distinct recording and same-run lifecycles. PBR is a sidecar/render product, not a replacement for dataset Log-Mel.
 
+## Evaluation wave reset
+
+```mermaid
+flowchart LR
+  E[Evaluation] -->|Trial assignments| R[Runtime]
+  R -->|Ordered worlds and trial seeds| B[Sim2Real Bench]
+  B -->|Indexed state and forward pass| S[Simulation]
+  R -->|Individual resets| O[Other environments]
+  click R "./runtime/"
+  click B "./envs/sim2real_bench/"
+  click S "./sim/"
+```
+
 ## Bench Preview Rendering
 
 ```mermaid

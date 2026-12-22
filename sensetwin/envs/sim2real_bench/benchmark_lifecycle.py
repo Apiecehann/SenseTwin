@@ -7,9 +7,9 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
-from sensetwin.envs.sim2real_bench.benchmark_advance import (
-    ControlAdvance,
-)
+from .benchmark_advance import ControlAdvance
+from .benchmark_joints import apply_ready_pose, reset_joints
+from .benchmark_scoring import before_control
 from sensetwin.envs.sim2real_bench.benchmark_state import (
     BenchTaskContext,
     EpisodeState,
@@ -29,9 +29,29 @@ class _LifecycleMixin(ControlAdvance):
         ids = self._ids(env_ids)
         for env_id in ids.tolist():
             chosen = int(seed if seed is not None else env_id)
-            self._episodes[env_id] = EpisodeState(
-                *self._episode_state(env_id, self._sample(chosen))
-            )
+            self._reset_episode(env_id, chosen)
+        self._finish_reset(ids)
+
+    def reset_seeded_batch(self, rows: tuple[tuple[int, int], ...]) -> None:
+        """Reset distinct evaluation worlds in trial order."""
+        if not rows:
+            return
+        ids = self._ids(env_id for env_id, _ in rows)
+        for env_id, seed in rows:
+            torch.manual_seed(seed)
+            self._reset_episode(env_id, seed)
+        self._finish_reset(ids)
+
+    def _reset_episode(self, env_id: int, seed: int) -> None:
+        state = self._episode_state(env_id, self._sample(seed))
+        self._episodes[env_id] = EpisodeState(*state)
+
+    def _finish_reset(self, ids: torch.Tensor) -> None:
+        if not ids.numel():
+            return
+        bank = getattr(self.task, "weld_bank", None)
+        if bank is not None:
+            bank.reset(env_ids=ids.tolist())
         self._write_reset(ids)
         self._simulate_reset()
         self._reset_sensors(ids)
@@ -45,10 +65,13 @@ class _LifecycleMixin(ControlAdvance):
         render: bool = True,
     ) -> tuple[Any, torch.Tensor, Any, Any, dict]:
         """Applies one batch action and advances one control step."""
-        self._apply_targets(self._targets(action))
+        if not self._audio_pending():
+            targets = self._targets(action)
+            before_control(self._episodes)
+            self._apply_targets(targets)
         self.advance(render=render)
         rewards = torch.zeros(self.num_envs, device=self.device)
-        self._finish_successes(rewards)
+        self._finish_successes()
         return None, rewards, False, False, {"log": {}}
 
     def drain_episodes(self) -> list[dict[str, Any]]:
@@ -84,11 +107,7 @@ class _LifecycleMixin(ControlAdvance):
                 variant_id=int(self.variant_id),
             )
         rng = np.random.default_rng(int(seed))
-        return self.task.sample_episode(
-            rng,
-            int(self.variant_id),
-            int(seed),
-        )
+        return self.task.sample_episode(rng, int(self.variant_id), int(seed))
 
     def _episode_state(
         self,
@@ -107,9 +126,7 @@ class _LifecycleMixin(ControlAdvance):
             on_contact_substep=None,
             on_post_physics=None,
             collision_gate=None,
-            pair_forces={
-                name: 0.0 for name in self.pair_monitors
-            },
+            pair_forces=dict.fromkeys(self.pair_monitors, 0.0),
             dt=float(self.cfg.sim.dt) * int(self.cfg.decimation),
             step_idx=0,
             time_s=0.0,
@@ -130,7 +147,7 @@ class _LifecycleMixin(ControlAdvance):
         return episode, context
 
     def _write_reset(self, ids: torch.Tensor) -> None:
-        # Indexed writes clear Newton warm starts on the next forward.
+        # Indexed writes mark worlds for warm-start reset in forward().
         self._reset_robots(ids)
         self._reset_entities(ids)
 
@@ -143,16 +160,9 @@ class _LifecycleMixin(ControlAdvance):
         for name in names:
             robot = self.scene[name]
             default = robot.data.default_joint_pos.torch[ids].clone()
+            apply_ready_pose(self.task, self.servo, name, default)
             self._add_robot_noise(default, name, ids)
-            robot.write_joint_position_to_sim_index(
-                position=default, env_ids=ids
-            )
-            robot.write_joint_velocity_to_sim_index(
-                velocity=torch.zeros_like(default), env_ids=ids
-            )
-            target = robot.data.joint_pos_target.torch.clone()
-            target[ids] = default
-            robot.set_joint_position_target(target)
+            reset_joints(robot, ids, default)
 
     def _add_robot_noise(
         self,
@@ -170,8 +180,8 @@ class _LifecycleMixin(ControlAdvance):
                 device=positions.device,
             )
             arm_ids = self._arm_ids(name)
-            limits = self.scene[name].data.joint_pos_limits.torch[
-                env_id, arm_ids]
+            bounds = self.scene[name].data.joint_pos_limits.torch
+            limits = bounds[env_id, arm_ids]
             positions[row, arm_ids] = (positions[row, arm_ids] + values).clamp(
                 limits[:, 0] + 0.05, limits[:, 1] - 0.05,
             )
@@ -185,6 +195,7 @@ class _LifecycleMixin(ControlAdvance):
         origins = self.scene.env_origins[ids]
         for name in self.scene.benchmark_entity_names:
             entity = self.scene[name]
+            reset_joints(entity, ids)
             if not hasattr(entity, "write_root_pose_to_sim_index"):
                 continue
             poses = self._entity_poses(name, ids, origins)
@@ -229,10 +240,12 @@ class _LifecycleMixin(ControlAdvance):
 
         for view in self.cfg.sensors.views:
             reset_camera_sample(self.scene[f"camera_{view}"], ids)
-        self._reset_audio_traces()
+        self._reset_audio_traces(ids)
 
-    def _reset_audio_traces(self) -> None:
+    def _reset_audio_traces(self, ids: torch.Tensor) -> None:
+        mask = np.zeros(self.num_envs, dtype=bool)
+        mask[ids.tolist()] = True
         for name in self.cfg.sensors.audio_observe:
             sensor = self.scene[f"audio_{name}"]
             if hasattr(sensor, "reset_traces"):
-                sensor.reset_traces()
+                sensor.reset_traces(mask)

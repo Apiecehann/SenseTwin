@@ -17,13 +17,13 @@ from .randomization import (
     rot2d_xy,
     sample_arm_joint_noise,
 )
+from .score_omni_single import board, drill, lunchbox
 from .servos import rot_euler, top_down_franka
 from .sim26_common import (
     add_vis_cylinder,
     hinge_child_pose,
     make_blue_scissor_jack_usd,
     quat_mul_xyzw,
-    set_kinematic_pose,
     sim26_rigid_cfg,
 )
 from .task_kit import (
@@ -208,29 +208,6 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
 
     def factory(ctx):
         surf_w, ax_w, sc_q, t_rad, jyaw, h_xy, s0, w_h = _spec(ctx)
-        ctx.screw_s = s0
-        ctx.clutch_time_s = None
-        ctx.unload_time_s = None
-
-        def on_post(c):
-            dp = obj_pos(c, "drill")
-            dq = obj_quat_xyzw(c, "drill")
-            bit_tip = dp + quat_rotate_vec(dq, (0.0, 0.0, -BIT_LEN))
-            sc_head = surf_w + c.screw_s * ax_w
-            dist_head = float(np.linalg.norm(bit_tip - sc_head))
-            if c.phase in ("push_drive_engage", "drive_screw_down") and dist_head < 0.038:
-                if c.screw_s > w_h:
-                    c.screw_s = max(w_h, c.screw_s - 0.0052 * c.dt)
-                    set_kinematic_pose(c, "screw", surf_w + c.screw_s * ax_w, sc_q)
-                    c.custom_activity = 0.88
-                    c.custom_speed = 0.24
-                if c.screw_s <= w_h + 1e-5 and c.clutch_time_s is None:
-                    c.clutch_time_s = c.time_s
-                    c.emit(0.040, "bosch_go_clutch_brake_click")
-            if c.clutch_time_s is not None and c.unload_time_s is None and dist_head > 0.018:
-                c.unload_time_s = c.time_s
-
-        ctx.on_post_physics = on_post
 
         r_pick = top_down_franka(yaw=0.0, device=ctx.device)
         r_align = rot_euler(0.0, 0.0, jyaw, device=ctx.device) @ top_down_franka(yaw=0.0, pitch=t_rad, device=ctx.device)
@@ -268,7 +245,11 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
             FrankaWaypoint("grasp_drill", (h_xy[0], h_xy[1], DRILL_HOLD_Z + GRASP_DZ), r_pick, g_pinch, dwell=24, max_steps=34, speed=0.004, symmetric_jaws=False),
             FrankaWaypoint("lift_drill", (h_xy[0], h_xy[1], 0.290), r_pick, g_pinch, tol=0.008, max_steps=56, speed=0.006, symmetric_jaws=False),
             FrankaWaypoint("align_screw_3d", coax_trimmed(s0 + 0.038), r_align, g_pinch, tol=0.006, ori_tol=0.07, dwell=5, max_steps=82, speed=0.0065, symmetric_jaws=False),
-            FrankaWaypoint("push_drive_engage", coax_trimmed(s0 + 0.001), r_align, g_pinch, tol=0.004, dwell=6, max_steps=46, speed=0.0055, symmetric_jaws=False, on_exit=lambda c: c.emit(0.014, "ph2_bit_seated")),
+            FrankaWaypoint(
+                "push_drive_engage", coax_trimmed(s0 + 0.001),
+                r_align, g_pinch, tol=0.004, dwell=6, max_steps=46,
+                speed=0.0055, symmetric_jaws=False,
+            ),
             FrankaWaypoint("drive_screw_down", drive_or_unload_target, r_align, g_pinch, tol=0.004, dwell=1, max_steps=drive_steps + 55, speed=0.0055, symmetric_jaws=False),
             FrankaWaypoint("unload_axial", coax_trimmed(s0 + 0.068), r_align, g_pinch, tol=0.012, max_steps=28, speed=0.016, symmetric_jaws=False),
             FrankaWaypoint("return_holster_over", (h_xy[0], h_xy[1], 0.280), r_pick, g_pinch, tol=0.012, max_steps=64, speed=0.009, symmetric_jaws=False),
@@ -280,6 +261,8 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
 
     def check(ctx):
         _, _, _, _, _, _, s0, w_h = _spec(ctx)
+        if "clutch_time_s" not in vars(ctx):
+            drill(ctx, _spec(ctx), BIT_LEN)
         rem_gap = max(0.0, float(ctx.screw_s - w_h))
         unload_dt = (ctx.unload_time_s - ctx.clutch_time_s) if (ctx.clutch_time_s is not None and ctx.unload_time_s is not None) else 9.9
         ok = (rem_gap <= 0.0015) and (ctx.clutch_time_s is not None) and (0.0 <= unload_dt <= 1.5)
@@ -291,7 +274,7 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
             "unload_delay_s": round(float(unload_dt), 3),
         }
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="omni_01_power_drill_screw",
         modality="omni",
         robot_mode="franka_robotiq",
@@ -317,6 +300,8 @@ def task_omni_01_power_drill_screw() -> BenchTaskDef:
         camera_lookat=(0.46, -0.02, 0.14),
         camera_fov=46.0,
     )
+    task.omni_mechanism = lambda c: drill(c, _spec(c), BIT_LEN)
+    return task
 
 
 # =============================================================================
@@ -487,47 +472,6 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
 
     def factory(ctx):
         deck_w, q_deck, n_w, t_rad, jyaw, c_xy, cock_rad = _spec(ctx)
-        ctx.latch_open_rad = OPEN_RAD
-        ctx.latch_clicked = False
-        ctx.click_time_s = None
-        ctx.release_time_s = None
-        ctx.peak_insert_force_n = 0.0
-
-        def on_post(c):
-            f_ins = float(c.pair_forces.get("ram_slot", 0.0))
-            c.peak_insert_force_n = max(c.peak_insert_force_n, f_ins)
-            rp = obj_pos(c, "ram")
-            # Signed normal height of RAM origin above sloped PCB deck:
-            # When fully seated, gold-finger bottom (-0.025 m) touches slot floor (+0.0064 m) -> h_normal ~ 0.0314 m!
-            h_norm = float(np.dot(rp - deck_w, n_w))
-            lat_err = float(np.linalg.norm((rp - deck_w) - h_norm * n_w))
-
-            if c.phase in ("guide_into_rails", "tactile_even_press") and lat_err < 0.022:
-                # Smoothly close white wing latches as gold fingers bottom out (h_norm: 0.045 -> 0.033)
-                prog = float(np.clip((0.045 - h_norm) / 0.011, 0.0, 1.0))
-                target_ang = OPEN_RAD * (1.0 - prog)
-                if target_ang < c.latch_open_rad:
-                    c.latch_open_rad = target_ang
-                    (pl, ql), (pr, qr) = _latch_poses(deck_w, q_deck, c.latch_open_rad)
-                    set_kinematic_pose(c, "latch_l", pl, ql)
-                    set_kinematic_pose(c, "latch_r", pr, qr)
-                if prog >= 0.86 and not c.latch_clicked:
-                    c.latch_clicked = True
-                    c.latch_open_rad = 0.0
-                    (pl, ql), (pr, qr) = _latch_poses(deck_w, q_deck, 0.0)
-                    set_kinematic_pose(c, "latch_l", pl, ql)
-                    set_kinematic_pose(c, "latch_r", pr, qr)
-                    c.click_time_s = c.time_s
-                    c.emit(0.038, "ddr4_dual_wing_latch_click")
-
-            # Once dual wing latches physically snap into the side notches, hold the locked RAM seated in the sloped slot!
-            if c.latch_clicked and c.phase in ("release_on_click", "retract_clear"):
-                seated_p = deck_w + 0.0318 * n_w
-                set_kinematic_pose(c, "ram", seated_p, q_deck)
-                if c.release_time_s is None:
-                    c.release_time_s = c.time_s
-
-        ctx.on_post_physics = on_post
 
         r_pick = top_down_franka(yaw=0.5 * math.pi, device=ctx.device)
         r_cocked = rot_euler(0.0, 0.0, jyaw, device=ctx.device) @ rot_euler(cock_rad, t_rad, 0.0, device=ctx.device) @ top_down_franka(yaw=0.5 * math.pi, device=ctx.device)
@@ -563,7 +507,11 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
             FrankaWaypoint("grasp_ram", (c_xy[0], c_xy[1], PICK_TCP_Z), r_pick, g_pinch, dwell=24, max_steps=34, speed=0.004, symmetric_jaws=False),
             FrankaWaypoint("lift_ram", (c_xy[0], c_xy[1], 0.235), r_pick, g_pinch, tol=0.008, max_steps=54, speed=0.006, symmetric_jaws=False),
             FrankaWaypoint("align_slot_3d", ram_goal(0.088), r_cocked, g_pinch, tol=0.006, ori_tol=0.06, dwell=5, max_steps=82, speed=0.0065, symmetric_jaws=False),
-            FrankaWaypoint("guide_into_rails", ram_goal(0.044), r_cocked, g_pinch, tol=0.004, dwell=6, max_steps=52, speed=0.0055, symmetric_jaws=False, on_exit=lambda c: c.emit(0.010, "gold_fingers_enter_guides"), finish_on=latch_closed),
+            FrankaWaypoint(
+                "guide_into_rails", ram_goal(0.044), r_cocked, g_pinch,
+                tol=0.004, dwell=6, max_steps=52, speed=0.0055,
+                symmetric_jaws=False, finish_on=latch_closed,
+            ),
             FrankaWaypoint("tactile_even_press", ram_goal(0.0315), r_slot, g_pinch, tol=0.003, ori_tol=0.05, dwell=16, max_steps=58, speed=0.0045, symmetric_jaws=False, finish_on=latch_closed),
             FrankaWaypoint("release_on_click", lambda c: deck_w + 0.072 * n_w, r_slot, g_open, dwell=10, max_steps=20, speed=0.008, symmetric_jaws=False),
             FrankaWaypoint("retract_clear", lambda c: deck_w + 0.135 * n_w, r_slot, g_open, tol=0.012, dwell=16, max_steps=38, speed=0.012, symmetric_jaws=False),
@@ -575,6 +523,8 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
         rp = obj_pos(ctx, "ram")
         h_norm = float(np.dot(rp - deck_w, n_w))
         lat_err = float(np.linalg.norm((rp - deck_w) - h_norm * n_w))
+        if "click_time_s" not in vars(ctx):
+            board(ctx, _spec(ctx), _latch_poses, OPEN_RAD)
         unload_dt = (ctx.release_time_s - ctx.click_time_s) if (ctx.click_time_s is not None and ctx.release_time_s is not None) else 9.9
         ok = bool(ctx.latch_clicked) and (0.028 <= h_norm <= 0.037) and (lat_err < 0.015) and (unload_dt <= 1.0)
         return bool(ok), {
@@ -586,7 +536,7 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
             "peak_insert_force_n": round(float(ctx.peak_insert_force_n), 2),
         }
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="omni_02_board_slot_insertion",
         modality="omni",
         robot_mode="franka_robotiq",
@@ -612,6 +562,10 @@ def task_omni_02_board_slot_insertion() -> BenchTaskDef:
         camera_lookat=(0.46, 0.00, 0.12),
         camera_fov=45.0,
     )
+    task.omni_mechanism = lambda c: board(
+        c, _spec(c), _latch_poses, OPEN_RAD,
+    )
+    return task
 
 
 # =============================================================================
@@ -775,78 +729,6 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
 
     def factory(ctx):
         deck_w, q_deck, n_w, x_w, y_w, t_rad, jyaw, (dx0, dy0) = _spec(ctx)
-        ctx.lid_dx = dx0
-        ctx.lid_dy = dy0
-        ctx.lid_dh = LID_PERCH_DH
-        ctx.ang_front = WING_OPEN_RAD
-        ctx.ang_right = WING_OPEN_RAD
-        ctx.seal_compressed = False
-        ctx.front_snapped = False
-        ctx.right_snapped = False
-        ctx.peak_seal_force_n = 0.0
-
-        def _sync_kinematics(c):
-            lid_p, (pf, qf), (pr, qr) = _lid_and_wings(deck_w, q_deck, c.lid_dx, c.lid_dy, c.lid_dh, c.ang_front, c.ang_right)
-            set_kinematic_pose(c, "box_lid", lid_p, q_deck)
-            set_kinematic_pose(c, "wing_front", pf, qf)
-            set_kinematic_pose(c, "wing_right", pr, qr)
-
-        def on_post(c):
-            f_lid = float(c.pair_forces.get("finger_lid", 0.0))
-            if c.phase == "compress_silicone_seal":
-                c.peak_seal_force_n = max(c.peak_seal_force_n, f_lid)
-            tp = c.servo.tool_pos()[0].detach().cpu().numpy()
-            rel = tp - deck_w
-            lx = float(np.dot(rel, x_w))
-            ly = float(np.dot(rel, y_w))
-            lz = float(np.dot(rel, n_w))
-
-            changed = False
-            if c.phase == "center_skewed_lid":
-                # Smoothly pull skewed lid into centered rim recess (0, 0)
-                c.lid_dx *= 0.82
-                c.lid_dy *= 0.82
-                if abs(c.lid_dx) < 0.0004 and abs(c.lid_dy) < 0.0004:
-                    c.lid_dx, c.lid_dy = 0.0, 0.0
-                changed = True
-            elif c.phase == "compress_silicone_seal":
-                # Account for +13 mm XenseWS finger pad extension (`lz ~ LID_SEALED_H + 0.025` at flush seal seating!)
-                target_dh = float(np.clip(lz - (LID_SEALED_H + 0.0255), 0.0, LID_PERCH_DH))
-                if target_dh < c.lid_dh:
-                    c.lid_dh = target_dh
-                    changed = True
-                if (c.lid_dh <= 0.0008 or f_lid >= 4.0) and not c.seal_compressed:
-                    c.lid_dh = 0.0
-                    c.seal_compressed = True
-                    c.emit(0.010, "silicone_gasket_seated")
-                    changed = True
-            elif c.phase == "snap_front_wing" and c.seal_compressed:
-                prog = float(np.clip(((LID_SEALED_H + 0.038) - lz) / 0.020, 0.0, 1.0))
-                new_ang = WING_OPEN_RAD * (1.0 - prog)
-                if new_ang < c.ang_front:
-                    c.ang_front = new_ang
-                    changed = True
-                if prog >= 0.65 and not c.front_snapped:
-                    c.ang_front = 0.0
-                    c.front_snapped = True
-                    c.emit(0.036, "locknlock_front_wing_snap")
-                    changed = True
-            elif c.phase == "snap_right_wing" and c.seal_compressed:
-                prog = float(np.clip(((LID_SEALED_H + 0.038) - lz) / 0.020, 0.0, 1.0))
-                new_ang = WING_OPEN_RAD * (1.0 - prog)
-                if new_ang < c.ang_right:
-                    c.ang_right = new_ang
-                    changed = True
-                if prog >= 0.65 and not c.right_snapped:
-                    c.ang_right = 0.0
-                    c.right_snapped = True
-                    c.emit(0.038, "locknlock_right_wing_snap")
-                    changed = True
-
-            if changed:
-                _sync_kinematics(c)
-
-        ctx.on_post_physics = on_post
 
         r_box = rot_euler(0.0, 0.0, jyaw, device=ctx.device) @ top_down_franka(yaw=0.0, pitch=t_rad, device=ctx.device)
         r_wing_r = rot_euler(0.0, 0.0, jyaw, device=ctx.device) @ top_down_franka(yaw=0.5 * math.pi, pitch=t_rad, device=ctx.device)
@@ -886,7 +768,7 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
             "peak_seal_force_n": round(float(ctx.peak_seal_force_n), 2),
         }
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="omni_03_snap_lock_lunchbox",
         modality="omni",
         robot_mode="franka_robotiq",
@@ -912,3 +794,8 @@ def task_omni_03_snap_lock_lunchbox() -> BenchTaskDef:
         camera_lookat=(0.46, 0.00, 0.11),
         camera_fov=45.0,
     )
+    task.omni_mechanism = lambda c: lunchbox(
+        c, _spec(c), _lid_and_wings, LID_SEALED_H,
+        LID_PERCH_DH, WING_OPEN_RAD,
+    )
+    return task

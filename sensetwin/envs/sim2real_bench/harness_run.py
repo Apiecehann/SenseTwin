@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from . import strict_audio
-from .benchmark_scripted import controller_step, outcome, set_context
-from .benchmark_scripted import prepare_script
+from .benchmark_scoring import outcome
+from .benchmark_scripted import controller_step, prepare_script, set_context
 from .episode_audit import EpisodeAudit
 from .harness_io import Mp4PipeWriter
 from .harness_profile import stage

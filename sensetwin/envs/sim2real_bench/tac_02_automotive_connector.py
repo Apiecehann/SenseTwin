@@ -1,6 +1,7 @@
 """Tactile insertion of the SSI-320 adapter in a GW-C105 IEC distribution strip."""
 from __future__ import annotations
 
+from itertools import product
 import math
 import os
 
@@ -12,6 +13,7 @@ from .tac02_iec_geometry import BODY, BLADE, PICK_XY, PINS, RIM, SKIRT, SLOT, ST
 from sensetwin.envs.sim2real_bench.randomization import EpisodeSpec, pose7_from_pos_quat, sample_arm_joint_noise
 from sensetwin.envs.sim2real_bench.servos import top_down_franka
 from sensetwin.sim.backends import RigidBodyMaterialBaseCfg
+from .task_pose import task_poses
 from sensetwin.envs.sim2real_bench.task_kit import (
     poise_ready, FrankaWaypoint, FrankaWaypointController, obj_pos, obj_quat_xyzw,
     quat_rotate_vec, quat_up_z, quat_yaw, rigid_cfg, yaw_quat,
@@ -95,13 +97,6 @@ def _controller(c):
     above = np.array([*dst[:2], RIM + PICK_HEIGHT + 0.005])
     tilt = np.zeros(2)
     w_hold, w_open = 0.012, 0.036
-    c.butt_force = c.peak_mate = 0.0
-    c.source_table_load = 0.0
-    c.release_frames = 0
-    c.butt_seen = c.drop_seen = False
-    c.min_rim_gap = math.inf
-    c.search_loads = []
-    c.peak_pad = 0.0
     offset = np.zeros(2)
     align_trim = np.zeros(2)
     z = above[2]
@@ -110,7 +105,7 @@ def _controller(c):
     search_ticks = 0
     filtered_force = 0.0
     released = False
-    c.depth_before_release = 0.0
+    dropped = False
 
     def align(ctx):
         # The external shell is visible above the guide throughout this phase.
@@ -124,6 +119,7 @@ def _controller(c):
         grasp_standoff = z - obj_pos(ctx, "plug")[2]
 
     def insert(ctx):
+        nonlocal dropped
         nonlocal z, search_ticks, contact_z, filtered_force
         # The visible rigid shell provides a pose estimate in both modes;
         # its CAD datum is at the tip. The internal insert pose is unobserved.
@@ -137,11 +133,10 @@ def _controller(c):
             filtered_force += 0.30 * (force - filtered_force)
             if contact_z is None and force > 3.5 and tip[2] > DECK - STOP_DEPTH + 0.005:
                 contact_z = tip[2]
-                ctx.butt_seen = True
-            if contact_z is not None and not ctx.drop_seen:
+            if contact_z is not None and not dropped:
                 # Cross in fixture axes. Integrate normal load independently of XY.
                 if tip[2] < contact_z - 0.002:
-                    ctx.drop_seen = True
+                    dropped = True
                 else:
                     # Dwell for the axial servo at each point of the cross.
                     stops = ((1, 0), (0, 1), (-1, 0), (0, -1))
@@ -149,7 +144,7 @@ def _controller(c):
                     goal = np.array(stops[station]) * 0.00113 if search_ticks >= 25 else np.zeros(2)
                     offset[:] += np.clip(goal - offset, -0.00011, 0.00011)
                     search_ticks += 1
-            if contact_z is not None and not ctx.drop_seen:
+            if contact_z is not None and not dropped:
                 z += np.clip(0.000035 * (filtered_force - 2.6), -0.00009, 0.00012)
             else:
                 z += np.clip(0.00010 * (filtered_force - 4.5), -approach_step, 0.00025)
@@ -165,25 +160,6 @@ def _controller(c):
                                                      -0.0002, 0.0002), -0.0022, 0.0022)
         return np.array([*(nominal + align_trim), z])
 
-    def post(ctx):
-        if ctx.phase == "above_plug":
-            ctx.source_table_load = max(ctx.source_table_load, ctx.pair_forces["plug_table"])
-        f = ctx.pair_forces["plug_receptacle"]
-        ctx.peak_mate = max(ctx.peak_mate, f)
-        ctx.peak_pad = max(ctx.peak_pad, *ctx.pad_forces.values())
-        if ctx.butt_seen and not ctx.drop_seen and ctx.phase == "insert":
-            ctx.search_loads.append(f)
-        if ctx.phase in ("insert", "release", "withdraw"):
-            ctx.min_rim_gap = min(ctx.min_rim_gap, _tool(ctx)[2] - RIM)
-        if DECK - obj_pos(ctx, "plug")[2] < 0.002:
-            ctx.butt_force = max(ctx.butt_force, ctx.pair_forces["blade_deck"])
-        if (ctx.phase == "withdraw" and _tool(ctx)[2] > RIM + 0.052
-                and max(ctx.pad_forces.values()) < 0.1 and DECK - obj_pos(ctx, "plug")[2] >= 0.015):
-            ctx.release_frames += 1
-        else:
-            ctx.release_frames = 0
-    c.on_post_physics = post
-
     def level(ctx):
         from .servos import rot_euler
         return rot_euler(*tilt,device=ctx.device) @ rot
@@ -197,10 +173,10 @@ def _controller(c):
 
     def inspect_seat(ctx):
         nonlocal released
-        ctx.depth_before_release = DECK - obj_pos(ctx, "plug")[2]
+        depth = DECK - obj_pos(ctx, "plug")[2]
         # Keep load on a stalled plug. Opening on a perched blade lets gravity
         # rock it past the datum and obscures the result of the insertion attempt.
-        released = ctx.depth_before_release >= 0.015
+        released = depth >= 0.015
 
     def release_width(ctx):
         return w_open if released else w_hold
@@ -219,30 +195,57 @@ def _controller(c):
     ])
 
 
-def _check(c):
-    tip, deck = obj_pos(c, "plug"), obj_pos(c, "deck")
-    q = obj_quat_xyzw(c, "plug")
-    frame = _axes(-quat_yaw(obj_quat_xyzw(c, "deck")))
+def _connector_poses(c):
+    return task_poses(c, ("plug", "deck", "guide"))
+
+
+def _blades_fit(tip, q, deck, frame):
+    limit = np.array(SLOT) / 2 + 0.0001
+    dx = (-BLADE[0] / 2, BLADE[0] / 2)
+    dy = (-BLADE[1] / 2, BLADE[1] / 2)
     fits = True
-    for x, y in PINS:
-        for dx in (-BLADE[0]/2, BLADE[0]/2):
-            for dy in (-BLADE[1]/2, BLADE[1]/2):
-                point = tip + quat_rotate_vec(q, (x+dx, y+dy, 0.002))
-                error = frame @ (point[:2] - deck[:2]) - (x,y)
-                fits &= bool(np.all(np.abs(error) <= np.array(SLOT)/2 + 0.0001))
+    for (x, y), i, j in product(PINS, dx, dy):
+        point = tip + quat_rotate_vec(q, (x + i, y + j, 0.002))
+        error = frame @ (point[:2] - deck[:2]) - (x, y)
+        fits &= bool(np.all(np.abs(error) <= limit))
+    return fits
+
+
+def _check(c):
+    plug, base, guide = _connector_poses(c)
+    tip, deck, q = plug[:3], base[:3], plug[3:7]
+    frame = _axes(-quat_yaw(base[3:7]))
+    fits = _blades_fit(tip, q, deck, frame)
     depth = DECK + deck[2] - tip[2]
-    err = float(np.linalg.norm(tip[:2] - obj_pos(c, "guide")[:2]))
+    err = float(np.linalg.norm(tip[:2] - guide[:2]))
     up = quat_up_z(q)
-    ok = (c.source_table_load > 0.10 and err < 0.0018 and 0.015 <= depth <= STOP_DEPTH + 0.0006
-          and fits and up > 0.995 and c.release_frames >= 8 and c.depth_before_release >= 0.015)
-    return bool(ok), dict(initial_table_support_peak_n=c.source_table_load, depth_mm=1000*depth, right_station_error_mm=1000*err, up_z=up,
-                          blade_inside=fits, released_frames=c.release_frames,
-                          pre_release_depth_mm=1000*c.depth_before_release,
-                          peak_mate_n=c.peak_mate, peak_butt_n=c.butt_force,
-                          peak_jaw_n=c.peak_pad,
-                          search_median_n=float(np.median(c.search_loads)) if c.search_loads else None,
-                          min_tool_above_rim_mm=1000*c.min_rim_gap,
-                          pin_butt=c.butt_seen, pin_drop=c.drop_seen, **c.ep_spec.params)
+    ok = all((
+        c.source_table_load > 0.10,
+        err < 0.0018,
+        0.015 <= depth <= STOP_DEPTH + 0.0006,
+        fits,
+        up > 0.995,
+        c.release_frames >= 8,
+        c.depth_before_release >= 0.015,
+    ))
+    return ok, dict(
+        initial_table_support_peak_n=c.source_table_load,
+        depth_mm=1000 * depth,
+        right_station_error_mm=1000 * err,
+        up_z=up,
+        blade_inside=fits,
+        released_frames=c.release_frames,
+        pre_release_depth_mm=1000 * c.depth_before_release,
+        peak_mate_n=c.peak_mate,
+        peak_butt_n=c.butt_force,
+        peak_jaw_n=c.peak_pad,
+        search_median_n=float(np.median(c.search_loads))
+        if c.search_loads else None,
+        min_tool_above_rim_mm=1000 * c.min_rim_gap,
+        pin_butt=c.butt_seen,
+        pin_drop=c.drop_seen,
+        **c.ep_spec.params,
+    )
 
 
 def task_tac_02_automotive_connector() -> BenchTaskDef:
@@ -251,7 +254,9 @@ def task_tac_02_automotive_connector() -> BenchTaskDef:
         title_en="GW-C105 PDU and SSI-320 adapter insertion", title_zh="品字转换插头触觉插接",
         duration_s=27.0, build_entities=_entities, sample_episode=_sample,
         controller_factory=_controller, check_success=_check, audio_meta=TaskAudioMeta(mass_kg=0.048),
-        contact_pairs=[("plug_table",("SSI320",),("/Table",)),
+        contact_pairs=[("plug_pad", ("/left_pad/", "/right_pad/"),
+                        ("SSI320",)),
+                       ("plug_table",("SSI320",),("/Table",)),
                        ("plug_receptacle", ("SSI320",), ("C13TargetBezel", "C13TargetInsert", "GWC105")),
                        ("blade_deck", ("SSI320/Collision/Blade",), ("C13TargetInsert",))],
         video_width=640, video_height=640,

@@ -9,7 +9,7 @@ import numpy as np
 
 from scripts.eval_setup import EvaluationSetup
 from sensetwin.runtime.execution import WaveExecution, WaveHooks
-from sensetwin.runtime.trial_reset import reset_trials
+from sensetwin.runtime.trial_reset import reset_evaluation_wave
 from sensetwin.runtime.trials import TrialPlan
 
 
@@ -62,6 +62,9 @@ class EvaluationWave:
     assignments: dict[int, tuple[int, int]] = field(init=False)
     active: list[bool] = field(init=False)
     returns: list[float] = field(init=False)
+    device_returns: Any = field(init=False, default=None)
+    frame_batch: Any = field(init=False, default=None)
+    pending: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         num_envs = self.setup.cfg.scene.num_envs
@@ -85,6 +88,7 @@ class EvaluationWave:
                 before_step=self._capture,
                 after_step=self._update_reward,
                 episode=self._finish_episode,
+                close=self._flush_frames,
                 done=lambda: not any(self.active),
             ),
         ).run()
@@ -92,11 +96,7 @@ class EvaluationWave:
 
     def _reset(self) -> None:
         setup = self.setup
-        reset_trials(
-            setup.env,
-            self.pairs,
-            seed_of=self.state.trial_plan.seed_of,
-        )
+        reset_evaluation_wave(setup.env, self.assignments)
         setup.env.drain_episodes()
         setup.controller.reset()
         if self._has_audio():
@@ -107,19 +107,47 @@ class EvaluationWave:
     def _capture(self, _step: int) -> None:
         if not self._capture_episode_zero():
             return
-        from sensetwin.sensors.vision.camera import camera_entity_name
-        from sensetwin.sensors.vision.camera_sample import (
-            frames_from_sensor,
+        from sensetwin.sensors.vision.camera import (
+            camera_entity_name,
+            frame_rgb,
         )
 
-        rgb_one, _ = frames_from_sensor(
-            self.setup.env.scene[camera_entity_name("scene")],
-            env_ids=(0,),
+        sensor = self.setup.env.scene[camera_entity_name("scene")]
+        rgb = frame_rgb(sensor)[0].detach()
+        if self.frame_batch is None and rgb.is_cuda:
+            self.frame_batch = _allocate_batch(rgb)
+        self._save_frame(rgb)
+
+    def _save_frame(self, rgb: Any) -> None:
+        import torch
+
+        if self.frame_batch is not None and len(self.frame_batch):
+            self._stage_frame(rgb)
+            return
+        frame = rgb.to(
+            "cpu",
+            dtype=torch.uint8,
+            copy=True,
+            memory_format=torch.contiguous_format,
         )
-        frame = rgb_one[0]
-        if frame.dtype != np.uint8:
-            frame = np.clip(frame * 255.0, 0, 255).astype(np.uint8)
-        self.state.rollout_frames.append(frame[..., :3].copy())
+        self.state.rollout_frames.append(frame.numpy())
+
+    def _stage_frame(self, rgb: Any) -> None:
+        import torch
+
+        self.frame_batch[self.pending].copy_(rgb)
+        self.pending += 1
+        if self.pending == len(self.frame_batch):
+            self._flush_frames()
+        else:
+            # The renderer may overwrite its view on a different stream.
+            torch.cuda.current_stream(rgb.device).synchronize()
+
+    def _flush_frames(self) -> None:
+        if self.pending:
+            frames = self.frame_batch[:self.pending].cpu().numpy()
+            self.state.rollout_frames.extend(frames)
+            self.pending = 0
 
     def _update_reward(
         self,
@@ -128,13 +156,34 @@ class EvaluationWave:
         step_result: Any,
         _step: int,
     ) -> None:
-        values = _reward_values(step_result[1])
-        self._add_returns(values)
+        rewards = step_result[1]
+        if getattr(rewards, "is_cuda", False):
+            self._add_device_returns(rewards)
+            return
+        self._add_returns(_reward_values(rewards))
 
     def _add_returns(self, values: np.ndarray) -> None:
         for env_id, active in enumerate(self.active):
             if active:
                 self.returns[env_id] += float(values[env_id])
+
+    def _add_device_returns(self, rewards: Any) -> None:
+        if self.device_returns is None:
+            import torch
+
+            self.device_returns = rewards.new_zeros(
+                len(self.active), dtype=torch.float64
+            )
+        # Lanes never restart within a wave. Finished totals are frozen
+        # in the trial report, so later rewards in those lanes are unused.
+        self.device_returns += rewards.detach().reshape(-1)
+
+    def _episode_return(self, finished: dict[str, Any], env_id: int) -> float:
+        if "total_return" in finished:
+            return float(finished["total_return"])
+        if self.device_returns is not None:
+            return float(self.device_returns[env_id])
+        return self.returns[env_id]
 
     def _finish_episode(
         self,
@@ -154,10 +203,17 @@ class EvaluationWave:
             env_id,
             success,
             int(finished.get("steps", step + 1)),
-            float(finished.get("total_return", self.returns[env_id])),
+            self._episode_return(finished, env_id),
         )
 
     def _report_timeouts(self) -> None:
+        if not any(self.active):
+            return
+        if self.device_returns is not None:
+            self.returns = self.device_returns.tolist()
+        self._record_timeouts()
+
+    def _record_timeouts(self) -> None:
         for env_id, active in enumerate(self.active):
             if not active:
                 continue
@@ -207,6 +263,19 @@ class EvaluationWave:
         return self.setup.env.scene[audio_entity_name("mic")]
 
 
+def _allocate_batch(rgb: Any) -> Any:
+    import torch
+
+    # One byte per RGB channel. Cache an empty batch for direct copies.
+    capacity = min(8, (8 << 20) // max(1, rgb.numel()))
+    if capacity < 2:
+        return ()
+    try:
+        return rgb.new_empty((capacity, *rgb.shape), dtype=torch.uint8)
+    except torch.cuda.OutOfMemoryError:
+        return ()
+
+
 def evaluate_rollouts(setup: EvaluationSetup) -> EvaluationRun:
     """Runs all held-out evaluation trials."""
     state = EvaluationRun(setup)
@@ -216,5 +285,8 @@ def evaluate_rollouts(setup: EvaluationSetup) -> EvaluationRun:
 
 def _reward_values(rewards: Any) -> np.ndarray:
     if hasattr(rewards, "detach"):
-        return rewards.detach().cpu().numpy()
-    return np.asarray(rewards)
+        tensor = rewards.detach()
+        if not tensor.is_cpu:
+            tensor = tensor.cpu()
+        return tensor.numpy().reshape(-1)
+    return np.asarray(rewards).reshape(-1)

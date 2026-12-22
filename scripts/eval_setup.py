@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from scripts.eval_provenance import (
-    checkpoint_provenance,
+    evaluation_checkpoint,
     validate_checkpoint_task,
 )
 from scripts.eval_scene import (
@@ -44,7 +44,7 @@ def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     num_envs = max(1, min(int(args.num_envs), int(args.episodes)))
-    provenance = checkpoint_provenance(args)
+    payload, provenance = evaluation_checkpoint(args)
     validate_checkpoint_task(str(args.task), provenance)
     cfg = configure_task(args, num_envs, provenance)
     env = load_env(args.task)(cfg=cfg)
@@ -52,6 +52,7 @@ def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
         model, controller, prediction, execution = _load_policy(
             env,
             args,
+            payload,
         )
     except Exception:
         env.close()
@@ -83,12 +84,12 @@ def prepare_evaluation(args: argparse.Namespace) -> EvaluationSetup:
 def _load_policy(
     env: Any,
     args: argparse.Namespace,
+    payload: Mapping[str, Any] | None = None,
 ) -> tuple[Any, Any, int, int]:
     from sensetwin.learning.policies import (
         ModelController,
         Pi05Policy,
         default_execute_steps,
-        load_policy,
         read_pi05_config,
     )
 
@@ -104,7 +105,7 @@ def _load_policy(
         cameras,
         Pi05Policy,
         read_pi05_config,
-        load_policy,
+        payload,
     )
     controller = _build_controller(
         args,
@@ -126,14 +127,21 @@ def _build_policy(
     cameras: tuple[str, ...],
     policy_type: Any,
     read_remote: Any,
-    read_local: Any,
+    payload: Mapping[str, Any] | None,
 ) -> Any:
     if args.policy_config is None:
-        return _load_local_policy(
-            env,
-            args,
-            cameras,
-            read_local,
+        from sensetwin.learning.policies.checkpoint import (
+            load_policy_from_payload,
+        )
+
+        if payload is None:
+            payload, _ = evaluation_checkpoint(args)
+        assert payload is not None
+        return load_policy_from_payload(
+            payload,
+            device=str(args.device),
+            spec_hash=env.spec.spec_hash(),
+            cameras=cameras,
         )
     return _load_remote_policy(
         env,
@@ -141,20 +149,6 @@ def _build_policy(
         cameras,
         policy_type,
         read_remote,
-    )
-
-
-def _load_local_policy(
-    env: Any,
-    args: argparse.Namespace,
-    cameras: tuple[str, ...],
-    read_local: Any,
-) -> Any:
-    return read_local(
-        str(args.checkpoint),
-        device=str(args.device),
-        spec_hash=env.spec.spec_hash(),
-        cameras=cameras,
     )
 
 

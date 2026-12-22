@@ -174,6 +174,43 @@ Higher layers ask simulation to preflight a task config, install or verify a run
 
 Before a preview sensor read, [Bench](../envs/sim2real_bench/README.md) supplies the observer layer, view bindings and sampling request. Simulation combines those products with the next synchronous camera submission on the same renderer, completes any additional observer work separately and makes one set of copied frames available for that capture. A failed or abandoned capture must leave no request or frames for a subsequent read.
 
+### World-specific welds
+
+[Bench](../envs/sim2real_bench/README.md#episode-scoring) supplies attachment declarations before Newton builds the scene. A weld can only join bodies in the same world. Simulation groups equality constraints by world and keeps each attachment mapped to its own row as the ordering changes.
+
+```mermaid
+flowchart LR
+    B[Bench declarations and scene width] --> I[Initialize welds in every world]
+    I --> M[Newton equality constraints]
+    E[Attachment event] -->|Selected worlds and optional relative pose| U[Update selected rows]
+    R[Episode reset] -->|Default enabled states for selected worlds| U
+    U --> M
+    M --> S[Solver]
+```
+
+Reset restores the declared enabled states and leaves stored relative poses intact. A task that attaches bodies at an episode-specific pose must provide that pose when it binds them again. An update without a world selection applies to every world.
+
+### Solved rigid contact forces
+
+`newton_pair_force.py` owns individual normal-force reads and access to solved Newton contacts. `newton_pair_batch.py` owns batch eligibility and reduces all queries in one pass over the contacts.
+
+Automatic batching requires a nonempty set of native monitors with unmodified reads, a shared Newton manager, one CUDA device and a common shape and environment layout. Selectors remain fixed for the lifetime of a batch.
+
+```mermaid
+flowchart LR
+  Buffer[Solved rigid contacts] --> Match[Match shape groups in either order]
+  Queries[Pair selectors] --> Match
+  Match -->|Once per matching query| World[Assign environment from first group]
+  World --> Sum[Sum absolute normal loads per query and environment]
+  Sum --> Sample[Current device sample in newtons]
+```
+
+If both shapes belong to the first group, the first shape in contact order determines the environment. Contacts without an assigned environment contribute nothing. Overlapping queries each receive the full contribution. A query with no matching contacts in a world yields zero.
+
+Missing solved forces raise an error even on an empty sample. Batch reads skip the kernel at zero capacity and check device and storage size only for contact buffers the kernel accesses. Negative shape indices contribute nothing. A shape or environment index beyond the layout invalidates the sample. Direct reads raise an error. Deferred reads carry the failure on the device for [Bench](../envs/sim2real_bench/README.md) to check at publication.
+
+Batch results follow query order within each environment and remain valid until the next read. Callers that retain them across samples must copy them. Individual reads still return independent snapshots.
+
 ## Outgoing Connections
 
 Simulation returns preflight facts, a booted capability/session record, resolved backend symbols, process-level configuration values, backend objects or callbacks, requested raw contact-force snapshots, the latest optional acoustic source frame, and optional Warp 1.17 APIC/Torch state bridges. Runtime, sensors, robots, content, tasks, and tooling consume these outputs. Simulation does not know which task is being run.

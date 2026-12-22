@@ -12,10 +12,12 @@ class ContactAudioLifecycle:
     """Own optional contact sampling across batched episode resets."""
 
     _rigid_report = None
+    _strict_pending = None
 
     def _reset_automatic_contacts(self) -> None:
         self._rigid_report = None
         self._preview_audio = None
+        self._strict_pending = None
         runtime = getattr(self, "_automatic_contact_runtime", None)
         if runtime is not None:
             runtime.reset()
@@ -45,6 +47,27 @@ class ContactAudioLifecycle:
             return False
         preview.publish(self)
         return True
+
+    def _publish_strict_audio(self):
+        from .strict_audio import Receiver
+
+        preview = getattr(self, "_preview_audio", None)
+        if isinstance(preview, Receiver):
+            self._strict_pending = preview
+            self._retry_strict_audio()
+
+    def _retry_strict_audio(self):
+        receiver = self._strict_pending
+        if receiver is None:
+            return False
+        receiver.commit(self)
+        self._strict_pending = None
+        return True
+
+    def _audio_pending(self):
+        preview = getattr(self, "_preview_audio", None)
+        evidence = getattr(preview, "evidence", None)
+        return any((self._strict_pending, getattr(evidence, "pending", None)))
 
     def _capture_runtime(self, runtime, end, duration):
         index = getattr(runtime, "sample_index", None)

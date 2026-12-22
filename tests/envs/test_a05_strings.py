@@ -126,17 +126,17 @@ def test_task():
     ctx = context()
     blocks = []
     saved = []
-    original = replace(
-        tuning(),
-        controller_factory=policy,
-        check_success=lambda c: (True, {}),
-    )
+    original = tuning()
+    original.controller_factory = policy
+    original.check_success = lambda c: (True, {})
     task = configure_strings(
         original,
         calibration,
         blocks.append,
         lambda *args: saved.append(args),
     )
+    assert task.weld_bank is original.weld_bank
+    assert task._audio_tracker is original._audio_tracker
     task.controller_factory(ctx).wps[0].on_enter(ctx)
     assert not blocks
     for step in range(1, 9):

@@ -5,21 +5,18 @@ import math
 import os
 
 import numpy as np
-import torch
 
 from .harness import BenchTaskDef, TaskAudioMeta
 from .mesh_kit import MeshAsset
 from .randomization import EpisodeSpec, pose7_from_pos_quat, sample_arm_joint_noise
-from .servos import aloha_horizontal, aloha_top_down, rot_euler
+from .servos import aloha_top_down, rot_euler
 from .tac06_camera import square_camera
 from .tac07_paper import wrapped_paper, jewelry_insert
 from .tac08_seal import set_seal_compliance
 from .task_kit import (BimanualWaypoint, BimanualWaypointController, poise_ready_joints, obj_pos, obj_quat_xyzw,
                        quat_rotate_vec, quat_up_z, rigid_cfg)
 from sensetwin.sim.backends.newton_materials import bind_materials
-from sensetwin.sim.backends.newton_pair_force import PairNormalForce
-from .tac06_contacts import (pad_monitors as _pad_monitors, pad_resultant as _pad_resultant,
-                             normals as _normals, tool as _tool)
+from .tac06_contacts import (normals as _normals, tool as _tool)
 from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 
 ORIGIN = np.array([0.43, 0., 0.0003])
@@ -68,7 +65,7 @@ def _waypoint(name, left, right, lg, rg, frames, rotations):
                             dwell=frames, max_steps=frames, speed=0.008, ori_weight=0.55, symmetric_jaws=False)
 
 
-def _controller(c, seal):
+def _controller(c):
     # Fixed tabletop IK solutions. Apply episode joint jitter before the first frame.
     poise_ready_joints(c, [
         ("robot_left", c.servo.left, (-0.53020, -0.05289, 0.46272, 0.0, 1.16097, -2.10099), 0.04),
@@ -78,12 +75,6 @@ def _controller(c, seal):
     if mode not in ("tactile_closed_loop", "blind_no_tactile"):
         raise ValueError(f"Unknown tactile mode {mode!r}")
     tactile = mode == "tactile_closed_loop"
-    _pad_monitors(c, ("GiftBoxTray", "GiftBoxLid"))
-    left_labels = tuple(label for label in c.sim.physics_manager.get_model().shape_label
-                        if "/RobotLeft/" in label and "_finger_grip_pad_col" in label)
-    lid_on_left = PairNormalForce(c.sim.physics_manager, left_labels, ("GiftBoxLid",), 1, c.device)
-    floor_on_left = PairNormalForce(c.sim.physics_manager, left_labels, ("/Table",), 1, c.device)
-    seal.reset([0])
     src = obj_pos(c, "base")
     l = src + (0, 0.082, 0.035)
     r = src + (0, -0.022, 0.014)
@@ -142,22 +133,8 @@ def _controller(c, seal):
             return feedback(ctx)
         return close
     gl, gr = ramp(gl_raw,"left"), ramp(gr_raw,"right")
-    c.seal_open = False
-    c.balanced = c.max_balanced = c.rest_frames = 0
-    c.break_load = c.drop_load = None
-    c.max_lift = c.max_gap = 0.
-    c.load = c.left_load = 0.
-    c.drop_seen = False
-    c.trace = []
-    load_ref = 0.
     pressure_start = None
     probe = r.copy()
-    prev_offsets = None
-    prev_gap = REVEAL
-    damping_force = torch.zeros((1,1,3), dtype=torch.float32, device=c.device)
-    c.peak_drag = 0.
-    c.seal_load_time = 0.
-
     def tension(ctx):
         nonlocal pressure_start
         if pressure_start is None:
@@ -169,68 +146,16 @@ def _controller(c, seal):
             probe[0] += 0.00015*math.sin(k*0.16)
         return probe
 
-    def post(ctx):
-        nonlocal load_ref, prev_offsets, prev_gap
-        base, lid = (obj_pos(ctx, key) for key in ("base", "lid"))
-        left, right = _normals(ctx, "left"), _normals(ctx, "right")
-        ctx.left_load, ctx.load = (_pad_resultant(ctx, s)[2].item() for s in ("left", "right"))
-        offsets = np.stack((_tool(ctx, "left")-base, _tool(ctx, "right")-lid))
-        slip = np.inf if prev_offsets is None else np.linalg.norm(offsets - prev_offsets, axis=1).max()
-        prev_offsets = offsets
-        up = min(quat_up_z(obj_quat_xyzw(ctx, s)) for s in ("base", "lid"))
-        valid = (min(*left, *right) >= 1.8 and max(*left, *right) <= 7.5 and
-                 up > math.cos(math.radians(3.5)) and slip < 0.00065)
-        if not ctx.seal_open:
-            ctx.balanced = ctx.balanced + 1 if valid else 0
-            ctx.max_balanced = max(ctx.max_balanced, ctx.balanced)
-            # Break a pressure seal under sustained opposing axial loads.
-            # Each object's weight is included before comparing the two ends.
-            separating = min(ctx.load-LID_MASS*9.81, -ctx.left_load+BASE_MASS*9.81)
-            if separating >= 1.4:
-                ctx.seal_load_time += ctx.dt
-            else:
-                ctx.seal_load_time = 0.
-            if ctx.seal_load_time >= .18:
-                seal.set_enabled("vacuum_seal", False, env_ids=[0])
-                ctx.seal_open, ctx.break_load = True, ctx.load
-        gap = lid[2]-base[2]
-        # Air leaks past the four rims as overlap vanishes. The thin-wall
-        # colliders carry oblique loads independently of this axial drag.
-        overlap = float(np.clip((.0304-gap)/(.0304-REVEAL),0.,1.))
-        velocity = (gap-prev_gap)/ctx.dt
-        prev_gap = gap
-        if ctx.seal_open:
-            drag = float(np.clip(14.0*overlap*velocity,-.65,.65))
-            ctx.peak_drag = max(ctx.peak_drag,abs(drag))
-            damping_force[0,0,2] = drag
-            ctx.scene["base"].permanent_wrench_composer.set_forces_and_torques_index(forces=damping_force,is_global=True)
-            ctx.scene["lid"].permanent_wrench_composer.set_forces_and_torques_index(forces=-damping_force,is_global=True)
-        if ctx.phase in ("pinch","equalize","lift") and not ctx.drop_seen:
-            load_ref = max(load_ref,ctx.break_load or 0.)
-            if ctx.left_load < -0.25:
-                load_ref = max(load_ref, ctx.load)
-            if (ctx.seal_open and load_ref > 1.4 and ctx.load < 0.55*load_ref
-                    and min(right) >= 1.8):
-                ctx.drop_seen, ctx.drop_load = True, ctx.load
-                park[:] = base + PARK + (_tool(ctx,"right")-lid)
-                park[2] = max(.013, (_tool(ctx,"right")-lid)[2]+.0002)
-        if os.getenv("SENSETWIN_TAC_DIAG") and ctx.step_idx % 12 == 0:
-            print("left_tcp", np.round(1000*(_tool(ctx,"left")-base),1), "z_axis",ctx.servo.left.hand_rot()[0,2,:].detach().cpu().numpy().round(3), "width", gaps["left"],flush=True)
-            if ctx.phase in ("pinch","equalize"):
-                arm = ctx.servo.left
-                actual = arm.robot.data.joint_pos.torch[0,arm.finger_ids].detach().cpu().numpy()
-                print("left actual width, lid and table loads",actual.round(4),
-                      round(lid_on_left.read()[0].item(),3),round(floor_on_left.read()[0].item(),3),flush=True)
-            print("box",ctx.step_idx,ctx.phase,np.round([*left,*right,ctx.left_load,ctx.load,slip,up,base[2],lid[2]],4),flush=True)
-        ctx.max_lift = max(ctx.max_lift, base[2]-src[2])
-        ctx.max_gap = max(ctx.max_gap, lid[2]-base[2])
-        at_rest = (ctx.pair_forces["lid_support"] > 0.55*LID_MASS*9.81 and ctx.pair_forces["base_support"] > 0.55*BASE_MASS*9.81
-                   and max(*left, *right) < 0.1 and ctx.phase == "withdraw")
-        ctx.rest_frames = ctx.rest_frames+1 if at_rest else 0
-        ctx.trace.append([ctx.time_s, *left, *right, ctx.left_load, ctx.load, base[2], lid[2],
-                          np.linalg.norm(base[:2]-lid[:2])])
+    def register_drop(ctx):
+        if not ctx.drop_seen:
+            return
+        ctx.on_post_physics = None
+        lid = obj_pos(ctx, "lid")
+        offset = _tool(ctx, "right") - lid
+        park[:] = obj_pos(ctx, "base") + PARK + offset
+        park[2] = max(.013, offset[2] + .0002)
 
-    c.on_post_physics = post
+    c.on_post_physics = register_drop
     def wp(name, lp, rp, lg, rg, frames):
         return _waypoint(name, lp, rp, lg, rg, frames, rotations)
 
@@ -330,10 +255,9 @@ def _check(c):
 
 
 def task_tac_07_bimanual_damped_box() -> BenchTaskDef:
-    bank = None
     def entities():
-        nonlocal bank
         bank = WeldBank([Weld("vacuum_seal", "GiftBoxTray", "GiftBoxLid", enabled=True)], 1).bind()
+        task.weld_bank = bank
         set_seal_compliance(bank,["vacuum_seal"],("/GiftBox","_grip_pad_col"))
         bind_materials({"*/aloha_*_finger_grip_pad_col*": {"mu": 0.85, "condim": 4},
                         "*/GiftBox*/Collision/*": {"mu": 0.42}})
@@ -341,10 +265,13 @@ def task_tac_07_bimanual_damped_box() -> BenchTaskDef:
         return {key: rigid_cfg(asset.root_name, asset.export("tac07_"+key), tuple(pos), kinematic=False)
                 for key, asset, pos in (("base", base, ORIGIN), ("lid", lid, ORIGIN+(0,0,REVEAL)))}
 
-    return BenchTaskDef(task_id="tac_07_bimanual_damped_box", modality="tactile",
+    task = BenchTaskDef(
+                        task_id="tac_07_bimanual_damped_box",
+                        modality="tactile",
                         robot_mode="aloha_bimanual", title_en="Opening a slim half-height paperboard gift box",
                         title_zh="双臂触觉开盒", duration_s=40.6, video_width=640, video_height=640, default_episode_seed=0, build_entities=entities,
-                        sample_episode=_sample, controller_factory=lambda c: _controller(c, bank),
+                        sample_episode=_sample, controller_factory=_controller,
                         check_success=_check, audio_meta=TaskAudioMeta(material="cardboard", mass_kg=LID_MASS),
                         contact_pairs=[("lid_support", ("GiftBoxLid",), ("/Table",)),
                                        ("base_support", ("GiftBoxTray",), ("/Table",))])
+    return task

@@ -1,7 +1,8 @@
 """A05 substep boundaries for the coupled string and body recorder."""
 
 import math
-from dataclasses import dataclass, replace
+from copy import copy
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -228,4 +229,7 @@ def configure_strings(task, calibration, publish, archive):
         archive(ctx, payload, digest, count)
         return task.check_success(ctx)
 
-    return replace(task, controller_factory=factory, check_success=assess)
+    configured = copy(task)
+    configured.controller_factory = factory
+    configured.check_success = assess
+    return configured

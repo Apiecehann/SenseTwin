@@ -45,6 +45,19 @@ Entry points provide command-line arguments, task or checkpoint selectors, simul
 
 ## Outgoing Connections
 
+For evaluation, Runtime sends the ordered world assignments and their trial seeds to [Bench](../envs/sim2real_bench/README.md#incoming-connections).
+
+```mermaid
+flowchart LR
+  A[Wave assignments] --> C{Environment supports a seeded batch?}
+  C -->|Yes| B[Submit wave once]
+  C -->|No| S[Reset each world in order]
+  B --> D[Drain events and reset controller]
+  S --> D
+```
+
+Runtime selects the reset path before any world changes. A custom individual reset takes precedence over an inherited batch implementation. Subclasses that preserve batching must explicitly provide both operations when overriding the individual reset. A failed batch aborts evaluation without retry. Collection keeps individual resets and exporter discards.
+
 Runtime returns process exit codes, run directories, episode metrics, terminal summaries, replay assets, and recording adapters supplied to `learning.recording`. The run directory remains the provenance boundary for resolved configuration, dependency state, policy identity, episodes, and recording manifests.
 
 When automatic contacts are enabled for a compatible rigid scene, the control-step wave also captures acoustic member and microphone poses and writes `audio_observation.npz` plus `automatic_contacts.npz` before episode reset. These sidecars let the audio tier render offline without rerunning physics; scalar force diagnostics remain a separate recording product. Capture appends bounded state internally and rebuilds the fixed scene plus ordered group/microphone streams sequentially from the durable frame spool; streaming collaborators preserve bounded retained RAM and reject incomplete scientific output. The observation is atomically published before its path is bound for contact provenance, so failed observation writes cannot publish partial sidecars. Ordered event, friction, motion and cache records belong to the telemetry spool rather than a runtime-held episode history.

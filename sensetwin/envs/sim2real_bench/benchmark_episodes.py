@@ -8,13 +8,17 @@ import torch
 
 from sensetwin.envs.sim2real_bench.benchmark_state import EpisodeState
 
+from .task_pose import scoring_poses
+
 
 class _EpisodesMixin:
     """Latches each environment's first success and drains it once."""
 
-    def _finish_successes(self, rewards: torch.Tensor) -> None:
-        for env_id, state in enumerate(self._episodes):
-            self._finish_one(env_id, state, float(rewards[env_id]))
+    def _finish_successes(self, rewards: torch.Tensor | None = None) -> None:
+        values = _reward_rows(rewards, len(self._episodes))
+        with scoring_poses():
+            for env_id, state in enumerate(self._episodes):
+                self._finish_one(env_id, state, float(values[env_id]))
 
     def _finish_one(
         self,
@@ -48,3 +52,9 @@ class _EpisodesMixin:
             "truncated": False,
             "metrics": metrics,
         }
+
+
+def _reward_rows(rewards, count):
+    if rewards is None:
+        return (0.0,) * count
+    return rewards.tolist() if count > 1 else rewards

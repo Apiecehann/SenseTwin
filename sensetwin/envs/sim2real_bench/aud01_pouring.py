@@ -8,7 +8,8 @@ from sensetwin.sim.backends.newton_materials import bind_materials
 from sensetwin.sim.backends.newton_welds import Weld, WeldBank
 
 from .aud01_liquid import Liquid
-from .aud01_motion import TARGET, controller, setup
+from .aud01_motion import controller, setup
+from .aud01_observe import TARGET
 from .aud01_props import ceramic_cup, pitcher
 from .harness import BenchTaskDef, TaskAudioMeta
 from .randomization import (
@@ -29,11 +30,12 @@ def pose(c):
 
 
 def start(c):
-    pre = c.ep_spec.params.get("pre_fill_ml", 0.0)
+    params = c.ep_spec.params
+    pre = params.get("pre_fill_ml", 1.44 * params.get("pre_fill_drops", 0))
     liquid = Liquid(c.device, pose(c), obj_pos(c, "mug"), pre)
     c.continuum_water = liquid
     surface = None
-    if "camera_scene" in c.scene.sensors:
+    if c.scripted and "camera_scene" in c.scene.sensors:
         from .aud01_water_surface import Surface
 
         surface = Surface(c, liquid)
@@ -210,7 +212,12 @@ def pouring():
         start(ctx)
         return policy
 
-    return task(entities, sample, factory)
+    from .score_pouring import Pouring
+
+    definition = task(entities, sample, factory)
+    definition.weld_bank = bank
+    definition._audio_tracker = Pouring
+    return definition
 
 
 def task(entities, sample, factory):
