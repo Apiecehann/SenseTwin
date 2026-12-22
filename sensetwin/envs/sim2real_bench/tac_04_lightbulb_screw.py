@@ -200,7 +200,7 @@ def _tool(c):
 @wp.kernel
 def _axial_reaction(count: wp.array[int], shape0: wp.array[int], shape1: wp.array[int],
                     force: wp.array[wp.spatial_vector], shape_role: wp.array[int],
-                    result: wp.array[float]):
+                    world: wp.array[int], result: wp.array[float]):
     idx = wp.tid()
     if idx < count[0]:
         a, b = shape0[idx], shape1[idx]
@@ -209,7 +209,7 @@ def _axial_reaction(count: wp.array[int], shape0: wp.array[int], shape1: wp.arra
             if role * shape_role[b] == -1:
                 # Newton reports force on shape 0. Retain its signed axial
                 # component on the bulb, including shear on the bore wall.
-                wp.atomic_add(result, 0, float(role) * force[idx][2])
+                wp.atomic_add(result, world[a], float(role) * force[idx][2])
 
 
 class _SocketLoad:
@@ -219,14 +219,16 @@ class _SocketLoad:
         pair = monitor.pair if isinstance(monitor, _SocketLoad) else monitor
         self.pair = pair
         self.role = wp.from_torch((pair.second.int() - pair.first.int()).contiguous())
-        self.load = wp.zeros(1, dtype=float, device=pair.device)
+        self.world = wp.from_torch(pair.world.int().contiguous())
+        self.load = wp.zeros(pair.num_envs, dtype=float, device=pair.device)
 
     def read(self):
         c = self.pair.manager.get_contacts()
         self.load.zero_()
         wp.launch(_axial_reaction, dim=c.rigid_contact_max,
                   inputs=[c.rigid_contact_count, c.rigid_contact_shape0, c.rigid_contact_shape1,
-                          c.force, self.role, self.load], device=self.pair.device)
+                          c.force, self.role, self.world, self.load],
+                  device=self.pair.device)
         return wp.to_torch(self.load).clamp_min(0.)
 
 
@@ -237,7 +239,6 @@ def _controller(c):
     closed = mode=="tactile_closed_loop"
     poise_ready(c, [(c.servo, (0.44, -0.12, 0.175), rot_euler(math.pi, device=c.device), 0.032)],
                 franka_joint_noise=True)
-    c.pair_monitors["socket_load"] = _SocketLoad(c.pair_monitors["socket_load"])
     # The controller sees the bulb and the exterior's centre. The notch angle
     # is used solely by the evaluator after the robot has withdrawn.
     src, dst = obj_pos(c,"bulb"), obj_pos(c,"socket")
@@ -254,24 +255,10 @@ def _controller(c):
     bearing_rotation = None
     tilt_trim = np.zeros(2)
     z = above[2]
-    held = False
     pickup_offset = None
     grip_center_trim = np.zeros(3)
     used_ratchet = False
     pads = [c.servo.robot.body_names.index(side+"_pad") for side in ("left","right")]
-    contact_z = entry_z = drop_yaw = previous_yaw = None
-    contact_force = 0.
-    unloaded = False
-    c.bulb_damaged = c.thread_dropped = c.perched = False
-    c.peak_housing = c.peak_socket = c.peak_pinch = c.seat_load = c.clockwise = 0.
-    c.drop_depth = c.preload = 0.
-    c.entry_kind = "none"
-    c.released_frames = 0
-    c.transfer_rim_gap_m = math.inf
-    c.seated = False
-    c.damage_reason = ""
-    c.damage_event = None
-    c.min_held_pinch = math.inf
     c.search_stage = "approach"
     regrasp_tick = 0
     stable_grip_ticks = 0
@@ -446,87 +433,17 @@ def _controller(c):
         return grip(ctx)
 
     def post(ctx):
-        nonlocal held, contact_z, entry_z, previous_yaw, drop_yaw, contact_force, unloaded
-        p = obj_pos(ctx,"bulb")
-        if ctx.phase == "transfer":
-            # The origin is the solder contact. Include the tilted outer tip edge.
-            up_z = float(np.clip(quat_up_z(obj_quat_xyzw(ctx, "bulb")), -1., 1.))
-            tip_z = p[2] - 0.008 * math.sqrt(1. - up_z**2)
-            ctx.transfer_rim_gap_m = min(ctx.transfer_rim_gap_m, tip_z - (dst[2] + RIM))
-        fl,fr = ctx.pair_forces["left_bulb"],ctx.pair_forces["right_bulb"]
-        load = ctx.pair_forces["socket_load"]
-        ctx.peak_pinch = max(ctx.peak_pinch,fl,fr)
-        ctx.peak_housing = max(ctx.peak_housing, ctx.pair_forces["housing_socket"])
-        ctx.peak_socket = max(ctx.peak_socket,load)
-        if max(fl,fr)>9.5:
-            ctx.bulb_damaged=True
-            ctx.damage_reason="pinch overload"
-        if load>10:
-            ctx.bulb_damaged=True
-            ctx.damage_reason="socket overload"
-        if min(fl,fr)>=0.8:
-            held=True
-        if held and ctx.phase in ("lift","transfer","insert") and not ctx.seated:
-            supported_regrasp = (ctx.search_stage=="regrasp" and p[2]<=PERCH+0.0018
-                                 and np.linalg.norm(p[:2]-dst[:2])<0.004)
-            if not supported_regrasp:
-                ctx.min_held_pinch = min(ctx.min_held_pinch,fl,fr)
-                if min(fl,fr)<0.8:
-                    ctx.bulb_damaged=True
-                    if not ctx.damage_reason:
-                        ctx.damage_reason="lost opposed contact"
-        if ctx.bulb_damaged and ctx.damage_event is None:
-            ctx.damage_event=dict(reason=ctx.damage_reason, step=ctx.step_idx, phase=ctx.phase,
-                                  left_n=fl,right_n=fr,socket_n=load)
-        qyaw = quat_yaw(obj_quat_xyzw(ctx,"bulb"))
-        if ctx.phase=="insert":
-            gate_load = ctx.pair_forces["gate_load"]
-            if contact_z is None and gate_load>0.8 and abs(p[2]-PERCH)<0.002:
-                contact_z=p[2]
-                ctx.perched=True
-            if entry_z is None and abs(p[2]-PERCH)<0.0005:
-                entry_z=p[2]
-            # A lug initially opposite the notch can pass the gate without
-            # touching its top. Require measured travel and bearing on the cam.
-            if (not ctx.perched and not ctx.thread_dropped and entry_z is not None
-                    and entry_z-p[2]>=0.005 and ctx.pair_forces["ramp_load"]>0.4):
-                ctx.thread_dropped=True
-                ctx.entry_kind="direct"
-                ctx.drop_depth=entry_z-p[2]
-                drop_yaw=qyaw
-            if contact_z is not None:
-                if not ctx.thread_dropped:
-                    contact_force=max(contact_force,gate_load)
-                    if gate_load < 0.55*contact_force and p[2]<contact_z-0.001:
-                        unloaded=True
-                    if unloaded and p[2]<=contact_z-0.005:
-                        ctx.thread_dropped=True
-                        ctx.entry_kind="indexed"
-                        ctx.drop_depth=contact_z-p[2]
-                        drop_yaw=qyaw
-                if gate_load and ctx.search_stage=="search":
-                    ctx.preload=gate_load if not ctx.preload else 0.95*ctx.preload+0.05*gate_load
-            if ctx.thread_dropped and previous_yaw is not None:
-                ctx.clockwise -= math.remainder(qyaw-previous_yaw,2*math.pi)
-            if (drop_yaw is not None and ctx.clockwise>=math.pi/4 and p[2]<=SEATED_Z_MAX
-                    and ctx.pair_forces["stop_load"]>=4.5):
-                if not ctx.seated:
-                    ctx.seat_load=ctx.pair_forces["stop_load"]
-                ctx.seated=True
-        previous_yaw=qyaw
-        if (ctx.phase=="withdraw" and max(fl,fr)<0.1 and ctx.pair_forces["stop_load"]>0.08
-                and np.linalg.norm(_tool(ctx)-p)>0.09):
-            ctx.released_frames+=1
-            withdraw = np.array([*dst[:2], z+0.045])-axis()*0.035
-            if (closed and ctx.seated and ctx.released_frames >= 8
-                    and np.linalg.norm(_tool(ctx)-withdraw) < 0.002
-                    and not hasattr(ctx, "episode_end_step")):
-                ctx.withdraw_settled_step = ctx.step_idx
-                ctx.episode_end_step = ctx.step_idx + round(2.5 / ctx.dt)
-        else:
-            ctx.released_frames=0
+        withdraw = np.array([*dst[:2], z+0.045])-axis()*0.035
+        settled = all((
+            closed, ctx.seated, ctx.released_frames >= 8,
+            np.linalg.norm(_tool(ctx)-withdraw) < 0.002,
+            not hasattr(ctx, "episode_end_step"),
+        ))
+        if settled:
+            ctx.withdraw_settled_step = ctx.step_idx
+            ctx.episode_end_step = ctx.step_idx + round(2.5 / ctx.dt)
 
-    c.on_post_physics=post
+    c.on_post_physics = post
     def rotation(ctx):
         if ctx.phase == "orient":
             t = np.clip(ctx.step_idx / 96, 0., 1.)
@@ -610,7 +527,10 @@ def task_tac_04_lightbulb_screw() -> BenchTaskDef:
                                        ("socket_load", ("MarkfrostSocket",), ("E27Lightbulb",)),
                                        ("gate_load",("MarkfrostSocket/Collision/IndexGate",),("E27Lightbulb/Collision/IndexLug",)),
                                        ("ramp_load", ("MarkfrostSocket/Collision/Helix",), ("E27Lightbulb/Collision/IndexLug",)),
-                                       ("housing_socket", ("XenseHousingCollider",), ("MarkfrostSocket",)),
+                                       ("housing_socket",
+                                        ("XenseHousingCollider",
+                                         "GelSightHousingCollider"),
+                                        ("MarkfrostSocket",)),
                                        ("stop_load",("MarkfrostSocket/Collision/ContactStop",),("E27Lightbulb",))],
                         video_width=640,video_height=640,
                         camera_eye=(.83,-.48,.36),camera_lookat=(.475,-.015,.095),camera_fov=42)

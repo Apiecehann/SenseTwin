@@ -5,7 +5,6 @@ import math
 import os
 
 import numpy as np
-import torch
 
 from .tac03_board_geometry import board_details, eraser_details
 
@@ -31,24 +30,6 @@ STROKE_STEPS = 545
 RAMP_STEPS = 30
 
 
-class _LoadWindow:
-    """Retain the eight real physics readings underlying a harness peak."""
-
-    def __init__(self, monitor, sample):
-        self.monitor = monitor
-        self.sample = sample
-        self.samples = []
-        self.after_sample = None
-
-    def read(self):
-        value = self.sample()
-        force = float(value.max().item())
-        self.samples.append(force)
-        if self.after_sample is not None:
-            self.after_sample(force)
-        return value
-
-
 class _WipeWaypoints(FrankaWaypointController):
     """Ramp the FR3 joint references between Cartesian updates during contact."""
 
@@ -58,7 +39,7 @@ class _WipeWaypoints(FrankaWaypointController):
         self.index = 0
         self.active = False
         self.steps = round(ctx.dt / ctx.sim.get_physics_dt())
-        ctx.pair_monitors["wipe"].after_sample = self.advance
+        ctx.on_contact_substep = self.advance
 
     def step(self, ctx):
         old = self.robot.data.joint_pos_target.torch.clone()
@@ -70,7 +51,7 @@ class _WipeWaypoints(FrankaWaypointController):
             self.goal = self.robot.data.joint_pos_target.torch.clone()
             self.robot.set_joint_position_target(self.start.lerp(self.goal, 1 / self.steps))
 
-    def advance(self, _force):
+    def advance(self, ctx, time):
         if self.active and self.index < self.steps:
             self.index += 1
             command = self.start.lerp(self.goal, self.index / self.steps)
@@ -145,130 +126,13 @@ def _sample(rng, variant_id, seed):
 
 
 
-def _monitor(c):
-    # Ground truth in this observer is solely for scoring and moving visual ink.
-    origin = obj_pos(c, "board")
-    q = obj_quat_xyzw(c, "board")
-    tangent = quat_rotate_vec(q, (1, 0, 0))
-    normal = quat_rotate_vec(q, (0, 0, 1))
-    across = quat_rotate_vec(q, (0, 1, 0))
-    keys = ("wipe", "zone_0", "zone_1", "zone_2", "zone_3")
-    # All five monitors read the same immutable Newton contact buffer between
-    # physics steps. Transfer their native results together for the CPU scorer.
-    native = [getattr(c.pair_monitors[key], "monitor", c.pair_monitors[key]) for key in keys]
-    unread = set()
-    values = None
-    def sample(index):
-        nonlocal values
-        if index not in unread:
-            values = torch.stack([sensor.read().clone() for sensor in native]).detach().cpu()
-            unread.update(range(len(keys)))
-        unread.remove(index)
-        return values[index]
-    loads = {key: _LoadWindow(native[i], lambda i=i: sample(i)) for i, key in enumerate(keys)}
-    c.pair_monitors.update(loads)
-    c.initial_table_support_n = 0.0
-    c.erased = [False] * 4
-    c.overpressed_jam = False
-    c.zone_runs = [0] * 4
-    c.zone_max_runs = [0] * 4
-    c.zone_max_physics_runs = [0] * 4
-    c.zone_peaks = [0.] * 4
-    c.wipe_forces = []
-    c.phase_eraser_positions = {}
-    c.mean_load = 0.
-    c.stroke_start_s = None
-    c.stroke_distance = 0.
-    c.peak_pad = 0.
-    c.peak_surface = 0.
-    c.peak_surface_phase = ""
-    c.housing_height_min = math.inf
-    last_s = None
-    distance = [0.] * 4
-    physics_run = [0] * 4
-
-    def post(ctx):
-        nonlocal last_s
-        if ctx.phase not in ctx.phase_eraser_positions:
-            ctx.phase_eraser_positions[ctx.phase] = obj_pos(ctx, "eraser").round(5).tolist()
-        if ctx.phase == "above_eraser":
-            ctx.initial_table_support_n = max(ctx.initial_table_support_n, ctx.pair_forces["eraser_table"])
-        f = ctx.pair_forces["wipe"]
-        ctx.mean_load = float(np.mean(loads["wipe"].samples))
-        if f > ctx.peak_surface:
-            ctx.peak_surface, ctx.peak_surface_phase = f, ctx.phase
-        ctx.peak_pad = max(ctx.peak_pad, *ctx.pad_forces.values())
-        ctx.overpressed_jam |= f > 15.0
-        sole = obj_pos(ctx, "eraser")
-        eq = obj_quat_xyzw(ctx, "eraser")
-        ex, ey, ez = (quat_rotate_vec(eq, v) for v in np.eye(3))
-        s = float((sole - origin) @ tangent)
-        ds = s - last_s if last_s is not None else 0
-        last_s = s
-        if ctx.phase == "wipe":
-            if ctx.stroke_start_s is None:
-                ctx.stroke_start_s = s - ds
-            ctx.stroke_distance = s - ctx.stroke_start_s
-            ctx.wipe_forces.append(f)
-            ctx.substep_forces = tuple(loads["wipe"].samples)
-            tool = ctx.servo.tool_pos()[0].detach().cpu().numpy()
-            plane_z = origin[2] - normal[:2] @ (tool[:2] - origin[:2]) / normal[2]
-            ctx.housing_height_min = min(ctx.housing_height_min, tool[2] - plane_z)
-        for i, x in enumerate(INK_X):
-            load = ctx.pair_forces[f"zone_{i}"]
-            ctx.zone_peaks[i] = max(ctx.zone_peaks[i], load)
-            # The entire 62-mm ink line must be underneath the 92-mm felt.
-            endpoints = origin + x * tangent + np.array([-0.031*across, 0.031*across]) - sole
-            covers = (max(abs(endpoints @ ex)) < 0.023 and max(abs(endpoints @ ey)) < 0.054
-                      and max(abs(endpoints @ ez)) <= 0.0012)
-            sliding = 0.00005 < ds < 0.004 and ctx.phase == "wipe"
-            zone_samples = loads[f"zone_{i}"].samples
-            sustained = (2.2 <= np.mean(zone_samples) and load <= 11.0
-                         and ctx.mean_load >= 2.5 and f <= 10.5)
-            if covers and sliding and sustained:
-                ctx.zone_runs[i] += 1
-                distance[i] += ds
-                for local, total in zip(zone_samples, loads["wipe"].samples):
-                    if 2.2 <= local <= 11.0 and 2.5 <= total <= 10.5:
-                        physics_run[i] += 1
-                    else:
-                        physics_run[i] = 0
-                    ctx.zone_max_physics_runs[i] = max(ctx.zone_max_physics_runs[i], physics_run[i])
-            else:
-                ctx.zone_runs[i] = 0
-                physics_run[i] = 0
-                distance[i] = 0
-            ctx.zone_max_runs[i] = max(ctx.zone_max_runs[i], ctx.zone_runs[i])
-            if (not ctx.erased[i] and ctx.zone_runs[i] >= 4 and physics_run[i] >= 4
-                    and distance[i] >= 0.0015):
-                ink = ctx.scene[f"ink_{i}"]
-                pose = ink.data.root_link_pose_w.torch[0:1, :7].clone()
-                pose[0, :3] -= pose.new_tensor(0.004 * normal)
-                ink.write_root_pose_to_sim(pose)
-                ctx.erased[i] = True
-        for window in loads.values():
-            window.samples.clear()
-    c.on_post_physics = post
-
-
 def _controller(c):
-    # The felt first yields at the surface, then stiffens as its nap is
-    # compressed. This contact law applies to the real sole/zone geoms.
-    import mujoco
-    import warp as wp
-    solver = c.sim.physics_manager._solver
-    impedance = wp.to_torch(solver.mjw_model.geom_solimp)
-    for i in range(solver.mj_model.ngeom):
-        name = mujoco.mj_id2name(solver.mj_model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
-        if "/FeltEraser/Collision/FeltRib" in name or "/TiltedWhiteboard/Collision/zone_" in name:
-            impedance[..., i, :3] = impedance.new_tensor((0.30, 0.94, 0.0018))
     mode = os.environ.get("SENSETWIN_TAC_MODE", "tactile_closed_loop")
     if mode not in ("tactile_closed_loop", "blind_no_tactile"):
         raise ValueError(f"Unknown tactile mode {mode!r}")
     closed = mode == "tactile_closed_loop"
     poise_ready(c, [(c.servo, (0.42, -0.20, 0.160), top_down_franka(math.pi / 2, device=c.device), 0.041)],
                 steps=180, franka_joint_noise=True)
-    _monitor(c)
     angle = 0.
     transfer_start = 999999
     def rot(ctx):
@@ -399,6 +263,13 @@ def _controller(c):
     ], c)
 
 
+def _statistics(f, in_band):
+    if not f.size:
+        return [], None, 0.
+    bounds = [float(f.min()), float(f.max())]
+    return bounds, float(np.median(f)), float(np.mean(in_band))
+
+
 def _check(c):
     f = np.asarray(c.wipe_forces)
     normal = quat_rotate_vec(obj_quat_xyzw(c, "board"), (0, 0, 1))
@@ -407,6 +278,7 @@ def _check(c):
     hidden = all(abs(d - 4.0) < 0.05 for d in ink_depth)
     in_band = (f >= 2.5) & (f <= 10.5)
     coverage = float(np.mean(c.erased))
+    force_range, median, fraction = _statistics(f, in_band)
     return bool(c.initial_table_support_n > 0.1 and coverage >= 0.95 and hidden and not c.overpressed_jam and f.size and in_band.mean() >= 0.95), dict(
         phase_eraser_xyz_m=c.phase_eraser_positions, initial_table_support_n=c.initial_table_support_n, ink_cleared_fraction=coverage, force_window_n=[2.5,10.5],
         erased=c.erased, overpressed_jam=c.overpressed_jam, zone_peak_n=c.zone_peaks,
@@ -414,9 +286,10 @@ def _check(c):
         peak_surface_n=c.peak_surface, peak_surface_phase=c.peak_surface_phase, peak_jaw_n=c.peak_pad, ink_depth_mm=ink_depth,
         measured_stroke_mm=1000*c.stroke_distance,
         min_tool_above_surface_mm=1000*c.housing_height_min,
-        stroke_force_range_n=[float(f.min()), float(f.max())],
-        stroke_force_median_n=float(np.median(f)),
-        stroke_in_band_fraction=float(np.mean(in_band)), **c.ep_spec.params)
+        stroke_force_range_n=force_range,
+        stroke_force_median_n=median,
+        stroke_in_band_fraction=fraction,
+        **c.ep_spec.params)
 
 
 def task_tac_03_tilt_whiteboard_wipe() -> BenchTaskDef:
