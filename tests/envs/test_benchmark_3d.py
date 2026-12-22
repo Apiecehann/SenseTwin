@@ -135,10 +135,11 @@ def contacts(c, pairs, n):
     obs = c.obs
     count = len(pairs)
     obs.names = [item for pair in pairs for item in pair]
-    obs.geom = torch.arange(2 * count).reshape(count, 2)
+    obs.geom = torch.arange(2 * count, dtype=torch.int32).reshape(count, 2)
     obs.dist = torch.zeros(count)
-    obs.world = torch.ones(count)
-    obs.data = NS(nacon=torch.tensor([count]), naconmax=100)
+    obs.world = torch.ones(count, dtype=torch.int32)
+    obs.count = torch.tensor([count], dtype=torch.int32)
+    obs.data = NS(nacon=obs.count, naconmax=100)
     for _ in range(n):
         obs.contact(c, 0.)
 
