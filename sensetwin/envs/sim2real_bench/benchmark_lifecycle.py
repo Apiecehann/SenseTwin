@@ -75,7 +75,8 @@ class _LifecycleMixin(_SamplingMixin):
         )
         self._sync_context_forces()
         for state in self._episodes:
-            self._post_physics(state.context)
+            if state.active:
+                self._post_physics(state.context)
         after_control(self._episodes)
         return {
             "pair_forces": self._last_pair_forces,
