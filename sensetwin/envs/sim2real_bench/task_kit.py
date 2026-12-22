@@ -57,12 +57,18 @@ def rigid_cfg(
     )
 
 
+def _world_pose(ctx, name: str) -> torch.Tensor:
+    poses = ctx.scene[name].data.root_link_pose_w.torch
+    return poses[int(getattr(ctx, "env_id", 0))]
+
+
 def obj_pos(ctx, name: str) -> np.ndarray:
-    return ctx.scene[name].data.root_link_pose_w.torch[0, :3].detach().cpu().numpy().astype(np.float64)
+    return _world_pose(ctx, name)[:3].detach().cpu().numpy().astype(np.float64)
 
 
 def obj_quat_xyzw(ctx, name: str) -> np.ndarray:
-    return ctx.scene[name].data.root_link_pose_w.torch[0, 3:7].detach().cpu().numpy().astype(np.float64)
+    quat = _world_pose(ctx, name)[3:7]
+    return quat.detach().cpu().numpy().astype(np.float64)
 
 
 def quat_yaw(q_xyzw: np.ndarray) -> float:
