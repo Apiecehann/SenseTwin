@@ -5,6 +5,7 @@ from typing import Any
 
 import torch
 
+from .score_3d_view import contact_frame
 from .benchmark_force_binding import ForceBinding
 
 
@@ -121,6 +122,7 @@ class _SamplingMixin:
             values = torch.nan_to_num(monitor.read()).clamp_min(0.0)
             target[name] = torch.maximum(target[name], values)
 
+    @contact_frame()
     def _contact_callbacks(self, sub):
         rows = None
         for state in self._episodes:

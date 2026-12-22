@@ -66,7 +66,7 @@ class _LifecycleMixin(_SamplingMixin):
         self._apply_targets(targets)
         self.advance(render=render)
         rewards = torch.zeros(self.num_envs, device=self.device)
-        self._finish_successes(rewards)
+        self._finish_successes()
         return None, rewards, False, False, {"log": {}}
 
     def advance(self, *, render: bool = False) -> dict[str, Any]:
