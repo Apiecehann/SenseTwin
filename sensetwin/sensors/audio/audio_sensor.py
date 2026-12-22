@@ -22,6 +22,7 @@ import numpy as np
 import torch
 
 from sensetwin.sim.backends import SensorBaseCfg, configclass, resolve_symbol
+from sensetwin.sensors.audio.contact_trace import ContactTrace
 from sensetwin.sensors.kinds import AUDIO_FIELDS, ROLE_OBSERVE, ROLE_RECORD, SensorCfg, SensorKind
 
 __all__ = [
@@ -107,10 +108,15 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         self._prev_force: np.ndarray | None = None
         self._prev_time: float = -1.0
         self._mel_ring: np.ndarray | None = None
+        self._mel_head = 0
         self._energy_env: np.ndarray | None = None
         # Per-env episode physics trace for exact WorldSonus 48 kHz offline dubbing
-        self._traces: list[dict[str, list[float]]] = []
+        self._traces: list[ContactTrace] = []
         super().__init__(cfg)
+        self._spectrum, self._decay = self._material_spectrum()
+        self._friction_ramp = np.linspace(
+            0.2, 1.0, int(self.cfg.n_mels), dtype=np.float32
+        )
 
     def __str__(self) -> str:
         return (
@@ -132,8 +138,16 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         e = int(self._num_envs)
         self._prev_force = np.zeros((e,), dtype=np.float32)
         self._energy_env = np.zeros((e,), dtype=np.float32)
-        self._mel_ring = np.full((e, int(self.cfg.n_mels), int(self.cfg.n_frames)), -8.0, dtype=np.float32)
-        self._data.mel_patch = self._mel_ring.copy()
+        frames = int(self.cfg.n_frames)
+        self._mel_ring = np.full(
+            (e, int(self.cfg.n_mels), 2 * frames),
+            -8.0,
+            dtype=np.float32,
+        )
+        self._mel_head = 0
+        self._data.mel_patch = np.full(
+            (e, int(self.cfg.n_mels), frames), -8.0, dtype=np.float32
+        )
         self._data.force_n = np.zeros((e,), dtype=np.float32)
         self._data.speed_m_s = np.zeros((e,), dtype=np.float32)
         self._data.impulse_j = np.zeros((e,), dtype=np.float32)
@@ -143,30 +157,26 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
     def reset_traces(self) -> None:
         """Clear accumulated episode contact-driver traces (call at episode start)."""
         self._prev_time = -1.0
-        if self._prev_force is not None:
-            self._prev_force.fill(0.0)
-        if self._energy_env is not None:
-            self._energy_env.fill(0.0)
-        if self._mel_ring is not None:
-            self._mel_ring.fill(-8.0)
-        self._traces = [
-            {
-                "times": [],
-                "force_n": [],
-                "speed_m_s": [],
-                "activity": [],
-                "fill_fraction": [],
-                "impulse_times": [],
-                "impulse_energy_j": [],
-            }
-            for _ in range(int(self._num_envs))
-        ]
+        self._fill_buffer(self._prev_force, 0.0)
+        self._fill_buffer(self._energy_env, 0.0)
+        self._fill_buffer(self._mel_ring, -8.0)
+        self._mel_head = 0
+        self._traces = [ContactTrace() for _ in range(int(self._num_envs))]
+
+    @staticmethod
+    def _fill_buffer(buffer: np.ndarray | None, value: float) -> None:
+        if buffer is not None:
+            buffer.fill(value)
 
     def _update_buffers_impl(self, env_mask: Any) -> None:
         # Contact force ingestion is pushed via `ingest(...)` from `read_sensed` or episode loop;
         # keep buffers finite even if read before the first contact step.
         if self._data.mel_patch is None and self._mel_ring is not None:
-            self._data.mel_patch = self._mel_ring.copy()
+            frames = int(self.cfg.n_frames)
+            self._data.mel_patch = np.empty_like(
+                self._mel_ring[:, :, :frames]
+            )
+            self._publish_mel()
 
     def _material_spectrum(self) -> tuple[np.ndarray, float]:
         """Return `(n_mels,)` normalized spectral shape + decay rate for `cfg.audio_material`."""
@@ -210,35 +220,80 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         # Sliding/rubbing activity [0..1] strictly zero when force or speed is negligible
         activity = np.where((f_arr > 0.25) & (v_arr > 0.015), np.clip((f_arr * v_arr) / 1.5, 0.0, 1.0), 0.0).astype(np.float32)
 
-        spec, decay = self._material_spectrum()
-        decay_factor = math.exp(-decay * dt)
-
-        # Shift Mel ring left by 1 frame and synthesize new spectral column
-        self._mel_ring[:, :, :-1] = self._mel_ring[:, :, 1:]
-        for i in range(e):
-            self._energy_env[i] = self._energy_env[i] * decay_factor + float(imp_e[i]) * 28.0 + float(activity[i]) * 0.45
-            # Add broadband high-frequency friction component during active sliding
-            fric_spec = np.linspace(0.2, 1.0, int(self.cfg.n_mels), dtype=np.float32) * float(activity[i]) * 0.35
-            frame_lin = np.maximum(1e-8, self._energy_env[i] * spec + fric_spec)
-            self._mel_ring[i, :, -1] = np.clip(np.log10(frame_lin) * 2.0, -8.0, 0.0)
-
-            tr = self._traces[i]
-            tr["times"].append(float(sim_time_s))
-            tr["force_n"].append(float(f_arr[i]))
-            tr["speed_m_s"].append(float(v_arr[i]))
-            tr["activity"].append(float(activity[i]))
-            tr["fill_fraction"].append(float(fill_arr[i]))
-            if bool(imp_mask[i]):
-                tr["impulse_times"].append(float(sim_time_s))
-                tr["impulse_energy_j"].append(float(imp_e[i]))
+        decay_factor = math.exp(-self._decay * dt)
+        self._advance_mel(imp_e, activity, decay_factor)
+        self._record_samples(
+            sim_time_s, f_arr, v_arr, activity, fill_arr, imp_mask, imp_e
+        )
 
         self._prev_force[:] = f_arr
-        self._data.mel_patch = self._mel_ring.copy()
         self._data.force_n = f_arr
         self._data.speed_m_s = v_arr
         self._data.impulse_j = imp_e
         self._data.activity = activity
         return self._data.mel_patch
+
+    def _advance_mel(
+        self,
+        impulse_j: np.ndarray,
+        activity: np.ndarray,
+        decay_factor: float,
+    ) -> None:
+        energy = self._energy_env
+        for index in range(len(energy)):
+            energy[index] = (
+                energy[index] * decay_factor
+                + float(impulse_j[index]) * 28.0
+                + float(activity[index]) * 0.45
+            )
+        friction = self._friction_ramp[None, :] * activity[:, None] * 0.35
+        frames = np.maximum(
+            1e-8, energy[:, None] * self._spectrum[None, :] + friction
+        )
+        frames = np.clip(np.log10(frames) * 2.0, -8.0, 0.0)
+        head = int(self._mel_head)
+        window = int(self.cfg.n_frames)
+        self._mel_ring[:, :, head] = frames
+        self._mel_head = (head + 1) % (2 * window)
+        self._publish_mel()
+
+    def _publish_mel(self) -> None:
+        window = int(self.cfg.n_frames)
+        end = int(self._mel_head)
+        start = end - window
+        if start < 0:
+            tail = self._mel_ring[:, :, 2 * window + start:]
+            split = tail.shape[-1]
+            np.copyto(self._data.mel_patch[:, :, :split], tail)
+            np.copyto(
+                self._data.mel_patch[:, :, split:],
+                self._mel_ring[:, :, :end],
+            )
+        else:
+            np.copyto(
+                self._data.mel_patch, self._mel_ring[:, :, start:end]
+            )
+
+    def _record_samples(
+        self,
+        time_s: float,
+        force_n: np.ndarray,
+        speed_m_s: np.ndarray,
+        activity: np.ndarray,
+        fill_fraction: np.ndarray,
+        impulse_mask: np.ndarray,
+        impulse_j: np.ndarray,
+    ) -> None:
+        for index in range(len(force_n)):
+            impulse = float(impulse_j[index]) if impulse_mask[index] else None
+            self._traces[index].append(
+                float(time_s),
+                float(force_n[index]),
+                float(speed_m_s[index]),
+                float(activity[index]),
+                float(fill_fraction[index]),
+                impulse,
+            )
 
     def frames_mel(self) -> np.ndarray:
         """Return `(num_envs, n_mels, n_frames, 1)` float32 Log-Mel frames ready for OSL sensed/policy."""
@@ -258,11 +313,12 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         tr = self._traces[int(env)]
-        times = np.asarray(tr["times"], dtype=np.float64)
+        values = tr.driver_arrays()
+        times = values["times"]
         if times.size > 0:
             t0 = float(times[0])
             times = times - t0
-            imp_t = np.asarray(tr["impulse_times"], dtype=np.float64) - t0
+            imp_t = values["impulse_times"] - t0
         else:
             times = np.array([0.0], dtype=np.float64)
             imp_t = np.zeros((0,), dtype=np.float64)
@@ -279,12 +335,12 @@ class AudioSensor(resolve_symbol("SensorBase")[0]):
         np.savez_compressed(
             p,
             times=times,
-            force_n=np.asarray(tr["force_n"] or [0.0], dtype=np.float64),
-            speed_m_s=np.asarray(tr["speed_m_s"] or [0.0], dtype=np.float64),
-            activity=np.asarray(tr["activity"] or [0.0], dtype=np.float64),
-            fill_fraction=np.asarray(tr["fill_fraction"] or [0.0], dtype=np.float64),
+            force_n=values["force_n"],
+            speed_m_s=values["speed_m_s"],
+            activity=values["activity"],
+            fill_fraction=values["fill_fraction"],
             impulse_times=imp_t,
-            impulse_energy_j=np.asarray(tr["impulse_energy_j"], dtype=np.float64),
+            impulse_energy_j=values["impulse_energy_j"],
             duration_s=np.array([dur], dtype=np.float64),
             audio_meta_json=np.array(json.dumps(meta, ensure_ascii=False)),
         )

@@ -22,7 +22,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from sensetwin.sensors.vision.lens import LensModel
-from sensetwin.sensors.geometry.pointcloud import depth_to_pointcloud
+from sensetwin.sensors.geometry.pointcloud_batch import (
+    fuse_pointcloud_batch,
+)
+from sensetwin.sensors.geometry.pointcloud_voxel import voxel_mean
 
 __all__ = [
     "CameraViewSample",
@@ -30,6 +33,7 @@ __all__ = [
     "VoxelGrid3D",
     "DEFAULT_WORKSPACE_BOUNDS",
     "fuse_multiview_pointcloud",
+    "fuse_multiview_pointcloud_batch",
     "farthest_point_sample",
     "voxelize_pointcloud",
     "save_pointcloud_ply",
@@ -127,32 +131,11 @@ def _voxel_downsample(
     src: np.ndarray,
     leaf_size_m: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fast vectorized voxel-grid uniform density merging (averages xyz & rgb per leaf cell)."""
-    if xyz.shape[0] == 0 or leaf_size_m <= 0.0:
+    """Compatibility wrapper over the deterministic voxel-mean reference."""
+    if leaf_size_m <= 0.0:
         return xyz, rgb, src
-    inv = 1.0 / float(leaf_size_m)
-    ijk = np.floor(xyz * inv).astype(np.int64)
-    # Shift to non-negative keys for fast 1D lexsort hashing
-    mins = ijk.min(axis=0)
-    shifted = ijk - mins
-    spans = shifted.max(axis=0) + 1
-    keys = shifted[:, 0] + spans[0] * (shifted[:, 1] + spans[1] * shifted[:, 2])
-    order = np.argsort(keys)
-    keys_s = keys[order]
-    xyz_s = xyz[order]
-    rgb_s = rgb[order].astype(np.float32)
-    src_s = src[order]
-
-    change = np.empty(len(keys_s), dtype=bool)
-    change[0] = True
-    change[1:] = keys_s[1:] != keys_s[:-1]
-    starts = np.flatnonzero(change)
-    counts = np.diff(np.append(starts, len(keys_s))).astype(np.float32)
-
-    xyz_avg = np.add.reduceat(xyz_s, starts, axis=0) / counts[:, None]
-    rgb_avg = np.clip(np.round(np.add.reduceat(rgb_s, starts, axis=0) / counts[:, None]), 0, 255).astype(np.uint8)
-    src_first = src_s[starts]
-    return xyz_avg.astype(np.float32), rgb_avg, src_first
+    means = voxel_mean(xyz, rgb, src, leaf_size_m)
+    return means.xyz, means.rgb, means.source_ids
 
 
 
@@ -254,69 +237,50 @@ def farthest_point_sample(xyz: np.ndarray, num_points: int, *, seed: int = 0) ->
 def fuse_multiview_pointcloud(
     views: Sequence[CameraViewSample],
     *,
-    bounds: tuple[tuple[float, float, float], tuple[float, float, float]] = DEFAULT_WORKSPACE_BOUNDS,
+    bounds: tuple[
+        tuple[float, float, float], tuple[float, float, float]
+    ] = DEFAULT_WORKSPACE_BOUNDS,
     voxel_leaf_m: float = 0.0035,
     num_points: int | None = None,
     use_fps: bool = False,
     seed: int = 0,
+    backend: str = "cuda",
 ) -> FusedPointCloud:
-    """Fuse multiple calibrated RGB-D views (e.g. third-person + RealSense D405 wrist) into world XYZRGB."""
-    lo = np.asarray(bounds[0], dtype=np.float32)
-    hi = np.asarray(bounds[1], dtype=np.float32)
-    all_xyz: list[np.ndarray] = []
-    all_rgb: list[np.ndarray] = []
-    all_src: list[np.ndarray] = []
-    names = tuple(v.name for v in views)
+    """Fuse calibrated RGB-D views into a world-space XYZRGB cloud."""
+    return fuse_multiview_pointcloud_batch(
+        (views,), bounds=bounds, voxel_leaf_m=voxel_leaf_m,
+        num_points=num_points, use_fps=use_fps, seed=seed, backend=backend,
+    )[0]
 
-    for idx, v in enumerate(views):
-        pts, valid = depth_to_pointcloud(
-            v.depth,
-            v.lens,
-            depth_kind=v.depth_kind,
-            camera_to_world=v.pose_w,
-            max_range=v.max_range,
-        )
-        xyz_v = pts[valid]
-        rgb_v = np.asarray(v.rgb, dtype=np.uint8)[valid]
-        if xyz_v.shape[0] == 0:
-            continue
-        in_box = np.all((xyz_v >= lo[None, :]) & (xyz_v <= hi[None, :]), axis=-1)
-        if not np.any(in_box):
-            continue
-        xyz_v = xyz_v[in_box]
-        rgb_v = rgb_v[in_box]
-        all_xyz.append(xyz_v.astype(np.float32))
-        all_rgb.append(rgb_v)
-        all_src.append(np.full((xyz_v.shape[0],), idx, dtype=np.uint8))
 
-    if not all_xyz:
-        return FusedPointCloud(
-            xyz=np.zeros((0, 3), dtype=np.float32),
-            rgb=np.zeros((0, 3), dtype=np.uint8),
-            source_ids=np.zeros((0,), dtype=np.uint8),
-            source_names=names,
-            bounds=bounds,
-        )
+def fuse_multiview_pointcloud_batch(
+    view_groups: Sequence[Sequence[CameraViewSample]],
+    *,
+    bounds: tuple[
+        tuple[float, float, float], tuple[float, float, float]
+    ] = DEFAULT_WORKSPACE_BOUNDS,
+    voxel_leaf_m: float = 0.0035,
+    num_points: int | None = None,
+    use_fps: bool = False,
+    seed: int = 0,
+    backend: str = "cuda",
+) -> tuple[FusedPointCloud, ...]:
+    """Fuse, voxel-reduce and sample ordered groups as one device pipeline."""
+    groups = tuple(tuple(group) for group in view_groups)
+    result = fuse_pointcloud_batch(
+        groups, bounds=bounds, voxel_leaf_m=voxel_leaf_m,
+        num_points=num_points, use_fps=use_fps, seed=seed, backend=backend,
+    )
+    return tuple(
+        _public_cloud(item, bounds) for item in result.clouds
+    )
 
-    xyz = np.concatenate(all_xyz, axis=0)
-    rgb = np.concatenate(all_rgb, axis=0)
-    src = np.concatenate(all_src, axis=0)
 
-    if voxel_leaf_m > 0.0:
-        xyz, rgb, src = _voxel_downsample(xyz, rgb, src, leaf_size_m=voxel_leaf_m)
-
-    if num_points is not None and num_points > 0 and xyz.shape[0] > 0:
-        if use_fps:
-            sel = farthest_point_sample(xyz, num_points, seed=seed)
-        else:
-            rng = np.random.default_rng(seed)
-            replace = xyz.shape[0] < num_points
-            sel = rng.choice(xyz.shape[0], size=int(num_points), replace=replace)
-        xyz = xyz[sel]
-        rgb = rgb[sel]
-        src = src[sel]
-
-    return FusedPointCloud(xyz=xyz, rgb=rgb, source_ids=src, source_names=names, bounds=bounds)
+def _public_cloud(data: Any, bounds: tuple) -> FusedPointCloud:
+    return FusedPointCloud(
+        xyz=data.xyz, rgb=data.rgb, source_ids=data.source_ids,
+        source_names=data.source_names, bounds=bounds,
+    )
 
 
 def voxelize_pointcloud(
