@@ -12,10 +12,18 @@ def checkpoint_provenance(
     args: argparse.Namespace,
 ) -> Mapping[str, Any]:
     """Return the dataset source recorded by a local checkpoint."""
+    return evaluation_checkpoint(args)[1]
+
+
+def evaluation_checkpoint(
+    args: argparse.Namespace,
+) -> tuple[Mapping[str, Any] | None, Mapping[str, Any]]:
+    """Keep a single payload for scene restoration and policy loading."""
     checkpoint = getattr(args, "checkpoint", None)
-    if checkpoint is None:
-        return {}
-    return _dataset_source(_load_checkpoint(checkpoint))
+    if checkpoint is None or getattr(args, "policy_config", None):
+        return None, {}
+    payload = _load_checkpoint(checkpoint)
+    return payload, _dataset_source(payload)
 
 
 def _load_checkpoint(path: Any) -> Mapping[str, Any]:

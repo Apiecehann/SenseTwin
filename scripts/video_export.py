@@ -87,4 +87,4 @@ def _write_frames(
 ) -> None:
     for frame in frames:
         pixels = np.ascontiguousarray(frame, dtype=np.uint8)
-        stream.write(pixels.tobytes())
+        stream.write(memoryview(pixels).cast("B"))
