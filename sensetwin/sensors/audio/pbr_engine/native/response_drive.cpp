@@ -1,4 +1,4 @@
-#include "response_solve.hpp"
+#include "response_rest.hpp"
 
 namespace pbr::response {
 namespace {
@@ -26,6 +26,7 @@ struct Run {
     Solve coarse, fine;
     Air air;
     double *nut;
+    Rest rest;
 
     Run(Reader a, Reader b, Dimensions dims, double *st, const double *p)
         : d(dims), in{p}, copy{p}, storage{st+d.count+3},
@@ -33,6 +34,7 @@ struct Run {
           air(d.modes, d.cavity, d.poles, in, storage), nut(st) {
         require(coarse.scale == fine.scale);
         coarse.evaluate(nut);
+        if (d.policy == 0) rest.begin(coarse, air, nut);
     }
 
     void refine(const double *input, double *out) {
@@ -57,6 +59,21 @@ struct Run {
     }
 
     void advance(const double *input, double *out) {
+        if (rest.row || rest.candidate) return check_rest(input, out);
+        step(input, out);
+    }
+
+    void check_rest(const double *input, double *out) {
+        if (!rest.eligible(coarse, nut, input)) {
+            rest = {};
+            return step(input, out);
+        }
+        if (rest.row) return rest.repeat(coarse, nut, input, out);
+        step(input, out);
+        rest.confirm(coarse, air, nut, out);
+    }
+
+    void step(const double *input, double *out) {
         auto& s = coarse;
         std::fill_n(s.bias.data(), s.m, 0.);
         air.reaction(s.bias.data());

@@ -47,6 +47,36 @@ Use the project Python environment and Visual Studio 2026 Release builds with st
 3. Run `python -m tests.envs.port_accuracy FREEZE tests/envs/port_accuracy_observations.json`. A child process verifies the historical opening states against the fine trajectory. The main process tests default A and experimental B with the same expanded drive.
 4. With psutil and logical CPUs 2 and 4 available, run `python -m tests.envs.port_timing FREEZE`. Each worker checks the expanded drive hashes. The record includes warmup and five alternating rounds. Session times cover slicing, audits and pressure assembly. Input expansion and session construction precede timing. Default A includes two initialization calls in addition to the 220 render calls. Diagnostic runs (marked +) and B select their configuration before timing. Concurrent and memory trials run separately. Remove any temporary checkout created for reproduction.
 
+### Exact rest and exterior evaluation
+
+On the recorded seed 42 shared bridge, [both optimizations](strings.md#exact-rest-and-exterior-evaluation) together reduced median native time by 19.33% and session time by 18.88% relative to FP64 strategy A at `2475b6dd`. Each variant passed the 105% limit for both medians. These serial measurements cover this drive, model and machine only. Other models, drives, concurrent sessions and live GPU episodes need separate measurements.
+
+| Build | Native median (s) | Native MAD (s) | Session median (s) | Session MAD (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline A | 3.18746 | 0.00300 | 3.28405 | 0.00432 |
+| Exact rest only | 2.78618 | 0.00008 | 2.87945 | 0.00073 |
+| Exterior only | 2.91360 | 0.00140 | 3.00815 | 0.00123 |
+| Combined | 2.57134 | 0.00148 | 2.66412 | 0.00110 |
+
+Adding exact rest preserved pressure, every interval row, terminal state including pending arrivals and all diagnostic decisions excluding timers byte for byte, both with and without the exterior change. A separate instrumented rest build counted 166,565 skipped solves over 1,056,000 samples in 4,800-sample blocks. The exterior change altered rounding in pressure, interval rows and state. Diagnostic decisions matched across all four builds, with zero forced samples and zero recoveries among 1,051,157 port samples.
+
+All builds passed 220 independent balances and the [replacement gates](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates). Against the same 768 kHz full solve, the combined build matched all four release indices. Relative pressure L2 error was 0.07347% (limit 0.1%), maximum absolute phase error was 0.0009011 rad (limit 0.001 rad) and maximum relative pluck work error was 0.0001737% (limit 0.001%). Peak absolute balance residual was 5.16 × 10⁻¹⁴ J. Peak absolute pressure error over the last two seconds was 1.25 nPa despite 21.17% relative L2 error. The combined build passed 244 targeted tests.
+
+#### Reproducing the four builds
+
+Use the [Windows setup](#windows-reproduction) for the historical reference and four separate x64 Release builds with MSVC 19.52.37029.0, `/O2 /fp:strict` and oneTBB 2023.2 enabled. Start each build at `2475b6dd`. Apply only the indicated changes from this revision in the native source directory.
+
+| Build | Source changes | Measured DLL SHA-256 |
+| --- | --- | --- |
+| Baseline A | None | `7e8bfe2290b1f1e1b40ea8817a07f2859b66f8d6dfe58168760fbbd77ca577bd` |
+| Exact rest only | `response_drive.cpp` and `response_rest.hpp` | `1955d713c35e92c652b0400904e89eb305c842bd8c9f8117d38b45b6c5269bf8` |
+| Exterior only | `string_air.hpp` | `266e8ca5a33682d115b7eda5994e7af153893323c3e136bbe17adea9d4cd1e4b` |
+| Combined | All three files | `4d48ec90c28a6e8eac0856dfeb02f9d079a5c2fb075b0bed1972c7bc1b139d6d` |
+
+1. In separate processes select each DLL with `PBR_NATIVE_LIB`. Use [port_accuracy](../../../../../tests/envs/port_accuracy.py) to compare A against the verified 16× grid and four reference openings. Hash pressure, concatenated interval rows, terminal state and non-timing decisions separately. To reproduce the skip count, mark each skipped interval in a diagnostic timer column in a separate rest build and count marked rows.
+2. Replay with alternating 200 and 1,600 samples, then 1,499 and 227 with single samples around contact edges. Supplement randomized checkpoints with checkpoints at each force transition. Both replays matched pressure, selected interval evidence and final state exactly within each build. The second also matched diagnostic decisions. [Archive replay](#episode-reproduction) matched pressure for solo and shared configurations.
+3. Use [port_timing](../../../../../tests/envs/port_timing.py) to launch one A worker per build on logical CPU 2 (Intel family 6, model 198, stepping 2) with diagnostics off. Run serially in table order for warmup and the first measured round, then reverse order each round for five paired rounds total. Check every pressure hash against that build’s accuracy run. Include lazy initialization and all 220 renders. Report each median and median absolute deviation (MAD) excluding warmup.
+
 ## Episode reproduction
 
 Run from the repository root with the project Python environment. The [seed 42 fixture](../../../../../tests/envs/fixtures/seed42.npz) contains 22 seconds of blade and shaft motion. Set `PBR_NATIVE_LIB` to the current Release build of `pbr_principled`. Run `python -m tests.envs.benchmark_graph_a05` for both [A05 configurations](../../../../envs/sim2real_bench/aud05.md#instrument-graph). The benchmark checks each 4,800-sample block, then requires identical pressure after archive restore with alternating 200- and 1,600-sample blocks.

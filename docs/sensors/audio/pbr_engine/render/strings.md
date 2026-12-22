@@ -88,6 +88,25 @@ Each pressure column is one receiver in pascals. The field is a readout of energ
 
 A single C++ job advances each connected trajectory in sample order through the [native batch boundary](../README.md#native-execution-architecture). All strings exchange work through the same body. Independent trajectories may run concurrently. Preserve receiver history and pending arrivals across calls. Unsupported topology, incompatible libraries or insufficient workspace reject the call without changing live state.
 
+### Exact rest and exterior evaluation
+
+The native response solver may omit a strategy A solve only when it can prove that the dynamics stay exactly at rest throughout the interval. Use the opening state and current endpoint alone. A small amplitude or two separated pick endpoints cannot establish rest. The pick can cross the string between endpoints.
+
+```mermaid
+flowchart TD
+    V[Validate interval] --> R{Mechanics, cavity and exterior poles exactly at rest?}
+    R -->|Yes| D{No effective drive on any string and entire pick sweep clear?}
+    R -->|No or uncertain| A[Run strategy A]
+    D -->|No or uncertain| A
+    D -->|Proven| I[Retain invariant dynamics]
+    I & A --> S[Record drive and pick endpoints, output row, audit and diagnostics]
+    S --> P[Advance receiver delays and sample clock]
+```
+
+Earlier pressure can still arrive during rest. Preserve validation and failure behavior, the native ABI and state layout. Within a build, replay across block sizes and checkpoint restores must reproduce output, accounts, diagnostic decisions and state bit for bit. Elapsed time is excluded.
+
+The shared air model may precompute invariant factors and vectorize independent exterior pole updates under strict FP64 arithmetic. Sum reaction and radiated power in fixed groups and a fixed merge order, processing leftover poles individually. Changes in rounding must stay within the [AUD05 replacement gates](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates). The [paired results](string_trials.md#paired-results) apply only to the measured build.
+
 ## Episode evidence
 
 Keep the v4 string format independent of the enclosing microphone format, empirical provider revision and native ABI. Preserve string order, pick identity, bridge maps, physical losses and receiver calibration. Verify the archived model and drive before preparing the first job. Rebuild from sample zero for replay. Old inner formats require their original checkout for historical analysis.
