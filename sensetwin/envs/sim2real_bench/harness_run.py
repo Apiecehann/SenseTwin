@@ -7,13 +7,9 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from PIL import Image
-
+from .harness_io import Mp4PipeWriter
 from .episode_appearance import prepare_episode_views
 from .episode_audit import EpisodeAudit
-from .harness_io import Mp4PipeWriter
-from sensetwin.envs.sensed import read_sensed
 from sensetwin.envs.sim2real_bench.harness_capture import (
     activity,
     capture_visuals,
@@ -29,14 +25,30 @@ from sensetwin.envs.sim2real_bench.harness_env import (
 )
 from sensetwin.envs.sim2real_bench.harness_observer import (
     pad_names,
-    read_observer,
+    read_preview,
     read_tactile,
+    save_initial,
+    view_order,
     write_montage,
+    write_views,
 )
 from sensetwin.envs.sim2real_bench.harness_state import PreviewState
 
 PRESENTATION_FILE: str = "presentation.json"
-"""The render statement and montage layout a preview writes beside its video."""
+"""The render statement and montage layout written beside the video."""
+
+
+def _start_preview(env, task, headless, seed):
+    """Prepare the settled pose before the first camera sample."""
+    env.reset(seed=int(seed or 0), env_ids=[0])
+    ctx = env.context(0)
+    ctx.scripted = True
+    if not headless:
+        prepare_episode_views(env, ctx.ep_spec)
+    controller = task.controller_factory(ctx)
+    ready = bool(getattr(ctx, "tabletop_ready", False)) and not headless
+    env.settle(8, render=ready)
+    return ctx, controller, ready
 
 
 def execute_preview(
@@ -52,14 +64,7 @@ def execute_preview(
     max_steps: int | None,
 ) -> dict[str, Any]:
     """Runs one scripted demonstration and returns its outcome buffers."""
-    env.reset(seed=int(seed or 0), env_ids=[0])
-    ctx = env.context(0)
-    ctx.scripted = True
-    if not headless:
-        prepare_episode_views(env, ctx.ep_spec)
-    controller = task.controller_factory(ctx)
-    ready = bool(getattr(ctx, "tabletop_ready", False))
-    env.settle(8, render=ready and not headless)
+    ctx, controller, ready = _start_preview(env, task, headless, seed)
     audit = EpisodeAudit(ctx)
     steps = total_steps(task, max_steps)
     writer = make_writer(output, layout, headless)
@@ -72,27 +77,9 @@ def execute_preview(
     specs = make_sensed_specs(env, headless)
     diverged = False
     with ExitStack() as outputs:
-        if writer is not None:
-            outputs.callback(writer.close)
-            state.view_writers = {}
-            order = ("wrist_left", "scene", "wrist_right") if "wrist_left" in observer.paths else ("scene", "wrist")
-            width, height = layout.tile_width, layout.tile_height
-            for view in order:
-                label = "third_view" if view == "scene" else view
-                stream = Mp4PipeWriter(output / f"{label}_{width}x{height}.mp4", width, height)
-                state.view_writers[view] = stream
-                outputs.callback(stream.close)
-            state.camera_strip = Mp4PipeWriter(output / "multiview_preview.mp4", width * len(order), height)
-            outputs.callback(state.camera_strip.close)
-            if ready:
-                read_sensed(env, specs)
-                frames = read_observer(env, observer, env.cfg.benchmark_render)
-                Image.fromarray(frames["scene"]).save(output / "keyframe_start.png")
-                initial = [frames[view] for view in order]
-                Image.fromarray(np.concatenate(initial, axis=1)).save(output / "keyframe_multiview_start.png")
-                if "wrist" in frames:
-                    Image.fromarray(frames["wrist"]).save(output / "keyframe_wrist_start.png")
-                state.ready_frames = frames
+        _open_views(
+            state, outputs, observer, layout, output, ready, env, specs,
+        )
         for step in range(steps):
             set_context(ctx, step)
             diverged = run_step(
@@ -121,6 +108,33 @@ def execute_preview(
         "events": list(ctx.custom_events),
         "state": state,
     }
+
+
+def _open_views(state, outputs, observer, layout, output, ready, env, specs):
+    if state.writer is None:
+        return
+    outputs.callback(close_writer, state.writer)
+    state.view_writers = {}
+    order = view_order(observer)
+    width, height = layout.tile_width, layout.tile_height
+    _open_streams(order, output, width, height, state, outputs)
+    state.camera_strip = Mp4PipeWriter(
+        output / "multiview_preview.mp4", width * len(order), height,
+    )
+    outputs.callback(close_writer, state.camera_strip)
+    if ready:
+        _, frames = read_preview(env, observer, specs)
+        save_initial(frames, order, output)
+        state.ready_frames = frames
+
+
+def _open_streams(order, output, width, height, state, outputs):
+    for view in order:
+        label = "third_view" if view == "scene" else view
+        path = output / f"{label}_{width}x{height}.mp4"
+        stream = Mp4PipeWriter(path, width, height)
+        state.view_writers[view] = stream
+        outputs.callback(close_writer, stream)
 
 
 def run_step(
@@ -153,12 +167,11 @@ def run_step(
     capture_step(
         env,
         state,
-        read_sensed(env, specs) if specs is not None else None,
+        specs,
         output,
         step,
         pair,
         pads,
-        headless=headless,
         observer=observer,
         layout=layout,
     )
@@ -168,36 +181,23 @@ def run_step(
 def capture_step(
     env: Any,
     state: PreviewState,
-    sensed: dict[str, Any] | None,
+    specs: dict[str, Any] | None,
     output: Path,
     step: int,
     pair: dict[str, float],
     pads: dict[str, float],
     *,
-    headless: bool,
     observer: Any | None,
     layout: Any,
 ) -> None:
     """Writes the observer montage and the preview's keyframe artifacts."""
-    if sensed is None:
+    if specs is None:
         return
+    sensed, frames = read_preview(env, observer, specs)
     force = max(pair.values(), default=0.0)
     tactile = read_tactile(env, force, pads)
-    if not headless and layout is not None and observer is not None:
-        frames = read_observer(env, observer, env.cfg.benchmark_render)
-        write_montage(state, frames, tactile, layout)
-        if state.writer is not None:
-            # Stage-3 videos begin at the settled ready pose and stay aligned
-            # to the number of control-rate audio samples in the driver.
-            camera_frames = frames
-            if state.ready_frames is not None:
-                camera_frames, state.ready_frames = state.ready_frames, frames
-            images = []
-            for view, stream in state.view_writers.items():
-                image = camera_frames[view][..., :3]
-                stream.write(image)
-                images.append(image)
-            state.camera_strip.write(np.concatenate(images, axis=1))
+    write_montage(state, frames, tactile, layout)
+    write_views(state, frames)
     capture_visuals(
         env,
         state,
