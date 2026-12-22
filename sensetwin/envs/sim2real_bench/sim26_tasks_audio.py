@@ -48,8 +48,7 @@ def _with_microphone(task, *, required_events=None):
         if required_events and required_events not in vars(ctx):
             raise RuntimeError(
                 f"{task.task_id} cannot score without {required_events} "
-                "events. Only the scripted controller tracks them. "
-                "Choose another task for policy evaluation."
+                "events. Advance physics before scoring."
             )
         ok, metrics = assess(ctx)
         return ok, {**metrics, "phase_start_s": ctx.phase_start_s}

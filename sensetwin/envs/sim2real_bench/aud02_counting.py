@@ -32,20 +32,29 @@ def jar_lip(origin, axis):
     return origin + .082 * axis + .0245 * radial / max(.01, np.linalg.norm(radial))
 
 
-def plan_wrist_stroke(ctx, shells):
-    """Solve a matched pair of dosing poses after the loaded grasp has settled."""
+def _link_poses(ctx, indices):
+    robot = ctx.servo.robot
+    links = robot.data.body_link_pose_w.torch
+    poses = links[ctx.env_id, indices].cpu().numpy()
+    if not ctx.scripted:
+        poses[:, :3] -= ctx.scene.env_origins[ctx.env_id].cpu().numpy()
+    return poses
+
+
+def wrist_model(ctx, shells):
+    """Measure the jar transform and USD chain without planning a motion."""
     from pxr import Usd, UsdPhysics
-    from scipy.optimize import least_squares
 
     robot = ctx.servo.robot
     ids = ctx.servo.arm_ids
-    q0 = robot.data.joint_pos.torch[0, ids].cpu().numpy().astype(float)
+    joints = robot.data.joint_pos.torch[ctx.env_id, ids]
+    q0 = joints.cpu().numpy().astype(float)
     stage = Usd.Stage.Open(robot.cfg.spawn.usd_path)
     joint_prims = {p.GetName(): UsdPhysics.RevoluteJoint(p) for p in stage.Traverse()
                    if p.IsA(UsdPhysics.RevoluteJoint)}
     names = [f"fr3_link{i}" for i in range(8)]
     indices = [robot.body_names.index(n) for n in names]
-    poses = robot.data.body_link_pose_w.torch[0, indices].cpu().numpy()
+    poses = _link_poses(ctx, indices)
     world = np.tile(np.eye(4), (8, 1, 1))
     world[:, :3, :3] = Rotation.from_quat(poses[:, 3:]).as_matrix()
     world[:, :3, 3] = poses[:, :3]
@@ -85,7 +94,6 @@ def plan_wrist_stroke(ctx, shells):
         observed[:, :3, :3].transpose(0, 2, 1) @ world[:, :3, :3]).magnitude().max())
     jar_local = world[-1, :3, :3].T @ (obj_pos(ctx, "pill_bottle") - world[-1, :3, 3])
     axis_local = world[-1, :3, :3].T @ quat_rotate_vec(obj_quat_xyzw(ctx, "pill_bottle"), (0, 0, 1))
-    cup = obj_pos(ctx, "steel_cup")
 
     def forward(q):
         chain = frames(q)
@@ -95,6 +103,17 @@ def plan_wrist_stroke(ctx, shells):
         low = min(float(np.min(points @ frame[2, :3]) + frame[2, 3])
                   for (_, points), frame in zip(shells, chain[4:]))
         return axis, lip, low
+
+    return forward, q0
+
+
+def plan_wrist_stroke(ctx, shells):
+    """Solve a pair of dosing poses after the loaded grasp has settled."""
+    from scipy.optimize import least_squares
+
+    forward, q0 = wrist_model(ctx, shells)
+    hardware = ctx.hardware_limits
+    cup = obj_pos(ctx, "steel_cup")
 
     # Aim slightly upstream within the bore to allow for the capsule's
     # horizontal velocity after it clears the lip.
@@ -125,7 +144,6 @@ def plan_wrist_stroke(ctx, shells):
     ctx.planned_lip = np.round(forward(tip)[1] - cup, 4).tolist()
     ctx.kinematics = forward
     ctx.wrist_diagnostics = {}
-    ctx.tracking_error = np.zeros(2)
     return q0, ready, tip
 
 
@@ -211,79 +229,13 @@ def pill_counting():
         names = tuple(f"fr3_link{i}" for i in (4,5,6,7))
         hulls = visual_hulls(robot.cfg.spawn.usd_path, names)
         shells = [(robot.body_names.index(name), hulls[name]) for name in names]
-        ctx.clearance = {}
-        ctx.dosing_joints = []
-        ctx.target = par.get("n_target", 3)
-        ctx.heard = set()
-        ctx.impact_times = []
-        ctx.release_lips = []
-        ctx.departed = set()
-        ctx.unpacked = set()
-        ctx.pack_ready = True
+        from .score_counting import pack, low_lip
+        pack(ctx)
         ctx.rock_back = False
-        ctx.stroke = 0.0
-        ctx.achieved_tips = []
-        ctx.release_times = []
-        # Hold the measured packed poses with solver constraints. A freed
-        # capsule can contact the remaining pack without pose writes injecting energy.
-        bottle_pose = ctx.scene["pill_bottle"].data.root_link_pose_w.torch
-        bp_np = bottle_pose[0].detach().cpu().numpy()
-        b_rot = Rotation.from_quat(bp_np[3:7])
-        zero_vel = torch.zeros((1, 6), device=ctx.device, dtype=torch.float32)
-        for i in range(count):
-            ang_i = i * 2.0 * math.pi / count
-            loc_p = b_rot.apply([0.0124 * math.cos(ang_i), 0.0124 * math.sin(ang_i), 0.0745]) + bp_np[:3]
-            clean_p = torch.tensor([[float(loc_p[0]), float(loc_p[1]), float(loc_p[2]), float(bp_np[3]), float(bp_np[4]), float(bp_np[5]), float(bp_np[6])]], device=ctx.device, dtype=torch.float32)
-            ctx.scene[f"pill_{i}"].write_root_pose_to_sim(clean_p)
-            ctx.scene[f"pill_{i}"].write_root_velocity_to_sim(zero_vel)
-            bank.set_enabled(f"packed_{i}", True, relative_poses=relative_pose(bottle_pose, clean_p))
+        ctx.stroke = 0.
         ctx.sim.forward()
         ctx.locked_grip = 0.025
         poise_ready(ctx, [(ctx.servo, (0.45, -0.11, 0.185), flat, 0.039)], steps=180, symmetric_jaws=False)
-
-        def measure_substep(s, t):
-            poses = robot.data.body_link_pose_w.torch[0, [i for i, _ in shells]].cpu().numpy()
-            if not np.isfinite(poses).all() or np.min(np.linalg.norm(poses[:, 3:], axis=1)) < .5:
-                raise RuntimeError(f"Invalid FR3 link pose in {s.phase} at {t:.3f} s")
-            vertical = Rotation.from_quat(poses[:, 3:]).as_matrix()[:, 2, :]
-            low = min(float((points @ axis).min() + pose[2])
-                      for (_, points), axis, pose in zip(shells, vertical, poses))
-            s.clearance[s.phase] = min(low, s.clearance.get(s.phase, math.inf))
-            rot = Rotation.from_quat(obj_quat_xyzw(s, "pill_bottle"))
-            jar_pos = obj_pos(s, "pill_bottle")
-            if s.phase == "dose_by_impacts":
-                measured_q = robot.data.joint_pos.torch[0, s.servo.arm_ids].cpu().numpy()
-                s.dosing_joints.append(measured_q.copy())
-                predicted_axis, predicted_lip, _ = s.kinematics(measured_q)
-                axis = rot.as_matrix()[:, 2]
-                observed_lip = jar_lip(jar_pos, axis)
-                s.tracking_error = np.maximum(s.tracking_error,
-                    [abs(predicted_axis[2] - axis[2]), np.linalg.norm(observed_lip - predicted_lip)])
-
-        def low_lip(s):
-            axis = quat_rotate_vec(obj_quat_xyzw(s, "pill_bottle"), (0, 0, 1))
-            return jar_lip(obj_pos(s, "pill_bottle"), axis)
-
-        def unjam(s):
-            # Reduced-order static packing: a measured outward rocking stroke breaks one
-            # arch. The freed capsule keeps its instantaneous pose, velocity and contacts.
-            # Subsequent motion is entirely solver-driven, including misses and rebounds.
-            up = quat_up_z(obj_quat_xyzw(s, "pill_bottle"))
-            if up > 0.20:
-                s.pack_ready = True
-            if not s.pack_ready or up > -0.37 or len(s.unpacked) == count:
-                return
-            lip = low_lip(s)
-            s.release_lips.append(np.round(lip-obj_pos(s,"steel_cup"),4).tolist())
-            i = min(
-                (j for j in range(count) if j not in s.unpacked),
-                key=lambda j: np.linalg.norm(obj_pos(s, f"pill_{j}") - lip),
-            )
-            s.pack_ready = False
-            s.achieved_tips.append(round(float(up), 3))
-            bank.set_enabled(f"packed_{i}", False)
-            s.unpacked.add(i)
-            s.release_times.append(round(s.time_s, 4))
 
         def sense(s):
             if s.phase == "grasp_jar" and not s.jar_gripped:
@@ -300,26 +252,8 @@ def pill_counting():
             if s.phase == "release" and s.jar_gripped:
                 bank.set_enabled("jar_pinch", False)
                 s.jar_gripped = False
-            s.min_jar_up = min(s.min_jar_up, quat_up_z(obj_quat_xyzw(s,"pill_bottle")))
-            receiver = obj_pos(s, "steel_cup")
-            if s.phase == "dose_by_impacts":
-                unjam(s)
-            for i in range(count):
-                if i in s.heard:
-                    continue
-                pos = obj_pos(s, f"pill_{i}")
-                in_bore = (
-                    np.linalg.norm(pos[:2] - receiver[:2]) < 0.034 and 0.002 < pos[2] - receiver[2] < 0.115
-                )
-                if in_bore and i in s.unpacked:
-                    s.departed.add(i)
-                if i in s.departed and in_bore and s.pair_forces.get(f"impact_{i}", 0) > 0.001:
-                    s.heard.add(i)
-                    s.emit(0.00085 * 9.81 * 0.07, f"capsule_{i}_steel")
-                    s.impact_times.append(round(s.time_s, 4))
 
         ctx.on_post_physics = sense
-        ctx.on_contact_substep = measure_substep
 
         def prepare(s):
             s.lift_q, s.ready_q, s.tip_q = plan_wrist_stroke(s, shells)
@@ -403,7 +337,7 @@ def pill_counting():
             inside == s.heard and len(inside) == s.target == len(s.unpacked) and up > 0.92 and b[2] < 0.012
             and retained == len(remaining)
             and min(s.clearance.values()) >= 0.18 and min(joint_margin) >= 12
-            and s.tracking_error[0] < .02 and s.tracking_error[1] < .005
+            and s.dose_error[0] < .02 and s.dose_error[1] < .005
         ), {
             "arm_shell_min_z_m_by_phase": {k: round(v, 5) for k, v in s.clearance.items()},
             "dose_joint_ranges_deg": np.rad2deg(np.ptp(s.dosing_joints, axis=0)).round(2).tolist(),
@@ -411,8 +345,8 @@ def pill_counting():
             "dose_joint_margin_deg": joint_margin.round(2).tolist(),
             "usd_link_error_m": round(s.chain_pos_error, 6),
             "usd_link_error_rad": round(s.chain_angle_error, 6),
-            "maximum_up_error": round(float(s.tracking_error[0]), 5),
-            "maximum_lip_error_m": round(float(s.tracking_error[1]), 6),
+            "maximum_up_error": round(float(s.dose_error[0]), 5),
+            "maximum_lip_error_m": round(float(s.dose_error[1]), 6),
             "wrist_tracking": s.wrist_diagnostics,
             "planned_rock_up_z": s.planned_up,
             "planned_lip_relative_m": s.planned_lip,
@@ -444,7 +378,7 @@ def pill_counting():
             if light:
                 light.GetIntensityAttr().Set(power)
 
-    return BenchTaskDef(
+    task = BenchTaskDef(
         task_id="aud_02_pill_counting",
         modality="audio",
         robot_mode="franka_robotiq",
@@ -471,3 +405,5 @@ def pill_counting():
         video_width=640,
         video_height=640,
     )
+    task.weld_bank = bank
+    return task
