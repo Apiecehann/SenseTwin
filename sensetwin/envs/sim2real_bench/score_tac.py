@@ -129,13 +129,19 @@ class Card(Tracker):
         self.axes = np.array([quat_rotate_vec(q, v) for v in np.eye(3)])
         self.origin = obj_pos(c, "reader")
         c.entry_trace = []
-        c.peak_housing = c.peak_reader = c.backward = 0.0
-        c.samples = c.loaded_samples = 0
-        c.lifted = c.exit_clear = False
+        c.peak_housing = c.peak_reader = 0.0
+        c.lifted = False
         c.pick_attempts = 1
         c.grip_history = {}
-        c.min_y, c.max_y = math.inf, -math.inf
         self.previous = None
+        self.start_swipe(c)
+
+    @staticmethod
+    def start_swipe(c):
+        c.min_y, c.max_y = math.inf, -math.inf
+        c.samples = c.loaded_samples = 0
+        c.backward = 0.0
+        c.exit_clear = False
 
     def after(self, c):
         from .task_kit import quat_rotate_vec
@@ -153,7 +159,12 @@ class Card(Tracker):
         c.peak_housing = max(c.peak_housing, f["housing_reader"])
         if self.inside(p, along):
             self.sample(c, p[1])
-        c.exit_clear |= bool(p[1] > 0.118 and c.max_y >= 0.075)
+        else:
+            self.leave(c, p[1])
+
+    def leave(self, c, y):
+        self.previous = None
+        c.exit_clear |= bool(y > 0.118 and c.max_y >= 0.075)
 
     def record(self, c, p, q):
         from .task_kit import quat_up_z
@@ -196,6 +207,8 @@ class Card(Tracker):
         )
 
     def sample(self, c, y):
+        if self.previous is None:
+            self.start_swipe(c)
         c.samples += 1
         c.loaded_samples += int(c.pair_forces["card_head"] > 0.015)
         c.min_y = min(c.min_y, y)
