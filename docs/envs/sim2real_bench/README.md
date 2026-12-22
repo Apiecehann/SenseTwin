@@ -43,6 +43,19 @@ Unassigned worlds retain their episode records and indexed state. Audio traces r
 
 For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.
 
+## Policy scoring
+
+```mermaid
+flowchart LR
+  P[Post-physics callbacks] --> A[Active worlds in environment order]
+  A --> C[Existing success predicates]
+  C -->|First task pose request| S[One local pose snapshot across worlds]
+  S -->|CPU float64 poses by world| C
+  C --> L[Latch first success and metrics once]
+```
+
+During policy scoring, `task_pose.py` gathers the scene's task root poses on demand and subtracts each world's origin at simulation precision before copying the batch to the host. The snapshot expires when scoring ends, including on failure. Scripted controllers continue to read live world coordinates. The public step returns device zero rewards and episode accounting uses the known zero directly.
+
 ## Outgoing Connections
 
 Before reading the sensors, the preview declares its observer products and sampling request to [Simulation](../../sim/README.md#incoming-connections). The [Vision](../../sensors/vision/README.md) sensor interface stays unchanged.
