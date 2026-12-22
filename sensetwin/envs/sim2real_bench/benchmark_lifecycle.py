@@ -27,9 +27,24 @@ class _LifecycleMixin(_SamplingMixin):
         ids = self._ids(env_ids)
         for env_id in ids.tolist():
             chosen = int(seed if seed is not None else env_id)
-            self._episodes[env_id] = EpisodeState(
-                *self._episode_state(env_id, self._sample(chosen))
-            )
+            self._reset_episode(env_id, chosen)
+        self._finish_reset(ids)
+
+    def reset_seeded_batch(self, rows: tuple[tuple[int, int], ...]) -> None:
+        """Reset distinct evaluation worlds in trial order."""
+        if not rows:
+            return
+        ids = self._ids(env_id for env_id, _ in rows)
+        for env_id, seed in rows:
+            torch.manual_seed(seed)
+            self._reset_episode(env_id, seed)
+        self._finish_reset(ids)
+
+    def _reset_episode(self, env_id: int, seed: int) -> None:
+        state = self._episode_state(env_id, self._sample(seed))
+        self._episodes[env_id] = EpisodeState(*state)
+
+    def _finish_reset(self, ids: torch.Tensor) -> None:
         self._write_reset(ids)
         self._simulate_reset()
         self._reset_sensors(ids)

@@ -28,6 +28,19 @@ The render statement separates the dataset grid from the observer grid. The coll
 
 Runtime entry points supply a Bench task id, a batch width, the requested simulation device and reset seeds. They also supply the benchmark render statement: the dataset camera resolution, the presentation camera resolution, the observer render mode and its samples. The collector supplies scripted controller targets through the environment's common `advance` path. Policy evaluation supplies absolute joint and gripper targets with one row per environment.
 
+Bench accepts distinct worlds in evaluation order. Sampling depends only on each trial's seed and variant. The last sample leaves Torch in the same state as individual resets. Newton applies pending reset masks without advancing physics, so the worlds can share a forward pass.
+
+```mermaid
+flowchart LR
+  W[Runtime wave] --> R[Seed Torch and sample each episode in order]
+  R --> I[Replace assigned contexts and write indexed state]
+  I --> F[Forward once and refresh scene at zero elapsed time]
+  F --> C[Invalidate assigned camera frames]
+  C --> A[Clear shared audio traces]
+```
+
+Unassigned worlds retain their episode records and indexed state. Audio traces remain scene-wide. Evaluation drains pending events after the wave reset.
+
 For each requested capture, Bench consumes one fresh set of copied observer frames from Simulation. The preview uses these frames for presentation and keeps the sensor RGB-D views for diagnostics and point clouds. A missing view or a stale result fails the capture.
 
 ## Outgoing Connections
