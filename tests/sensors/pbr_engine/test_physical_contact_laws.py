@@ -190,7 +190,11 @@ def test_simultaneous_strikes_stay_within_energy(renderer):
     # In the elastic limit every loaded contact reverses its relative
     # speed after receiving twice its compression impulse.
     impulse = 2 * speed * [c.pulse_mass_kg for c in plan.contacts]
-    assert np.all(impulse > 0.0)
+    # All sites share the striker's motion. Compression at the fast
+    # contacts separates the slower sites before they receive impulse.
+    loaded = impulse > 0.
+    np.testing.assert_array_equal(loaded, [True] * 8 + [False] * 8)
+    assert np.all(impulse[~loaded] == 0.)
     out = speed - impulse / mass
     relative = out.copy()
     modal = 0.0
@@ -199,12 +203,16 @@ def test_simultaneous_strikes_stay_within_energy(renderer):
         velocity = impulse @ drive / bank.mass_kg
         relative -= drive @ velocity
         modal += 0.5 * bank.mass_kg @ velocity**2
-    np.testing.assert_allclose(relative, -speed, atol=1.0e-13)
+    np.testing.assert_allclose(
+        relative[loaded], -speed[loaded], atol=1.0e-13)
+    assert np.all(relative[~loaded] < -speed[~loaded])
     assert 0.0 < modal <= incoming
     assert modal + 0.5 * mass @ out**2 == pytest.approx(incoming)
     _, pulses, _ = renderer._prepare_principled_pulses(plan, SR, None)
     actual = pulses.sum(axis=1) / SR
-    assert np.all((actual > 0.5 * impulse) & (actual <= impulse))
+    assert np.all(actual[loaded] > 0.5 * impulse[loaded])
+    assert np.all(actual <= impulse)
+    assert not np.any(pulses[~loaded])
 
 
 def test_separating_point_takes_no_impulse(renderer):

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from ...core.constants import AUDIO_BAND_HZ
 from ..face_value import value as face_value
 from ..faces import aperture as face_aperture
 from .assembly_radiation import _redirect
@@ -33,33 +32,19 @@ def _order(face, rule):
     return face.order[0]
 
 
-def _weights(profile, labels, faces, frequencies, limit):
+def mode_weights(profile: DriveProfile, labels, faces,
+                 frequencies: np.ndarray) -> np.ndarray:
     if not len(faces):
         return np.empty(0)
     rule = profile.weight_rule
     params = [profile.taper_hz, profile.transit_corner_hz or 0.,
               1 if profile.resolved_contact else 3, profile.axial_share,
               profile.axisymmetric_weight or 0., rule == "block",
-              rule == "shell", limit]
+              rule == "shell", np.max(frequencies)]
     modes = [(hz, label == profile.taper_label, label == "axisymmetric",
               label == "shell", _order(face, rule))
              for hz, label, face in zip(frequencies, labels, faces)]
     return en.run(822, params, len(modes), modes)
-
-
-def raw_weights(profile: DriveProfile, labels, faces,
-                frequencies: np.ndarray) -> np.ndarray:
-    return _weights(profile, labels, faces, frequencies, 0.)
-
-
-def mode_weights(profile: DriveProfile, labels, faces,
-                 frequencies: np.ndarray) -> np.ndarray:
-    return _weights(profile, labels, faces, frequencies, AUDIO_BAND_HZ)
-
-
-def _audible(frequencies: np.ndarray) -> np.ndarray:
-    values = np.asarray(frequencies, dtype=float)
-    return (values > 0.0) & (values <= AUDIO_BAND_HZ)
 
 
 def point_coupling(profile: DriveProfile, weights: np.ndarray) -> np.ndarray:
@@ -95,9 +80,7 @@ class GroupedAperture:
     A body whose modes move different faces (a block's bending, axial and
     torsional families) radiates each of them from its own surface. The
     assembly's single-aperture contract still holds: ``gain_at`` answers one
-    gain per coordinate, so the compiler keeps reading one object. Only the
-    audible rows enter an aperture, because that is the mode list the body
-    bank states and the quadrature reads it.
+    gain per coordinate, so the compiler keeps reading one object.
     """
 
     def __init__(self, groups, size: int) -> None:
@@ -125,7 +108,7 @@ class GroupedAperture:
 
 def grouped_aperture(faces, frequencies: np.ndarray,
                      masses: np.ndarray) -> GroupedAperture:
-    """Project every audible mode onto the surface it actually moves."""
+    """Project every oscillatory mode onto the surface it actually moves."""
     values = np.asarray(frequencies, dtype=float)
     masses = np.asarray(masses, dtype=float)
     groups = _surface_groups(faces, values)
@@ -141,7 +124,7 @@ def grouped_aperture(faces, frequencies: np.ndarray,
 
 def _surface_groups(faces, values):
     groups = {}
-    for index in np.flatnonzero(_audible(values)):
+    for index in np.flatnonzero(values > 0.):
         face = faces[index]
         if face is None:
             continue

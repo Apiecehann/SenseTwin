@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from fixtures import make_renderer
 from sensetwin.sensors.audio.pbr_engine.core.constants import SR
@@ -16,6 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     ElementSpec,
+    JunctionSpec,
     PortSpec,
     compile_assembly,
 )
@@ -23,12 +23,12 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.scenes import (
     flat_plate_scene,
 )
 
-# A cubic steel plate: every bending mode sits above the audio band.
+# A thick steel plate: every bending mode sits above the audio band.
 _DIMS = (0.05, 0.05, 0.03)
 _THICKNESS = 0.03
 
 
-def _silent_plate() -> AssemblySpec:
+def _ultrasonic_plate() -> AssemblySpec:
     return flat_plate_scene(material="steel", dims_m=_DIMS,
                             thickness_m=_THICKNESS)
 
@@ -50,30 +50,39 @@ def _render(spec: AssemblySpec, port_id: str):
     return make_renderer().render_stream_window(observation)
 
 
-def test_a_plate_with_no_audible_mode_states_an_empty_bank():
-    compiled = compile_assembly(_silent_plate())
+def test_ultrasonic_plate_retains_its_full_oscillatory_bank():
+    compiled = compile_assembly(_ultrasonic_plate())
     diagnostics = compiled.diagnostics
-    assert compiled.bank.frequency_hz.size == 0
-    assert diagnostics.n_modes == 0
-    assert diagnostics.n_coordinates > 0
-    assert diagnostics.truncated_fraction == pytest.approx(1.0)
-    assert not compiled.bank.bending_modes.any()
+    bank = compiled.bank
+    assert diagnostics.n_modes == diagnostics.n_coordinates > 0
+    assert diagnostics.min_frequency_hz > 20_000
+    assert diagnostics.truncated_fraction == 0.
+    assert bank.bending_modes.all()
+    assert bank.per_event_pickup_gains.shape == (1, diagnostics.n_modes)
+    assert np.linalg.norm(bank.per_event_pickup_gains) > 0.
+    np.testing.assert_array_equal(
+        compiled.radiation_source.frequencies, bank.frequency_hz)
+    assert np.any(bank.radiation_resistance > 0.)
 
 
-def test_a_silent_bank_states_no_surface():
-    compiled = compile_assembly(_silent_plate())
-    assert compiled.bank.plate_wavenumbers is None
+def test_fully_constrained_beam_renders_exact_silence():
+    beam = ElementSpec(
+        "beam", "beam", "steel", (0.3, 0.01, 0.01),
+        boundary="free", beam_basis="axial",
+        ports=(PortSpec("p0", "point", position=(0.15, 0., 0.)),),
+    )
+    hold = JunctionSpec("hold", "glue", ("beam.p0", "Fixed.hold"))
+    spec = AssemblySpec((beam,), (hold,), contact_ports=("beam.p0",))
+    compiled = compile_assembly(spec)
     assert compiled.bank.per_event_pickup_gains.shape == (1, 0)
-
-
-def test_an_empty_bank_renders_exact_silence():
-    pcm, meta = _render(_silent_plate(), "plate.p0")
+    assert compiled.free_motion.vectors.shape == (1, 0)
+    pcm, meta = _render(spec, "beam.p0")
     assert pcm.shape == (4800,)
     assert np.all(pcm == 0.0)
     assert meta["modes"] == 0
 
 
-def test_a_beam_with_no_audible_mode_states_an_empty_bank():
+def test_beam_retains_all_ultrasonic_modes():
     beam = ElementSpec(
         "beam", "beam", "steel", (0.01, 0.004, 0.004),
         boundary="free", max_modes=4,
@@ -81,25 +90,26 @@ def test_a_beam_with_no_audible_mode_states_an_empty_bank():
     )
     compiled = compile_assembly(
         AssemblySpec((beam,), (), contact_ports=("beam.p0",)))
-    assert compiled.bank.frequency_hz.size == 0
+    assert compiled.bank.frequency_hz.size == 3
+    assert np.all(compiled.bank.frequency_hz > 20_000)
     assert compiled.diagnostics.n_coordinates == 3
 
 
-def test_a_body_with_no_restoring_force_renders_silence():
-    """A perfect absorber states no mode and irradiates nothing."""
-    plate = ElementSpec(
-        "plate", "plate", "steel", _DIMS, boundary="free",
-        thickness_m=_THICKNESS, rigid_body=True,
-        ports=(PortSpec("p0", "point"),),
-    )
-    spec = AssemblySpec((plate,), (), contact_ports=("plate.p0",))
+def test_free_air_plug_retains_inertial_motion_without_oscillations():
+    plug = ElementSpec(
+        "plug", "duct", "air", (0.02, 0.01, 0.01),
+        ports=(PortSpec("end", "volume"),))
+    spec = AssemblySpec((plug,), (), contact_ports=("plug.end",))
     compiled = compile_assembly(spec)
     assert compiled.bank.frequency_hz.size == 0
-    assert compiled.diagnostics.n_coordinates > 0
-    assert compiled.diagnostics.n_modes == 0
-    pcm, meta = _render(spec, "plate.p0")
-    assert np.all(pcm == 0.0)
-    assert meta["modes"] == 0
+    assert compiled.bank.plate_wavenumbers is None
+    free = compiled.free_motion
+    assert free.vectors.shape == (1, 1)
+    assert free.vectors[0, 0] > 0.
+    np.testing.assert_array_equal(free.vectors, free.pickups)
+    assert not free.pickups.flags.writeable
+    assert not free.vectors.flags.writeable
+    np.testing.assert_array_equal(compiled.reference.rigid, free.vectors)
 
 
 def test_an_audible_plate_keeps_its_in_band_table():

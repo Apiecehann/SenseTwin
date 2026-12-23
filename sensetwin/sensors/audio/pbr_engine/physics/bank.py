@@ -9,6 +9,43 @@ from ..core.constants import LOG_RT60_AMPLITUDE_RATIO, PI
 from .listener import RadiationSource
 
 
+def _aligned(count, values):
+    if any(np.shape(row) != (count,) for row in values):
+        raise ValueError("ModalBank 1D arrays must share identical mode count")
+
+
+def _positive(value, name):
+    array = np.asarray(value, dtype=float)
+    if not np.all(np.isfinite(array) & (array > 0)):
+        raise ValueError(f"ModalBank {name} must be finite and positive")
+
+
+def _resistance(value, count):
+    array = np.asarray(value, dtype=float)
+    _aligned(count, (array,))
+    if not np.all(np.isfinite(array) & (array >= 0)):
+        raise ValueError(
+            "ModalBank radiation_resistance must be finite and non-negative")
+    return array
+
+
+def _pickups(value, count):
+    array = np.asarray(value, dtype=float)
+    if array.ndim != 2 or array.shape[1] != count:
+        raise ValueError(
+            "ModalBank per_event_pickup_gains must have shape "
+            "(n_events, n_modes)")
+    if not np.all(np.isfinite(array)):
+        raise ValueError("ModalBank per_event_pickup_gains must be finite")
+
+
+def _metadata(labels, waves, count):
+    if len(labels) != count:
+        raise ValueError("ModalBank labels length must match mode count")
+    if waves is not None and np.shape(waves) != (count, 2):
+        raise ValueError("Plate wavevectors must align with the modal bank")
+
+
 @dataclass(frozen=True)
 class ModalBank:
     """One body's damped modes and their native complex radiation gain.
@@ -19,11 +56,9 @@ class ModalBank:
     ``Re(g) * v + Im(g) * a / omega``; a real gain is the legacy
     velocity-only readout.
 
-    A bank with no mode is an answer, not a placeholder: every mode the body
-    computed is silent — outside the audio band, a zero-frequency motion, or
-    reduced away by its constraints — so the rendered pressure is exactly
-    zero. A graph nobody built cannot produce one: the spec requires an
-    element, and every element states its coordinates.
+    The assembled bank includes every positive frequency of the reduced
+    system. Free motion remains in the structural reference. A graph with
+    no oscillatory modes gives an empty bank.
     """
 
     frequency_hz: np.ndarray
@@ -51,71 +86,21 @@ class ModalBank:
 
     def __post_init__(self):
         f = np.asarray(self.frequency_hz, dtype=float)
-        rt = np.asarray(self.rt60_s, dtype=float)
-        m = np.asarray(self.mass_kg, dtype=float)
-        g = np.asarray(self.radiation_gain, dtype=complex)
-        eta = np.asarray(self.loss_eta, dtype=float)
-        resistance = self.radiation_resistance
-        if resistance is not None:
-            resistance = np.asarray(resistance, dtype=float)
-        p = np.asarray(self.per_event_pickup_gains, dtype=float)
-        n = len(f)
-        shapes = (rt.shape, m.shape, g.shape, eta.shape)
-        if resistance is not None:
-            shapes += (resistance.shape,)
-        if f.ndim != 1 or any(shape != (n,) for shape in shapes):
-            raise ValueError(
-                "ModalBank 1D arrays must share identical mode count"
-            )
-        if p.ndim != 2 or p.shape[1] != n:
-            raise ValueError(
-                "ModalBank per_event_pickup_gains must have shape "
-                "(n_events, n_modes)"
-            )
-        if len(self.labels) != n:
-            raise ValueError(
-                "ModalBank labels length must match mode count"
-            )
-        if (self.plate_wavenumbers is not None
-                and np.shape(self.plate_wavenumbers) != (n, 2)):
-            raise ValueError(
-                "Plate wavevectors must align with the modal bank"
-            )
-        if n > 0:
-            if not (np.all(np.isfinite(f)) and np.all(f > 0)):
-                raise ValueError(
-                    "ModalBank frequencies must be finite and positive"
-                )
-            if not (np.all(np.isfinite(rt)) and np.all(rt > 0)):
-                raise ValueError(
-                    "ModalBank rt60_s must be finite and positive"
-                )
-            if not (np.all(np.isfinite(m)) and np.all(m > 0)):
-                raise ValueError(
-                    "ModalBank mass_kg must be finite and positive"
-                )
-            if not (np.all(np.isfinite(g))):
-                raise ValueError(
-                    "ModalBank radiation_gain must be finite"
-                )
-            if not (np.all(np.isfinite(eta)) and np.all(eta > 0)):
-                raise ValueError(
-                    "ModalBank loss_eta must be finite and positive"
-                )
-        if not np.all(np.isfinite(p)):
-            raise ValueError(
-                "ModalBank per_event_pickup_gains must be finite"
-            )
-        if resistance is not None:
-            if not np.all(np.isfinite(resistance)) or np.any(resistance < 0):
-                raise ValueError(
-                    "ModalBank radiation_resistance must be finite and "
-                    "non-negative"
-                )
+        n = f.size
+        gain = np.asarray(self.radiation_gain, dtype=complex)
+        _aligned(n, (f, self.rt60_s, self.mass_kg, gain, self.loss_eta))
+        _pickups(self.per_event_pickup_gains, n)
+        _metadata(self.labels, self.plate_wavenumbers, n)
+        _positive(f, "frequencies")
+        _positive(self.rt60_s, "rt60_s")
+        _positive(self.mass_kg, "mass_kg")
+        _positive(self.loss_eta, "loss_eta")
+        if not np.all(np.isfinite(gain)):
+            raise ValueError("ModalBank radiation_gain must be finite")
+        if self.radiation_resistance is not None:
+            resistance = _resistance(self.radiation_resistance, n)
             object.__setattr__(self, "radiation_resistance", resistance)
-        # Keep the native complex contract even when a caller passes a real
-        # gain array (a purely resistive or legacy source).
-        object.__setattr__(self, "radiation_gain", g)
+        object.__setattr__(self, "radiation_gain", gain)
 
     @property
     def gain_rad(self) -> np.ndarray:

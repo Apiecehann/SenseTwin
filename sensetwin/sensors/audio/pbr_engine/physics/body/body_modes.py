@@ -2,7 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.constants import AUDIO_BAND_HZ, PI
+from ...core.constants import PI
 from ..faces import (
     block,
     cosine_rod,
@@ -38,7 +38,7 @@ def _mode_adder(state, target=None):
 
     def add(label, hz, pickup=1., inertia=None, weight=1., extra_eta=0.,
             area=None, wavenumbers=None, face=None):
-        if 0 < hz <= AUDIO_BAND_HZ:
+        if hz > 0:
             sink.append(ModeRow(
                 label, hz, np.broadcast_to(pickup, (len(state.points),)),
                 inertia or state.body_mass/2, weight, extra_eta,
@@ -119,7 +119,8 @@ def _block_taper(label, hz):
 def _add_block_support(state, add):
     """Add low-frequency heave and rocking on supporting asperities."""
     geom = state.geom
-    if not (geom.face_indentation and geom.support_boundary == "table_resting"):
+    resting = geom.support_boundary == "table_resting"
+    if not (geom.face_indentation and resting):
         return
     footprint = min(state.x, state.y)
     corner_r = math.sqrt(footprint*state.mat.surface_roughness_m)

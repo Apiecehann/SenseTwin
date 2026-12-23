@@ -123,7 +123,11 @@ def test_vessel_recoil_and_flexure(renderer, zone):
     speed, mass = c.velocity_m_s, c.mass_eff_kg
     b = plan.body_b
     modes = b.per_event_pickup_gains[0] ** 2 / b.mass_kg
-    assert 1 / c.pulse_mass_kg == pytest.approx(1 / mass + modes.sum())
+    striker = plan.body_a
+    recoil = striker.per_event_pickup_gains[0] ** 2 / striker.mass_kg
+    assert recoil.sum() > 0.
+    inverse = 1 / mass + modes.sum() + recoil.sum()
+    assert 1 / c.pulse_mass_kg == pytest.approx(inverse)
     a, vessel, _ = renderer._contact_geometry(obs)
     args = material(a.material), material(vessel.material), a, vessel
     bare = compute_two_body_contact_law(*args, speed, mass)

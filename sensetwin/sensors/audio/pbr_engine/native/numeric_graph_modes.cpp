@@ -50,20 +50,57 @@ int eigensystem(Matrix &a, Matrix &b, Vector &values) {
 #endif
 }
 
+// A congruence preserves inertia while removing coordinate units.
+// An isolated soft spring then has the same scale as a stiff one.
+Vector scaling(const Matrix &a) {
+    Vector d = a.diagonal().cwiseAbs();
+    for (Eigen::Index i = 0; i < d.size(); ++i) {
+        if (!d[i]) d[i] = a.col(i).cwiseAbs().maxCoeff();
+    }
+    return (d.array() > 0.).select(d, 1.).cwiseSqrt().cwiseInverse();
+}
+
+int inertia(const Matrix &a) {
+    const auto n = a.rows();
+    Vector scale = scaling(a);
+    Matrix form = scale.asDiagonal() * a * scale.asDiagonal();
+    Matrix unit = Matrix::Identity(n, n);
+    Vector values(n);
+    if (eigensystem(form, unit, values)) return -1;
+    const double tol = n * eps * values.cwiseAbs().maxCoeff();
+    if (values[0] < -tol) return -2;
+    return int((values.array() > tol).count());
+}
+
+int positive_count(const Matrix &a, const Vector &values) {
+    const auto n = values.size();
+    if (values[0] > n * eps * values[n - 1]) return int(n);
+    return inertia(a);
+}
+
+void project_modes(const Input &basis, Matrix vectors, double *out) {
+    canonical(vectors);
+    Output(out, basis.rows(), vectors.cols()) = basis * vectors;
+}
+
+bool resolved(const Vector &values, int k) {
+    return k >= 0 && (values.tail(k).array() > 0.).all();
+}
+
 int publish(const Input &basis, const Matrix &modes,
-            const Vector &values, double *out) {
-    const double limit = values.size() * eps * values.cwiseAbs().maxCoeff();
-    if (values[0] < -limit) {
+            const Vector &values, int k, double *out) {
+    if (k == -2) {
         out[0] = -2;
         return 0;
     }
-    const auto k = (values.array() > limit).count();
+    if (!resolved(values, k)) return -2;
     out[0] = double(k);
     Result(out + 1, k) = values.tail(k);
     Result(out + 1 + k, k) = values.tail(k).cwiseSqrt() / (2 * pi);
-    Matrix vectors = modes.rightCols(k);
-    canonical(vectors);
-    Output(out + 1 + 2 * k, basis.rows(), k) = basis * vectors;
+    double *start = out + 1 + 2 * k;
+    project_modes(basis, modes.rightCols(k), start);
+    project_modes(basis, modes.leftCols(modes.cols() - k),
+                  start + k * basis.rows());
     return 0;
 }
 
@@ -73,9 +110,13 @@ int compute(Job j, double *out) {
     Input basis(j.input + 2 * n * n, n, k);
     Matrix mass = reduced(basis, j.input);
     Matrix a = reduced(basis, j.input + n * n);
+    const Matrix stiffness = a;
     Vector values(k);
     const auto info = eigensystem(a, mass, values);
-    if (info == 0) return publish(basis, a, values, out);
+    if (info == 0) {
+        const int count = positive_count(stiffness, values);
+        return publish(basis, a, values, count, out);
+    }
     if (info <= k) return -2;
     out[0] = -1;
     return 0;
@@ -85,20 +126,6 @@ int modes(Job j, double *out) {
     return valid(j) ? compute(j, out) : -1;
 }
 
-int band(Job j, double *out) {
-    if (!all_true({layout(j, 2, 1), j.n_input == j.n_output})) return -1;
-    int budget = int(j.params[0]);
-    for (int i = 0; i < j.n_input; ++i) {
-        const bool pass = all_true({
-            budget > 0, j.input[i] > 0., j.input[i] <= j.params[1]
-        });
-        budget -= pass;
-        out[i] = pass;
-    }
-    return 0;
-}
-
 NumericRegistration solve(501, modes);
-NumericRegistration mask(502, band);
 }  // namespace
 }  // namespace pbr::graph

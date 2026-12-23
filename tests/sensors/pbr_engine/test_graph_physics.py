@@ -1,6 +1,6 @@
 """Physical properties of a compiled assembly.
 
-Passivity, port reciprocity, damping and the audio-band mask.
+Passivity, port reciprocity, damping and the full spectrum.
 """
 from __future__ import annotations
 
@@ -20,9 +20,17 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     double_panel,
     sealed_box_lid,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph.reduce import (
-    keep_in_band,
-)
+
+
+def test_point_drive_normalizes_over_all_oscillatory_modes():
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+        drive_calibration, drive_profile,
+    )
+    profile = drive_profile.DriveProfile(1.)
+    weights = drive_calibration.mode_weights(
+        profile, ("a", "b", "c"), (None,) * 3,
+        np.asarray([100., 25_000., 60_000.]))
+    np.testing.assert_allclose(weights, np.full(3, 1. / 3.))
 
 
 def test_radiation_stays_below_the_modal_damping_budget():
@@ -66,27 +74,16 @@ def test_a_spring_dashpot_shortens_the_relative_mode():
             < float(np.mean(compile_assembly(base).bank.rt60_s)))
 
 
-def test_ground_junction_is_reported():
+def test_fixed_junction_is_reported():
     base = sealed_box_lid()
+    hold = JunctionSpec("hold", "glue", ("lid.center", "Fixed.hold"))
     spec = AssemblySpec(
         base.elements,
-        base.junctions + (JunctionSpec("hold", "ground", ("lid.center",)),),
+        base.junctions + (hold,),
         contact_ports=base.contact_ports,
     )
     compiled = compile_assembly(spec)
     assert compiled.diagnostics.grounded is True
-
-
-def test_band_mask_drops_dc_and_ultrasound():
-    frequencies = np.asarray([0.0, 100.0, 25_000.0])
-    mask = keep_in_band(frequencies)
-    np.testing.assert_array_equal(mask, [False, True, False])
-
-
-def test_mode_cap_keeps_the_lowest_modes():
-    frequencies = np.asarray([100.0, 200.0, 300.0])
-    mask = keep_in_band(frequencies, max_modes=1)
-    np.testing.assert_array_equal(mask, [True, False, False])
 
 
 def test_pickup_rows_follow_the_contact_port_order():

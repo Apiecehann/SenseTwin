@@ -22,7 +22,7 @@ from .contact_patch import boundary_names
 from .model import ComponentModel
 from .numeric import assembled, modal_outputs, project, run
 from .radiation_model import assembly_radiation_source
-from .reduce import keep_in_band, solve_modes
+from .reduce import solve_modes
 from .spec import AssemblySpec, split_port_ref
 from .traction import assembled_vector_pickups, freeze_traction_arrays
 
@@ -43,6 +43,15 @@ class AssemblyDiagnostics:
 
 
 @dataclass(frozen=True)
+class FreeMotion:
+    """Mass-normalized null vectors and their work-conjugate port traces."""
+
+    vectors: np.ndarray
+    pickups: np.ndarray
+    port_vectors: Mapping[str, np.ndarray]
+
+
+@dataclass(frozen=True)
 class CompiledAssembly:
     """A modal bank plus the port rows that excite it."""
 
@@ -59,6 +68,9 @@ class CompiledAssembly:
     port_vectors: Mapping[str, np.ndarray] = field(default_factory=dict)
     port_vector_frames: Mapping[str, np.ndarray] = field(default_factory=dict)
     reference: StructuralReference | None = field(
+        default=None, compare=False, repr=False)
+
+    free_motion: FreeMotion | None = field(
         default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -166,20 +178,19 @@ def _frequency_bounds(frequencies: np.ndarray, kept: int) -> tuple:
     return float(frequencies[0]), float(frequencies[-1])
 
 
-def _diagnostics(grounded, reduction, modes, kept: int,
-                 frequencies: np.ndarray) -> AssemblyDiagnostics:
-    total = int(modes.frequency_hz.size)
+def _diagnostics(grounded, reduction, frequencies) -> AssemblyDiagnostics:
+    kept = len(frequencies)
     minimum, maximum = _frequency_bounds(frequencies, kept)
-    count, fraction, condition = _summary(reduction, total, kept)
+    count, fraction, condition = _summary(reduction, kept)
     return AssemblyDiagnostics(
         reduction.rank, condition, int(reduction.N.shape[0]), kept,
         int(count), float(fraction), grounded, minimum, maximum)
 
 
-def _summary(reduction, total, kept):
+def _summary(reduction, kept):
     rank = reduction.rank
     extremes = reduction.singular_values[[0, rank-1]] if rank else [0., 1.]
-    count, fraction, condition = run(514, [total, kept], 3, extremes)
+    count, fraction, condition = run(514, [kept, kept], 3, extremes)
     return count, fraction, float(condition) if rank else float("inf")
 
 
@@ -192,6 +203,13 @@ def _named_ports(spec, mounts=()) -> dict[str, frozenset[str]]:
     return named
 
 
+def _free_motion(spec, components, offsets, rigid):
+    pickups = _pickups(spec, components, offsets, rigid)
+    vectors, _ = assembled_vector_pickups(components, offsets, rigid)
+    pickups.setflags(write=False)
+    return FreeMotion(rigid, pickups, MappingProxyType(vectors))
+
+
 def _compile(key, component_cache=None) -> CompiledAssembly:
     spec = getattr(key, "structure", key)
     named = _named_ports(spec, getattr(key, "restraints", ()))
@@ -201,13 +219,8 @@ def _compile(key, component_cache=None) -> CompiledAssembly:
     M, K, damping = assembled(components, junction)
     reduction, reference = reduce_structure(junction, K)
     modes = solve_modes(M, K, reduction.N)
-    keep = keep_in_band(modes.frequency_hz)
-    # Nothing kept is an answer: the body's modes are all outside the band,
-    # are all zero-frequency motions, or were all reduced away. The spec and
-    # the element models already guarantee a built graph, so an empty bank
-    # here can only mean silence, never a family nobody compiled.
-    frequencies = modes.frequency_hz[keep]
-    vectors = modes.vectors[:, keep]
+    frequencies = modes.frequency_hz
+    vectors = modes.vectors
     gain, mean_square = radiation_metrics(
         components, offsets, vectors, frequencies)
     eta, r_eff, rt60, indices = modal_outputs(
@@ -229,11 +242,12 @@ def _compile(key, component_cache=None) -> CompiledAssembly:
     materials = (c.material for c in components if c.material is not None)
     material = next(materials, None)
     grounded = any(trace.fixed for trace in junction.supports)
-    diagnostics = _diagnostics(grounded, reduction, modes, len(frequencies),
-                               frequencies)
-    state = freeze_reference(components, reference, vectors)
+    diagnostics = _diagnostics(grounded, reduction, frequencies)
+    state = freeze_reference(
+        components, reference, vectors, M, K, damping, modes.rigid)
+    free = _free_motion(spec, components, offsets, modes.rigid)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
                             faces, inertia, radiation_source=source,
-                            reference=state,
+                            reference=state, free_motion=free,
                             port_vectors=port_vectors,
                             port_vector_frames=port_vector_frames)

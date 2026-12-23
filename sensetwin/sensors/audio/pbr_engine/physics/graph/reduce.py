@@ -5,8 +5,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-
-from ...core.constants import AUDIO_BAND_HZ
 from .numeric import run
 
 
@@ -27,6 +25,7 @@ class Modes:
     frequency_hz: np.ndarray
     vectors: np.ndarray
     omega2: np.ndarray
+    rigid: np.ndarray
 
 
 def nullspace(matrix: np.ndarray, tol: float | None = None) -> Nullspace:
@@ -45,17 +44,17 @@ def nullspace(matrix: np.ndarray, tol: float | None = None) -> Nullspace:
 
 
 def solve_modes(M: np.ndarray, K: np.ndarray, N: np.ndarray) -> Modes:
-    """Solve the reduced eigenproblem, rejecting numerical zero modes."""
+    """Solve the reduced eigenproblem, separating zero modes."""
     n, k = N.shape
     if M.shape != (n, n) or K.shape != (n, n):
         raise ValueError("Invalid assembled matrix dimensions")
     if not k:
-        return Modes(np.zeros(0), np.zeros((n, 0)), np.zeros(0))
+        return Modes(np.zeros(0), N, np.zeros(0), N)
     data = run(501, [n, k], 1 + (n+2)*k, M, K, N)
-    return _unpack_modes(data, n)
+    return _unpack_modes(data, n, k)
 
 
-def _unpack_modes(data, n):
+def _unpack_modes(data, n, k):
     count = int(data[0])
     if count == -1:
         raise ValueError("Assembled eigenproblem is not positive definite")
@@ -63,15 +62,6 @@ def _unpack_modes(data, n):
         raise ValueError("Assembled system has a negative eigenvalue")
     start = 1 + 2*count
     vectors = data[start:start+n*count].reshape(n, count)
-    return Modes(data[1+count:start], vectors, data[1:1+count])
-
-
-def keep_in_band(frequencies: np.ndarray,
-                 max_modes: int | None = None) -> np.ndarray:
-    """Boolean mask of modes inside the audio band and the mode cap."""
-    n = frequencies.size
-    if not n:
-        return np.empty_like(frequencies, dtype=bool)
-    cap = n if max_modes is None else max_modes
-    mask = run(502, [cap, AUDIO_BAND_HZ], n, frequencies)
-    return mask.astype(bool).reshape(frequencies.shape)
+    end = start + n*count
+    rigid = data[end:end+n*(k-count)].reshape(n, k-count)
+    return Modes(data[1+count:start], vectors, data[1:1+count], rigid)
