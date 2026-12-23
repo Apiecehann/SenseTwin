@@ -1074,3 +1074,93 @@ Over all 65 interior centers, nodal weights divided by $N$ summed to one within 
 Repeat the high-precision comparison through triangle assembly at every eighth center including both ends, corner node 0 and that node plus $(0.1,-0.13)$. Across all five thicknesses the peak absolute nodal discrepancy divided by $N$ was $2.78\times10^{-16}$ and peak relative Euclidean modal error was $1.66\times10^{-15}$ rounded up. The offset patch retained 0.23338568 of the load at $u=1$ and 0.24398284 at $10^{-18}$ without renormalization. The reference shares the rounded geometry and analytic primitives, so this checks cancellation and assembly accuracy on this mesh. It does not bound geometry errors or establish a physical rule for contact beyond the mesh.
 
 Small absolute error can still erase a sliver of contact. At $u=1$, the triangle $(d,2),(d,-2),(3,0)$ with $d=1-10^{-10}$ intercepted the cap to the right of $d$. Integrating the chord load $3(1-x^2)/4$ from $d$ to 1 gives $(1-d)^2(2+d)/4\approx7.5\times10^{-21}$. The edge sum returned zero through cancellation.
+
+#### 31. Closing the loop with a uniform displacement history
+
+**Core Idea.** Trial 24 gives the work of a monotone move before committing it. Divide by the move to obtain the mean force for trial 29's implicit panel. One scalar history suffices when every point sees the same displacement increment.
+
+Keep trial 29's oscillators and drive but fix $g_i=(2b-1)\cos(0.73i)$. Start from rest with zero contact state. Write $\delta$ for panel duration and use trial 29's $a,r$ with half-step $\delta/2$. Iterate
+
+$$
+\Delta u=\Delta X+\delta g^T(a-r\bar F),\qquad
+\bar F=(\Delta E+H)/\Delta u.
+$$
+
+Initialize with the old force. Use that force for a zero move and clamp the quotient between the two endpoint forces against roundoff. Stop when successive displacement estimates differ by less than $2\times10^{-14}$, rejecting failure after 12 iterations. Commit once and advance with $\bar v=a-r\bar F$. Input work is $\bar F\Delta X$.
+
+Separately project the endpoint traction onto nonaffine modes. Cache a vector per stack prefix. When a new front at $h=f$ replaces slope $d$ by $\sigma=\operatorname{sign}(\Delta u)$, add $(\sigma-d)P(f)$ to the surviving prefix using trial 26 at zero center and all 64 wave numbers. For full replacement use $d=0,f=1$ and an empty prefix. Multiply componentwise by $g$ for output. Only $g\bar F$ drives the oscillators. Feeding this diagnostic projection back would require a matching spatial velocity law.
+
+At 4,096 panels the maximum was three iterations and six pieces. The arrays for 64 pieces including projections occupied 35,840 bytes. Trial 24's nested path rejected piece 65 without changing state. Seven-run Python median time including diagnostics was 117.51 $\mu$s per panel with one OpenBLAS thread. Input work 1.67515467 split into heat 0.27209109, damping 0.60840545, modal energy 0.78583944 and contact storage 0.00881869. Peak cumulative imbalance was $2.87\times10^{-13}$.
+
+Compare 512 equally spaced panel endpoints excluding time zero. Direct clipping at 8,192 uniform $x$ midpoints with diagnostic loads $g_i\langle y\cos(K_i x)\rangle$ gave peak absolute differences of $1.05\times10^{-8}$ in force and $1.22\times10^{-8}$ in projected load. Replacing that projection by $gF$ gave 0.82825 load error. Against the stack at 32,768 panels, peak absolute force and modal velocity differences were 0.00002203 and 0.00003027. Exact integration of each piece still leaves time discretization error.
+
+#### 32. Feeding spatially varying triangle velocities into sliders
+
+**Core Idea.** Use the same matrix to sample modal velocities and return slider forces by transposition. This balances power for either of two slider laws. Their traction distributions and heat differ.
+
+Fix trial 28's patch at center index 32. Let $\Phi$ contain the first 64 nodal traces with the first 32 negated. Use trial 29's drive and oscillators from rest. For $u_j=j/M$, $j=1,\ldots,M$, let $\Delta$ denote current minus previous grid value starting from $u_0=0$. Construct limits $h_j$, stiffness weights $w_j$ and rows $G_j$ as follows.
+
+- **Reduced foundation (MDR).** Let $S(u)$ be trial 30's vector of shell weights with $S(0)=0$. Set $B_j=M\Delta S_j$, $k_j=-M\Delta(1-u_j)^{3/2}$ and append zero to both sequences. Use $h_j=u_j$, $w_j=k_j-k_{j+1}$ and $G_j=(B_j-B_{j+1})\Phi/w_j$. The differences project a piecewise linear foundation state through its changes in slope.
+- **Independent physical annuli.** In normalized patch coordinates set $u=1-r^2$. Let $L_j$ integrate trial 28's nodal basis against $3\sqrt u/(2\pi)$ on $u_{j-1}<u\le u_j$. Difference concentric disks cut from the same outer Hertz profile. In trial 28's edge integrals for the disk $u\ge u_j$, replace $z^3$ by $\max(z^3,u_j^{3/2})$ in mass and by $(z^3-u_j^{3/2})_+$ in moment. Use $m_j=\Delta u_j^{3/2}$, $w_j=1.5/M$, $h_j=m_j/w_j$ and $G_j=L_j\Phi/m_j$. Each ring carries a constant fraction $y_j/h_j$ of its local Hertz limit.
+
+For either law start at $y=0$. From trial 29's free velocity $a$, iterate componentwise clipping and modal feedback with panel duration $\delta$,
+
+$$
+\begin{aligned}
+l&=\Delta X+\delta G\bar v,\qquad y'=\operatorname{clip}(y+l,-h,h),\qquad p=y+l-y',\\
+\bar y&=y+(l-p^2/l)/2,\qquad
+\bar v=a-\frac{\delta}{2A}G^T(w\bar y).
+\end{aligned}
+$$
+
+Take $p^2/l=0$ at zero increment. Require maximum velocity change below $10^{-14}$ within 20 iterations. Advance as in trial 29. Endpoint force is $w^Ty'$, storage $w^T(y')^2/2$, panel heat $w^T(h|p|)$ and work $(w^T\bar y)\Delta X$.
+
+| Law at $M=64$, 4,096 panels | Work | Heat | Damping | Modal energy | Storage | Peak cumulative imbalance |
+|---|---:|---:|---:|---:|---:|---:|
+| MDR | 2.38396999 | 0.86493279 | 0.52348038 | 0.94619853 | 0.04935829 | $1.77\times10^{-12}$ |
+| Independent annuli | 2.29646717 | 0.64954525 | 0.58334168 | 1.01728078 | 0.04629945 | $9.84\times10^{-13}$ |
+
+At trial 31's sample times compare peak absolute differences in force / modal velocity. Reassemble the weights independently using trial 28's 96-point chord quadrature, clipping the chord to each disk for the annuli. Compare separately with each law's own $M=512$ solution. Timings are seven-run Python medians with one OpenBLAS thread, using 2,048 panels for timing and omitting traction monitoring.
+
+| Law at $M=64$ | Chord comparison | Grid comparison | Setup | Per panel |
+|---|---:|---:|---:|---:|
+| MDR | $1.41\times10^{-14}$ / $3.06\times10^{-15}$ | 0.00009569 / 0.0001582 | 11.73 ms | 58.75 $\mu$s |
+| Independent annuli | $1.45\times10^{-15}$ / $3.22\times10^{-15}$ | 0.0006085 / 0.0001467 | 8.06 ms | 59.58 $\mu$s |
+
+Reconstruct trial 24's traction with slopes $M(y_j-y_{j-1})$ and $y_0=0$. Across panel endpoints and nonzero knots $u_j$, peak $|\tau|/\sqrt{u_j}$ reached 1.00228031 at $M=64$ and 1.00234146 at 512. Clipping foundation values therefore failed to enforce the physical Coulomb bound. Independent annuli enforce it by construction but omit elastic coupling between rings.
+
+#### 33. Releasing a preloaded patch into one radial mode
+
+**Core Idea.** A passive release can violate the Coulomb bound even with continuous time and exact spatial integration. Constraining the physical traction changes the heat released.
+
+Use the radial mode shape $r^2$ and start at full positive traction with stored energy 0.4. Release into a unit oscillator at rest on $0\le t\le1$ with no external work. In trial 24's foundation coordinates the corresponding velocity weight is $2x^2$. For increasing oscillator displacement $s$,
+
+$$
+y=\max(-h,h-2sx^2),\qquad
+s''+0.04s'+s=G=\langle 2x^2y\rangle=-0.4+0.8(1+s)^{-3/2}.
+$$
+
+The slope changes at $x=(1+s)^{-1/2}$. Trial 24's reconstruction gives center traction $2\sqrt{1+s}-1$, above the unit limit for every $s>0$. Integrate with DOP853, absolute tolerance $10^{-14}$ and relative tolerance $10^{-12}$, accumulating $0.04(s')^2$ for damping. Apply 12-point Gauss integration on each side of the break for storage and heat $\langle h(y-h+2sx^2)\rangle$. At time 1, $s=0.16521306$, center traction was 1.1589006974 and heat was 0.0008618262. Storage, heat, oscillator energy and damping summed to 0.4 within $1.23\times10^{-15}$.
+
+For comparison couple physical rings through a dense compliance matrix. On $t_j=j/M$ in squared radius let $\alpha_j$ be the signed fraction of the Hertz limit in ring $j$, initially one. Define $z_j=\operatorname{clip}((t_j-x^2)/h,0,1)$ and difference across ring edges,
+
+$$
+B_j=\frac{2h}{\pi}\Delta[\arcsin\sqrt{z_j}+\sqrt{z_j(1-z_j)}],\quad
+K_{ij}=\langle B_iB_j\rangle,\quad
+g_j=-\Delta(1-t_j)^{3/2}+0.6\Delta(1-t_j)^{5/2}.
+$$
+
+Use 24 Gauss points per interval between successive $\sqrt{t_j}$ for $K$. Unlike trial 32's independent annuli, changing one fraction now changes elastic displacements on other rings. With step $\delta$, velocity $v$ and $d=1+0.04\delta+\delta^2$, solve
+
+$$
+L=K+\delta^2gg^T/d,\quad f=K\alpha-\delta g(v-\delta s)/d,\quad
+\alpha'=\arg\min_{|a_j|\le1}\left(a^TLa/2-f^Ta\right).
+$$
+
+Fix active fractions at their limits and solve the free linear system. Update the active set from components of $\alpha'+(f-L\alpha')/\operatorname{diag}(L)$ exceeding $1+10^{-12}$ in magnitude until unchanged. Advance $v'=[v+\delta(g^T\alpha'-s)]/d$, $s'=s+\delta v'$ where primes here denote the next step. Accumulate heat $\|f-L\alpha'\|_1$ and damping $0.04\delta(v')^2$. Backward Euler also removes
+
+$$
+\frac12[(\Delta\alpha)^TK\Delta\alpha+(\Delta v)^2+(\Delta s)^2]
+$$
+
+per step. Track this loss separately from heat. At 256 rings and 1,024 steps, the final center fraction was one, heat was 0.0308768085 and numerical loss was 0.00007393987. Including that loss, final storage $\alpha^TK\alpha/2$, oscillator energy, heat and damping closed the initial balance within $6.44\times10^{-15}$. At 128 rings and 4,096 steps heat was 0.0308727072. The box constraint bounds traction throughout each ring. The residual tests slip against ring averages, so it cannot establish the pointwise slip law inside a ring.
