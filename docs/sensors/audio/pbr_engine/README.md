@@ -53,6 +53,19 @@ The [task](../../../envs/sim2real_bench/README.md) owns joint decisions. [Extrac
 
 Resource limits may terminate a trial with evidence. They cannot establish convergence or trigger a silent return to a truncated path.
 
+### Integration status
+
+At `5d2991b3` both Bench tasks still use their existing renderers by default. The [coupled trials](render/intervals.md#bench-integration-evidence) stop at unresolved refinement checks. Selecting a trial explicitly does not authorize substitution of the default output after rejection.
+
+| Scope | Evidence since `f807b743` | Remaining limit |
+| --- | --- | --- |
+| Structure | [Port refinement](../../../../tests/sensors/pbr_engine/test_structural_refinement.py) exercises repeated eigenspaces, free motion, finite footprints and unresolved tails. The A04 graph no longer requests 5 or 12 modes. | Complete projection covers the supplied discrete basis. A04 still samples rectangular faces on a three-by-three grid and disks at a centre and three rings. Refining its air grid leaves the structural model fixed. Establish independent spatial convergence at the loaded ports. |
+| Contact and pressure | [LuGre comparisons](../../../../tests/sensors/pbr_engine/test_lugre_bank.py) include 129 and 257 modes. [Panel tests](../../../../tests/sensors/pbr_engine/test_spectrum_contact.py) check traction, work sharing and spatial projection. [Receiver tests](../../../../tests/sensors/pbr_engine/test_forced_receiver.py) cover forced motion. | Mode count alone cannot qualify the texture spectrum, physical correlation length, footprint or local transitions through a complete scrape. The statistical texture and material priors still require physical calibration. |
+| Instrument | The [isolated string and distributed pick](render/string_trials.md#continuous-operator-comparison) have independent references. | The default instrument retains 13 spans, nodal contact and the 1.8 kHz reference soundbox. Bridge velocity in the isolated comparisons is a pressure proxy. |
+| Propagation | [Shared air checks](../../../../tests/sensors/pbr_engine/test_shared_air_audit.py) compare field and work under refinement. | The separate image path solver defaults to two reflections and bounds the reflection tree. Cavity banks retain a frequency cutoff. Verify late returns, feedback and uninterrupted tails for the coupled scenes before using finite windows as evidence. |
+
+The [regression baseline](regression.md) tracks output changes. Pinned samples and successful rejection tests establish neither continuum accuracy nor measured material properties.
+
 ## Graph migration coverage
 
 The Bench adapters own task selection. The engine receives physical descriptions and timed loads. The current routes have different limits.
