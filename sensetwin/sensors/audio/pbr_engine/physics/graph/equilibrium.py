@@ -6,6 +6,7 @@ import numpy as np
 
 from ..string_mesh import require
 from .mount_rows import SupportTrace
+from .prescribed import advance, response, support_wrenches
 from .reduce import nullspace
 
 
@@ -20,6 +21,30 @@ class StructuralReference:
     reactions: np.ndarray
     preload: np.ndarray
     supports: tuple[SupportTrace, ...]
+    mass: np.ndarray
+    stiffness: np.ndarray
+    damping: np.ndarray
+    rigid: np.ndarray
+
+    @property
+    def motion_modes(self):
+        """Modal state order is oscillatory followed by free motion."""
+        if not self.rigid.size:
+            return self.modes
+        return np.column_stack((self.modes, self.rigid))
+
+    def response(self, displacement, velocity, applied, drives=None):
+        """Evaluate one stage with modal state and component forces.
+
+        Each connected prescribed anchor id requires three rows of
+        displacement, velocity and acceleration in assembly coordinates,
+        with xyz translation followed by xyz rotation (SI units).
+        """
+        return response(self, displacement, velocity, applied, drives)
+
+    def advance(self, displacement, velocity, applied, drives, dt):
+        """Step modal state with applied force and drives at the midpoint."""
+        return advance(self, displacement, velocity, applied, drives, dt)
 
     def wrenches(self, residual=None, displacement=None, velocity=None):
         """Load on each anchor from absolute component coordinates.
@@ -30,26 +55,13 @@ class StructuralReference:
         """
         q = self.equilibrium if displacement is None else displacement
         v = np.zeros_like(q) if velocity is None else velocity
-        loads = self._loads(residual)
-        return _wrenches(self.supports, loads, q, v)
+        f = self._stationary_load(residual)
+        return support_wrenches(self, f, q, v, {})
 
-    def _loads(self, residual):
-        f = self.preload if residual is None else residual
-        return self.reactions @ f
-
-
-def _wrenches(supports, loads, q, v):
-    result = {}
-    for trace in supports:
-        if trace.fixed:
-            size = len(trace.rows)
-            force, loads = loads[:size], loads[size:]
-        else:
-            force = trace.stiffness * (trace.rows @ q - trace.target)
-            force += trace.damping * (trace.rows @ v)
-        wrench = result.setdefault(trace.anchor, np.zeros(6))
-        wrench += trace.wrench @ force
-    return result
+    def _stationary_load(self, residual):
+        require(not any(s.driven for s in self.supports),
+                "moving supports require a prescribed response")
+        return self.preload if residual is None else residual
 
 
 def _inverse(matrix, rank):
@@ -109,11 +121,16 @@ def reduce_structure(junction, K):
     return reduction, _reference(junction, K, matrix, reduction)
 
 
-def freeze_reference(components, reference, modes):
+def freeze_reference(components, reference, modes, mass, K, damping,
+                     rigid=None):
+    if rigid is None:
+        rigid = np.empty((len(K), 0))
     matrix, target, basis, q, reactions, preload, supports = reference
     owners = tuple((part.element_id, label) for part in components
                    for label in part.labels)
-    for array in (matrix, target, basis, q, modes, reactions, preload):
+    for array in (matrix, target, basis, q, modes, reactions, preload,
+                  mass, K, damping, rigid):
         array.setflags(write=False)
     return StructuralReference(owners, matrix, target, basis, q, modes,
-                               reactions, preload, supports)
+                               reactions, preload, supports,
+                               mass, K, damping, rigid)

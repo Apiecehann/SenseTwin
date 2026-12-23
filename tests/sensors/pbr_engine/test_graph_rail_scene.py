@@ -160,14 +160,13 @@ def test_independent_boundary_coordinates_carry_mass_and_port_motion():
     np.testing.assert_allclose(maps[1, -2:], [1/scale[2], 0.], atol=1.e-12)
 
 
-def test_the_free_edge_junctions_add_no_physical_matrices():
+def test_unwired_free_edges_add_no_physical_matrices():
     spec = rail_scene()
     element = spec.elements[0]
     named = boundary_names(spec)["plate"]
     component = build_component(element, named)
     block = build_junctions(spec, [component], {element.id: 0})
-    assert len(block.rows) == 4
-    assert all(np.count_nonzero(row) == 0 for row in block.rows)
+    assert not block.rows
     for matrix in (block.M, block.K, block.D):
         assert np.count_nonzero(matrix) == 0
 

@@ -1,4 +1,4 @@
-"""Validate stationary anchor geometry and selected constraint channels."""
+"""Validate prescribed anchor geometry and selected constraint channels."""
 
 import numpy as np
 
@@ -37,7 +37,7 @@ def _endpoints(edge, anchors, ports):
     require(len(edge.ports) == 2, "mount needs two ports")
     ref, fixed = edge.ports
     require(ref in ports, "unknown structural port")
-    require(fixed in anchors, "unknown Ground anchor")
+    require(fixed in anchors, "unknown prescribed anchor")
     port = ports[ref]
     require(port.kind not in {"volume", "frame_line"},
             "expected mechanical mount")
@@ -58,10 +58,12 @@ def _reserve(mount, ref, occupied):
         occupied.add(key)
 
 
-def validate_mounts(ground, mounts, ports, vectors):
-    anchors = {f"Ground.{a.id}": _anchor(a) for a in ground.anchors}
+def validate_mounts(anchors, mounts, ports, vectors):
+    for anchor in anchors.values():
+        _anchor(anchor)
     occupied = set()
     for mount in mounts:
         ref = _endpoints(mount.edge, anchors, ports)
+        require(ref in vectors, "expected mechanical owner")
         _channels(mount, vectors[ref])
         _reserve(mount, ref, occupied)

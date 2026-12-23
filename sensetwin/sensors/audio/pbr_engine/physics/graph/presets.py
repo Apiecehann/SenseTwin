@@ -123,7 +123,7 @@ def guitar_body(top_material: str = "hardwood",
                      volume_m3=cavity_volume_m3,
                      fluid_damping_pa_s_m3=600.0,
                      signs=(1.0, 1.0, -1.0)),
-        JunctionSpec("hold", "ground", ("rim.neck_block",)),
+        JunctionSpec("hold", "glue", ("rim.neck_block", "Fixed.hold")),
     )
     return AssemblySpec(
         (top, back, rim, neck), junctions,

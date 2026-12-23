@@ -1,6 +1,6 @@
 """Physical identities before reduction, solver selection or time stepping."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ..string_bridge import Load
 from ..string_mesh import Body
@@ -13,7 +13,7 @@ from .spec import AssemblySpec, JunctionSpec
 
 @dataclass(frozen=True)
 class Anchor:
-    """Stationary reference in assembly coordinates."""
+    """Reference frame in assembly coordinates."""
 
     id: str
     position_m: tuple[float, float, float]
@@ -22,15 +22,20 @@ class Anchor:
 
 
 @dataclass(frozen=True)
-class Ground:
-    """Anchors share a frame and have no dynamic state."""
+class PrescribedMotion:
+    """Externally driven anchors with session-owned histories."""
 
     anchors: tuple[Anchor, ...] = ()
 
 
 @dataclass(frozen=True)
+class Fixed(PrescribedMotion):
+    """Prescribed zero motion in the assembly frame."""
+
+
+@dataclass(frozen=True)
 class Mount:
-    """Glue or spring from a structural port to Ground.<anchor>.
+    """Glue or spring from a structural port to a prescribed anchor.
 
     Channels use the anchor frame. Offsets are in metres or radians,
     in channel order. Empty offsets denote zero assembled displacement.
@@ -79,7 +84,7 @@ class PhysicalGraph:
     """A saddle is identified by its string, independently of order."""
 
     structure: AssemblySpec | None = None
-    ground: Ground = Ground()
+    fixed: Fixed = Fixed()
     restraints: tuple[Mount, ...] = ()
     contacts: tuple[DynamicContact, ...] = ()
     bodies: tuple[ModalBody, ...] = ()
@@ -87,10 +92,15 @@ class PhysicalGraph:
     saddles: tuple[Saddle, ...] = ()
     picks: tuple[Interaction, ...] = ()
     loads: tuple[AcousticLoad, ...] = ()
+    prescribed: PrescribedMotion = PrescribedMotion()
 
     def __post_init__(self):
         from .validate_physical import validate_physical
 
+        if type(self.fixed) is not Fixed:
+            raise ValueError("expected Fixed anchors")
+        if type(self.prescribed) is not PrescribedMotion:
+            raise ValueError("expected PrescribedMotion anchors")
         validate_physical(self)
 
     @property
@@ -103,26 +113,28 @@ class PhysicalGraph:
 
     @property
     def junctions(self):
-        """Structural connections remaining after Ground normalization."""
-        return tuple(j for j in self._edges if j.kind != "ground")
+        """Structural connections remaining after mount resolution."""
+        return tuple(j for j in self._edges if not j.fixed_endpoint)
 
     @property
     def _edges(self):
         return () if self.structure is None else self.structure.junctions
 
-    def supports(self) -> tuple[Ground, tuple[Mount, ...]]:
-        """Use with junctions, leaving the input assembly intact."""
-        anchors = list(self.ground.anchors)
-        mounts = list(self.restraints)
+    def supports(self) -> tuple[Fixed, tuple[Mount, ...]]:
+        """Resolve fixed endpoints at the placed structural ports."""
         ports = self.ports
-        for edge in self._edges:
-            if edge.kind == "ground":
-                ref, = edge.ports
-                anchor = _legacy_anchor(edge.id, ports[ref])
-                anchors.append(anchor)
-                ends = (ref, f"Ground.{anchor.id}")
-                mounts.append(Mount(replace(edge, kind="glue", ports=ends)))
-        return Ground(tuple(anchors)), tuple(mounts)
+        inline = tuple(j for j in self._edges if j.fixed_endpoint)
+        anchors = tuple(_fixed_anchor(j, ports) for j in inline)
+        fixed = Fixed(self.fixed.anchors + anchors)
+        return fixed, self.restraints + tuple(map(Mount, inline))
+
+    def anchors(self, fixed):
+        """Qualified endpoints mapped to their physical reference frames."""
+        return {
+            **{f"Fixed.{a.id}": a for a in fixed.anchors},
+            **{f"PrescribedMotion.{a.id}": a
+               for a in self.prescribed.anchors},
+        }
 
     @classmethod
     def from_instrument(cls, graph: InstrumentGraph, body_id="body"):
@@ -136,9 +148,12 @@ class PhysicalGraph:
         )
 
 
-def _legacy_anchor(name, port):
+def _fixed_anchor(edge, ports):
+    ref, endpoint = edge.ports
+    name = endpoint.removeprefix("Fixed.")
+    port = ports[ref]
     normal = port_group_normal(port)
-    # Scalar ground supplies only a normal. Complete its frame stably.
+    # A scalar port supplies only a normal. Complete its frame stably.
     axis = min(range(3), key=lambda i: abs(normal[i]))
     tangent = tuple(float(i == axis) for i in range(3))
     return Anchor(name, port_group_position(port), normal, tangent)

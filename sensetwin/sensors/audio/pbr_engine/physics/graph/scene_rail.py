@@ -19,7 +19,7 @@ from ...core.constants import PI, STANDARD_GRAVITY
 from ...material.si.catalog import resolve_si_material
 from ..modal.plate import _wood_axes
 from .scene_table import table_scene
-from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
+from .spec import AssemblySpec, ElementSpec, PortSpec
 
 _SIDES = (("left", -1.0), ("right", 1.0))
 
@@ -35,15 +35,6 @@ def _rim_lines(length: float, width: float) -> tuple[PortSpec, ...]:
                  direction=(1.0, 0.0, 0.0), length_m=length),
         PortSpec("rim_top", "line", (0.0, width / 2.0, 0.0),
                  direction=(1.0, 0.0, 0.0), length_m=length),
-    )
-
-
-def _free_edge_junctions(rims: tuple[PortSpec, ...]):
-    """Name each rim line without constraining or loading its motion."""
-    return tuple(
-        JunctionSpec(f"free_{port.id}", "glue",
-                     (f"plate.{port.id}", f"plate.{port.id}"))
-        for port in rims
     )
 
 
@@ -117,10 +108,9 @@ def rail_scene(material: str = "hardwood",
     """The free slab: two bearings, four named rims and its strike points.
 
     The bearings are inside the plate, where its nodal basis carries motion.
-    Self-glues name the rim lines so the compiler adds their condensed free-
-    edge coordinates without adding a support. The stiffness a bearing states
-    is the legacy value at half the slab's weight; the baseplate is what the
-    bearing is bound to, not part of this object.
+    The free plate keeps condensed rim coordinates without a support.
+    Each bearing uses half the slab's weight as its preload. The group
+    binds the bearing to the baseplate.
     """
     _validate(rail_radius_m, rail_spacing_m)
     mat = resolve_si_material(material)
@@ -145,7 +135,7 @@ def rail_scene(material: str = "hardwood",
     )
     contact_ports = tuple(f"plate.p{index}" for index in range(len(points)))
     return AssemblySpec(
-        (plate,), _free_edge_junctions(rims), contact_ports=contact_ports,
+        (plate,), (), contact_ports=contact_ports,
         support_ports=contact_ports + tuple(
             f"plate.{port.id}" for port in rails),
         name="rail_supported",

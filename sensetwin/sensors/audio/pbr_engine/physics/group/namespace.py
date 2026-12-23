@@ -152,11 +152,11 @@ def _group_ports(element, pose: ObjectPose):
 
 
 def _junction(object_id: str, item):
-    return replace(
-        item,
-        id=f"{object_id}.{item.id}",
-        ports=tuple(f"{object_id}.{ref}" for ref in item.ports),
-    )
+    ports = _refs(object_id, item.ports)
+    if item.fixed_endpoint:
+        anchor = item.ports[1].removeprefix("Fixed.")
+        ports = (ports[0], f"Fixed.{object_id}.{anchor}")
+    return replace(item, id=f"{object_id}.{item.id}", ports=ports)
 
 
 def _refs(object_id: str, refs) -> tuple[str, ...]:

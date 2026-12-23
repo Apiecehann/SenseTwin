@@ -88,8 +88,8 @@ def test_junction_ports_must_exist():
         AssemblySpec((_plate(),), (junction,))
 
 
-def test_ground_takes_exactly_one_port():
-    junction = JunctionSpec("j", "ground", ("plate.center", "plate.center"))
+def test_obsolete_ground_is_rejected():
+    junction = JunctionSpec("j", "ground", ("plate.center",))
     with pytest.raises(AssemblySpecError):
         AssemblySpec((_plate(),), (junction,))
 

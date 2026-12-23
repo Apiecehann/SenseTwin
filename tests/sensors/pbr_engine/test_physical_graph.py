@@ -15,7 +15,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.instrument import (
     Saddle,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.physical import (
-    AcousticLoad, Anchor, DynamicContact, Ground, Mount, PhysicalGraph,
+    AcousticLoad, Anchor, DynamicContact, Fixed, Mount, PhysicalGraph,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.string_bridge import Load
 from test_instrument_graph import _graph
@@ -64,22 +64,22 @@ def test_missing_inverted_or_self_contact():
         replace(graph, structure=bad)
 
 
-def test_ground_becomes_glue_without_changing_input():
-    fixed = JunctionSpec("fixture", "ground", ("blade.left",))
+def test_inline_fixed_inherits_assembly_frame():
+    fixed = JunctionSpec("fixture", "glue", ("blade.left", "Fixed.fixture"))
     graph = PhysicalGraph(AssemblySpec((_element(),), (fixed,)))
     ground, (mount,) = graph.supports()
     anchor, = ground.anchors
     assert anchor.position_m == (0., .024, -.01)
     assert anchor.normal == (0., 0., -1.)
     assert mount.edge.kind == "glue"
-    assert mount.edge.ports == ("blade.left", "Ground.fixture")
+    assert mount.edge.ports == ("blade.left", "Fixed.fixture")
     assert graph.junctions == ()
     assert graph.structure.junctions == (fixed,)
 
 
 def _mounted():
-    base = Ground((Anchor("base", (0., 0., 0.)),))
-    ends = ("blade.left", "Ground.base")
+    base = Fixed((Anchor("base", (0., 0., 0.)),))
+    ends = ("blade.left", "Fixed.base")
     fixed = Mount(JunctionSpec("clamp", "glue", ends),
                   ("normal", "rotation_tangent_x"), (.01, .1))
     spring = JunctionSpec("foot", "spring", ("blade.right", ends[1]),
@@ -101,7 +101,7 @@ def test_mounts_keep_independent_reaction_ids_and_si_offsets():
 def test_invalid_mount_channels_and_anchor_names():
     graph = _mounted()
     fixed, spring = graph.restraints
-    bad = ("blade.left", "Ground.missing")
+    bad = ("blade.left", "Fixed.missing")
     for mount in (
         replace(fixed, offsets=(.1,)),
         replace(fixed, channels=("normal", "normal")),
@@ -112,7 +112,7 @@ def test_invalid_mount_channels_and_anchor_names():
         with pytest.raises(ValueError):
             replace(graph, restraints=(mount,))
     with pytest.raises(ValueError, match="duplicate port"):
-        replace(graph, ground=Ground(graph.ground.anchors * 2))
+        replace(graph, fixed=Fixed(graph.fixed.anchors * 2))
 
 
 def test_anchor_orientation_is_checked():
@@ -120,7 +120,7 @@ def test_anchor_orientation_is_checked():
     for normal in ((0., 1., 0.), (0., 0., 0.), (1., 0., 0.)):
         anchor = Anchor("base", (0., 0., 0.), normal)
         with pytest.raises(ValueError):
-            replace(graph, ground=Ground((anchor,)))
+            replace(graph, fixed=Fixed((anchor,)))
 
 
 def test_saddle_can_use_physical_vector_port_before_compilation():

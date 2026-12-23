@@ -156,9 +156,6 @@ def _authored_group(part, pairs, weights, loads, friction,
     )
 
 
-_GROUND_PATHS = frozenset({"support", "ground", "line_support"})
-
-
 def _measured_for(part, preloads):
     members = {member.id for member in part.members}
     return tuple(
@@ -183,8 +180,8 @@ def _free_body(part) -> tuple:
 
 
 def _grounded(member) -> bool:
-    return member.is_static or any(junction.kind in _GROUND_PATHS
-                                   for junction in member.spec.junctions)
+    return member.is_static or any(
+        j.supports_structure for j in member.spec.junctions)
 
 
 def _points(pairs) -> tuple[ContactPoint, ...]:

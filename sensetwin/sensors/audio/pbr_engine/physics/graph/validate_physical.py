@@ -21,7 +21,8 @@ def _name(value):
 
 
 def _owners(graph):
-    yield "Ground"
+    yield "Fixed"
+    yield "PrescribedMotion"
     yield from (e.id for e in graph.elements)
     yield from (b.id for b in graph.bodies)
     yield from (s.name for s in graph.strings)
@@ -39,20 +40,27 @@ def _connections(graph, mounts):
 def _structural_ports(graph):
     ports = {}
     for element in graph.elements:
-        for port in element.ports:
-            require("." not in _name(port.id), "ambiguous port id")
-            ports[f"{element.id}.{port.id}"] = element.vector_traction
+        _add_ports(element, ports)
     return ports
+
+
+def _add_ports(element, ports):
+    for port in element.ports:
+        require("." not in _name(port.id), "ambiguous port id")
+        if element.kind not in {"air_volume", "air_column", "duct"}:
+            ports[f"{element.id}.{port.id}"] = element.vector_traction
 
 
 def _bridges(graph):
     return {p.name: p.trace for b in graph.bodies for p in b.ports}
 
 
-def _port_names(graph, ground):
+def _port_names(graph, fixed):
     yield from graph.ports
     yield from (p.name for b in graph.bodies for p in b.ports)
-    yield from (f"Ground.{_name(a.id)}" for a in ground.anchors)
+    yield from (f"Fixed.{_name(a.id)}" for a in fixed.anchors)
+    yield from (f"PrescribedMotion.{_name(a.id)}"
+                for a in graph.prescribed.anchors)
 
 
 def _modal_width(body):
@@ -136,8 +144,8 @@ def _contact(ports, pair):
             "contact requires opposing normals")
 
 
-def _validate_contacts(graph):
-    ports = graph.ports
+def _validate_contacts(graph, vectors):
+    ports = {k: p for k, p in graph.ports.items() if k in vectors}
     pairs = [(c.first, c.second) for c in graph.contacts]
     bound = [j.ports for j in graph.junctions if j.kind == "contact"]
     _unique(map(frozenset, pairs + bound), "contact pair")
@@ -145,24 +153,19 @@ def _validate_contacts(graph):
         _contact(ports, pair)
 
 
-def _free_rim(edge, ports):
-    """Legacy self-glue activates a free edge with zero constraint."""
-    a, *others = edge.ports
-    return (edge.kind == "glue" and others == [a]
-            and ports[a].kind == "line")
+def _owners_for_edge(edge, vectors):
+    if edge.kind not in {"fluid", "glue"}:
+        require(all(p in vectors for p in edge.ports),
+                "expected mechanical owner")
 
 
-def _junctions(graph):
+def _junctions(graph, vectors):
     ports = graph.ports
     for edge in graph.junctions:
-        _endpoints(edge, ports)
+        _unique(edge.ports, "junction endpoint")
+        _owners_for_edge(edge, vectors)
         if edge.kind in {"spring", "glue", "line_contact"}:
             _mechanical(edge, ports)
-
-
-def _endpoints(edge, ports):
-    if not _free_rim(edge, ports):
-        _unique(edge.ports, "junction endpoint")
 
 
 def _pressure_interface(edge, kinds):
@@ -187,11 +190,13 @@ def validate_physical(graph):
     require(graph.elements or graph.bodies, "missing physical body")
     _unique(map(_name, _owners(graph)), "element")
     vectors = _structural_ports(graph)
-    ground, mounts = graph.supports()
+    fixed, mounts = graph.supports()
+    _unique((a.id for a in fixed.anchors + graph.prescribed.anchors),
+            "port anchor")
     _unique(map(_name, _connections(graph, mounts)), "connection")
-    _unique(map(_name, _port_names(graph, ground)), "port")
-    _junctions(graph)
-    _validate_contacts(graph)
-    validate_mounts(ground, mounts, graph.ports, vectors)
+    _unique(map(_name, _port_names(graph, fixed)), "port")
+    _junctions(graph, vectors)
+    _validate_contacts(graph, vectors)
+    validate_mounts(graph.anchors(fixed), mounts, graph.ports, vectors)
     _validate_loads(graph)
     _strings(graph, vectors)

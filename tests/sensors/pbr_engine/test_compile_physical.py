@@ -13,7 +13,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.component_cache import (
     ComponentBuildCache,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.physical import (
-    Anchor, Ground, Interaction, Mount,
+    Anchor, Fixed, Interaction, Mount,
 )
 from test_instrument_graph import _graph, _advance
 from test_physical_graph import _element, _mounted, _pair
@@ -23,8 +23,8 @@ def _reference(graph):
     return compile_physical(graph).assembly.reference
 
 
-def test_legacy_ground_compiles_as_glue():
-    hold = JunctionSpec("fix", "ground", ("blade.left",))
+def test_inline_fixed_matches_explicit_mount():
+    hold = JunctionSpec("fix", "glue", ("blade.left", "Fixed.fix"))
     spec = AssemblySpec((_element(),), (hold,), ("blade.right",))
     graph = PhysicalGraph(spec)
     ground, mounts = graph.supports()
@@ -58,7 +58,7 @@ def test_restrained_displacement_and_angular_reaction():
 
 
 def _spring(owner, anchor, stiffness=1000.):
-    ends = (owner + ".left", "Ground." + anchor)
+    ends = (owner + ".left", "Fixed." + anchor)
     return Mount(JunctionSpec(owner + "_foot", "spring", ends,
                               stiffness_n_m=stiffness, damping_ns_m=.3))
 
@@ -67,8 +67,8 @@ def test_preloaded_spring_and_opposite_reactions():
     graph = _mounted()
     fixed = Mount(graph.restraints[0].edge, offsets=(.001,))
     spring = replace(_spring("blade", "floor"), offsets=(.003,))
-    ground = Ground((*graph.ground.anchors, Anchor("floor", (0.,) * 3)))
-    graph = replace(graph, ground=ground, restraints=(fixed, spring))
+    ground = Fixed((*graph.fixed.anchors, Anchor("floor", (0.,) * 3)))
+    graph = replace(graph, fixed=ground, restraints=(fixed, spring))
     ref = _reference(graph)
     w = ref.wrenches()
     assert w["floor"][2] == pytest.approx(-2.)
@@ -91,10 +91,10 @@ def test_spring_bias_sets_equilibrium_without_removing_coordinates():
     assert w["base"][2] == pytest.approx(expected)
 
 
-def test_shared_ground_has_no_cross_mobility():
+def test_shared_fixed_has_no_cross_mobility():
     graph = _pair()
     mounts = (_spring("blade", "base", 1e5), _spring("floor", "base", 2e5))
-    graph = replace(graph, ground=_mounted().ground, restraints=mounts)
+    graph = replace(graph, fixed=_mounted().fixed, restraints=mounts)
     compiled = compile_physical(graph, ComponentBuildCache())
     assert compiled.contacts == graph.contacts
     assembly = compiled.assembly
@@ -113,7 +113,7 @@ def test_inconsistent_dependent_constraints_fail():
     element = replace(_element(), ports=(left, replace(left, id="right")))
     spec = AssemblySpec((element,), ())
     right = Mount(JunctionSpec("second", "glue",
-                               ("blade.right", "Ground.base")))
+                               ("blade.right", "Fixed.base")))
     graph = replace(graph, structure=spec,
                     restraints=(graph.restraints[0], right))
     with pytest.raises(ValueError, match="inconsistent"):

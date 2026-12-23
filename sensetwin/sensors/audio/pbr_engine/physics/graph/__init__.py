@@ -4,7 +4,7 @@ from __future__ import annotations
 from .assemble import AssemblyDiagnostics, CompiledAssembly
 from .cache import clear_cache, compile_assembly
 from .compiler import CompiledPhysical, compile_physical
-from .physical import PhysicalGraph
+from .physical import Anchor, Fixed, Mount, PhysicalGraph, PrescribedMotion
 from .contact_profile import ContactProfile
 from .inertia import ModalInertia, mass_inertia, volume_inertia
 from .layer_profile import LayerProfile
@@ -33,6 +33,7 @@ from .spec import (
 )
 
 __all__ = [
+    "Anchor",
     "AssemblyDiagnostics",
     "AssemblySpec",
     "AssemblySpecError",
@@ -45,7 +46,10 @@ __all__ = [
     "LayerProfile",
     "ModalInertia",
     "PlateProfile",
+    "Fixed",
+    "Mount",
     "PhysicalGraph",
+    "PrescribedMotion",
     "PortSpec",
     "backed_rubber_scene",
     "baseplate_scene",

@@ -35,7 +35,8 @@ def _spec(graph):
 def _key(graph):
     spec = _spec(graph)
     if graph.restraints:
-        return PhysicalGraph(spec, graph.ground, graph.restraints)
+        return PhysicalGraph(spec, graph.fixed, graph.restraints,
+                             prescribed=graph.prescribed)
     return spec
 
 
@@ -66,6 +67,9 @@ def _body(graph, assembly):
 
 
 def _instrument(graph, assembly):
+    if assembly is not None:
+        require(not any(s.driven for s in assembly.reference.supports),
+                "instrument cannot accept prescribed motion")
     require(len(graph.picks) == 1, "expected one pick")
     body, ports = _body(graph, assembly)
     loads = tuple(item.load for item in graph.loads)

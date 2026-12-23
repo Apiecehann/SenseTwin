@@ -127,6 +127,13 @@ def _binding_refs(spec: AssemblySpec) -> list[str]:
     return refs
 
 
+def _free_lines(elements):
+    for element in elements:
+        if _rectangular_plate(element) and element.boundary == "free":
+            yield from (f"{element.id}.{p.id}" for p in element.ports
+                        if p.kind == "line")
+
+
 def boundary_names(spec: AssemblySpec) -> dict[str, frozenset[str]]:
     """Ports that can activate a boundary coordinate in this assembly.
 
@@ -138,8 +145,9 @@ def boundary_names(spec: AssemblySpec) -> dict[str, frozenset[str]]:
     kinds = port_index(spec)
     refs = [ref for junction in spec.junctions
             for ref in junction.ports
-            if kinds[ref] in {"line", "frame_line"}]
+            if kinds.get(ref) in {"line", "frame_line"}]
     refs += _binding_refs(spec)
+    refs.extend(_free_lines(spec.elements))
     named: dict[str, set[str]] = {}
     for ref in refs:
         element_id, port_id = split_port_ref(ref)

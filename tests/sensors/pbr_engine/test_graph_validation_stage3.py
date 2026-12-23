@@ -96,7 +96,7 @@ def test_line_damping_alone_keeps_the_legacy_valid_case():
 
 @pytest.mark.parametrize("kind,field,value,ports", [
     ("glue", "stiffness_n_m", 0.0, ("p.a", "p.b")),
-    ("ground", "damping_ns_m", 0.0, ("p.a",)),
+    ("glue", "damping_ns_m", 0.0, ("p.a", "Fixed.b")),
     ("spring", "volume_m3", 0.0, ("p.a", "p.b")),
     ("fluid", "stiffness_n_m", 0.0, ("p.a", "p.b")),
     ("support", "volume_m3", 0.0, ("p.a",)),

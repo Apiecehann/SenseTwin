@@ -75,7 +75,7 @@ def test_single_string_reuses_linear_graph_without_radiation_loss():
         thickness_m=.02, rigid_body=True, vector_traction=True,
         max_modes=4, ports=ports,
     )
-    ground = JunctionSpec("mount", "ground", ("b.g",))
+    ground = JunctionSpec("mount", "glue", ("b.g", "Fixed.mount"))
     linear = compile_assembly(AssemblySpec((plate,), (ground,), ("b.p",)))
     body = dry_body(linear)
     bank = linear.bank

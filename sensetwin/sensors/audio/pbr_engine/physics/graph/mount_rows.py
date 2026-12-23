@@ -1,4 +1,4 @@
-"""Stationary support traces and their conjugate anchor wrenches."""
+"""Prescribed support traces and their conjugate anchor wrenches."""
 
 from dataclasses import dataclass
 
@@ -21,6 +21,7 @@ class SupportTrace:
     stiffness: float
     damping: float
     fixed: bool
+    driven: bool
 
 
 def _axes(anchor, channels):
@@ -83,12 +84,13 @@ def _trace(context, mount, anchor, port):
         array.setflags(write=False)
     return SupportTrace(edge.id, anchor.id, rows, target, wrench,
                         edge.stiffness_n_m or 0., edge.damping_ns_m or 0.,
-                        edge.kind == "glue")
+                        edge.kind == "glue",
+                        edge.ports[1].startswith("PrescribedMotion."))
 
 
 def add_mounts(graph, context, junction):
-    ground, mounts = graph.supports()
-    anchors = {f"Ground.{a.id}": a for a in ground.anchors}
+    fixed, mounts = graph.supports()
+    anchors = graph.anchors(fixed)
     ports = graph.ports
     for mount in mounts:
         ref, name = mount.edge.ports

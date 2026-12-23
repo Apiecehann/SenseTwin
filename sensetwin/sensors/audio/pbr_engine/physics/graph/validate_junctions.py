@@ -10,7 +10,7 @@ from .validate_frame_line import validate_frame_line_junction
 from .validate_fluid import validate_fluid
 
 _ELEMENT_PORT_MIN = {
-    "glue": 2, "ground": 1, "spring": 2, "fluid": 2,
+    "glue": 2, "spring": 2, "fluid": 2,
     "support": 1, "line_support": 1, "line_contact": 2, "contact": 2,
     "ring_contact": 2,
 }
@@ -21,7 +21,6 @@ _CONTACT_FIELDS = frozenset(
 )
 _ALLOWED_FIELDS = {
     "glue": frozenset(),
-    "ground": frozenset(),
     "spring": frozenset({"stiffness_n_m", "damping_ns_m"}),
     "fluid": frozenset({"volume_m3", "signs", "damping_ns_m",
                         "inertance_kg_m4", "fluid_damping_pa_s_m3"}),
@@ -50,10 +49,6 @@ def _check_port_count(junction: JunctionSpec, count: int,
         raise AssemblySpecError(
             f"junction {junction.id!r}: {kind} takes exactly {count} ports"
         )
-
-
-def _check_ground(junction: JunctionSpec, refs: dict[str, str]) -> None:
-    _check_port_count(junction, 1, "ground")
 
 
 def _nonnegative_finite(value: float) -> bool:
@@ -202,7 +197,6 @@ def _check_ring_contact(junction: JunctionSpec,
 
 
 _JUNCTION_CHECKS = {
-    "ground": _check_ground,
     "spring": _check_spring,
     "fluid": validate_fluid,
     "support": _check_support,
@@ -266,6 +260,8 @@ def validate_junction(junction: JunctionSpec,
     _validate_junction_identity(junction)
     _validate_allowed_fields(junction)
     _check_minimum_ports(junction)
+    if junction.fixed_endpoint:
+        refs = {**refs, junction.ports[1]: "point"}
     _validate_junction_refs(junction, refs)
     validate_contact_junction(junction, refs)
     validate_frame_line_junction(junction, refs)

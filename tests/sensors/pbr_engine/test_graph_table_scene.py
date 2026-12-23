@@ -122,7 +122,7 @@ def test_a_stiff_support_converges_to_a_ground_constraint():
     )
     ground = AssemblySpec(
         base.elements,
-        (JunctionSpec("fix", "ground", ("plate.p0",)),),
+        (JunctionSpec("fix", "glue", ("plate.p0", "Fixed.fix")),),
         contact_ports=base.contact_ports,
     )
     support = AssemblySpec(

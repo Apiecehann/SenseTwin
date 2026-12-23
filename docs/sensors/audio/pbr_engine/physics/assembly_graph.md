@@ -31,13 +31,17 @@ Assemble the perforated top, independent back, sides and bridge through distribu
 
 ### Static reference and support
 
-Apply constraints direction by direction. An unwired optional support exerts no force or moment. Other loads still apply. An unloaded free beam end has zero shear and bending moment. Glue to a prescribed trajectory follows its selected motion and exchanges reaction work. Recover the moving constraint contributions to velocity and acceleration when eliminating coordinates. A missing required drive is an error. A floor is a physical vibrating surface with its own supports. Open air boundaries follow [wave conditions](radiation.md#shared-wave-domain).
+Apply constraints direction by direction. An unwired optional support exerts no force or moment. A mechanical area mount requires a structural surface. Air and duct area ports belong to the acoustic domain. Other loads still apply. An unloaded free beam end has zero shear and bending moment. Glue to a prescribed trajectory follows its selected motion and exchanges reaction work. Recover the moving constraint contributions to velocity and acceleration when eliminating coordinates. A missing required drive is an error. A floor is a physical vibrating surface with its own supports. Open air boundaries follow [wave conditions](radiation.md#shared-wave-domain).
 
 The physical compiler uses the assembly cache for structural data. Its key includes explicit anchors and restraints. Dynamic contacts add their endpoint pickups before reduction and retain their ordered identities for the session. The assembly keeps the constrained reference configuration, independent displacement basis, retained mode shapes and reaction maps in original component coordinates. Legacy audio bank selection does not apply to the full-spectrum compiler.
 
-For each stationary mount the compiler resolves axes in the assembly frame. Reference positions set the lever arms for moments about anchors. Offsets describe displacement from that geometry. Rigid plates and blocks supply rigid angular traces. Reject rotations without an angular trace. For redundant but compatible constraints use minimum-norm reactions. Reject inconsistent displacements and unsatisfied static balance. Anchor wrenches report the load on the support. Spring wrenches follow extension and velocity, while glue wrenches follow the unbalanced generalized force before constraint reactions.
+For each mount the compiler resolves axes in the assembly frame. Reference positions set the lever arms for moments about anchors. Offsets describe displacement from that geometry. Rigid plates and blocks supply rigid angular traces. Reject rotations without an angular trace. For redundant but compatible constraints use minimum-norm reactions. Reject inconsistent displacements and unsatisfied static balance. Anchor wrenches report the load on the support. Spring wrenches follow extension and velocity, while glue wrenches follow the unbalanced generalized force before constraint reactions.
 
-The approved design replaces mechanical `Ground` with `Fixed`, the stationary specialization of `PrescribedMotion`. Represent the former `ground` junction by ordinary `glue` to a `Fixed` anchor. Constrain only the selected relative translations and rotations at their assembly offsets. For a linear constraint \(C_f q_f+C_g q_g=d\), substitute the known anchor configuration \(q_g\), solve \(C_f q_f=d-C_g q_g\), and retain the mapping from constraint reactions to each anchor wrench. Here \(d\) is the assembled offset in the selected channels (m or rad). Only the free part of \(q_f\) evolves.
+Use ordinary `glue` to a `Fixed` anchor for the stationary specialization of `PrescribedMotion`. A fixed endpoint declared directly in the assembly inherits the structural port position and normal. Use explicit anchors for shared origins, channel selection or moving supports. Constrain only the selected relative translations and rotations at their assembly offsets. For a linear constraint \(C_f q_f+C_g q_g=d\), substitute the known anchor configuration \(q_g\), solve \(C_f q_f=d-C_g q_g\), and retain the mapping from constraint reactions to each anchor wrench. Here \(d\) is the assembled offset in the selected channels (m or rad). Only the free part of \(q_f\) evolves.
+
+The structural solve samples each connected moving anchor in the assembly frame at the same physical instant. The transpose of the wrench map converts small translations and rotations and their first two derivatives into constrained motion. Lift these into component coordinates and subtract their inertial, damping and stiffness forces before projecting onto free modes. A finite mount uses displacement and velocity relative to the moving anchor. The compiled operators stay immutable while the caller owns motion histories and modal state.
+
+For an isolated structure, implicit midpoint stepping evaluates drive motion and applied force at the interval centre. The negative dot product of the load on each anchor with its linear and angular velocity gives input power. Midpoint quadrature integrates that power over the step. Refine the time step to check work for varying motion. The joint instrument solver requires stationary anchors until it accepts prescribed histories.
 
 A fixed anchor may carry force and moment but has zero linear and angular velocity, hence zero [power](coupled_evolution.md#port-work). Sharing a fixed anchor transmits no vibration between objects and imposes no acoustic pressure condition. Assign elastic storage and damping to a finite support, external work to a prescribed moving base and dynamic coordinates to a transmitting baseplate.
 
@@ -441,9 +445,9 @@ The graph has two junction classes, and the distinction is the reason the runtim
 
 ```mermaid
 flowchart LR
-  subgraph KIN["Kinematic — C q = 0"]
+  subgraph KIN["Kinematic constraints"]
     GLUE[glue]
-    GROUND[ground]
+    BASE[PrescribedMotion or Fixed] --> GLUE
   end
   subgraph ENERGY["Energy — M, K, D additions"]
     SPRING[spring]
@@ -457,10 +461,10 @@ flowchart LR
   MR --> EIG[eigh]
 ```
 
-- `glue` and `ground` are motion constraints. Their rows enter a constraint matrix; the rank-revealing SVD removes redundant rows, and the nullspace carries only the motions the constraints leave free.
+- `glue` imposes motion constraints. Its rows enter a constraint matrix. The rank-revealing SVD removes redundant rows, and the nullspace carries only the motions the constraints leave free.
 - `spring` is a rank-one stiffness and damping block between two ports.
 - `fluid` is a lumped cavity compliance, optionally with a lumped air inertance and damping. Signed port motions form one volume-change direction: an area port carries its physical area, while a volume-displacement port always carries unit weight regardless of any incidental area annotation; the junction adds that direction's potential energy and, when an inertance is supplied, its kinetic energy. Length-coordinate damping uses \(\mathrm{N\cdot s/m}\); a junction with a volume-displacement port requires damping in \(\mathrm{Pa\cdot s/m^3}=\mathrm{N\cdot s/m^5}\). It is an energy block, not a constraint, because the wall may move and the cavity pressure responds.
-- `support` is a finite elastic foundation from one port to ground. It adds the same rank-one stiffness and damping as a spring, but with a fixed far end. Unlike `ground`, it lets the supported point move, so a leg, foot or compliant mount has a finite impedance instead of a rigid boundary condition. It can also state a contact profile: its stiffness is then the same Hertz linearization a `contact` uses, with the far end rigid, so the series modulus comes from its own element and the damping mass is that element's own mass. That is how a pre-solved pre-load becomes a foot's stiffness.
+- `support` is a finite elastic foundation from one port to a fixed base. It adds the same rank-one stiffness and damping as a spring, but with a fixed far end. Unlike rigid glue, it lets the supported point move, so a leg, foot or compliant mount has a finite impedance instead of a rigid boundary condition. It can also state a contact profile: its stiffness is then the same Hertz linearization a `contact` uses, with the far end rigid, so the series modulus comes from its own element and the damping mass is that element's own mass. That is how a pre-solved pre-load becomes a foot's stiffness.
 - `line_support` is the distributed form of `support`: one line port contributes its sampled channels with a stiffness and damping per unit length. It is an energy block, not a constraint, so a rail or edge bearing has finite settlement and the runtime bank still carries no edge dimension.
 - `line_contact` is the two-ended form: two line ports contribute the same sampled channels and a stiffness per unit length that is the series of the two faces'. It binds the rail slab to its baseplate and the baseplate to the bench, where both objects have modes and neither far end is rigid.
 - `ring_contact` is the distributed ring form. A ring's scalar face load is broadcast to every sampled channel, while the stated total stiffness and damping are divided by the channel count before the channel outer products are summed. The assembled interface therefore represents one total scalar contact rather than one contact per sample. Both joined rings must resolve the highest shared harmonic with more than twice its order in samples.
@@ -488,9 +492,9 @@ Two v1 prototypes and the M3 guitar preset are maintained:
 
 - `sealed_box_lid` — a flexible lid over one sealed cavity. It reproduces the legacy two-coordinate Ritz reference exactly, because it uses the same plate mode and the same air basis.
 - `double_panel` — two plates coupled by the compliance of a sealed gap. Its two modes match the two-degree-of-freedom formula that includes the plate's own bending stiffness.
-- `guitar_body` — a top, back, rim, cavity compliance, soundhole air plug and neck-block ground. Its lowest mode is the Helmholtz A0 to within the rigid-wall formula, and the plug now radiates from its outer mouth, so the A0 decays through the soundhole; its loss factor still includes a cavity-absorption placeholder, so the topology is calibrated for mode placement, not for a measured guitar decay.
+- `guitar_body` — a top, back, rim, cavity compliance, soundhole air plug and fixed neck block. Its lowest mode is the Helmholtz A0 to within the rigid-wall formula, and the plug now radiates from its outer mouth, so the A0 decays through the soundhole; its loss factor still includes a cavity-absorption placeholder, so the topology is calibrated for mode placement, not for a measured guitar decay.
 
-The guitar body is the M3 reference topology. The cavity is not a constraint; it is a `fluid` compliance, and the soundhole air plug is a `duct` inertance. The top and back are glued to the rim, and the neck block is grounded.
+The guitar body is the M3 reference topology. The cavity is not a constraint; it is a `fluid` compliance, and the soundhole air plug is a `duct` inertance. The top and back are glued to the rim, and the neck block is fixed.
 
 ```mermaid
 flowchart LR
@@ -514,7 +518,7 @@ flowchart LR
   BACK -.->|"area mean"| CAV
   CAV -.->|"volume continuity"| NECK
   NECK -.->|"open-end radiation"| HOLE["soundhole<br/>radiation port"]
-  RIM ==>|"C3: ground"| HOLD["neck_block"]
+  RIM ==>|"C3 glue to Fixed"| HOLD["neck_block"]
 ```
 
 The Helmholtz A0 is the low mode of the cavity compliance and the neck inertance; the plates shift it and add their own modes. The rigid-wall limit `A0 ≈ (c/2π)√(A_neck/(V L_eff))` is the acceptance reference, not the model itself. The soundhole is represented by its area and its air plug, not by a hole in a plate mesh; the model is therefore valid for A0 and the lowest cavity/plate coupling, not for soundhole diffraction. The plug radiates from its outer mouth only, because the cavity side is a pressure boundary; a free plug would take both mouths and radiate as a dipole.

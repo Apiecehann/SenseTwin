@@ -119,7 +119,7 @@ def support_junctions(active, objects,
     ports = [item.port for item in active]
     if len(set(ports)) != len(ports):
         raise GroupObjectError("External support ports must be unique")
-    occupied = set(bound_ports) | _own_supports(objects)
+    occupied = set(bound_ports) | local_supports(objects)
     _check_unoccupied(active, members, occupied)
     return tuple(_junction(index, item)
                  for index, item in enumerate(active))
@@ -132,12 +132,11 @@ def _check_unoccupied(active, members, occupied) -> None:
             raise GroupObjectError("External support ports must be unique")
 
 
-def _own_supports(objects):
-    kinds = {"support", "ground", "line_support"}
+def local_supports(objects):
     return {
-        f"{member.id}.{ref}"
+        f"{member.id}.{junction.ports[0]}"
         for member in objects for junction in member.spec.junctions
-        if junction.kind in kinds for ref in junction.ports
+        if junction.supports_structure
     }
 
 
@@ -190,7 +189,8 @@ def _normal(value) -> None:
     if len(values) != 3 or not all(math.isfinite(item) for item in values):
         raise GroupObjectError("An external support needs a finite normal")
     if abs(math.hypot(*values) - 1.0) > 1.0e-6:
-        raise GroupObjectError("An external support normal must be unit length")
+        raise GroupObjectError(
+            "An external support normal must be unit length")
 
 
 def _intervals(values) -> None:
@@ -217,7 +217,8 @@ def _interval(item: LoadInterval) -> None:
 def _finite_interval(item: LoadInterval) -> None:
     finite = math.isfinite(item.start_s) and math.isfinite(item.duration_s)
     if not finite:
-        raise GroupObjectError("External support interval times must be finite")
+        raise GroupObjectError(
+            "External support interval times must be finite")
 
 
 def _positive(value: float, name: str) -> None:

@@ -5,9 +5,10 @@ from .automatic_contact_match_index import ContactMatchIndex
 from .automatic_contact_model import FrameTransform
 from .automatic_contact_registry import ContactIdentityRegistry
 from .pbr_engine.core.contact_record import ContactRecord, LoadInterval
-from .pbr_engine.physics.group.external import ExternalSupportRecord
+from .pbr_engine.physics.group.external import (
+    ExternalSupportRecord, local_supports,
+)
 from .pbr_engine.physics.group.model import GroupObject
-_LOCAL_SUPPORT_KINDS = {"support", "ground", "line_support"}
 def resolve_registry(cfg, batches):
     """Resolve scene labels against capture ids, preserving static -1 ids."""
     if not batches:
@@ -155,7 +156,7 @@ def _same_spans(first, second):
         and math.isclose(x[1], y[1], abs_tol=1e-9)
         for x, y in zip(a, b))
 def _authored_supports(objects, existing, automatic, diagnostics):
-    occupied = _local_supports(objects)
+    occupied = local_supports(objects)
     existing_ports = {support.port for support in existing}
     kept = list(existing)
     for support in automatic:
@@ -170,11 +171,6 @@ def _check_support_conflict(existing, support):
     if support.port in existing:
         raise ValueError(
             f"authored/automatic support conflict at {support.port}")
-def _local_supports(objects):
-    return {f"{member.id}.{ref}" for member in objects
-            for junction in member.spec.junctions
-            if junction.kind in _LOCAL_SUPPORT_KINDS
-            for ref in junction.ports}
 def _preloads(timeline, supports):
     allowed = {support.port for support in supports}
     preloads = tuple(item for window in timeline.preload_windows

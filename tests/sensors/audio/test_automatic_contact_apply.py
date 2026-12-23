@@ -253,7 +253,7 @@ def test_external_support_and_authored_junction_duplicate(tmp_path):
         apply_automatic_contact_window(
             replace(obs, group_supports=result.group_supports),
             artifact(tmp_path, captures, cfg(external=True)))
-    junction = JunctionSpec("ground", "ground", ("face.p",))
+    junction = JunctionSpec("fix", "glue", ("face.p", "Fixed.fix"))
     spec = replace(objects[0].spec, junctions=(junction,))
     hardcoded = replace(objects[0], spec=spec)
     result, diagnostics = apply_automatic_contact_window(

@@ -15,7 +15,7 @@ ELEMENT_KINDS = frozenset(
      "frame3d"}
 )
 JUNCTION_KINDS = frozenset(
-    {"glue", "ground", "spring", "fluid", "support", "line_support",
+    {"glue", "spring", "fluid", "support", "line_support",
      "line_contact", "contact", "ring_contact"}
 )
 PORT_KINDS = frozenset({"point", "area", "ring", "line", "volume",
@@ -128,6 +128,15 @@ class JunctionSpec:
     tangential_stiffness_n_m: float | None = None
     tangential_damping_ns_m: float | None = None
     fluid_damping_pa_s_m3: float | None = None
+
+    @property
+    def fixed_endpoint(self) -> bool:
+        return (self.kind == "glue" and len(self.ports) == 2
+                and self.ports[1].startswith("Fixed."))
+
+    @property
+    def supports_structure(self) -> bool:
+        return self.fixed_endpoint or self.kind in {"support", "line_support"}
 
 
 @dataclass(frozen=True)

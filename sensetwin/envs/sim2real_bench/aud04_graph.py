@@ -10,7 +10,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_physical,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph.physical import (
-    Anchor, DynamicContact, Ground, Mount,
+    Anchor, DynamicContact, Fixed, Mount,
 )
 
 from .audio_solver import BLADE, PATTY, PLATE
@@ -107,7 +107,7 @@ def _bond(a, b):
 
 
 def _mount(name, ref, k, c):
-    edge = JunctionSpec(name, "spring", (ref, "Ground." + name),
+    edge = JunctionSpec(name, "spring", (ref, "Fixed." + name),
                         stiffness_n_m=k, damping_ns_m=c)
     return Mount(edge)
 
@@ -138,7 +138,7 @@ def graph():
         DynamicContact("blade_plate", "heel.face11", "source.face0"),
         DynamicContact("patty_target", "disc.face0", "target.face0"),
     )
-    return PhysicalGraph(structure, Ground(anchors), mounts, contacts)
+    return PhysicalGraph(structure, Fixed(anchors), mounts, contacts)
 
 
 def compile_scene():

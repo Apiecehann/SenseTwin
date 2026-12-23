@@ -77,5 +77,5 @@ def test_guitar_body_has_a_helmholtz_a0():
     assert compiled.diagnostics.grounded is True
     assert compiled.port_rows == {"top.bridge": 0}
     assert {junction.kind for junction in spec.junctions} == {
-        "glue", "fluid", "ground",
+        "glue", "fluid",
     }
