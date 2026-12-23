@@ -18,6 +18,7 @@ include(dependencies.cmake)
 
 set(numeric_sources
   ../physics/linear_response.cpp
+  ../physics/contact_trial.cpp
   ../render/modal_window.cpp
   compiled_calibration.cpp
   compiled_model.cpp

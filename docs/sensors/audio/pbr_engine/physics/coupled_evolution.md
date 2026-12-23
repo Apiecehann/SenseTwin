@@ -69,6 +69,16 @@ Thus prescribed work is \(\int F\dot x\,dt\). For two free bodies return opposit
 
 Isolate grazing, repeated opening and closure, stick-slip transitions and load changes within a block. If \(|e''|\le A_e\) (m/s²) throughout a smooth interval, the linear interpolation error is bounded by \(A_e s(h-s)/2\le A_e h^2/8\) for \(0\le s\le h\). Same-sign endpoints exclude an interior zero by this test only if both magnitudes exceed that bound. Otherwise bracket with verified bounds or subdivide. Report unresolved events. For a smooth transverse crossing at \(t_c\), try \(t=t_c\pm h\xi^2\) on the loaded side with \(0\le\xi\le1\) and integration weight \(2h\xi\) in increasing time. Sustained compression needs no assumed release time.
 
+### Prescribed contact trial
+
+The standalone trial takes a continuous piecewise affine approach and tangential travel in a fixed frame, with a modal checkpoint at the first knot. The caller supplies the entire motion and calibrated point law. Gaps in capture, moving traces, rigid-body feedback into Newton and friction memory require separate evidence or models.
+
+On each held-force interval the exact modal step gives port travel \(d=d_0+CF\). Iterate the two force components together. Use \(F_n=(V(e_1)-V(e_0))/(e_1-e_0)\) with the derivative at equal arguments. For prescribed tangential travel \(s\), project \((s-d_{0t}-C_{tn}F_n)/C_{tt}\) onto \([-\mu F_n,\mu F_n]\). With zero tangential compliance, use the signed limit for slip and zero at rest. This incremental Coulomb approximation sticks at zero net relative travel and dissipates \(D_t=F_t(s-d_t)\). Compare drive work against port work \(F\cdot d\), contact storage change and slip heat. Check modal work separately using force replay.
+
+For a held modal acceleration input \(u\), the shifted oscillator energy decreases. Thus \(B=\mathrm{hypot}(v_0,\omega q_0-u/\omega)\) bounds speed and \((\omega+2\gamma)B\) bounds acceleration. Sum absolute trace-weighted bounds to test isolation on the trial trajectory. Use a strict monotonicity test for crossings and endpoint touches, splitting at motion knots so a grazing knot appears once between two unloaded intervals. Subdivide uncertain intervals and reject unresolved tangencies, failed feedback or exhausted output capacity without advancing the checkpoint. Crossing brackets and friction increments are limited by the requested event duration. The friction regime describes a whole increment and cannot resolve reversals inside it. Refine both duration limits to check continuous-law accuracy.
+
+At a stationary start, the modal jerk is bounded by \((\omega+2\gamma)^2B\) from differentiating the held-load oscillator equation. A trace-weighted jerk bound times the duration smaller than the absolute initial gap curvature guarantees that curvature keeps its sign. If the initial approach rate is zero or points in the same direction, monotonicity also follows in this case.
+
 ## String and tuning work
 
 For a uniform small-deflection string with fixed tension \(T\) (N), transverse displacement \(y\) (m), position \(z\) (m), density \(\rho\) (kg/m³), cross-section \(S\) (m²), bending rigidity \(EI\) (N m²) and distributed drive \(f\) (N/m),
