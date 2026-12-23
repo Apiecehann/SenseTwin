@@ -118,14 +118,29 @@ def _operators(omega, decay, mass):
     system[:, 1, 0] = -omega / SR
     system[:, 1, 1] = -2 * decay / SR
     system[:, 1, 2] = 1.
-    # Integrate the velocity quadratic form over the same sample.
+    return expm(system)[:, :2], _loss(system, mass, decay)
+
+
+def _loss(system, mass, decay):
+    # Bound phase and decay per quadrature interval by one.
+    rate = np.max(np.abs(system), axis=(1, 2))
+    levels = np.ceil(np.log2(rate)).astype(int)
+    fraction = np.exp2(-levels)
+    segment = system * fraction[:, None, None]
     nodes, weights = np.polynomial.legendre.leggauss(10)
     loss = np.zeros_like(system)
     for node, weight in zip(nodes, weights, strict=True):
-        velocity = expm(system * ((node + 1) / 2))[:, 1]
+        velocity = expm(segment * ((node + 1) / 2))[:, 1]
         loss += weight * np.einsum("mi,mj->mij", velocity, velocity)
-    loss *= (mass * decay / SR)[:, None, None]
-    return expm(system)[:, :2], loss
+    loss *= (mass * decay * fraction / SR)[:, None, None]
+    # Add the second half's loss in the initial state coordinates.
+    step = expm(segment)
+    for level in range(levels.max(initial=0)):
+        active = levels > level
+        half = step[active]
+        loss[active] += half.transpose(0, 2, 1) @ loss[active] @ half
+        step[active] = half @ half
+    return loss
 
 
 class SourceBalance:
