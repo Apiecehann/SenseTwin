@@ -34,7 +34,7 @@ The [accuracy observations](../../../../../tests/envs/port_accuracy_observations
 | Default A | 3.203 | 3.291 |
 | Experimental B | 3.199 | 3.284 |
 
-Over five paired rounds, default A used 84.59% of the baseline native time and 39.81% of its session time by median. Both passed the 105% limit. The measurements compare the two builds as configured. Native time sums synchronous library calls. Session time also includes slicing, block audits and pressure assembly. Default A includes lazy calibration and compilation, while B and both diagnostic runs prepare their models before timing. These results combine solver, setup and runtime differences. The process working set includes earlier runs, and the single-block Python allocation trace excludes native scratch allocations.
+Over five paired rounds, default A used 84.59% of the baseline native time and 39.81% of its session time by median. The measurements compare the two builds as configured. Native time sums synchronous library calls. Session time also includes slicing, block audits and pressure assembly. Default A includes lazy calibration and compilation, while B and both diagnostic runs prepare their models before timing. These results combine solver, setup and runtime differences. The process working set includes earlier runs, and the single-block Python allocation trace excludes native scratch allocations.
 
 Each policy had zero recoveries among 1,051,157 port samples. B repeated four entry samples. From identical opening states at all four entries, B reduced normal impulse and pick work errors in the first interval but slightly increased tangential impulse error. Over the following millisecond, B reduced normal impulse and work errors in three events and tangential impulse error in one. The mixed impulse results support retaining A without first-entry retries. Replay matched pressure, selected interval evidence and terminal state with alternating widths and randomized checkpoints. The irregular replay included single samples near contact edges and compared diagnostic decisions.
 
@@ -49,7 +49,7 @@ Use the project Python environment and Visual Studio 2026 Release builds with st
 
 ### Exact rest and exterior evaluation
 
-On the recorded seed 42 shared bridge, [both optimizations](strings.md#exact-rest-and-exterior-evaluation) together reduced median native time by 19.33% and session time by 18.88% relative to FP64 strategy A at `2475b6dd`. Each variant passed the 105% limit for both medians. These serial measurements cover this drive, model and machine only. Other models, drives, concurrent sessions and live GPU episodes need separate measurements.
+On the recorded seed 42 shared bridge, [both optimizations](strings.md#exact-rest-and-exterior-evaluation) together reduced median native time by 19.33% and session time by 18.88% relative to FP64 strategy A at `2475b6dd`. These serial measurements cover this drive, model and machine only. Other models, drives, concurrent sessions and live GPU episodes need separate measurements.
 
 | Build | Native median (s) | Native MAD (s) | Session median (s) | Session MAD (s) |
 | --- | ---: | ---: | ---: | ---: |

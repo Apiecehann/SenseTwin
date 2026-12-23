@@ -22,9 +22,9 @@ Let $F_\ell$ be the applied force into the string along positive take-up. The co
 
 ## Final pitch gate
 
-For each target 388, 424, 440 and 460 Hz, tune from each of −23, −15, +15 and +23 cents. Use raw microphone pressure from 30 to 230 ms after the last actual pick separation plus propagation delay. Require steady shaft position, undisturbed free decay and a clear fundamental. Report the cause of any missing or ambiguous estimate and withhold a pass. Require $|c(f_{mic})|<1$ cent only for this final window. Intermediate strokes are diagnostic.
+This controlled check applies only to the A05 instrument model. For each target 388, 424, 440 and 460 Hz, tune from each of −23, −15, +15 and +23 cents. Use raw microphone pressure from 30 to 230 ms after the last actual pick separation plus propagation delay. Require steady shaft position, undisturbed free decay and a clear fundamental. Report the cause of any missing or ambiguous estimate and withhold a pass. Require $|c(f_{mic})|<1$ cent only for this final window. Intermediate strokes are diagnostic.
 
-Independently require predicted pitch errors below one cent at the last scored pluck and after letting go. Keep the task checks for at least three strokes, absolute first-to-last shaft travel above 0.15 rad, retraction and framing. A scored geometric crossing need not coincide with acoustic release.
+For robot task scoring, require predicted pitch errors below one cent at the last scored pluck and after letting go. Keep the task checks for at least three strokes, absolute first-to-last shaft travel above 0.15 rad, retraction and framing. A scored geometric crossing need not coincide with acoustic release.
 
 Run `python -m pytest -s tests/envs/test_a05_calibration.py -k encoder_and_final_decay`. At `87dc244f` all 16 prescribed corrections passed with the shaft stationary during the pluck and decay. The worst microphone error was +0.269 cent. The [robot episodes](aud05_validation.md#seed-42-graph-results) have measurable shaft motion during decay.
 

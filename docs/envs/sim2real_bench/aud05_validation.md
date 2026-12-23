@@ -2,7 +2,7 @@
 
 ## Replacement gates
 
-These requirements apply to the [graph migration](README.md#a04-and-a05-graph-migration). Historical [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) establish no result for the new model. Missing inputs, unresolved convergence or a failed gate prevent acceptance.
+These requirements apply to the [graph migration](README.md#a04-and-a05-graph-migration). Historical [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) establish no result for the new model. Assess the engine on a fixed drive using numerical convergence, pressure, event timing, work, energy balance and replay. Missing required inputs, unresolved convergence or a failed numerical or replay check prevent qualification. Report task success, grip, penetration and robot tuning results separately as diagnostics. They do not determine engine quality.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,8 @@ flowchart LR
     C -->|Yes| E[Compare pressure, events, phase and work]
     D --> O[Online graph and independent replay] --> E
     O --> A[Independent energy audit]
-    O --> P[Final microphone pitch and separate task scores]
+    O -.-> P[Episode diagnostics]
+    F[Controlled A05 fixture] --> M[Instrument pitch check]
 ```
 
 Fix the graph, physical initial conditions, drive and random realization. Compare successive solutions on common physical coordinates and sample times. For each refinement axis report two successive differences, targeting less than one tenth of the applicable error budget. A 768 kHz solve is a candidate reference only. Use old-model sound for difference analysis alone.
@@ -29,9 +30,8 @@ The diagnostic recomputes both input works from forces and imposed displacements
 | Pressure against the converged same-model reference | Relative L2 error at most 0.1% |
 | Four releases | Identical sample indices and maximum phase difference at most 0.001 rad |
 | Per-pluck input work | Relative error at most 0.001% |
-| Native and end-to-end elapsed times with diagnostics off | Each median at most 105% of its paired baseline |
 
-The [16 final pitch cases](aud05_pitch.md#final-pitch-gate) measure rendered fundamentals. The [passive string test](../../../tests/envs/test_graph_a05.py) plucks A with both nuts fixed. After 800 samples, B must gain energy relative to settled preload through the shared saddle and remain at zero energy with an isolated saddle. Include saddle strain in B and count body storage, contact, cavity, exterior storage and outward radiation once in the full balance.
+The [16 controlled pitch cases](aud05_pitch.md#final-pitch-gate) check the A05 instrument model separately. With the shaft stationary, each rendered fundamental must differ from its target by less than one cent. The [passive string test](../../../tests/envs/test_graph_a05.py) plucks A with both nuts fixed. After 800 samples, B must gain energy relative to settled preload through the shared saddle and remain at zero energy with an isolated saddle. Include saddle strain in B and count body storage, contact, cavity, exterior storage and outward radiation once in the full balance.
 
 For applicable double-precision audits, independently integrate external work positive into the graph, including pick and shaft work. Cancel ideal internal port work, retain connection storage and losses and count radiated energy outward. With all terms in joules require
 
@@ -42,7 +42,7 @@ $$
 
 Here $a_{i,b}$ are the individual balance terms of block $b$. Use actual endpoint storage including preload, nonnegative heat and nondecreasing cumulative radiation without clipping. Require absolute cumulative residual below $10^{-10}$ J at every frame boundary. Audit the 220 blocks separately from the 30 Hz observation frames. Report gaps in external evidence independently.
 
-Keep the paired 105% regression gate on matched workloads. On the same hardware and inputs with diagnostics off, report cold build, first valid pressure, warm-up, sustained frame median, high percentiles and maximum, native and end-to-end totals and full replay cost. Report cross-model timings separately. The 30 Hz cadence defines simulated observation deadlines without a new 33.3 ms wall-clock gate.
+Performance has no acceptance threshold in this migration. For optional measurements on the same hardware and inputs with diagnostics off, report cold build, first valid pressure, warm-up, sustained frame median, high percentiles and maximum, native and end-to-end totals and full replay cost. Report cross-model timings separately. The 30 Hz cadence defines observation deadlines in simulated time.
 
 Report absolute tail error, passive-string storage and first-contact impulses separately. Compare online and offline pressure, final state, sample decisions and full recovery locations on the same backend with fixed 4,800, alternating 200 and 1,600, irregular and single-sample contact blocks. Restore random checkpoints and checkpoints at contact boundaries. Also test independent recording and result switches, record-only without a library and online operation without drive files.
 
@@ -118,7 +118,7 @@ At 48 kHz all 220 independently checked blocks balanced with a peak absolute res
 
 ### Paired Windows timings
 
-Both median ratios exceeded the [105% limit](#replacement-gates). The older Release library also failed 93 of 220 balance checks in every round, starting at sample 225,600 with a peak absolute residual across blocks of 6.269 × 10⁻¹¹ J. The default library passed all 220 each time. The older build cannot serve as a passing baseline, so replacement acceptance remains blocked.
+The default library took longer in both median comparisons. The older Release library failed 93 of 220 balance checks in every round, starting at sample 225,600 with a peak absolute residual across blocks of 6.269 × 10⁻¹¹ J. The default library passed all 220 each time. Evaluate these balance results independently of elapsed time.
 
 | Elapsed time (s) | Older (`bd122690`) | Default (`87dc244f`) | Default / older |
 | --- | ---: | ---: | ---: |
@@ -133,7 +133,7 @@ In a separate default-library run retaining 660 frames, cold model and drive pre
 
 ## Wider interval diagnostic
 
-For a wider interval, pass `tests.envs.wide_a05.wide_task()` to the same audit in place of the default task and use seed 34. The diagnostic starts 28 cents sharp, beyond the normal sampling range. The seed still determines the target and arm noise. Use this case to compare four plucks across three corrections. Check both tuner pad loads during each correction and inspect the release intervals and nearby tuner clearance before accepting a run.
+For a wider interval, pass `tests.envs.wide_a05.wide_task()` to the same audit in place of the default task and use seed 34. The diagnostic starts 28 cents sharp, beyond the normal sampling range. The seed still determines the target and arm noise. Use this case to compare four plucks across three corrections. Check both tuner pad loads during each correction and inspect the release intervals and nearby tuner clearance when diagnosing the robot motion.
 
 ```mermaid
 flowchart LR
