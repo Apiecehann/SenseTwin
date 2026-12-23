@@ -33,6 +33,10 @@ The receiver uses a Blackman-windowed periodic sinc spanning 96 sample periods. 
 
 Pressure starts from zero history. To resume an observation, replay its driving events and discard the prefix. Filtering leaves mechanical state, force and pulse timing unchanged. The gain hold assumes listener motion is resolved on the output clock.
 
+Forced banks advance every positive mechanical frequency under held loads. When a bank reaches or exceeds output Nyquist, the same receiver integrates the whole bank so its modes share one delay. During each hold the velocity and acceleration follow the homogeneous oscillator about the loaded equilibrium, including the transient at a force change. Work, state and port feedback remain on the mechanical clock. Banks wholly below Nyquist retain their interval-end pressure convention.
+
+Direct group radiation follows the delay of the group's forced receiver. The CUDA friction path samples interval endpoints. Friction batches requiring continuous integration use the native CPU receiver.
+
 ## Existing gain evaluation
 
 One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs within each channel while preserving public listener behavior.

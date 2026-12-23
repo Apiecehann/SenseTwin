@@ -49,7 +49,7 @@ bool coefficients(const double *row, double rate, double *out) {
     ForcedMode mode;
     mode.omega = 2. * pi * row[0];
     mode.gamma = ln1000() / row[1];
-    if (!all_true({row[0] > 0., row[0] < 0.5 * rate, row[1] > 0.,
+    if (!all_true({row[0] > 0., row[1] > 0.,
                    row[2] > 0., finite_array(row, 4),
                    std::isfinite(2. * row[2] * mode.gamma)})) return false;
     zoh_matrix(mode, 1. / rate, out, out + 4, out + 5);

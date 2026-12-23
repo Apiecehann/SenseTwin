@@ -172,7 +172,7 @@ inline bool mode_is_valid(const ForcedBank &bank, int mode) {
         });
     }
     return all_true({
-        row[0] > 0.0, row[0] < 0.5 * bank.sample_rate,
+        row[0] > 0.0,
         row[1] > 0.0, row[2] > 0.0, omega2 > 0.0,
         std::isfinite(omega2), std::isfinite(gamma),
         std::isfinite(resistance), radiation_valid,

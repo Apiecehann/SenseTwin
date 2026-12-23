@@ -7,6 +7,14 @@ from ...core.filters import lfilter
 DELAY = 48
 
 
+def forced_latency(banks):
+    """Match the native forced bank's continuous receiver selection."""
+    for bank in banks:
+        if np.any(np.asarray(bank.frequency_hz) >= SR / 2):
+            return DELAY
+    return 0
+
+
 def latency(*banks):
     """Direct-only paths have no filtered mode to align."""
     active = any(len(getattr(bank, "frequency_hz", ())) for bank in banks)

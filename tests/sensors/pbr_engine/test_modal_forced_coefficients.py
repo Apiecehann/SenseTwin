@@ -76,8 +76,15 @@ def test_accepts_array_like_and_returns_fp64_matrix():
     assert empty.shape == (0, 8)
 
 
+def test_mechanical_step_retains_fast_modes():
+    modes = np.array([_mode(24000., .1), _mode(72000., .2)])
+    actual = forced.forced_coefficients(modes, 48000.)
+    np.testing.assert_allclose(actual, _reference(modes, 48000.),
+                               rtol=2.e-11, atol=2.e-14)
+
+
 @pytest.mark.parametrize("column,value", [
-    (0, 0.0), (0, -10.0), (0, 24000.0),
+    (0, 0.0), (0, -10.0),
     (1, 0.0), (1, -0.2), (2, 0.0), (2, -1.0),
 ])
 def test_rejects_invalid_mode_values(column, value):

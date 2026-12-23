@@ -104,8 +104,15 @@ def _pulse_extents(prepared):
 
 
 def _render_radiation(renderer, prepared, audio):
+    from .rigid.receiver import forced_latency
+
     if not prepared.direct:
         return
+    delay = forced_latency(prepared.banks) if prepared.forced else 0
+    _add_direct(renderer, prepared, audio[delay:])
+
+
+def _add_direct(renderer, prepared, audio):
     if prepared.direct_transient is not None:
         _render_transient_radiation(renderer, prepared, audio)
         return

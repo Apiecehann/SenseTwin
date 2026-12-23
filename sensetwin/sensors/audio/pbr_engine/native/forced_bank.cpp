@@ -3,11 +3,13 @@
 
 #include "bounded_audio.h"
 #include "forced_bank_internal.hpp"
+#include "modal_receiver.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
+#include <optional>
 
 namespace pbr {
 namespace {
@@ -31,6 +33,7 @@ struct BlockMode {
     const double *drive = nullptr;
     ModeReadout real;
     ModeReadout imag;
+    std::optional<ModalReceiver> receiver;
 };
 
 double readout_value(const ModeReadout &readout, int sample) {
@@ -103,23 +106,56 @@ void save_final_state(const ForcedBank &bank, const BlockMode *modes,
     }
 }
 
-void render_block(const ForcedBank &bank, int block, ForcedSlot &slot) {
+bool needs_receiver(const ForcedBank &bank) {
+    for (int j = 0; j < bank.n_modes; ++j) {
+        if (bank.modes[4ULL * j] >= 0.5 * bank.sample_rate) return true;
+    }
+    return false;
+}
+
+double acceleration(const ForcedMode &m, double u) {
+    return (u - 2.0 * m.gamma * m.v - m.omega * m.omega * m.q) / m.omega;
+}
+
+double pressure(BlockMode &loaded, int sample, double rate) {
+    auto &m = loaded.state;
+    const double u = loaded.drive[sample];
+    const double real = readout_value(loaded.real, sample);
+    const double imag = readout_value(loaded.imag, sample);
+    if (!loaded.receiver) {
+        forced_step(m, u);
+        return real * m.v + imag * acceleration(m, u);
+    }
+    // During a hold p'' + 2 gamma p' + omega^2 p = 0.
+    const double a = acceleration(m, u);
+    const double p = real * m.v + imag * a;
+    const double dp = real * m.omega * a
+        - imag * (2.0 * m.gamma * a + m.omega * m.v);
+    const double slope = (dp + m.gamma * p) / rate;
+    forced_step(m, u);
+    return loaded.receiver->sample({p, -slope});
+}
+
+void attach_receivers(BlockMode *modes, int count, double rate,
+                      bool integrate) {
+    if (!integrate) return;
+    for (int j = 0; j < count; ++j) {
+        const auto &state = modes[j].state;
+        modes[j].receiver.emplace(state.omega, state.gamma, rate);
+    }
+}
+
+void render_block(const ForcedBank &bank, int block, ForcedSlot &slot,
+                  bool integrate) {
     std::array<BlockMode, kModeBlockWidth> modes;
     const int count = load_block(bank, block, modes);
+    attach_receivers(modes.data(), count, bank.sample_rate, integrate);
     double *partial = slot.partial.data();
     for (int sample = 0; sample < bank.n_samples; ++sample) {
         double sum = 0.0;
         for (int j = 0; j < count; ++j) {
             BlockMode &loaded = modes[static_cast<size_t>(j)];
-            ForcedMode &mode = loaded.state;
-            const double u = loaded.drive[sample];
-            forced_step(mode, u);
-            const double omega2 = mode.omega * mode.omega;
-            const double accel = (u - 2.0 * mode.gamma * mode.v - omega2
-                                  * mode.q) / mode.omega;
-            const double real = readout_value(loaded.real, sample);
-            const double imag = readout_value(loaded.imag, sample);
-            sum += real * mode.v + imag * accel;
+            sum += pressure(loaded, sample, bank.sample_rate);
         }
         partial[static_cast<size_t>(sample)] = sum;
     }
@@ -154,8 +190,9 @@ int render_principled_bank_from_forcing_impl(
     if (n_modes == 0) return 0;
     const size_t slot_bytes = forced_detail::forced_slot_bytes(n_samples);
     std::vector<ForcedSlot> slots;
+    const bool integrate = needs_receiver(bank);
     const auto render = [&](int block, ForcedSlot &slot) {
-        render_block(bank, block, slot);
+        render_block(bank, block, slot, integrate);
     };
     return detail::render_bounded_audio(n_modes, n_samples, slot_bytes,
                                          scratch_budget, bank.audio, slots,

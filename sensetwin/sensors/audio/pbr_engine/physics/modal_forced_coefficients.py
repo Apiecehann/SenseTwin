@@ -16,7 +16,7 @@ def _validate(modes, sample_rate):
              "modes must have shape (M, 4)")
     _require(np.isfinite(values).all(), "modes must be finite")
     _validate_rate(sample_rate)
-    _validate_domain(values, sample_rate)
+    _validate_domain(values)
     return values
 
 
@@ -25,10 +25,8 @@ def _validate_rate(sample_rate):
              "sample_rate must be finite and in (0, 1e7]")
 
 
-def _validate_domain(values, sample_rate):
+def _validate_domain(values):
     _require((values[:, 0] > 0.0).all(), "frequencies must be positive")
-    _require((values[:, 0] < 0.5 * sample_rate).all(),
-             "frequencies must be below Nyquist")
     _require((values[:, 1:3] > 0.0).all(),
              "rt60 and mass must be positive")
 

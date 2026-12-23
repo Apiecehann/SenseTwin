@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from scipy.linalg import expm
 
 from test_friction_render import N, SPEC, _renderer, _source, native_lib
 from test_native_forced import _invoke_audio, _invoke_energy, _outputs
@@ -69,6 +70,25 @@ def _work(bank, total, drive):
     return float(np.sum(signed_work(bank, total, drive)))
 
 
+def _impact_reference(bank, total, normal):
+    """Advance [omega*q, velocity, acceleration input] independently."""
+    omega = 2 * np.pi * bank.frequency_hz
+    system = np.zeros((len(omega), 3, 3))
+    system[:, 0, 1] = omega
+    system[:, 1, 0] = -omega
+    system[:, 1, 1] = -2 * np.log(1000.) / bank.rt60_s
+    system[:, 1, 2] = 1.
+    step = expm(system / 48000.)
+    state = np.zeros((len(omega), 3))
+    work = np.zeros(len(omega))
+    for drive, force in zip(total.T, normal.T, strict=True):
+        state[:, 2] = drive
+        after = np.einsum("ijk,ik->ij", step, state)
+        work += bank.mass_kg * force * (after[:, 0] - state[:, 0]) / omega
+        state = after
+    return float(work.sum())
+
+
 @pytest.mark.parametrize("force", [3., -6.])
 def test_signed_work_includes_cross_terms(native_lib, force):
     prepared = _shared(_renderer(native_lib), _source(force=force))
@@ -78,7 +98,12 @@ def test_signed_work_includes_cross_terms(native_lib, force):
     friction = _work(bank, total, traction)
     assert abs(impact - _work(bank, normal, normal)) > 1.e-10
     assert abs(friction - _work(bank, traction, traction)) > 1.e-10
-    assert impact * force > 0.
+    # The refined plate basis reverses the normal displacement induced
+    # by positive traction during this pulse. Check both signs against
+    # direct integration at the recorded onset.
+    reference = _impact_reference(bank, total, normal)
+    assert reference * force < 0.
+    assert impact == pytest.approx(reference, abs=1.e-19)
     meta = prepared.meta
     assert meta["modal_trajectory"]["shared_owners"] == ["A|B"]
     assert meta["impact_input_work_j"] == pytest.approx(impact, abs=1.e-19)
@@ -142,6 +167,18 @@ def _compare_outputs(expected, row):
     np.testing.assert_allclose(actual, reference, rtol=1.e-9, atol=0.)
 
 
+def test_direct_transient_tracks_the_continuous_receiver(native_lib):
+    renderer = _renderer(native_lib)
+    impact, = _shared(renderer).impacts
+    direct = replace(impact, radiation=None)
+    emitted = np.zeros(N)
+    direct.direct_transient.render_into(emitted)
+    assert np.any(emitted)
+    received = np.zeros(N)
+    group_prepared._render_radiation(renderer, direct, received)
+    np.testing.assert_array_equal(received, np.r_[np.zeros(48), emitted[:-48]])
+
+
 def test_incompatible_pair_models_mark_joint_report_incomplete(native_lib):
     renderer = _renderer(native_lib)
     renderer.modal_state = {}
@@ -187,7 +224,8 @@ def _generated(prepared, allowance):
 def test_generated_strike_charged_for_its_own_cross_work(
         native_lib, monkeypatch):
     renderer = _renderer(native_lib)
-    prepared = _shared(renderer)
+    source = _source(force=-6.)
+    prepared = _shared(renderer, source)
     bank, normal, traction = _loads(prepared)
     isolated = _work(bank, normal, normal)
     joint = _work(bank, normal + traction, normal)
@@ -196,4 +234,4 @@ def test_generated_strike_charged_for_its_own_cross_work(
     monkeypatch.setattr(friction_impacts, "prepare_friction_impacts",
                         lambda *_: (strike,))
     with pytest.raises(ModalEnergyError, match="work allowance"):
-        _shared(renderer)
+        _shared(renderer, source)

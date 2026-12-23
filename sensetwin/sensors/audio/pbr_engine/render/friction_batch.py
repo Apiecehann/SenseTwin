@@ -17,6 +17,7 @@ from .friction_owners import JointPlan, _bank_key, bank_plans
 from .listener import active_listener
 from .native_batch import PbrJobKind, make_job
 from .rigid.pulse import _native_modes, _native_quad
+from .rigid.receiver import forced_latency
 
 
 _NATIVE_BANKS_PER_BATCH = 8
@@ -55,7 +56,7 @@ def _device_listener(device):
 def _try_device(renderer, plans, audio, n_samples):
     from .forced_device import DeviceUnsupported, render_banks_device
 
-    if _stateful_renderer(renderer):
+    if _requires_native(renderer, plans):
         _device_fallback(renderer)
         return False
     try:
@@ -66,8 +67,10 @@ def _try_device(renderer, plans, audio, n_samples):
     return True
 
 
-def _stateful_renderer(renderer):
-    return getattr(renderer, "modal_state", None) is not None
+def _requires_native(renderer, plans):
+    if getattr(renderer, "modal_state", None) is not None:
+        return True
+    return bool(forced_latency(plan[0] for plan in plans))
 
 
 def _device_fallback(renderer):
