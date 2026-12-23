@@ -20,6 +20,8 @@ from sensetwin.sensors.presets import lab_real2sim_entries
 from sensetwin.envs.cfg_sensors import SensorsCfg
 from sensetwin.sim.backends import configclass
 
+from .audio_intervals import Intervals, configure
+
 
 def _batch_normal_forces() -> bool:
     name = "SENSETWIN_BENCH_BATCH_NORMAL_FORCES"
@@ -37,6 +39,7 @@ class BenchmarkEnvCfg(ManipulationTaskCfg):
         default=None, repr=False, compare=False,
     )
     benchmark_contact_work: bool = False
+    benchmark_intervals: Intervals | None = None
     benchmark_variant_id: int = 0
     benchmark_tactile_enabled: bool | None = None
     benchmark_tactile_res: int | tuple[int, int] = 128
@@ -70,6 +73,7 @@ def benchmark_cfg(
     dual_wrist: bool = False,
     tactile_enabled: bool | None = None,
     tactile_res: int | tuple[int, int] = 128,
+    intervals: Intervals | None = None,
 ) -> BenchmarkEnvCfg:
     """Builds the normal task config consumed by evaluation and collection."""
     tactile_kind = normalize_tactile_type(tactile_type)
@@ -120,6 +124,7 @@ def benchmark_cfg(
             coupling=cfg.sensors.pad_coupling,
         )
     _place_receiver(task, cfg.sensors)
+    configure(cfg, intervals)
     cfg.sim.render_interval = int(cfg.decimation)
     return cfg
 

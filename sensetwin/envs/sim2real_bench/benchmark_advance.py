@@ -6,6 +6,7 @@ from typing import Any
 
 import torch
 
+from .audio_intervals import control_frame
 from .audio_lifecycle import ContactAudioLifecycle
 from .benchmark_sampling import _SamplingMixin
 from .benchmark_scoring import after_control, before_control
@@ -34,9 +35,10 @@ class ControlAdvance(ContactAudioLifecycle, _SamplingMixin):
         self.prepare_automatic_contacts()
         self.scene.write_data_to_sim()
         self._clear_contact_peaks()
-        self._advance_physics(
-            int(self.cfg.decimation), render=render, sample_contacts=True
-        )
+        with control_frame(self):
+            self._advance_physics(
+                int(self.cfg.decimation), render=render, sample_contacts=True
+            )
         self.capture_automatic_contacts()
 
     def _post_physics(self):
