@@ -196,6 +196,7 @@ _SYMBOLS: dict[str, UpstreamSymbol] = {
     "Contacts": UpstreamSymbol(("newton",)),
     "SensorContact": UpstreamSymbol(("newton.sensors",)),
     "SolverImplicitMPM": UpstreamSymbol(("newton.solvers",)),
+    "SolverSemiImplicit": UpstreamSymbol(("newton.solvers",)),
     # Read back rather than assumed: ``CollisionPipeline.hydroelastic_sdf`` is ``None`` unless the model actually
     # produced a hydroelastic pair, which is a silent failure mode worth an assertion in the diagnostics.
     "HydroelasticSDF": UpstreamSymbol(("newton.geometry",)),

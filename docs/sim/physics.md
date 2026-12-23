@@ -12,6 +12,8 @@ $$
 
 This identity preserves discrete transfer work at an ideal port. The reaction contributes the opposite sign. Account separately for contact storage and loss. Compare actual rigid displacement and velocity against the integrated wrench, then halve the step to check interpolation and feedback convergence. Require recoil to change the next input relative to a prescribed trajectory. Inject a rejected trial and verify one accepted impulse and one clock advance.
 
+The CPU experiment uses one constant force sample per interval and freezes the world lever arm at the opening centre. The conjugate velocity is the closing twist evaluated at that arm, matching the semi-implicit update. The port work reported by the acoustic trial is positive for energy supplied by the moving pick. Compare it with the force dotted into the actual closing point velocity times the duration. This boundary measurement excludes the string's internal storage and losses. Resolve events within the acoustic trial or reject the interval.
+
 ## Process Configuration
 
 `InstanceCfg` owns the resolution, width, seed, device, capture mode, and viewer for a process. A task declares sampling requirements; `InstanceCfg.verify` refuses a preset that cannot satisfy them.

@@ -28,6 +28,8 @@ sequenceDiagram
 
 Only the simulation backend may apply the [reaction](physics.md#acoustic-reaction-target). Stage both successors before irreversible joint commit. Never reapply a load to an adopted state. Verify isolation of body state, solver history, controls, force accumulators, contact buffers and clocks before enabling trials. Reject the mode if isolation or joint adoption cannot be guaranteed. On exhausted refinement report the unresolved interval and leave both openings intact. Retry failed delivery from committed data alone.
 
+The single-owner CPU experiment in `backends/newton_pick.py` keeps the body, clock and immutable acoustic checkpoint together. Each attempt uses fresh Newton states, control and solver on a private model with zero gravity, isotropic inertia, zero angular damping and no collision shapes. The string exists only in the injected acoustic calculation. `backends/pick_feedback.py` iterates from unloaded motion. The callback must be pure and leave all externally visible work to the caller after acceptance. Discard drops the staged pair. A single reference exchange publishes both successors.
+
 ## Interval capture
 
 Interval capture keeps Newton's 6 kHz solve unchanged. Warp batches raw solved observations, contact geometry in stable body coordinates on each side, validity flags and lifecycle evidence for [audio](../sensors/audio/README.md#approved-interval-boundary). Preserve the physical order of substeps even when a batch includes empty steps.
