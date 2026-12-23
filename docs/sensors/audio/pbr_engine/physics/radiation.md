@@ -631,3 +631,90 @@ Repeat trial 6's eight-panel translation stress test with a fixed pair and fixed
 All 34,592 ordered contact memories agreed exactly, including rejected coarse evaluations. Touch times and flags matched. Maximum differences were $1.74\times10^{-18}$ N in force, $8.48\times10^{-22}$ N s in linear impulse and $1.74\times10^{-18}$ J in integrated work or heat. Trial 6's energy totals and maximum 0.556 nJ panel residual persisted.
 
 The synthetic 15-panel path took 42.235 ms versus 1,070.533 ms originally. On the unchanged 100-step A04 interval, contact took 4.854 s of 6.933 s coupled time, slower than trial 6's 2.904 s of 4.849 s. The impulse check still failed. Keep the existing sticking path for that case. Reconstruct history only for refinement with known initial state and unchanged chart bounds. Changing pairs or bounds remains untested.
+
+**History limit for these trials.** Any prototype whose live storage or per-step work grows with elapsed history is diagnostic only. This rules out retaining the causal pair record in trial 7, replaying arbitrary past contact in trial 10 and extending whole-record convolutions indefinitely.
+
+#### 11. Integrating linear jumps on nearby triangles
+
+**Core Idea.** Preserve the variation of the jump across each nearby source triangle. This reduces the negative spectrum of trial 8's load but leaves a passivity failure at 4 kHz.
+
+When any child pair meets the original near criterion in either direction, replace all 16 interactions of the parent pair. Project each test point onto the source plane at $P$. For source point $y$, set $u=y-P$, $z$ to the absolute distance from the test point to the plane, $r=\sqrt{z^2+|u|^2}$ and $D=(e^{-kz}-e^{-kr})/k$. For a linear basis $\phi$ and outward in-plane edge normal $\nu$, use
+
+$$
+\int_T\phi(y)\frac{e^{-kr}}{4\pi r}\,dA
+=\frac1{4\pi}\int_{\partial T} D\left[
+\phi(P)\frac{u\cdot\nu}{|u|^2}+\nabla_T\phi\cdot\nu\right]\,dl.
+$$
+
+Use $\phi=1$ for the curl term. Apply trial 1's square-to-triangle rule with $p$ Gauss points per axis on the test triangle and $q$ per source edge. Average the block with the transpose of the reversed pair. All replaced pairs have zero whole-step delay.
+
+At $(p,q)=(5,16)$ the static $1/r$ integral on a unit equilateral triangle differed by −0.02755% from $4|T|^2\log 3$ and by +0.00201% from independent integration for a parallel copy 0.008048 side lengths away. For two separated disc triangles, $(9,18)$ agreed with direct order-30 product integration within $3.63\times10^{-12}$ in relative block norm at $k=1,40+100i,300+150i$ per metre.
+
+Repeat trial 8 with four CPU workers, $(5,16)$ and seven marches. Setup and median march include endpoint probes. The last column uses separate receiver averages and compares with the next finer mesh.
+
+| Unknowns | Ordered near pairs | Setup (s) | March (ms) | Work / slip (pJ) | Pressure / velocity change |
+|---:|---:|---:|---:|---:|---:|
+| 86 | 2,421 | 6.43 | 3.20 | 142.762 / 82.773 | 15.39% / 18.66% |
+| 207 | 5,231 | 24.78 | 28.43 | 200.323 / 114.152 | 8.44% / 10.89% |
+| 387 | 9,036 | 68.38 | 49.02 | 223.077 / 126.599 | — |
+
+At 207 unknowns the correction changed pressure and velocity by 3.73% and 4.75% relative to the corrected fields. Increasing the orders to $(8,24)$ changed them by 0.021% and 0.045%. Trial 8's slip-free negative counts at 4, 8, 12 and 16 kHz fell to 1, 0, 0 and 0. The 4 kHz minimum moved from −0.000344 to −0.000339 at higher order. Including all zero-delay pairs with overlapping centroid-centred bounding spheres at $(5,16)$ raised the count at 4 kHz to seven. Extending the correction alone cannot establish passivity.
+
+#### 12. Integrating continuous triangles over flight-time intervals
+
+**Core Idea.** Pair trial 9's constant time intervals directly on the linear screen elements. Integrate the part of each source triangle that arrives during each interval, eliminating the shell radius.
+
+Measure lengths in units of $h=c\Delta t$. For each test point $x$, clip each source triangle to successive balls of integer radius about $x$. Difference the clipped integrals to obtain moments of $1/r$, $1$, $r$ and $(y-P)/r$ over each band $l\le r<l+1$, where $r=|y-x|$ and $P$ is the projection of $x$ onto the source plane. Evaluate the moments analytically along the straight edges and circular arcs. The vector moment and the constant-basis $1/r$ integral give the linear-basis integral as in trial 11.
+
+For each band, weight the paired curls divided by $4\pi r$ by $(l+1-r)^2/2$ at lag $l$, $1-(l-r)^2/2$ at $l+1$ and one thereafter. Weight the paired normal basis functions divided by $4\pi r$ by +1 and −1 at the first two lags only. Use trial 1's order-$p$ triangle rule for $x$, restore the area factor $h^2$ and symmetrize each lag. Use trial 9's solve and storage calculation with $hS$ equal to the constant tail.
+
+With 56 isolated unknowns and $p=8$, the cross block first contributed at lag 28 and its summed magnitude peaked at 58. Repeating the inputs and averaging successive outputs at 192 kHz reproduced the 96 kHz operator to $2.51\times10^{-15}$ relative error. Raising $p$ from 8 to 12 changed the cross block by 3.81% but its sum over both spatial indices by only 0.137%. From 32 to 48 these changes fell to 0.0158% and 0.000406%. The tiny amplitude at lag 28 remains unresolved.
+
+The full replay used three CPU assembly workers and 100 steps at 96 kHz. March times are medians of five runs without probes. The measured march retained the record. For fixed geometry the constant tail permits a running sum of older jumps once the last varying lag passes.
+
+| Unknowns | $p$ | Assembly (s) | March (ms) | Work / slip (pJ) | Storage (pJ) | Remainder (pJ) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 86 | 8 | 1.89 | 15.24 | 142.134 / 82.409 | 58.862 | 0.86328 |
+| 207 | 8 | 7.59 | 224.80 | 199.905 / 113.925 | 84.587 | 1.39296 |
+| 387 | 8 | 23.33 | 931.77 | 222.778 / 126.447 | 94.641 | 1.69003 |
+| 627 | 6 | 27.79 | 1,317.57 | 233.680 / 132.407 | 99.396 | 1.87803 |
+
+Applying trial 9's spectral test to the continuous triangles gave no negative nonzero-frequency eigenvalues. Across these meshes the minimum was $2.08\times10^{-7}$ and DC magnitudes stayed below $8.0\times10^{-14}$. At 45 logarithmically spaced angles from $10^{-8}$ to 0.012 radians per step, subtracting the DC matrix using $\cos(l\theta)-1=-2\sin^2(l\theta/2)$ and dividing by $\theta^2$ gave a minimum eigenvalue above 0.00138. Frequencies between samples remain unchecked. At 207 unknowns increasing $p$ from 8 to 12 changed face and gauge impulses by 0.034% and 0.055%. Doubling the rate changed them by 0.285% and 0.250%. Refining from 387 to 627 at fixed $p=6$ still changed them by 2.28% and 6.23%.
+
+For an independent check of eventual radiation, difference consecutive jumps including the terminal return to zero. For each direction $d$, project each triangle onto the delay axis $-x\cdot d/c$ in physical units. Weight its piecewise quadratic density of jump differences by $(n\cdot d)/(4\pi c)$. Sum before squaring and integrate over all arrivals with trial 9's angular normalization. At 207 unknowns, 4,096 uniform Fibonacci directions with 128 bins per step gave 1.13958 pJ, 18.19% below the remainder.
+
+Concentrate directions near the four distinct normals by allocating equal counts to each, with uniform polar midpoints on $(0,\pi)$, Fibonacci azimuths offset uniformly by 0 to 0.02 radians and random bin phase (NumPy seed 449). Divide each directional energy by $\operatorname{mean}_n[2/(\pi|n\times d|)]$. With 64 bins per step, 8,192 and 32,768 directions gave 1.413070 and 1.394485 pJ in 15.62 and 62.47 s. The latter exceeds the remainder by 0.109%. This integral includes waves still in flight at step 100.
+
+##### Streaming the fixed-screen load
+
+**Core Idea.** For a fixed mesh of diameter $L$, the load equals $hS$ at every lag from $D=\lceil L/h\rceil+1$ onward. Keep the last $D-1$ jump vectors in a ring. Multiply the sum of all older jumps by $hS$ once per step. After solving, add the evicted vector to that sum and insert the new jump.
+
+At 207 unknowns, $p=8$ and 96 kHz, $L/h=154.808498$ and the last lag change occurred at 156. The 155 vectors and older sum occupied 258,336 bytes out of 54,291,960 bytes in persistent solver arrays. Against full convolution, 100 driven steps then 412 silent steps gave relative jump and impulse differences of $2.96\times10^{-14}$ and $1.54\times10^{-14}$. Five repetitions of the drive gave $7.43\times10^{-14}$ and $3.68\times10^{-14}$. All energy entries agreed within $4.4\times10^{-13}$ pJ.
+
+Assembly took 5.81 s in this run. After 100 warm-up steps, eight blocks of 1,000 steps repeating the drive took 2.11–2.46 ms per step. Resident process memory was 125,788,160 bytes at every block end. Work per step and storage are independent of elapsed time for this fixed geometry. The static sum requires a common operator for all older poses.
+
+#### 13. Shortening contact history after separation or sliding
+
+**Rejected for continuous use.** Both storage and query time can grow linearly with elapsed history. Even uninterrupted sliding along one axis can leave the other axis dependent on the entire record.
+
+**Core Idea.** Forget earlier motion when every point on the chart is open or both tangential components reach known friction limits everywhere. Reconstruct only the endpoint stress for each missing coordinate.
+
+Repeat trial 6 on the same fixed disc chart with unchanged modal displacement. Bound preload using the mean strain plus or minus the disc radius times each strain gradient norm. Propagate pressure and trial shear bounds from translations. Pad displacements by $2\times10^{-7}$ m. For the 8.101 mm radius, rotation entry changes of at most $2\times10^{-7}$ contribute at most $2.30\times10^{-9}$ m per component and the modal contribution is at most $6\times10^{-11}$ m. This engineering margin applies only to the tested chart.
+
+Clear history when the upper pressure bound is negative. For positive lower pressure, clip shear bounds to the friction limits. If each trial shear interval lies entirely beyond one signed limit even at maximum pressure, retain only the signs and the motion needed to recover that endpoint pressure. Otherwise retain the motion. At query time start from preload, zero or the signed limits and apply the remaining affine increments in order, counting only motion after touch. Fall back to trial 10 if the bounds or trajectory checks fail.
+
+The original, batched replay and shortened history took 99.360, 22.988 and 13.692 s respectively. History queries fell from 10.377 to 0.462 s plus 1.83 ms to maintain bounds. The 18,880 missing instances required 22,848 retained motion evaluations versus 102,784 prior evaluations including preload. No query fell back. All 34,592 ordered memories matched the original exactly. The two batched runs also matched on every recorded load and event. The largest absolute panel residual remained 0.556 nJ.
+
+For 128 coordinates alternate the settled pose with tangential offsets in trial 6's units for 8, 32 and 128 steps. At (4, 3) only one motion survived at each length. At (0.1, 0.05) and (4, 0.05) all motions survived. Median queries over five runs at 128 steps took 0.64, 40.22 and 38.09 ms respectively and agreed exactly with replay. Without opening or simultaneous saturation on both axes, history depth still grows linearly.
+
+#### 14. Advancing a fixed set of material points
+
+**Core Idea.** Precompute the material coordinates that refinement may request and advance all their stresses once per panel. New queries read current state directly. This bounds contact memory at the cost of updating points that refinement may never visit.
+
+Bisect both disc chart coordinates at each level and place two Gauss nodes per axis in each tile. Include every tile through level 6. At levels 7–10 include every angle for the first eight radial tiles. The initial two-tile choice missed a request on the second panel of trial 6. Widen the band before restarting the run. This uses no future motion trace. Reject unsupported coordinates, changed pairs, bounds or modal displacement. Starting from settled preload, clear open endpoints and apply trial 13's post-touch friction update to closed endpoints.
+
+For $S$ sites and $m=150$ modal coordinates, the cached projections require $O(Sm)$ storage and update work per panel. Indexed retrieval of $Q$ stresses takes expected $O(Q)$ work. At 83,284 sites, persistent arrays used 608,306,336 bytes including 1,998,816 for current stresses and the rest for geometry and preload. The index added about 792,176 bytes. These figures exclude scratch space.
+
+Setup took 8.373 s. The eight panels took 12.040 s including 5.744 s for full updates and 13.358 ms for 18,880 lookups. There were 2,676 current retries, zero historical retries and no fallback. All 34,592 ordered memories and event flags matched the original. Maximum absolute differences in force and work were $1.735\times10^{-18}$ N and $1.735\times10^{-18}$ J. The peak absolute panel residual remained 0.556 nJ.
+
+Separately, the narrower 37,204-site set covered trial 13's sticking and mixed tests at 8, 32 and 128 steps. Queries for 128 sites matched replay exactly and took about 60 microseconds versus 4–54 ms for replay. Advancing the set cost about 320 ms per step, roughly 41 s over 128 steps. The lookup savings alone do not establish an overall speedup. Coverage beyond the tested refinement patterns remains unverified.
