@@ -4,7 +4,7 @@ Simulation owns process-level simulation configuration, backend adapters, depend
 
 ## Cooperative refinement
 
-The approved task extension builds on the isolated experiment below. Currently A04 and A05 publish motion after Newton advances. Retrying audio cannot undo that step.
+The reversible boundary covers one eager, single-state MJWarp solve with external Newton contacts. Bench must enter it after staging controls and forces and before advancing the solver, publishing observations or clearing forces. The caller exclusively owns the solver for the interval. Controller history, manager clocks, actuator callbacks and observers stay outside the retry loop. CUDA graph replay, persistent contact matching and other solvers require separate integration.
 
 ```mermaid
 stateDiagram-v2
@@ -20,6 +20,10 @@ stateDiagram-v2
 Before accepting a [Bench request](../envs/sim2real_bench/README.md#interval-ownership), verify reversible staging of the model, solver history, body state, controls, accumulated forces, contact caches, clocks and pending outputs. Reject unsupported backends before trial. Recompute each candidate from the last committed state with unchanged control sampling. Apply an optional [reaction](physics.md#contact-impulse-evidence) only to the private solve.
 
 Return candidate motion, timed contact events and impulses to [Bench](../envs/sim2real_bench/README.md#interval-ownership). On acceptance adopt the final fine state once, including its histories. Even one-way refinement can alter the next opening. Verify continuity and identical state against direct execution of the accepted substeps in both coupling modes. Force a late native return and a failed retry to check restoration and absence of duplicate controls, impulses and observations.
+
+Each candidate starts with the supplied contact manifold. Interior splits refresh it against private motion using the collision pipeline's reusable scratch space. Geometry and solver configuration stay fixed. Reaction providers supply world wrenches about body centres of mass with duplicate contact resolution already excluded. Publication participates in rollback until joint acceptance.
+
+Bench creates one optional monotonic budget per control frame. The first ordinary solve of each interval is free. Extra solves require explicit enablement and share elapsed time across retries and intervals, including candidate evaluation through acceptance. A late native return invalidates the attempt. Earlier committed intervals remain committed.
 
 ## Acoustic step coordination target
 
