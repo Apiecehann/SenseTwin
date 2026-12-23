@@ -42,6 +42,21 @@ Keep the paired 105% regression gate on matched workloads. On the same hardware 
 
 Report absolute tail error, passive-string storage and first-contact impulses separately. Compare online and offline pressure, final state, sample decisions and full recovery locations on the same backend with fixed 4,800, alternating 200 and 1,600, irregular and single-sample contact blocks. Restore random checkpoints and checkpoints at contact boundaries. Also test independent recording and result switches, record-only without a library and online operation without drive files.
 
+## Isolated Newton pick
+
+The [CPU binding](../../../sensetwin/envs/sim2real_bench/pick_trial.py) tests the [reaction contract](../../sim/physics.md#acoustic-reaction-target) on one nonlinear string with fixed tuning, modal bridge and exterior load. The rounded tip is centred on the free body's mass centre in string coordinates. This experiment excludes grip torque and leaves task control unchanged.
+
+```mermaid
+flowchart LR
+    N[Newton trial displacement] --> T[Linear tip trajectory]
+    T --> S[Private native string session]
+    S -->|Mean force and total work| F[Feedback check]
+    F -->|Retry from both checkpoints| N
+    F -->|Accept| C[Joint state and observation block]
+```
+
+Equal acoustic intervals give the same tip increment, so the mean force dotted with total displacement equals summed port work. Compare this with work from the closing Newton velocity, allowing for pose rounding. The semi-implicit rigid update loses half the mass times the squared velocity increment per step in addition to physical losses. Track that numerical loss separately. The [refinement test](../../../tests/envs/test_pick_trial.py) halves the feedback interval at fixed acoustic rate and compares with single-sample feedback. This checks coupling convergence only.
+
 ## Existing integrated diagnostic
 
 Run `python -m tests.envs.audit_a05 OUTPUT 42` with the native GPU Bench dependencies and a fresh output directory. This headless diagnostic uses the normal controller, score and inter-arm gate. The empirical receiver provides a reproducible tuning comparison without certifying installed acoustics.
