@@ -8,9 +8,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from receiver_reference import observe
+
 from sensetwin.sensors.audio.pbr_engine.core.constants import C_AIR, SR
 from sensetwin.sensors.audio.pbr_engine.core.microphone import (
-    MicrophonePose, MicrophoneSpec,
+    MicrophoneSpec,
 )
 from sensetwin.sensors.audio.pbr_engine.core.observation import (
     CausalSceneObservation, DiscreteStrikeEvent,
@@ -255,24 +257,21 @@ def test_modal_impacts_apply_moving_gain_after_source_convolution():
     t = np.arange(size)/SR
     gamma = math.log(1000.)/bank.rt60_s[0]
     omega = 2*math.pi*bank.frequency_hz[0]
-    q = gamma/omega
-    env = np.exp(-gamma*t)
-    velocity = env*(np.cos(omega*t)-q*np.sin(omega*t))
-    accel = env*(-2*q*np.cos(omega*t)-(1-q*q)*np.sin(omega*t))
+    free = np.exp((-gamma + 1j*omega)*t)
     gains = np.linspace(1., 3., n)[at:at+size]
-    velocity = np.convolve(velocity, pulse_norm)[:size]
-    accel = np.convolve(accel, pulse_norm)[:size]
+    state = np.convolve(free, pulse_norm)[:size]
+    args = bank.frequency_hz[0], gamma, SR
+    response = observe(state, *args, gains, 0.)
     inverse = 1 / mass + .5**2 / bank.mass_kg[0]
     impulse = math.sqrt(2 * event.energy_j / mass) / inverse
     expected = np.zeros(n)
     expected[at:at+size] = (
         impulse*bank.per_event_pickup_gains[0, 0]/bank.mass_kg[0]
-        *(gains*velocity))
+        *response)
     np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-15)
 
-    wrong_velocity = env*(np.cos(omega*t)-q*np.sin(omega*t))
-    wrong_accel = env*(-2*q*np.cos(omega*t)-(1-q*q)*np.sin(omega*t))
-    wrong = np.convolve(gains*wrong_velocity, pulse_norm)[:size]
+    weighted = np.convolve(gains*free, pulse_norm)[:size]
+    wrong = observe(weighted, *args, 1., 0.)
     assert not np.allclose(actual[at:at+size],
                            impulse*.5/bank.mass_kg[0]*wrong,
                            rtol=1e-6, atol=1e-12)

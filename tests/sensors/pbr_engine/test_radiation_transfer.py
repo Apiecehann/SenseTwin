@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from receiver_reference import observe
+
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     AIR_IMPEDANCE, C_AIR, SR,
 )
@@ -61,7 +63,14 @@ def test_measured_impulse_bypasses_inertia_solve():
     impulse = .01
     load = (impulse, .001, 10.)
     expected = _strike(_bank(0.), load, direct=False)
-    assert expected[0] == pytest.approx(2 * impulse / (.001 * SR))
+    width = round(.001 * SR)
+    time = np.arange(len(expected)) / SR
+    gamma = np.log(1000.) / .2
+    free = np.exp((-gamma + 2j * np.pi * 500.) * time)
+    state = np.convolve(free, np.full(width, impulse / width))
+    analytic = observe(state[:len(time)], 500., gamma, SR, 2., 0.)
+    assert expected[0] == 0.
+    np.testing.assert_allclose(expected, analytic, rtol=1e-12, atol=1e-15)
     np.testing.assert_array_equal(
         _strike(_bank(1.), load, direct=False), expected)
 
@@ -75,21 +84,27 @@ def test_receiver_gain_does_not_control_the_impulse():
         output, 1e5 * _strike(bank, direct=False), atol=1e-11)
 
 
-def test_thin_pad_keeps_each_piston_resistance():
-    dims = (.2, .2, .001)
+@pytest.mark.parametrize("depth", [.001, .0001])
+def test_thin_pad_keeps_each_piston_resistance(depth):
+    dims = (.2, .2, depth)
     spec = porous_pad_scene(dims_m=dims)
     bank = compile_assembly(spec).bank
     mat = resolve_si_material("open_cell_foam")
     area = dims[0] * dims[1]
-    order = np.arange(1, 5)
-    masses = mat.density_kg_m3 * area * dims[2] / (2 * order)
-    weights = 1 / order / sum(1 / order)
+    # Depth sine modes carry half the slab mass. Integrate a unit
+    # distributed load against each normalized quarter wave.
+    odd = 2 * np.arange(len(bank.frequency_hz)) + 1
+    masses = mat.density_kg_m3 * area * depth / 2
+    weights = 8 / (np.pi * odd)**2
+    speed = mat.wave_speed_m_s * np.sqrt(1 - mat.porosity_fibrous)
+    path = np.sqrt(depth * np.sqrt(area / np.pi))
+    np.testing.assert_allclose(bank.frequency_hz, speed * odd / (4 * path))
     omega = 2 * np.pi * bank.frequency_hz
     ka = omega * math.sqrt(area / np.pi) / C_AIR
     resistance = AIR_IMPEDANCE * area * weights / masses / (1 + ka**-2)
     total = 2 * np.log(1000.) / bank.rt60_s
     assert np.all(total > resistance)
-    assert sum(resistance / total) > 1.
+    assert (sum(resistance / total) > 1.) == (depth == .0001)
     np.testing.assert_allclose(bank.radiation_resistance, resistance)
     np.testing.assert_allclose(
         4 * np.pi * abs(bank.radiation_gain)**2 / AIR_IMPEDANCE, resistance)

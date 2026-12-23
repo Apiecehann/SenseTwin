@@ -179,10 +179,22 @@ def test_multiple_interactions(native_lib, scene):
 
 
 def _rigid(member):
-    e, = member.spec.elements
-    short = replace(e, material="steel", dims_m=(.05, .05, .03),
-                    thickness_m=.03)
-    return replace(member, spec=replace(member.spec, elements=(short,)))
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+        AssemblySpec, ElementSpec, JunctionSpec,
+    )
+
+    # Constrain a single elastic coordinate against its rigid footing.
+    # The remaining free translations and rotations store no strain.
+    point = member.spec.elements[0].ports[0]
+    seat = replace(point, id="seat", footing=True)
+    block = ElementSpec(
+        "face", "solid", "hardwood", (.1, .08, .04), max_modes=1,
+        rigid_body=True, vector_traction=True, ports=(point, seat))
+    holds = tuple(JunctionSpec(
+        p.id, "glue", ("face." + p.id, "Fixed." + p.id))
+        for p in (point, seat))
+    spec = AssemblySpec((block,), holds, contact_ports=("face.p",))
+    return replace(member, spec=spec)
 
 
 def test_zero_modes_positive_rigid_work(native_lib, observations):

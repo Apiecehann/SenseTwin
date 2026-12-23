@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from block_frequency_reference import (
-    spectral_peak_frequencies, torsion_frequency,
+    spectral_peak_frequencies, supported_torsion,
 )
 from fixtures import make_renderer
 from reference_kernel import ReferenceSymbol
@@ -27,7 +27,7 @@ from sensetwin.sensors.audio.pbr_engine.render.spatial import (
     render_spatial_48k,
 )
 from spatial_action_fixtures import (
-    A_DIMS_M, A_ON_B_Z_M, B_DIMS_M, DURATION_S, ENERGY_J, EVENT_TIMES_S,
+    A_ON_B_Z_M, DURATION_S, ENERGY_J, EVENT_TIMES_S,
     LIFT_M, WINDOW_S, scenario,
 )
 
@@ -172,10 +172,11 @@ def test_direct_events_radiate_once_without_early_leakage(
     assert np.all(pcm[:round(EVENT_TIMES_S[0] * SR)] == 0.0)
 
 
-def _assert_torsion_peak(pressure, start, length_m):
-    expected = torsion_frequency(length_m)
+def _assert_torsion_peaks(pressure, start, lifted):
+    expected = supported_torsion(lifted)
     peaks = spectral_peak_frequencies(pressure[start:], SR)
-    assert np.any(np.abs(peaks-expected) <= 0.05*expected)
+    for frequency in expected:
+        assert np.any(np.abs(peaks-frequency) <= 0.05*frequency)
 
 
 def test_each_segment_adds_only_its_own_event_and_ringdown(
@@ -214,9 +215,7 @@ def test_each_segment_adds_only_its_own_event_and_ringdown(
             seed=scenario.observation.seed+index, gain=False)
         np.testing.assert_allclose(
             pressure, reference_pressure, rtol=1.0e-11, atol=1.0e-15)
-        _assert_torsion_peak(pressure, start, A_DIMS_M[0])
-        if index != 2:
-            _assert_torsion_peak(pressure, start, B_DIMS_M[0])
+        _assert_torsion_peaks(pressure, start, index == 2)
         expected += pressure
     np.testing.assert_array_equal(
         pcm, expected.astype(np.float32))

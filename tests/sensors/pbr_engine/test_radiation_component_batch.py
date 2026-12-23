@@ -160,15 +160,6 @@ def test_component_batch_auto_failure_is_not_silent(monkeypatch):
         source.gain_track(receivers, receiver_at, 1000.0)
 
 
-def _playback_digest():
-    # The Windows x64 build uses OpenBLAS for graph decompositions.
-    # Its rounding differs from Eigen below int16 resolution.
-    if sysconfig.get_platform() == "win-amd64":
-        return (
-            "8661116d1a895a499af22ce86605444459f38fc376d74d9c184687a0baa6d3aa")
-    return "7111a55153453db9ea710b49574233903b407573d54d4e1a63e29a15f1c67a3d"
-
-
 def _current_window(tmp_path):
     import test_automatic_contact_end_to_end as capture
     from test_prepared_group import _with_listeners
@@ -223,13 +214,22 @@ def test_current_window_keeps_pcm_and_constant_submission_count(
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         pytest.skip("CUDA is unavailable")
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import cache
+
+    cache.clear_cache()
     observation = _current_window(tmp_path)
     calls = []
     original = radiation_batch.execute_window
 
     def capture(tasks, **kwargs):
         calls.append(len(tasks))
-        return original(tasks, **kwargs)
+        values = original(tasks, **kwargs)
+        bare = [dict(task, output=None) for task in tasks]
+        reference = original(bare, backend="numpy")
+        for actual, expected in zip(values, reference, strict=True):
+            np.testing.assert_allclose(
+                actual, expected, rtol=3e-13, atol=3e-14)
+        return values
 
     monkeypatch.setattr(radiation_batch, "execute_window", capture)
     radiation_batch_cache.clear_cache()
@@ -237,17 +237,45 @@ def test_current_window_keeps_pcm_and_constant_submission_count(
     channels = _capture_pressure(monkeypatch, renderer)
     pressure, _ = renderer.render_stream_window(observation)
     assert pressure.shape == (2, 48000)
-    assert calls == [2]
+    # Two four-part apertures, then their shared power calculation.
+    # Both microphones read both plates once across all sixteen frames.
+    assert calls == [4, 4, 10] + [4, 4] * len(observation.microphones)
     raw = np.stack([channels[mic.id] for mic in observation.microphones])
     assert pressure.dtype == np.float32
     np.testing.assert_array_equal(pressure, raw.astype(np.float32))
     # Historical playback applied gain before rounding to float32.
     audio = playback(raw).astype(np.float32)
+    _check_playback(audio, original, monkeypatch, observation)
+
+
+def _check_playback(audio, original, monkeypatch, observation):
+    from audio_metrics import playback
+    from fixtures import make_renderer
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import cache
+
+    def cpu(tasks, **kwargs):
+        return original(tasks, backend="numpy")
+
+    cache.clear_cache()
+    radiation_batch_cache.clear_cache()
+    monkeypatch.setattr(radiation_batch, "execute_window", cpu)
+    renderer = make_renderer()
+    channels = _capture_pressure(monkeypatch, renderer)
+    renderer.render_stream_window(observation)
+    raw = np.stack([channels[mic.id] for mic in observation.microphones])
+    expected = playback(raw).astype(np.float32)
+    np.testing.assert_allclose(
+        audio, expected, rtol=0., atol=np.finfo(float).eps)
+    np.testing.assert_array_equal(
+        np.rint(audio * 32767), np.rint(expected * 32767))
     digest = hashlib.sha256(np.ascontiguousarray(audio, "<f8").tobytes())
-    assert digest.hexdigest() == _playback_digest()
+    if sysconfig.get_platform() == "win-amd64":
+        assert digest.hexdigest() == (
+            "df33e489e11ad0b157ac52a9a5cf5435f128b988a655d94669f2af35a01ce7db"
+        )
     pcm = np.asarray(np.clip(np.rint(audio * 32767), -32768, 32767), "<i2")
     assert [hashlib.sha256(np.ascontiguousarray(channel).tobytes()).hexdigest()
              for channel in pcm] == [
-        "a3708be8205cd0f3c0e4f744f6719cc8f69182efd5b184429abf06b0affcb2b5",
-        "c2ff05c6140016590103c0332b96c9f612946ef2a865f645848d58d228b47649",
+        "9051b120bf297c28b081e8589e086309ee030d926bef1616e03487ec4017025a",
+        "1ca70a8482dd0ec8d85b4977f35cc1522bfd1ed44bf6142909c5d18abceaf4e2",
     ]

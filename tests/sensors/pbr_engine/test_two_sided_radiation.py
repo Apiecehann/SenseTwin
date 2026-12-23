@@ -257,7 +257,7 @@ def test_a_box_panel_states_the_cavity_behind_it():
     geom = BodyGeometrySpec(material.name, "closed_hollow_box", 0.4,
                             (0.20, 0.15, 0.10), 0.006, "free")
     context = body_scene.BodyContext(
-        geom=geom, mat=material,
+        geom=geom, mat=material, strike_radii=(.006,),
         points=body_scene.contact_points(geom, None))
     spec = body_scene.body_spec(context)
     assert all(element.environment == CAVITY for element in spec.elements)

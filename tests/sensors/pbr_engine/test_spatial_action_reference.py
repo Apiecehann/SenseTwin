@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from receiver_reference import observe
+
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
     STANDARD_GRAVITY, SR,
 )
@@ -109,12 +111,8 @@ def test_single_mode_acoustic_canary_matches_analytic_convolution():
     time = np.arange(count)/SR
     gamma = math.log(1000.0)/rt60
     omega = 2.0*math.pi*frequency
-    ratio = gamma/omega
-    envelope = np.exp(-gamma*time)
-    velocity = envelope*(np.cos(omega*time)-ratio*np.sin(omega*time))
-    acceleration = envelope*(-2.0*ratio*np.cos(omega*time)
-                            - (1.0-ratio**2)*np.sin(omega*time))
-    response = gain.real*velocity+gain.imag*acceleration
+    state = np.exp((-gamma + 1j*omega)*time)
+    response = observe(state, frequency, gamma, SR, gain.real, gain.imag)
     # Equal incident and modal masses share the incoming momentum equally.
     impulse = .5 * math.sqrt(2.0 * energy)
     expected = impulse * np.convolve(response, pulse)[:count]
