@@ -114,7 +114,22 @@ The [time](#replacement-gates) and [space](aud05.md#spatial-and-bandwidth-checks
 | 48 to equivalent 768 kHz | 0.045653% | 0.00034934 | 0.00017305% |
 | 48 native to 192 sparse cells at 1.8 kHz | 0.014604% | 0.00022279 | 0.000225% |
 
-At 48 kHz all 220 independently checked blocks balanced with a peak absolute residual of 3.822 × 10⁻¹⁴ J. The maximum absolute cumulative residual at the 660 frame boundaries was 1.737 × 10⁻¹² J. Increasing the cutoff from 1.8 to 2.3 and then 2.8 kHz changed pressure by 1.955% and 2.513% respectively. Modal truncation remains unresolved. The paired 105% timing gate remains unverified, so these runs do not establish replacement acceptance.
+At 48 kHz all 220 independently checked blocks balanced with a peak absolute residual of 3.822 × 10⁻¹⁴ J. The maximum absolute cumulative residual at the 660 frame boundaries was 1.737 × 10⁻¹² J. Increasing the cutoff from 1.8 to 2.3 and then 2.8 kHz changed pressure by 1.955% and 2.513% respectively. Modal truncation remains unresolved.
+
+### Paired Windows timings
+
+Both median ratios exceeded the [105% limit](#replacement-gates). The older Release library also failed 93 of 220 balance checks in every round, starting at sample 225,600 with a peak absolute residual across blocks of 6.269 × 10⁻¹¹ J. The default library passed all 220 each time. The older build cannot serve as a passing baseline, so replacement acceptance remains blocked.
+
+| Elapsed time (s) | Older (`bd122690`) | Default (`87dc244f`) | Default / older |
+| --- | ---: | ---: | ---: |
+| Native warm-up | 10.672 | 11.387 | |
+| Session warm-up | 10.802 | 11.515 | |
+| Native median ± median absolute deviation | 10.785 ± 0.022 | 11.400 ± 0.049 | 105.70% |
+| Session median ± median absolute deviation | 10.916 ± 0.034 | 11.525 ± 0.059 | 105.58% |
+
+Both libraries used the same Python code and [22 s two-string drive](../../../tests/envs/benchmark_graph_a05.py) from `87dc244f`. After warm-up, five paired rounds alternated Release DLLs through `PBR_NATIVE_LIB` with diagnostics off, affinity fixed to logical CPU 2 and one thread each for MKL and OpenBLAS. External load was uncontrolled. An in-memory adaptation of the [timing worker](../../../tests/envs/port_timing_worker.py) recorded failed audits and continued. Native time sums 222 DLL calls including lazy setup. Session time also includes slicing the drive into 220 blocks of 4,800 samples, auditing and assembling pressure.
+
+In a separate default-library run retaining 660 frames, cold model and drive preparation took 9.58 s and session setup took 5.94 ms. Rendering and auditing took 11.590 s in total. The first frame took 0.885 ms and the first nonzero pressure occurred at sample 166,679. The remaining frames took 19.52 ms at the median, 22.61 ms at p95, 30.65 ms at p99 and 172.70 ms at maximum. Archiving took 119.5 ms. Restoring and replaying with alternating 200- and 1,600-sample blocks reproduced pressure exactly in 12.027 s.
 
 ## Wider interval diagnostic
 
