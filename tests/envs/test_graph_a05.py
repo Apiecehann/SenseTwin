@@ -179,13 +179,13 @@ def test_geometry_and_resolution():
     box = geometry()
     baseline = soundbox()
     lighter = reduce_box(
-        replace(box, masses=()), degree=7, cutoff_hz=1800,
+        replace(box, masses=()), cells=48, cutoff_hz=1800,
         vent_length=box.top + 1.7 * box.radius, vent_decay=35.,
     )
     assert lighter.modal.body.omega[0] > baseline.modal.body.omega[0]
     assert baseline.volume == pytest.approx(.00182, rel=.01)
-    refined = soundbox(degree=9)
+    refined = soundbox(cells=52)
     np.testing.assert_allclose(
         baseline.modal.body.omega[:3], refined.modal.body.omega[:3],
-        rtol=.04,
+        rtol=1e-4,
     )

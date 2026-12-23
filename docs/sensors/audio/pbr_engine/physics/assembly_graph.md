@@ -41,7 +41,7 @@ Map `StringElement` to a prestressed string, `BridgePort` to a three-axis trace,
 
 ### Vented soundbox reduction
 
-For a star-shaped outline around a round opening, use Kirchhoff displacement polynomials on each plate. Integrate mass and curvature energy over the actual footprint, excluding the opening on the top. The bonded bridge shares top displacement and slopes. Its effective inertia and the saddle's lever arm enter the same basis. Interpolate axial motion through the side walls between the two edges and support the back perimeter elastically. Apply the assembled eigenproblem to these dry matrices before projecting the saddle and volume traces.
+For a star-shaped outline around a round opening, use a uniform tensor product of cubic splines for each Kirchhoff displacement field. Refine the cell spacing independently of the frequency cutoff. Split the polygon edges and the circular arc at grid crossings and integrate cell moments by Green's theorem. Split bonded footprints at the same grid lines. Drop basis functions with negligible supported inertia and normalize the remaining coordinates by their diagonal masses before the dense native solve. Cache only the projected dry response under the full geometry, material, restraint and grid specification. Integrate mass and curvature energy over the actual footprint, excluding the opening on the top. The bonded bridge shares top displacement and slopes. Its effective inertia and the saddle's lever arm enter the same basis. Interpolate axial motion through the side walls between the two edges and support the back perimeter elastically. Apply the assembled eigenproblem to these dry matrices before projecting the saddle and volume traces.
 
 ```mermaid
 flowchart LR

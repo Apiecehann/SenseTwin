@@ -1,6 +1,7 @@
 """Mass-normalized vented body and its balanced installed reference."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 
 import numpy as np
 
@@ -29,7 +30,18 @@ class Reduction:
         return Load(CavityState(modes), self.trace.copy())
 
 
-def reduce_box(box, *, degree, cutoff_hz, vent_length, vent_decay):
+@lru_cache(maxsize=8)
+def _dry(box, cells):
+    mass, stiffness, traces, area, volume = Plates(box, cells).system()
+    n = mass.shape[0]
+    modes = solve_modes(mass.toarray(), stiffness.toarray(), np.eye(n))
+    require(len(modes.omega2) == n, "ill-conditioned soundbox grid")
+    projected = traces @ modes.vectors
+    return (np.sqrt(modes.omega2), projected[:3], projected[3],
+            area, volume)
+
+
+def reduce_box(box, *, cells, cutoff_hz, vent_length, vent_decay):
     material = box.wood
     require(0 <= material.poisson < .5, "invalid Poisson ratio")
     require(0 <= material.loss < np.inf, "invalid wood loss")
@@ -39,23 +51,21 @@ def reduce_box(box, *, degree, cutoff_hz, vent_length, vent_decay):
     require(np.min(positive) > 0, "invalid soundbox")
     require(np.isfinite(positive).all(), "nonfinite soundbox")
     require(0 <= vent_decay < np.inf, "invalid vent loss")
-    require(degree >= 2, "missing bending coordinates")
-    plates = Plates(box, degree)
-    mass, stiffness, flow, area, volume = plates.matrices()
-    modes = solve_modes(mass, stiffness, np.eye(len(mass)))
-    keep = modes.frequency_hz <= cutoff_hz
+    require(cells >= 2, "missing bending coordinates")
+    outline = tuple(map(tuple, box.outline))
+    frozen = replace(box, outline=outline)
+    omega, xyz, flow, area, volume = _dry(frozen, cells)
+    keep = omega <= 2*np.pi*cutoff_hz
     require(keep.any(), "empty soundbox basis")
-    vectors = modes.vectors[:, keep]
-    omega = np.sqrt(modes.omega2[keep])
+    omega = omega[keep]
     dry = Body(np.r_[omega, 0.], np.r_[omega * material.loss / 2,
                                       vent_decay])
-    saddle = plates.saddle()
-    xyz = saddle @ vectors[:saddle.shape[1]]
+    xyz = xyz[:, keep]
     port = BridgePort("bridge", np.pad(xyz, ((0, 0), (0, 1))))
     aperture = np.pi * box.radius**2
     plug = 1 / np.sqrt(RHO_AIR * aperture * vent_length)
     trace = np.zeros((2, len(omega) + 1))
-    trace[0, :-1] = flow @ vectors / area
+    trace[0, :-1] = flow[keep] / area
     trace[1, -1] = -plug
     areas = np.array([area, aperture])
     for array in (dry.omega, dry.decay_per_s, port.trace, trace, areas):

@@ -37,10 +37,10 @@ def geometry():
 
 
 @lru_cache(None)
-def soundbox(degree=7, cutoff_hz=1800):
+def soundbox(cells=48, cutoff_hz=1800):
     box = geometry()
     length = box.top + 1.7 * box.radius
-    return reduce_box(box, degree=degree, cutoff_hz=cutoff_hz,
+    return reduce_box(box, cells=cells, cutoff_hz=cutoff_hz,
                       vent_length=length, vent_decay=35.)
 
 

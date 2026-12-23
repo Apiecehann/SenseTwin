@@ -105,7 +105,7 @@ The provider supplies the actual installed strings at settled preload, measured 
 
 ## Empirical preview
 
-Both [empirical configurations](#instrument-graph) use the [vented soundbox reduction](../../sensors/audio/pbr_engine/physics/assembly_graph.md#vented-soundbox-reduction). Use the asset's radial outline, round opening, plate and rib thicknesses, bridge and saddle dimensions and installed speaking segment. The installed shape is the loaded reference. The dry basis uses total polynomial degree seven on each plate and retains elastic modes through 1.8 kHz, plus the free air plug. Reconstruct its static offset and required wind from the actual installed string tensions for each compilation. Preserve the original blade frame and settle the vent at ambient pressure.
+Both [empirical configurations](#instrument-graph) use the [vented soundbox reduction](../../sensors/audio/pbr_engine/physics/assembly_graph.md#vented-soundbox-reduction). Use the asset's radial outline, round opening, plate and rib thicknesses, bridge and saddle dimensions and installed speaking segment. The installed shape is the loaded reference. The dry basis uses square cubic spline cells with 48 intervals across the longer extent of the outline and retains elastic modes through 1.8 kHz, plus the free air plug. Reconstruct its static offset and required wind from the actual installed string tensions for each compilation. Preserve the original blade frame and settle the vent at ambient pressure.
 
 The following unmeasured estimates define this preview. Approximate mahogany as isotropic with effective bending modulus 6 GPa, Poisson ratio 0.3, density 560 kg/m³ and loss factor 0.035. Use effective densities of 850 and 1400 kg/m³ for the bridge and saddle. Model side wall compression including glue flexibility with 100 MPa effective modulus and support the back rim with 1 MN/m² distributed stiffness. The vent uses top thickness plus 1.7 radii for effective length and 35/s amplitude decay. A single equivalent disk of projected body area radiates net flow toward the Bench microphone. Uniform cavity pressure, the compact source and prescribed support omit internal standing waves, directivity and fixture vibration. Replace these estimates with measurements before interpreting absolute pressure.
 
@@ -122,6 +122,23 @@ flowchart LR
 ```
 
 See the [empirical pitch check](aud05_pitch.md). The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
+
+### Spatial and bandwidth checks
+
+Use `python -m tests.envs.soundbox_refinement` for the [same-model checks](aud05_validation.md#replacement-gates). The native dense solve uses 48 cells across the long axis. The independent sparse eigensolver in the test refines this grid at fixed 1.8 kHz bandwidth. Both use the same physical geometry, contact drive, plate quadrature and projected ports. The mass threshold divides diagonal inertia by one cell of the thinner plate. The production grid omits nearly unsupported functions below 1e-11 to limit the upper spectral range. The reference uses 1e-14 because discarding even tiny supports can add artificial bending stiffness at finer spacings. Repeat with `--mass-floor 1e-11` to measure sensitivity.
+
+For the 22 s shared-bridge seed 42 fixture at 48 kHz with native library SHA-256 prefix `e70b1c36`, all four release samples match and all 220 blocks balance at each reported resolution. Phase and work columns give the largest absolute differences across the strokes.
+
+| Grid or bandwidth change | Relative pressure L2 | Phase (rad) | Relative pick work |
+| --- | ---: | ---: | ---: |
+| 48 native to 48 sparse with tighter threshold | 7.60e-6 | 8.86e-6 | 7.47e-10 |
+| 144 to 168 cells | 1.17e-5 | 1.57e-5 | 4.04e-7 |
+| 168 to 192 cells | 4.83e-6 | 8.68e-6 | 1.50e-7 |
+| 48 native to 192 sparse | 1.46e-4 | 2.23e-4 | 2.25e-6 |
+| 1.8 to 2.3 kHz at 48 cells | 1.95e-2 | 1.37e-2 | 1.10e-4 |
+| 2.3 to 2.8 kHz at 48 cells | 2.51e-2 | 2.18e-2 | 1.31e-4 |
+
+The 48-to-192 comparison shifts the strongest post-release peak by at most 0.00041 cent. The last two seconds differ by at most 1.77e-10 Pa. Run `python -m tests.envs.soundbox_refinement --bandwidth` to vary the retained dry modes from 42 to 54 and 67 independently. These differences exceed the pressure, phase and work budgets. The 1.8 kHz limit defines the empirical preview's bandwidth. Broadband modal convergence remains unresolved.
 
 ### Shaft precision diagnostic
 
