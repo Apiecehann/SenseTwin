@@ -525,17 +525,17 @@ The spec is validated before any component is built. Element and junction kinds,
 
 The immutable spec keys the compile cache. Repeated compiles share the same `CompiledAssembly`, its bank and its numeric arrays, and every cached NumPy array is read-only so one consumer cannot alter later consumers' modes, gains, pickups or metadata. Cached `port_rows` and their backing arrays are immutable as well. Clearing the cache preserves values while replacing the shared objects.
 
-Reduction remains rank-revealing, and the eigensolve applies a spectrum-scale numerical-zero threshold before audio-band selection. Eigenvalues at or below \(n\epsilon\max|\lambda|\) are treated as numerical zero; a negative eigenvalue beyond that tolerance is rejected. This keeps unconstrained rigid motion and roundoff-scale poles out of the positive-frequency bank without discarding ordinary low-frequency modes.
+The constrained stiffness determines how many independent motions have restoring force. Near zero, check its inertia after scaling each coordinate by its own stiffness scale. An unrelated stiff direction must not hide a soft mode or an instability. Reject resolved negative stiffness and report a numerical failure if the positive spectrum cannot be resolved.
 
 ## Validity domain and failure modes
 
 - **Linear, permanent junctions.** Contact that opens, friction, gaps and per-sample port forces are out of scope. A `contact` junction is a linearization at one static load and does not model lift-off. They would need a state integrator that the current event-pulse kernel does not expose.
 - **Low-frequency air.** The air element is a two-coordinate Ritz model, and the `fluid` junction is a lumped compliance plus an optional lumped inertance. A `fluid` junction resolves one cavity mode; neither model resolves higher cavity modes.
 - **Point, area, ring, line and frame-line ports only.** A general surface interface is still represented by an area mean or a sampled boundary; a line interface is explicit, while an arbitrary curved contact is outside this vocabulary. `frame_line` is the elastic frame's three-channel kinematic edge, not a general shell or membrane interface.
-- **Free-free assemblies.** A topology with no ground and no supported boundary can retain zero-frequency modes. These are dropped with a diagnostic rather than passed to a bank that requires positive frequencies.
+- **Free-free assemblies.** Rigid motion remains in the constrained structural space. The difference between its dimension and the positive mode count gives the nullity. Only positive frequencies enter the damped oscillatory bank.
 - **Degenerate modes.** A symmetric assembly has repeated eigenvalues, and the eigensolver's basis inside a repeated subspace is not unique. Per-mode radiation gains can rotate within that subspace; the total radiated power is the stable quantity.
-- **Truncation.** Modes above the audio band or beyond the mode cap are dropped and reported. A caller that needs the missing high-frequency energy must raise the cap rather than expect a residual correction.
-- **Silence.** An element states every mode it computed; when nothing survives the band and cap selection the assembler reports an empty bank instead of discarding the element, and the diagnostics carry the discarded count. Any solved frequency may end there — above the band, zero, or reduced away by constraints — because silence is the compiled answer, not an error. A graph nobody built fails before a bank exists.
+- **Discretization.** The assembler projects every positive mode of the supplied element bases onto the ports and radiators. Assembly truncation is zero. Element discretization can still limit the represented spectrum.
+- **Silence.** A fully constrained graph or one with only zero stiffness has an empty oscillatory bank. An ultrasonic resonance still contributes to mechanical response. Receiver bandwidth applies to the resulting pressure.
 
 ## Relationship to scene and group paths
 
