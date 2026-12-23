@@ -160,9 +160,11 @@ def _free_plate(spec):
     radius, _, thickness = spec.dims_m
     modes = free_modes(mat.poisson, spec.max_modes)
     count = len(modes)
-    mass = mat.density_kg_m3 * PI * radius ** 2 * thickness
+    nominal = mat.density_kg_m3 * PI * radius ** 2 * thickness
+    mass = spec.modal_mass_kg or nominal
     masses = np.full(count, mass)
     factor = _plate_scale(mat, thickness) / radius ** 2
+    factor *= math.sqrt(nominal / mass)
     omega = factor * np.array([mode.k ** 2 for mode in modes])
     frequencies = omega / (2 * PI)
     rows = [((), hz, mass) for hz in frequencies]

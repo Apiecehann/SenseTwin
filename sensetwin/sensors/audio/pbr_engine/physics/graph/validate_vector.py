@@ -52,8 +52,9 @@ def _disk(element):
     _require(second == radius and thickness == element.thickness_m,
              element, "disk needs equal radii and matching thickness")
     _disk_boundary(element)
-    overrides = (element.profile, element.modal_mass_kg,
-                 element.rigid_mass_kg)
+    overrides = (element.profile, element.rigid_mass_kg)
+    if element.boundary != "free":
+        overrides += (element.modal_mass_kg,)
     _require(all(item is None for item in overrides), element,
              "disk inertia requires homogeneous material and dimensions")
     _disk_frame(element)

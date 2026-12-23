@@ -144,3 +144,16 @@ def test_junction_retains_tilt_and_reciprocal_pickup():
 def test_unsupported_disks_fail_closed(changes):
     with pytest.raises(AssemblySpecError):
         AssemblySpec((_disk(**changes),), ())
+
+
+def test_free_disk_mass_sets_rigid_and_elastic_inertia():
+    base = _disk(boundary="free", max_modes=4)
+    initial = build_plate(base)
+    mass = 4 * initial.total_mass_kg
+    heavier = build_plate(replace(base, modal_mass_kg=mass))
+    assert heavier.total_mass_kg == mass
+    np.testing.assert_allclose(heavier.K, .25 * initial.K)
+    np.testing.assert_allclose(_matrix(heavier, "x"),
+                               .5 * _matrix(initial, "x"))
+    with pytest.raises(AssemblySpecError):
+        AssemblySpec((_disk(modal_mass_kg=mass),), ())
