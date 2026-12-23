@@ -772,3 +772,66 @@ With fixed modal displacement the history update uses constant space and work in
 All 34,592 ordered memories and event flags matched the original with 2,676 current retries and zero historical retries. Maximum force and work differences were $1.735\times10^{-18}$ N and $1.735\times10^{-18}$ J. Peak absolute panel residual remained 0.556 nJ. On trial 13's (4, 0.05) path, 128 updates took 4.255 ms versus 96.21 s for trial 14. Stresses at 128 sites agreed within $1.43\times10^{-14}$ Pa after 8, 32 and 128 steps.
 
 At 1,024 coordinates sampled uniformly in chart coordinates with NumPy seed 2814, all eight panels matched pointwise replay exactly. Moving along the first axis through offsets 0, 0.85, 0.88, 0.91, 0.94, 0.97, 0.99 and 1.02 in trial 6's units grew the saturated set from 21 sites after the first move to all 1,024. Maximum stress error was $9.10\times10^{-13}$ Pa. Reversing from 0.91 to 0.85 triggered rejection. A general reversal still needs additional state.
+
+#### 18. Accounting for swept energy at a moving screen
+
+**Core Idea.** Track reflected wavefronts between two screens and integrate the energy swept by the moving screen on each side separately.
+
+Use 25 independent one-dimensional columns with the recorded disc gauge areas held fixed (total 0.00152053084433746 m²). Point $x$ downwards from a stationary screen at $z=5$ mm. Place the moving screen at $g=0.005-z_{\rm disc}$ in metres. This inverted synthetic geometry isolates boundary motion. It represents neither the physical A04 air film nor a three-dimensional moving BEM. Difference the 100 poses at 96 kHz to give 99 constant speeds $u$ per column. Gaps ranged from 55.915 to 135.639 µm and peak speed was 1.910 mm/s.
+
+Start at rest with outgoing waves outside. For slip impedance $8\rho c$, reflect each front with factor $R=0.8$ and launch a leftward change $-R\Delta u$ at each speed change. Advance at $\pm c$ to each intersection with $0$ or $g+ut$. Reject closed gaps and sonic or faster motion. Integrate between arrivals. For pressure $p$ and air speed $v$, use energy density $e=(p^2/(\rho c^2)+\rho v^2)/2$. Charge the work balance $+ue$ outside and $-ue$ inside per unit area and time, counting outward flux relative to each screen.
+
+| Work (pJ) | Slip (pJ) | Swept outside (pJ) | Swept inside (pJ) | Export (pJ) | Final cavity energy (pJ) |
+|---:|---:|---:|---:|---:|---:|
+| 1691.374655636 | 1539.744588303 | 0.000163786 | −0.006647253 | 150.687539967 | 0.949010832 |
+
+The unrounded imbalance was below $10^{-12}$ pJ. Freezing the gap while retaining the drive reduced final storage by 0.687%. For a separate 100 µm initial gap and constant Mach number $M=\pm0.01$, compare 37 equal steps through $37.2g_0/c$ with a geometric reflection series. Returns to the moving screen occur at $t_k=g_0[((1+M)/(1-M))^k-1]/(Mc)$. Relative errors in integrated pressure jump, storage and export were below $7\times10^{-16}$. Net swept energy was −1.587% of work during expansion and +1.610% during compression.
+
+Reuse a front slot only when its remaining speed change is at most $10^{-28}$ m/s. Four slots per column failed this check. Increasing from 12 to 18 changed each energy by less than $3\times10^{-14}$ pJ. With 12 slots, nine consecutive blocks of forward speeds followed by negated speeds in reverse order took 2.523–2.676 ms per step. State arrays occupied 5,500 bytes and resident memory was 35,344,384 bytes at every block end. Wider gaps or weaker attenuation can exhaust the same budget.
+
+#### 19. Retaining slip boundaries through reversals
+
+**Core Idea.** Group points by friction limit. A reversal can leave a different last slip position in each interval of limits. Store those intervals and find the applicable one by binary search.
+
+Hold trial 17's normal pressure, chart and modal displacement fixed. Let $x$ be the negative first-axis offset in units of 1.734295729 mm. Divide shear stress $\tau$ and friction limit $p$ by 4045.198958 Pa. The chart bounds give $p\in[a,b]=[0.844287486,1.001477113]$. For $r=\tau-x$, clip both initially linear bounds $-p,+p$ to $[-p-x,p-x]$ at each move. Clip preload between the resulting envelopes and add $x$ to recover stress. At trial 17's 1,024 sites, offsets 0.85, 0.88, 0.91 and 0.85 gave 21, 203, 424 and 0 strict slides. All flags matched pointwise replay and peak stress error was $3.202\times10^{-10}$ Pa.
+
+For a nested path saturate at $x=-1.1$, leaving one curve $r=-p-x$. Add $2(-1)^{i-1}[b-(b-a)i/(N+1)]$ for $i=1,\ldots,N$. Independent updates $\tau\gets\operatorname{clip}(\tau+\Delta x,-p,p)$ at the quarter and three-quarter points of each equal strip confirmed alternating slopes of exactly $\pm1$. Each reversal adds a genuine piece. Alternating $x=-0.91,+0.91$ instead retained three pieces across both envelopes through 4,096 moves.
+
+Compare a growing list for the single saturated curve with two preallocated envelopes of $B=N+1$ pieces each. The latter store an endpoint, slope and anchor per piece in $48B$ array bytes overall. Binary search finds the suffix replaced by clipping. Prepare both edits before committing either. Update and single-point query each cost $O(\log B)$ even when resetting to $x=-2$. Times below are medians of 11 runs, averaging the last 64 updates and 4,096 uniform limit queries (NumPy seed 2814).
+
+| $N$ | Distinct pieces | Growing list (bytes) | List reset (µs) | Preallocated update / query / reset (µs) |
+|---:|---:|---:|---:|---:|
+| 64 | 65 | 7,004 | 23.3 | 3.184 / 0.940 / 7.7 |
+| 256 | 257 | 25,348 | 77.4 | 4.686 / 1.062 / 13.0 |
+| 1,024 | 1,025 | 100,548 | 293.8 | 6.019 / 1.187 / 15.5 |
+| 4,096 | 4,097 | 394,308 | 1,165.5 | 7.092 / 1.289 / 16.9 |
+
+At 16,384 points sampled uniformly by disc area (seed 2814), $B=64$ matched direct clipping exactly for the short reversal, 1,024 cyclic moves and 1,024 alternating moves starting negative with uniform magnitudes in [0.844, 1.01] (seed 43). Peak combined counts were 2, 3 and 24. For $N=1024$, budgets 64 and 512 rejected panels 65 and 513 counting initial saturation. Pose and queries remained unchanged. Budget 1,025 completed with 2,049 entries across both envelopes. No fixed piece count covers arbitrary nested reversals.
+
+Extending the cyclic and random paths to 131,072 panels each with $B=64$ gave peak counts of 3 and 30. Arrays remained at 3,072 bytes. At every 16,384-panel checkpoint, queries at 128 sites matched direct incremental clipping exactly.
+
+As a bounded approximation, sample both envelopes on 512 equal intervals and interpolate linearly. Compare with direct clipping in the 16,384-site runs, averaging elastic work by endpoint stresses and charging slip at the limit. The exact envelopes reproduced stress, work and heat with peak balance residual below $1.1\times10^{-10}$ nJ. Interpolation gave the following errors.
+
+| Path | Peak stress error (Pa) | Strict slide mismatches | Total work / heat error (nJ) | Peak balance residual (nJ) |
+|---|---:|---:|---:|---:|
+| Cyclic | 0.0942 | 17,885 | −35.092 / 17.548 | 0.0343 |
+| Random | 0.6206 | 10 | −138.614 / 0.438 | 0.3857 |
+| Nested | 0.6194 | 1,025 | −140.881 / 6.132 | 0.3153 |
+
+Every cyclic mismatch had at least one trial stress within $10^{-12}$ normalized units of the limit. Both stresses exceeded that distance for every random and nested mismatch. The diagnostic distance did not change the slide test.
+
+#### 20. Refining the source beyond the disc
+
+**Core Idea.** Vary the outer source mesh independently of the rim. Pressure contributions from the facing screens largely cancel, so a small change in work can accompany a large change at the probes.
+
+Use trial 16's nine rings, 1.2% offset, level 1 elsewhere and $p=6$. Place $m+1$ equally spaced source rings from 38 to 102.5 mm with $6(m+i)$ points on ring $i=0,\ldots,m$. Compare the first 100 steps at 96 kHz against the finer mesh in each pair. Times for the finer mesh separate three-worker setup, marching and probe evaluation. Meshing is excluded.
+
+| $m$ | Finer unknowns | Face / gauge / pressure change | RMS pressure difference (mPa) | Setup / march / probes (s) |
+|---|---:|---:|---:|---:|
+| 3 to 5 | 831 | 0.691% / 1.836% / 5.355% | 0.15933 | 26.663 / 2.123 / 0.092 |
+| 5 to 7 | 1,041 | 0.216% / 0.538% / 2.200% | 0.06547 | 39.263 / 3.224 / 0.114 |
+| 7 to 9 | 1,323 | 0.103% / 0.222% / 1.278% | 0.03803 | 58.575 / 4.714 / 0.133 |
+
+Work changed by less than 0.00164% in each pair. Reference pressure was about 2.976 mPa RMS. The first two probes accounted for 72.68%, 81.98% and 86.16% of squared pressure differences. At $m=3$, the pressure norms from the disc and source nodes within 23 mm of the projected disc centre were 0.38165 and 0.30048 Pa separately, 0.09034 Pa together and 0.08930 Pa including all other nodes. Recombining the contributions reproduced the full pressure within $6\times10^{-17}$ Pa.
+
+At $m=5$, raising $p$ to 8 changed face impulse, gauge impulse and pressure by 0.00507%, 0.00970% and 0.05440%. Adding two equally spaced 54-point projected rings between the offset ring and 38 mm at $p=6$ changed pressure by 4.453%. At $m=3$, raising the other screens to level 2 changed pressure by 0.213%. Increasing the rim count from 9 to 10 to 11 rings with offsets of 1.2%, 1.0% and 0.8% changed pressure by 0.453% then 0.320%. Trial 16's isolated added mass check at 11 and 13 rings underestimated the exact value by 1.074% and 0.792%. These separate checks leave global pressure convergence unresolved.
