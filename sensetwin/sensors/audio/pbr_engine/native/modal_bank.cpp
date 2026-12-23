@@ -149,7 +149,8 @@ void run_poles(const ModeRow &mode, int mode_index,
     const double ratio = gamma / (2.0 * pi * mode.hz);
     const std::complex<double> velocity(1.0, ratio);
     const auto accel = velocity * std::complex<double>(-ratio, 1.0);
-    ModalReceiver receiver({-gamma / bank.sample_rate, angle});
+    ModalReceiver receiver(
+        std::complex<double>{-gamma / bank.sample_rate, angle});
     std::complex<double> state{0.0, 0.0};
     for (int i = 0; i < bank.n_samples; ++i) {
         const double decay = seating_at(bank.seating, i);
