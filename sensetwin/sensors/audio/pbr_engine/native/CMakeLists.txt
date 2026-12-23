@@ -17,6 +17,7 @@ endif()
 include(dependencies.cmake)
 
 set(numeric_sources
+  ../physics/linear_response.cpp
   compiled_calibration.cpp
   compiled_model.cpp
   numeric_calibration.cpp

@@ -51,6 +51,8 @@ f^\mathsf T W Rv=(Bf)^\mathsf T W_a v.
 
 The identity follows by cancellation of \(W W^{-1}\). It checks discrete exchange work (J). Independently refine the nodes and compare trajectories and work with a converged coupled reference. If strong feedback fails to converge, subdivide or use a joint implicit solve. At the refinement limit report the unresolved interval and leave it uncommitted.
 
+The standalone native modal response implements free propagation and the exact affine update for each known constant force segment. A trial reads a fixed bank, a fixed port map and a timed modal checkpoint. It returns a new checkpoint, port motion, stored energy and reference pressure. The original checkpoint remains available for retries. At a force discontinuity, evaluate the same checkpoint with the desired one-sided force for acceleration and pressure. The weighted return above is available separately for coupling across clocks. The caller owns the force history and any feedback solve.
+
 Use physical timestamps independently of audio samples and observation windows. To skip ahead, compose forced segments in order and restore and solve through nonlinear events. Pure free propagation requires zero input. Preserve modal and filter state, waves in flight, texture history and Mel windows. A fixed tail cutoff can discard audible pressure even in a linear model. In an A04 stress test with all modal decay times multiplied by 1000, the tail after 500 ms had 49.2% of the five-second modal pressure \(L^2\) norm. This statistic measures pressure error only.
 
 ## Unilateral events
