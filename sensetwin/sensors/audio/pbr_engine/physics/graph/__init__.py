@@ -1,8 +1,10 @@
-"""Constrained node-graph acoustic assemblies: elements, junctions, compiler."""
+"""Elements, junctions and compilers for acoustic assemblies."""
 from __future__ import annotations
 
 from .assemble import AssemblyDiagnostics, CompiledAssembly
 from .cache import clear_cache, compile_assembly
+from .compiler import CompiledPhysical, compile_physical
+from .physical import PhysicalGraph
 from .contact_profile import ContactProfile
 from .inertia import ModalInertia, mass_inertia, volume_inertia
 from .layer_profile import LayerProfile
@@ -35,6 +37,7 @@ __all__ = [
     "AssemblySpec",
     "AssemblySpecError",
     "CompiledAssembly",
+    "CompiledPhysical",
     "ComponentModel",
     "ContactProfile",
     "ElementSpec",
@@ -42,6 +45,7 @@ __all__ = [
     "LayerProfile",
     "ModalInertia",
     "PlateProfile",
+    "PhysicalGraph",
     "PortSpec",
     "backed_rubber_scene",
     "baseplate_scene",
@@ -49,6 +53,7 @@ __all__ = [
     "box_scene",
     "clear_cache",
     "compile_assembly",
+    "compile_physical",
     "double_panel",
     "frame3d_element",
     "frame_element",

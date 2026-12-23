@@ -109,9 +109,14 @@ def _maps(component: ComponentModel, spec: ElementSpec, geom,
 
 def _extended_vector_maps(component: ComponentModel, count: int) -> dict:
     """Keep physical vector channels aligned with appended boundary DOFs."""
+    def extend(columns):
+        if columns is None:
+            return None
+        return np.vstack((columns, np.zeros((count, 3))))
+
     return {
         port_id: VectorPortMap(
-            np.vstack((mapping.columns, np.zeros((count, 3)))), mapping.frame)
+            extend(mapping.columns), mapping.frame, extend(mapping.angular))
         for port_id, mapping in component.vector_port_maps.items()
     }
 

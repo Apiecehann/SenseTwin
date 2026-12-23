@@ -7,6 +7,7 @@ from functools import lru_cache
 import numpy as np
 
 from .assemble import CompiledAssembly, _compile
+from .physical import PhysicalGraph
 from .spec import AssemblySpec
 
 
@@ -19,12 +20,12 @@ def _freeze_arrays(owner) -> None:
 
 
 @lru_cache(maxsize=64)
-def compile_assembly(spec: AssemblySpec) -> CompiledAssembly:
+def compile_assembly(spec: AssemblySpec | PhysicalGraph) -> CompiledAssembly:
     """Compile one shared assembly and protect its cached numeric state."""
     return _frozen_compile(_compile(spec))
 
 
-def compile_assembly_with_components(spec: AssemblySpec,
+def compile_assembly_with_components(spec: AssemblySpec | PhysicalGraph,
                                       component_cache) -> CompiledAssembly:
     """Compile once per exact spec when the component scope opts in."""
     cached = component_cache.assembly(spec)

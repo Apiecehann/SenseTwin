@@ -13,13 +13,16 @@ from ..faces import Face
 from ..listener import RadiationSource
 from .assembly_radiation import radiation_metrics
 from .component_cache import build_components
+from .equilibrium import (
+    StructuralReference, freeze_reference, reduce_structure,
+)
 from .inertia import ModalInertia, mass_inertia
 from .junctions import build_junctions
 from .contact_patch import boundary_names
 from .model import ComponentModel
 from .numeric import assembled, modal_outputs, project, run
 from .radiation_model import assembly_radiation_source
-from .reduce import keep_in_band, nullspace, solve_modes
+from .reduce import keep_in_band, solve_modes
 from .spec import AssemblySpec, split_port_ref
 from .traction import assembled_vector_pickups, freeze_traction_arrays
 
@@ -55,6 +58,8 @@ class CompiledAssembly:
     # Full port references to assembled modes-by-3 matrices and their frames.
     port_vectors: Mapping[str, np.ndarray] = field(default_factory=dict)
     port_vector_frames: Mapping[str, np.ndarray] = field(default_factory=dict)
+    reference: StructuralReference | None = field(
+        default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -161,12 +166,11 @@ def _frequency_bounds(frequencies: np.ndarray, kept: int) -> tuple:
     return float(frequencies[0]), float(frequencies[-1])
 
 
-def _diagnostics(spec: AssemblySpec, reduction, modes, kept: int,
+def _diagnostics(grounded, reduction, modes, kept: int,
                  frequencies: np.ndarray) -> AssemblyDiagnostics:
     total = int(modes.frequency_hz.size)
     minimum, maximum = _frequency_bounds(frequencies, kept)
     count, fraction, condition = _summary(reduction, total, kept)
-    grounded = any(j.kind == "ground" for j in spec.junctions)
     return AssemblyDiagnostics(
         reduction.rank, condition, int(reduction.N.shape[0]), kept,
         int(count), float(fraction), grounded, minimum, maximum)
@@ -179,27 +183,23 @@ def _summary(reduction, total, kept):
     return count, fraction, float(condition) if rank else float("inf")
 
 
-def _named_ports(spec: AssemblySpec) -> dict[str, frozenset[str]]:
-    """Boundary-capable ports active before a component is built.
+def _named_ports(spec, mounts=()) -> dict[str, frozenset[str]]:
+    """Activate authored mount points before building the component."""
+    named = boundary_names(spec)
+    for mount in mounts:
+        owner, port = split_port_ref(mount.edge.ports[0])
+        named[owner] = named.get(owner, frozenset()).union((port,))
+    return named
 
-    Line ports keep their junction-driven activation. Point ports activate
-    through binding junctions or the contact set; support-only foundation
-    points remain legacy nodes. The immutable spec is the cache key.
-    """
-    return boundary_names(spec)
 
-
-def _compile(spec: AssemblySpec,
-             component_cache=None) -> CompiledAssembly:
-    named = _named_ports(spec)
+def _compile(key, component_cache=None) -> CompiledAssembly:
+    spec = getattr(key, "structure", key)
+    named = _named_ports(spec, getattr(key, "restraints", ()))
     components = build_components(spec.elements, named, component_cache)
     offsets = _offsets(components)
-    total = sum(component.M.shape[0] for component in components)
-    junction = build_junctions(spec, components, offsets)
+    junction = build_junctions(key, components, offsets)
     M, K, damping = assembled(components, junction)
-    rows = junction.rows
-    constraints = np.vstack(rows) if rows else np.zeros((0, total))
-    reduction = nullspace(constraints)
+    reduction, reference = reduce_structure(junction, K)
     modes = solve_modes(M, K, reduction.N)
     keep = keep_in_band(modes.frequency_hz)
     # Nothing kept is an answer: the body's modes are all outside the band,
@@ -228,9 +228,12 @@ def _compile(spec: AssemblySpec,
     port_rows = {ref: index for index, ref in enumerate(spec.contact_ports)}
     materials = (c.material for c in components if c.material is not None)
     material = next(materials, None)
-    diagnostics = _diagnostics(spec, reduction, modes, len(frequencies),
+    grounded = any(trace.fixed for trace in junction.supports)
+    diagnostics = _diagnostics(grounded, reduction, modes, len(frequencies),
                                frequencies)
+    state = freeze_reference(components, reference, vectors)
     return CompiledAssembly(bank, port_rows, diagnostics, spec, material,
                             faces, inertia, radiation_source=source,
+                            reference=state,
                             port_vectors=port_vectors,
                             port_vector_frames=port_vector_frames)

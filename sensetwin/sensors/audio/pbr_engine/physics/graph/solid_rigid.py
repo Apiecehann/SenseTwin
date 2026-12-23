@@ -20,9 +20,9 @@ from ..faces import (
     torsion,
 )
 from .inertia import mass_inertia
-from .model import ComponentModel, VectorPortMap
+from .model import ComponentModel
 from .traction import (
-    channel_frame,
+    rigid_vector_map,
     oriented_normal_column,
     rigid_traction_columns,
 )
@@ -98,8 +98,8 @@ def _vector_maps(spec, maps, base, dims, mass):
             port, dims, mass, inertias, twist)
         columns[6:, 0] = oriented_normal_column(
             port, base.port_maps[port.id][:, 0], include_bulk=not port.footing)
-        out[port.id] = VectorPortMap(
-            columns, channel_frame(port.normal, port.direction))
+        out[port.id] = rigid_vector_map(
+            port, columns, dims, inertias, twist)
         normal = maps[port.id].copy()
         normal[:, 0] = columns[:, 0]
         normals[port.id] = normal

@@ -137,13 +137,26 @@ def rigid_traction_columns(port: PortSpec, dims, mass: float,
     _rigid_mass(mass, twist_inertia)
     moments = np.column_stack([np.cross(position, axis)
                                for axis in np.eye(3)])
-    columns = np.zeros((6, 3))
+    angular = _angular_columns(6, dimensions, inertias, twist_inertia)
+    columns = angular @ moments
     inverse_mass = 1.0 / math.sqrt(mass)
     columns[0, 2] = columns[3, 0] = columns[4, 1] = inverse_mass
-    columns[1] = 2.0 * moments[1] / (dimensions[0] * math.sqrt(inertias[0]))
-    columns[2] = -2.0 * moments[0] / (dimensions[1] * math.sqrt(inertias[1]))
-    columns[5] = moments[2] / math.sqrt(twist_inertia)
     return columns @ frame
+
+
+def _angular_columns(size, dims, tilts, twist):
+    angular = np.zeros((size, 3))
+    angular[1, 1] = 2 / (dims[0] * math.sqrt(tilts[0]))
+    angular[2, 0] = -2 / (dims[1] * math.sqrt(tilts[1]))
+    angular[5, 2] = 1 / math.sqrt(twist)
+    return angular
+
+
+def rigid_vector_map(port, columns, dims, tilts, twist):
+    """Pair the force map with unit couples in the same port axes."""
+    frame = channel_frame(port.normal, port.direction)
+    angular = _angular_columns(len(columns), dims, tilts, twist)
+    return VectorPortMap(columns, frame, angular @ frame)
 
 
 def rigid_tangent_columns(port: PortSpec, dims, tilt_inertias,

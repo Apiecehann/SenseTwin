@@ -135,10 +135,15 @@ class VectorPortMap:
 
     columns: np.ndarray
     frame: np.ndarray
+    angular: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "columns", _vector_columns(self.columns))
         object.__setattr__(self, "frame", _channel_frame(self.frame))
+        if self.angular is not None:
+            shape = self.columns.shape
+            angular = _readonly(self.angular, shape, "angular trace")
+            object.__setattr__(self, "angular", angular)
 
 
 def _scalar_normal(owner, port_id):

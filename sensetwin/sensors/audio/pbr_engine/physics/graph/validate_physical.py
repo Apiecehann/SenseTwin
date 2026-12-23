@@ -145,16 +145,35 @@ def _validate_contacts(graph):
         _contact(ports, pair)
 
 
+def _free_rim(edge, ports):
+    """Legacy self-glue activates a free edge with zero constraint."""
+    a, *others = edge.ports
+    return (edge.kind == "glue" and others == [a]
+            and ports[a].kind == "line")
+
+
 def _junctions(graph):
     ports = graph.ports
     for edge in graph.junctions:
-        _unique(edge.ports, "junction endpoint")
+        _endpoints(edge, ports)
         if edge.kind in {"spring", "glue", "line_contact"}:
             _mechanical(edge, ports)
 
 
+def _endpoints(edge, ports):
+    if not _free_rim(edge, ports):
+        _unique(edge.ports, "junction endpoint")
+
+
+def _pressure_interface(edge, kinds):
+    """Open-pipe volume motion follows the adjacent area mean."""
+    return edge.kind == "glue" and kinds == {"area", "volume"}
+
+
 def _mechanical(edge, ports):
     kinds = {ports[p].kind for p in edge.ports}
+    if _pressure_interface(edge, kinds):
+        return
     require("volume" not in kinds, "expected mechanical port")
     sampled = kinds.intersection({"line", "ring"})
     if sampled:

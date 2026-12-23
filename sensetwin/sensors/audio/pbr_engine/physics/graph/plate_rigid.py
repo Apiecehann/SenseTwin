@@ -26,9 +26,9 @@ from ..faces import ON_AXIS, Face, aperture as face_aperture, piston, tilt
 from .assembly_radiation import _redirect
 from .element_plate import _line_points, _ring_points
 from .inertia import mass_inertia
-from .model import ComponentModel, VectorPortMap
+from .model import ComponentModel
 from .traction import (
-    channel_frame,
+    rigid_vector_map,
     oriented_normal_column,
     rigid_traction_columns,
 )
@@ -105,8 +105,8 @@ def _vector_maps(spec, base, dims, mass, masses):
             port, dims, mass, (tilt_mass, tilt_mass), twist_mass)
         columns[6:, 0] = oriented_normal_column(
             port, base.port_maps[port.id][:, 0])
-        out[port.id] = VectorPortMap(
-            columns, channel_frame(port.normal, port.direction))
+        out[port.id] = rigid_vector_map(
+            port, columns, dims, (tilt_mass, tilt_mass), twist_mass)
         normals[port.id] = columns[:, :1].copy()
     return normals, out
 

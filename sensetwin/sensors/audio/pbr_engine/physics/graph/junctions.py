@@ -9,6 +9,7 @@ from .contact_linear import contact_values, support_values
 from .fluid import fluid_blocks, port_weight
 from .numeric import accumulate, combine, energy
 from .model import ComponentModel
+from .mount_rows import SupportTrace, add_mounts
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, split_port_ref
 from .tangential_contact import add_tangential_contact
 
@@ -21,6 +22,7 @@ class JunctionMatrices:
     K: np.ndarray
     D: np.ndarray
     rows: list[np.ndarray] = field(default_factory=list)
+    supports: list[SupportTrace] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -79,13 +81,6 @@ def _glue(junction: JunctionSpec,
     normalize = _frame_line_glue(junction, context)
     out.rows = [combine(maps[0], other, normalize=normalize).T
                 for other in maps[1:]]
-    return out
-
-
-def _ground(junction: JunctionSpec,
-            context: JunctionContext) -> JunctionMatrices:
-    out = _empty(context.size)
-    out.rows = [_global_map(junction.ports[0], context).T]
     return out
 
 
@@ -203,7 +198,6 @@ def _ring_contact(junction: JunctionSpec,
 
 _HANDLERS = {
     "glue": _glue,
-    "ground": _ground,
     "spring": _spring,
     "fluid": _fluid,
     "support": _support,
@@ -214,7 +208,15 @@ _HANDLERS = {
 }
 
 
-def build_junctions(spec: AssemblySpec, components: list[ComponentModel],
+def _normalized(spec):
+    if isinstance(spec, AssemblySpec):
+        from .physical import PhysicalGraph
+
+        return PhysicalGraph(spec)
+    return spec
+
+
+def build_junctions(spec, components: list[ComponentModel],
                     offsets: dict[str, int]) -> JunctionMatrices:
     """Accumulate every junction's matrices and constraint rows."""
     elements = {element.id: element for element in spec.elements}
@@ -224,8 +226,10 @@ def build_junctions(spec: AssemblySpec, components: list[ComponentModel],
         elements, offsets, total,
     )
     result = _empty(total)
-    for junction in spec.junctions:
+    graph = _normalized(spec)
+    for junction in graph.junctions:
         block = _HANDLERS[junction.kind](junction, context)
         accumulate(result, (block.M, block.K, block.D))
         result.rows.extend(block.rows)
+    add_mounts(graph, context, result)
     return result
