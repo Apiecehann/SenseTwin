@@ -2,6 +2,8 @@
 
 ## Continuous instrument
 
+Bind the [continuous soundbox](../../sensors/audio/pbr_engine/physics/soundbox.md) to the installed half-turn and translate from the instrument origin into world metres. The strings share the speaking segment's saddle point. Sum their incremental world forces there and return one world velocity to both. Use the asset outline, opening, panels and bridge dimensions. The saddle replaces the intersecting bridge material. The mounting stiffness, solid properties and damping remain unmeasured estimates. The empirical preview below is a separate reference.
+
 The approved replacement uses a continuous dispersive string with distributed geometric nonlinearity and a moving blade footprint in material coordinates. The existing thirteen segments and 1.8 kHz body limit remain historical comparisons. Track local strain after release. Record the opening preload, equilibrium, mounting and surface estimates, physical pick footprint and timed shaft and blade motion with the [accepted trajectory](README.md#interval-ownership).
 
 ```mermaid

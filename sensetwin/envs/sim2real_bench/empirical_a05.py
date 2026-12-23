@@ -18,7 +18,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph.soundbox import (
     equilibrium,
 )
 
-from .aud05_graph import radiator, soundbox
+from .aud05_graph import radiator, reference_soundbox as soundbox
 from .aud05_law import RADIUS, TENSION_PER_RAD, active, opening
 from .aud05_sensing import node_frame
 from .aud05_strings import Instrument, LossSource

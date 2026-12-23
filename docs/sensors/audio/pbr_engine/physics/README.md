@@ -563,6 +563,7 @@ Incoming: render compiles plans from an observation, including measured preload 
 - [Complex radiation](radiation.md) and [coupled exterior load](radiation.md#coupled-exterior-load)
 - [One acoustic assumption](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)
+- [Continuous soundbox and shared air](soundbox.md)
 - [Contact groups](contact_groups.md)
 - [Scene definitions](scene_definitions.md)
 - [Render](../render/README.md)

@@ -9,7 +9,9 @@ import numpy as np
 import pytest
 
 from sensetwin.envs.sim2real_bench import empirical_a05 as empirical
-from sensetwin.envs.sim2real_bench.aud05_graph import geometry, soundbox
+from sensetwin.envs.sim2real_bench.aud05_graph import (
+    geometry, reference_soundbox as soundbox,
+)
 from sensetwin.envs.sim2real_bench.aud05_sensing import node_frame
 from sensetwin.envs.sim2real_bench.empirical_a05 import (
     instrument, shared_bridge,

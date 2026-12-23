@@ -10,7 +10,9 @@ import numpy as np
 from scipy.sparse.linalg import eigsh
 
 from sensetwin.envs.sim2real_bench import empirical_a05
-from sensetwin.envs.sim2real_bench.aud05_graph import geometry, soundbox
+from sensetwin.envs.sim2real_bench.aud05_graph import (
+    geometry, reference_soundbox as soundbox,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     soundbox as reduction,
 )
