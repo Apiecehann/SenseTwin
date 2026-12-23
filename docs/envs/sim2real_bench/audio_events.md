@@ -308,4 +308,21 @@ At the settled origin each pair's measured mean force and world moment constrain
 
 The offline solver compares independent time and space refinements before exposing pressure. Each physical partition retains its own impulse target, including when the acoustic time grid subdivides it. Receiver timing is relative to the first accepted opening. A failed physics trial cannot advance the stored continuation.
 
+For each refinement direction, retain separate peak normalized differences for structural displacement, structural velocity, cumulative work and the shared air field. The largest of these determines convergence. The spatial comparison samples both solutions at the same interior quadrature points of the finer cells, including all three velocity components scaled by air impedance. This tests the whole field independently of microphone placement.
+
 In a seed 42 capture, the three level-zero trials completed the first 1/960 s. Maximum linear and angular impulse residuals were about 6.92 × 10⁻⁸ N s and 3.49 × 10⁻⁸ N m s on the disc and 3.60 × 10⁻¹² N s and 1.73 × 10⁻¹² N m s on the front cradle. The normalized time error was 0.49 and the spatial error was about 1,101 against a limit of one. The finer trial reported 1.73 × 10⁻¹⁰ J of interface slip and a signed balance residual of 5.03 × 10⁻¹⁸ J. Spatial convergence and a compatible full episode remain unverified. This comparison alone cannot authorize microphone publication.
+
+### Spatial diagnostic
+
+A second seed 42 capture used the same settled drive and 129 gauges for five trials over the first 1/960 s. Each trial took 100 equal steps and comparisons used all 50 acoustic ticks. Holding the step fixed isolates spatial differences from the production retry's additional time refinement. The [immersed sheet model](../../sensors/audio/pbr_engine/physics/radiation.md#immersed-structural-sheets) increases its slip penalty with refinement. The controls held it at twice the characteristic air impedance Z. All entries after the penalty are peak error ratios with a limit of one.
+
+| Cell widths (mm) | Penalty | Displacement | Structural velocity | Work | Pressure | Vertical air velocity |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 100 to 50 | 2Z to 4Z | 2.44 | 0.625 | 0.050 | 526 | 1085 |
+| 50 to 25 | 4Z to 8Z | 3.10 | 1.163 | 0.103 | 788 | 1343 |
+| 100 to 50 | 2Z | 0.86 | 0.261 | 0.018 | 419 | 1115 |
+| 50 to 25 | 2Z | 1.58 | 0.648 | 0.053 | 656 | 1233 |
+
+Vertical air velocity dominated every comparison. At 0.25 ms the 50 and 25 mm grids with increasing penalty predicted opposite signs at the same point near the disc. Impedance-scaled velocities were −0.0208 and +0.0206 Pa. Across all five trials the maximum linear and angular impulse residuals were below 6.26 × 10⁻⁸ N s and 3.16 × 10⁻⁸ N m s. Interface slip stayed below 1.28 × 10⁻¹⁰ J and the magnitude of each signed interval balance residual stayed below 1.32 × 10⁻¹⁶ J. These balances coexist with a spatially unresolved field.
+
+In a repeat opening, all grids had identical structural displacement, gauge positions, areas, normals, traces and imposed speeds. The air mobility matrix at those gauges had numerical rank 74, 111 and 124 out of 129 as cell width halved. Each gauge deposits its impulse into the eight nodes of its containing cell. Refinement changes that physical footprint even with fixed gauge areas. The disc spans 44 mm and its closest gauges are 5.61 mm apart. The first uniform level finer than that spacing would use 3.125 mm cells and 6.25 GiB per double-precision four-component field before integration workspace. Gauge spacing alone cannot establish convergence. A surface integration that resolves the sheet footprint and its reciprocal reaction needs independent verification before publication.

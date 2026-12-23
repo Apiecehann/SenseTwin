@@ -83,6 +83,36 @@ def test_clock_across_partition_cuts():
     np.testing.assert_array_equal(actual, np.arange(rate // 30))
 
 
+def _affine_trial(level, vertical=0.):
+    from types import SimpleNamespace
+    from sensetwin.envs.sim2real_bench.aud04_continuous_step import domain
+
+    def field(x, y, z):
+        return np.stack((x-y, y, x+z, z+vertical), axis=-1)
+
+    air = domain(level).initial(field)
+    solid = SimpleNamespace(q=np.zeros(1), v=np.zeros(1), air=air)
+    state = SimpleNamespace(solid=solid)
+    return SimpleNamespace(state=state, work=np.zeros(10), verify=dict)
+
+
+def test_spatial_audit_matches_world_points_and_keeps_velocity_peak():
+    limits = solver.Limits()
+    report = solver.Evidence(0., 1., 0)
+    coarse = _affine_trial(0)
+    fine = _affine_trial(1)
+    peaks = solver._peaks(report.space_peaks, coarse, fine, limits)
+    assert max(peaks) < 1e-9
+    shifted = _affine_trial(1, .01)
+    peaks = solver._peaks(peaks, coarse, shifted, limits)
+    assert peaks.air > 1
+    fine.work[4] = .5 * limits.energy_j
+    report.space_peaks = solver._peaks(peaks, coarse, fine, limits)
+    assert 0 < report.space_peaks.work < 1
+    assert report.space_error == peaks.air
+    assert not solver._inspect((coarse, coarse, fine), [report], limits)
+
+
 def _wrench():
     from types import SimpleNamespace
     from sensetwin.envs.sim2real_bench.aud04_continuous_contact import (

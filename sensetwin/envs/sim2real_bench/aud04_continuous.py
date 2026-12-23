@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from functools import partial
 from math import floor
+from typing import NamedTuple
 
 import numpy as np
 
@@ -28,17 +29,32 @@ class Limits:
     max_level: int = 2
 
 
+class Peaks(NamedTuple):
+    position: float = 0.
+    velocity: float = 0.
+    work: float = 0.
+    air: float = 0.
+
+
 @dataclass
 class Evidence:
     start: float
     end: float
     level: int
-    time_error: float = 0.
-    space_error: float = 0.
+    time_peaks: Peaks = Peaks()
+    space_peaks: Peaks = Peaks()
     slip_j: float = 0.
     work: tuple = ()
     impulses: list = field(default_factory=list)
     failure: str = ""
+
+    @property
+    def time_error(self):
+        return max(self.time_peaks)
+
+    @property
+    def space_error(self):
+        return max(self.space_peaks)
 
 
 class Rejected(ArithmeticError):
@@ -47,14 +63,15 @@ class Rejected(ArithmeticError):
         super().__init__(f"A04 interval rejected ({cause}) {evidence}")
 
 
-def _error(a, b, limits):
+def _peaks(previous, a, b, limits):
     x, y = a.state.solid, b.state.solid
-    return max(
+    current = Peaks(
         _ratio(x.q, y.q, limits, limits.position),
         _ratio(x.v, y.v, limits, limits.velocity),
         _ratio(a.work, b.work, limits, limits.energy_j),
         _field_error(x.air, y.air, limits),
     )
+    return Peaks(*map(max, previous, current))
 
 
 def _integrate(trial, left, right, steps):
@@ -70,8 +87,8 @@ def _compare(trials, span, report, limits):
     _integrate(slow, *span, steps)
     _integrate(fast, *span, 2*steps)
     _integrate(fine, *span, 2*steps)
-    report.time_error = max(report.time_error, _error(slow, fast, limits))
-    report.space_error = max(report.space_error, _error(fast, fine, limits))
+    report.time_peaks = _peaks(report.time_peaks, slow, fast, limits)
+    report.space_peaks = _peaks(report.space_peaks, fast, fine, limits)
 
 
 def _knots(start, dt, rate):
