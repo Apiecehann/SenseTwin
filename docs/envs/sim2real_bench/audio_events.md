@@ -114,6 +114,8 @@ Audit independent couples separately if present. Check opposing slip with zero r
 
 ## A04 graph binding
 
+Use the [structural refinement check](../../sensors/audio/pbr_engine/physics/assembly_graph.md#basis-refinement) for the rectangular pieces and circular faces. The sensor sampling rate does not set the number of elastic coordinates. Hold the inferred contact extent fixed during structural refinement. Treat the surface sampling cells as estimates of the distributed loads they represent. Actual impact pressure distributions require separate contact evidence.
+
 A04 binds read-only solver samples to the [physical graph](../../sensors/audio/pbr_engine/physics/assembly_graph.md). The two sides of each point retain their local positions and orientations. A single pair latch covers the steel heel and both tines on the source plate. The disc and target have an independent latch.
 
 ```mermaid
