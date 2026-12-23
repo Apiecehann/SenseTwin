@@ -13,6 +13,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.shared_air import (
 )
 from .aud04_continuous_contact import charts, measure
 from .aud04_continuous_geometry import Motion
+from .aud04_continuous_preload import settle
 from .audio_publication import require
 
 
@@ -75,7 +76,8 @@ def _solve(mid, fields, motion, span, times):
         data = _contact(fields, motion, span, times, q, velocity*dt)
         updated, loads, impulse = data
         next_v, _ = mid.solve(impulse)
-        if np.linalg.norm(next_v - velocity) < 1e-10:
+        # Keep the projected end gap continuous for the next panel.
+        if np.linalg.norm(next_v - velocity) < 1e-13:
             return updated, loads, impulse
         velocity = next_v
     raise ArithmeticError("contact iteration did not converge")
@@ -93,8 +95,12 @@ class Trial:
     def open(self, part):
         old = self.state
         fields = charts(self.model, part, old.fields)
-        self.state = State(old.solid, fields, old.time)
         self.motion = Motion(self.model, part)
+        solid = old.solid
+        if old.time == 0 and not old.fields:
+            solid, fields = settle(self.model, solid, fields,
+                                   self.motion, part)
+        self.state = State(solid, fields, old.time)
         self.totals = {pair: np.zeros(6) for pair in fields}
         self.work = np.zeros(10)
         self.start = old.time

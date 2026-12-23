@@ -159,7 +159,7 @@ class Patch:
                     "material chart crosses dish edge")
 
 
-def _sample(patch, transforms, q, dq, u, v):
+def _sample(patch, transforms, q, dq, u, v, reference):
     loc = patch.location(u, v)
     x, y = transforms
     a, b = loc.local @ x, loc.local @ y
@@ -172,6 +172,8 @@ def _sample(patch, transforms, q, dq, u, v):
     shift = (end-start)/2
     imposed = _coeff(a - patch.top - shift @ q,
                      b - patch.top + shift @ (q+dq))
+    if reference is not None:
+        imposed[0] += reference(loc)
     return Path(_coeff(a, b), trace, np.stack((q, dq)), imposed, np.eye(3))
 
 
@@ -180,6 +182,7 @@ class Chart:
     patch: Patch
     field: ContactField
     stored: float = 0.
+    reference: object = None
 
     def step(self, motion, span, times, q, dq):
         patch = self.patch
@@ -187,13 +190,14 @@ class Chart:
         transforms = [motion.at(patch.face.body, t)[0] for t in span]
 
         def sample(u, v):
-            return _sample(patch, transforms, q, dq, u, v)
+            return _sample(patch, transforms, q, dq, u, v, self.reference)
 
         panel = Panel(*times, patch.pair, patch.bounds, sample)
         field = copy(self.field)
         trial = field.trial((panel,))
         trial.commit()
-        return Chart(patch, field, trial.result.closing_j), trial.result
+        updated = Chart(patch, field, trial.result.closing_j, self.reference)
+        return updated, trial.result
 
 
 def _loaded(part):

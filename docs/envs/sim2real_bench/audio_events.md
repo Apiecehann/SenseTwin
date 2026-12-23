@@ -285,6 +285,9 @@ Use `sensetwin.envs.sim2real_bench.aud04_continuous:build` with the offline data
 ```mermaid
 flowchart LR
     N[Accepted Newton partition] -->|Poses and twists| B[Body and collider frames]
+    N -->|First settled pair wrenches| P[Static preload reconstruction]
+    P -->|Initial stress and storage| C
+    P -->|Balanced elastic displacement| G
     B -->|Relative material paths| C[Distributed contact]
     B -->|Moving apertures| A[Shared air]
     C <-->|Impulse and displacement| G[Full structural graph]
@@ -297,10 +300,12 @@ flowchart LR
     T -->|Rejected| R[Discard private continuation]
 ```
 
-The Newton poses prescribe the six rigid coordinates of the disc and the handle. The other tool pieces follow this reference plus their structural motion. The dish supports act in the stationary bench frame. Each plate is a thin immersed sheet with distributed gauges. The bent neck uses its developed length. The reduction omits sidewall scattering and airflow through the plate thickness.
+The Newton poses prescribe the six rigid coordinates of the disc and the handle. The other tool pieces follow this reference plus their structural motion. The stationary bench fixes each dish's horizontal translation and yaw. The normal pad springs allow heave and tilt. Each plate is a thin immersed sheet with distributed gauges. The bent neck uses its developed length. The reduction omits sidewall scattering and airflow through the plate thickness.
 
-Supported contacts are flat lower faces on dish floors and the handle on rack cradles. The foot chart uses its collision radius. Box footprints use the initial overlap in material coordinates. Contact stiffness is estimated from the series combination of the two solver stiffnesses per footprint, shear stiffness from an isotropic elastic estimate and friction from the two surface coefficients. These are estimates independent of the measured impulses. Initial normal storage follows geometric overlap with zero prior shear. A loaded unsupported face, independent couple, missing chart continuation or incompatible impulse requires new evidence or a revised model. Keep the drive for diagnosis.
+Supported contacts are flat lower faces on dish floors and the handle on rack cradles. The foot chart uses its collision radius. Box footprints use the initial overlap in material coordinates. Contact stiffness is estimated from the series combination of the two solver stiffnesses per footprint, shear stiffness from an isotropic elastic estimate and friction from the two surface coefficients. These are estimates independent of the measured impulses.
+
+At the settled origin each pair's measured mean force and world moment constrain a minimum elastic energy traction field over its footprint. Reject the initial estimate if tension or excess shear is required anywhere. A quasistatic loading path seeds normal and shear storage without exciting the air. The free structural coordinates balance the distributed reactions with the rigid carriers prescribed. This estimates incremental contact deflection about the captured configuration and omits independent gravitational sag. The first interval checks consistency with the opening estimate. Later intervals test the prediction independently. The same material reference and shear history persist until unloading. New contacts start from geometric overlap with zero prior shear. A loaded unsupported face, independent couple, missing chart continuation or incompatible impulse requires new evidence or a revised model. Keep the drive for diagnosis.
 
 The offline solver compares independent time and space refinements before exposing pressure. Each physical partition retains its own impulse target, including when the acoustic time grid subdivides it. Receiver timing is relative to the first accepted opening. A failed physics trial cannot advance the stored continuation.
 
-A seed 42 capture of the settled opening rejected the first 1/960 s. The front cradle and handle had linear and angular impulse residuals of approximately 0.000383 N s and 0.000185 N m s. Time and mesh comparisons also failed despite a small signed energy residual. This leaves the preload and stiffness estimates unvalidated. The solver published no microphone samples. A compatible full A04 episode remains unverified.
+In a seed 42 capture, the three level-zero trials completed the first 1/960 s. Maximum linear and angular impulse residuals were about 6.92 × 10⁻⁸ N s and 3.49 × 10⁻⁸ N m s on the disc and 3.60 × 10⁻¹² N s and 1.73 × 10⁻¹² N m s on the front cradle. The normalized time error was 0.49 and the spatial error was about 1,101 against a limit of one. The finer trial reported 1.73 × 10⁻¹⁰ J of interface slip and a signed balance residual of 5.03 × 10⁻¹⁸ J. Spatial convergence and a compatible full episode remain unverified. This comparison alone cannot authorize microphone publication.

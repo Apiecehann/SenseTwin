@@ -81,3 +81,79 @@ def test_clock_across_partition_cuts():
         ticks = (start + knots[:-1]*dt)*rate
         actual.extend(np.rint(ticks[abs(ticks - ticks.round()) < 1e-8]))
     np.testing.assert_array_equal(actual, np.arange(rate // 30))
+
+
+def _wrench():
+    from types import SimpleNamespace
+    from sensetwin.envs.sim2real_bench.aud04_continuous_contact import (
+        Law, Target,
+    )
+
+    # Uniform pressure 3 with gradient 1.5 Pa/m in x over a 2 m square.
+    patch = SimpleNamespace(
+        bounds=(-1., 1., -1., 1.), center=np.zeros(3), disk=False,
+        law=Law(10., 5., (.5, .5)),
+    )
+    pose = np.vstack(([2., 3., 4.], np.eye(3)))
+    force = np.array([1., -2., 12.])
+    torque = np.cross(pose[0], force) + [0., -2., .5]
+    dt = .125
+    target = Target(dt, force*dt, torque*dt, np.zeros(3), 0., (1, 2))
+    return patch, pose, target
+
+
+def test_known_settled_traction():
+    from sensetwin.envs.sim2real_bench.aud04_continuous_preload import (
+        reconstruct,
+    )
+
+    patch, pose, target = _wrench()
+    strain = reconstruct(patch, pose, target)
+    np.testing.assert_allclose(strain.mean, [-.05, .1, -.3])
+    expected = [[0., -.0375, -.15], [.0375, 0., 0.]]
+    np.testing.assert_allclose(strain.gradient, expected, atol=1e-15)
+
+
+@pytest.mark.parametrize("axis", [0, 2])
+def test_impossible_settled_moment(axis):
+    from sensetwin.envs.sim2real_bench.aud04_continuous_preload import (
+        reconstruct,
+    )
+
+    patch, pose, target = _wrench()
+    bad = replace(target, angular=target.angular + 10*np.eye(3)[axis])
+    with pytest.raises(ValueError, match="inadmissible"):
+        reconstruct(patch, pose, bad)
+
+
+def test_settled_history_survives_new_measurement(opening):
+    session, frame = opening
+    part = frame.candidates[0].motion[0]
+    stationary = replace(part.before, twist=np.zeros_like(part.before.twist))
+    part = replace(part, before=stationary, after=stationary)
+    trial = solver.Trial(session.model, 0)
+    trial.open(part)
+    initial = trial.state
+    assert all(c.stored > 0 for c in initial.fields.values())
+    assert session.model.solid.energy(initial.solid) > 0
+    tick = 1 / (session.rate * part.dt)
+    result = trial.step((0., tick))
+    np.testing.assert_allclose(result.state.solid.v, 0., atol=1e-10)
+    assert abs(sum(result.work[:4])) < 1e-10
+    previous = trial.state
+    forces = part.impulses
+    changed = replace(forces, linear=forces.linear*2, angular=forces.angular*2)
+    trial.open(replace(part, impulses=changed))
+    assert trial.state.solid is previous.solid
+    for pair, chart in trial.state.fields.items():
+        assert chart is previous.fields[pair]
+
+
+def test_moving_dish_requires_support_work(opening):
+    session, frame = opening
+    part = frame.candidates[0].motion[0]
+    twist = part.after.twist.copy()
+    twist[session.model.faces["target"].body, 5] = .001
+    moving = replace(part, after=replace(part.after, twist=twist))
+    with pytest.raises(ValueError, match="moving dish"):
+        solver.Trial(session.model, 0).open(moving)

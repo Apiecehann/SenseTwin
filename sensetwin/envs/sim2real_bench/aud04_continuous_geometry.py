@@ -85,16 +85,19 @@ class Model:
         self.scene = scene
         ref = assembly.reference
         basis = ref.motion_modes
-        prescribed = [owner in ("handle", "disc") and _rigid(label)
-                      for owner, label in ref.owners]
-        require(sum(prescribed) == 12, "missing Newton carrier motion")
+        prescribed = [_prescribed(*entry) for entry in ref.owners]
+        require(sum(prescribed) == 18, "missing Newton carrier motion")
         self.solid = Structure(ref, prescribed)
         placement = {name: data for name, *data in _geometry(scene)}
         self.faces = {e.id: Face(assembly, basis, e, placement[e.id])
                       for e in assembly.spec.elements}
 
 
-def _rigid(label):
+def _prescribed(owner, label):
+    if owner in ("source", "target"):
+        return label in ("plate_tx", "plate_ty", "plate_twist")
+    if owner not in ("handle", "disc"):
+        return False
     return label in ("plate_heave", "plate_tilt_x", "plate_tilt_y",
                      "plate_tx", "plate_ty", "plate_twist")
 
@@ -112,6 +115,8 @@ class Motion:
 
     def __init__(self, model, part):
         self.faces = model.faces
+        for name in ("source", "target"):
+            _stationary(part, self.faces[name].body)
         self.paths = {}
         self.dt = part.dt
         for face in self.faces.values():
@@ -143,3 +148,10 @@ class Motion:
     def sheets(self, time, q):
         parts = (self._sample(face, time, q) for face in self.faces.values())
         return Sheets(*map(np.concatenate, zip(*parts)))
+
+
+def _stationary(part, body):
+    # Prescribed dish reactions have zero power only on a fixed bench.
+    a, b = part.before, part.after
+    require(np.array_equal(a.pose[body], b.pose[body]), "moving dish")
+    require(not np.any([a.twist[body], b.twist[body]]), "moving dish")
