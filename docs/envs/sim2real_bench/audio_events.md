@@ -277,3 +277,30 @@ For liquid and fill, only a complete version 2 archive supports `strict_recordin
 Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
 
 A liquid subscription can expose particle corrections but requires measured transfer losses, surface crossing and air entrainment evidence. A03 binds verified solver points and requires independent losses for the measured fill work. Both require independent source calibration plus propagation to the installed receiver. Unit-distance particle output cannot establish a microphone measurement. Rigid scenes require supported loaded ports, material and support response and verified work. The A04 rigid diagnostic remains quarantined. Unsupported scenes fail before strict publication.
+
+## A04 distributed replay
+
+Use `sensetwin.envs.sim2real_bench.aud04_continuous:build` with the offline dataset generator. This experimental one-way path starts at the settled origin. It can reject a mechanically successful drive before publishing any variant.
+
+```mermaid
+flowchart LR
+    N[Accepted Newton partition] -->|Poses and twists| B[Body and collider frames]
+    B -->|Relative material paths| C[Distributed contact]
+    B -->|Moving apertures| A[Shared air]
+    C <-->|Impulse and displacement| G[Full structural graph]
+    G <-->|Normal speed and reaction| A
+    N -->|Signed pair impulses| T{Interval checks}
+    C --> T
+    G --> T
+    A --> T
+    T -->|Accepted| M[Passive field samples]
+    T -->|Rejected| R[Discard private continuation]
+```
+
+The Newton poses prescribe the six rigid coordinates of the disc and the handle. The other tool pieces follow this reference plus their structural motion. The dish supports act in the stationary bench frame. Each plate is a thin immersed sheet with distributed gauges. The bent neck uses its developed length. The reduction omits sidewall scattering and airflow through the plate thickness.
+
+Supported contacts are flat lower faces on dish floors and the handle on rack cradles. The foot chart uses its collision radius. Box footprints use the initial overlap in material coordinates. Contact stiffness is estimated from the series combination of the two solver stiffnesses per footprint, shear stiffness from an isotropic elastic estimate and friction from the two surface coefficients. These are estimates independent of the measured impulses. Initial normal storage follows geometric overlap with zero prior shear. A loaded unsupported face, independent couple, missing chart continuation or incompatible impulse requires new evidence or a revised model. Keep the drive for diagnosis.
+
+The offline solver compares independent time and space refinements before exposing pressure. Each physical partition retains its own impulse target, including when the acoustic time grid subdivides it. Receiver timing is relative to the first accepted opening. A failed physics trial cannot advance the stored continuation.
+
+A seed 42 capture of the settled opening rejected the first 1/960 s. The front cradle and handle had linear and angular impulse residuals of approximately 0.000383 N s and 0.000185 N m s. Time and mesh comparisons also failed despite a small signed energy residual. This leaves the preload and stiffness estimates unvalidated. The solver published no microphone samples. A compatible full A04 episode remains unverified.

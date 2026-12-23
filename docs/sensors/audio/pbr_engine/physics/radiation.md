@@ -342,3 +342,16 @@ Each port spans a uniform normal-speed region. An opening closes the acoustic me
 Use the [Rayleigh integral and disk solution](https://www.comsol.com/model/baffled-piston-radiation-10137) for an infinite rigid baffle. A perpendicular rigid wall contributes an in-phase image to both load and receiver field. The [exterior Helmholtz integral](https://www.boundary-element-method.com/helmholtz/manual/chap5/chap5intro.htm) handles stationary closed shells, including scattering by rigid faces. The constant-element approximation requires outward, watertight convex components with resolved gaps. Refine the mesh and frequency sampling until the desired observable converges. Reject poor conditioning, unresolved wavelengths, excessive reciprocity error and nonpassive samples. Air is homogeneous and lossless. Moving meshes, porous boundaries and interior resonances of the integral equation are outside this model.
 
 Peak phasors use positive time phase. Half the real velocity-conjugate force product gives total average outgoing power, including interference. The runtime approximates that force law with damped oscillators with positive semidefinite coupling. Midpoint integration pairs interval speed with mean pressure, separating reversible near-field storage from irreversible export. Fit error constrains the matrix norms of impedance and resistance at the supplied samples. Near a cancellation null the relative error in a particular velocity pattern can be much larger. Use the full boundary solution to verify quiet patterns before relying on the fitted power. Check intermediate frequencies and temporal resolution before driving broadband motion. The frequency-domain field retains propagation phase independently of the load fit.
+
+## Immersed structural sheets
+
+```mermaid
+flowchart LR
+    S[Structural midpoint] -->|Normal trace plus imposed speed| J[Sheet impulse]
+    A[Half step in shared air] -->|Interpolated normal speed| J
+    J -->|Opposing transpose| S
+    J -->|Mass weighted transpose| B[Second air half step]
+    J --> W[Motion work and slip loss]
+```
+
+The immersed sheet approximation represents the pressure jump across a moving thin surface. Normal speed is interpolated from the acoustic grid at world surface gauges. The transpose spreads the reciprocal impulse into that same grid. A finite positive interface impedance penalizes slip. Mesh refinement increases impedance and checks the residual slip work, field and mechanical response. The sheet work equals the change of air kinetic energy during exchange plus slip loss. The structural solver uses dry stiffness and damping, with no second radiation loss. Propagation, dissipation and radiation use the shared grid once per step.

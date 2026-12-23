@@ -68,16 +68,17 @@ def _spatula():
         half = .46 * dims[0]
         ends = (_point("root", -half, 0, 0), _point("end", half, 0, 0))
         mass = scale * _nominal(dims, material)
-        return _piece(name, dims, material, mass, ends + extra)
+        ports = ends + extra + tuple(_grid(dims))
+        return _piece(name, dims, material, mass, ports)
 
     yield piece("handle", HANDLE, (_point("grip", 0, 0, 0),), wood)
     yield piece("tang", TANG)
     yield piece("neck", NECK)
     forks = (_point("left", .0055, .024, 0),
              _point("right", .0055, -.024, 0))
-    yield piece("heel", HEEL, forks + tuple(_grid(HEEL)))
+    yield piece("heel", HEEL, forks)
     for side in ("left", "right"):
-        yield piece(side, TINE, tuple(_grid(TINE)))
+        yield piece(side, TINE)
 
 
 def _disk_grid(radius, height, sign):
