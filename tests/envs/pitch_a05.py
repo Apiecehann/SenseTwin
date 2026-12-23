@@ -5,6 +5,7 @@ import argparse
 import numpy as np
 from scipy.io import wavfile
 from scipy.optimize import minimize_scalar
+from scipy.signal import find_peaks
 
 
 def _window(signal, rate, release_s):
@@ -24,6 +25,10 @@ def fundamental(signal, rate, release_s):
     peak = 370 + np.argmax(spectrum[370:481])
     if not spectrum[peak] > 0.01 * spectrum.max():
         raise ValueError("no clear A05 fundamental")
+    peaks, _ = find_peaks(spectrum, height=.9 * spectrum[peak])
+    nearby = peaks[(370 <= peaks) & (peaks <= 480)]
+    if len(nearby) != 1:
+        raise ValueError("ambiguous A05 fundamental")
     phase = -2j * np.pi * np.arange(len(data)) / rate
 
     def objective(hz):

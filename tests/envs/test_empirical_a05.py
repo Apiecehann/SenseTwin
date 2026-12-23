@@ -5,16 +5,8 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from sensetwin.envs.sim2real_bench.aud05_sensing import (
-    LINE_DENSITY,
-    SCALE,
-    TENSION_PER_RAD,
-)
-from sensetwin.envs.sim2real_bench.empirical_a05 import (
-    RATIO,
-    instrument,
-    nylon,
-)
+from sensetwin.envs.sim2real_bench import aud05_law as law
+from sensetwin.envs.sim2real_bench.empirical_a05 import instrument
 
 from tests.envs.pitch_a05 import fundamental
 
@@ -30,16 +22,14 @@ def model(angle, cents=20, zero=0):
 def test_opening_tension():
     data = model(0.2)
     initial = 440 * 2 ** (20 / 1200)
-    expected = (2 * SCALE * initial) ** 2 * LINE_DENSITY
-    old = nylon(expected + 0.2 * TENSION_PER_RAD, progressive=True)
-    assert "v3" in old.reference
-    assert old.pick == data.pick
-    assert old.tension_n_rad == data.tension_n_rad == TENSION_PER_RAD * RATIO
+    hz = law.pitch(law.tension(initial), 0.2)
+    assert data.tension_n_rad == law.TENSION_PER_RAD
     preload = data.driven().preload_n
-    assert 0 < preload - old.driven().preload_n < 0.15
+    assert preload == pytest.approx(law.calibrate(hz))
     assert preload == pytest.approx(model(1.2, zero=1).driven().preload_n)
+    assert data.driven().kg_per_m == law.LINE_DENSITY
     assert "empirical" in data.reference
-    assert "v4" in data.reference
+    assert "v5" in data.reference
     assert data.pick.progressive_m > 0
     assert data.pick.damping_s_m > 0
     assert data.cavities[0].state is not model(0).cavities[0].state
@@ -63,6 +53,9 @@ def test_frequency_refinement():
     assert fundamental(signal, 48000, 0) == pytest.approx(441.37, abs=0.001)
     with pytest.raises(ValueError, match="fundamental"):
         fundamental(signal * 0, 48000, 0)
+    other = np.exp(-5 * t) * np.sin(2 * np.pi * 410 * t)
+    with pytest.raises(ValueError, match="ambiguous"):
+        fundamental(signal + other, 48000, 0)
     with pytest.raises(ValueError, match="230 ms"):
         fundamental(signal, 48000, 0.05)
 

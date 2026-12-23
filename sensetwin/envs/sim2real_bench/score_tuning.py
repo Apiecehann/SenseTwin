@@ -10,9 +10,8 @@ from sensetwin.sim.backends.newton_welds import relative_pose
 
 from .aud01_props import visual_hulls
 from .aud05_instrument import HOLE_Y, PEG, STRING_X, STRING_Z
-from .aud05_sensing import (
-    LINE_DENSITY, SCALE, TENSION_PER_RAD, blade,
-)
+from .aud05_law import initial, pitch
+from .aud05_sensing import blade
 from .benchmark_joints import reset_joints
 from .benchmark_scoring import Tracker
 from .score_pouring import place
@@ -120,8 +119,7 @@ class Tuning(Tracker):
         mount(c)
         _reset_shaft(c, c.scene["ukulele"])
         c.clutch_strokes = 0
-        hz = c.target_hz * 2 ** (c.initial_cents / 1200)
-        self.tension = (2 * SCALE * hz)**2 * LINE_DENSITY
+        self.tension = initial(c)
         self.framing = Framing(c)
         self.previous = None
         c.plucks = []
@@ -130,8 +128,7 @@ class Tuning(Tracker):
         uk = c.scene["ukulele"]
         self.framing.update(c)
         q = float(uk.data.joint_pos.torch[c.env_id, 0])
-        tension = max(0., self.tension + (q - c.shaft_zero) * TENSION_PER_RAD)
-        hz = math.sqrt(tension / LINE_DENSITY) / (2 * SCALE)
+        hz = pitch(self.tension, q - c.shaft_zero)
         c.bearing_hz = hz
         c.retracted = _retracted(c)
         target = uk.data.joint_pos_target.torch.clone()

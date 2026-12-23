@@ -9,11 +9,11 @@ from .aud05_body import HOLE_Y as HOLE_Y, TOP as TOP, body
 from .aud05_accessories import neck_rest as neck_rest, pick as pick
 
 from .aud01_props import convex, export, surface, textured
+from .aud05_law import POST, RADIUS, STRING_X
 from .aud05_neck import neck, frets
 from .mesh_kit import MeshAsset
 from .sim26_common import add_vis_cylinder
 
-STRING_X = 0.015
 STRING_Z = 0.065
 PEG = (-0.041, -0.219, 0.052)  # Installed pose, neck towards RobotRight.
 REST_Y = 0.107
@@ -43,7 +43,7 @@ def headstock(a, steel, ivory):
         ("G", -0.015, 0.219, 0.00044),
         ("C", -0.005, 0.253, 0.00057),
         ("E", 0.005, 0.253, 0.00049),
-        ("A", STRING_X, 0.219, 0.00043),
+        ("A", STRING_X, 0.219, RADIUS),
     ]:
         side = math.copysign(1, xpos)
         post = side * 0.014
@@ -52,7 +52,7 @@ def headstock(a, steel, ivory):
             a,
             "chrome_post_" + note,
             (post, post_y, 0.059),
-            0.003,
+            POST,
             0.015,
             steel,
         )

@@ -11,6 +11,7 @@ from .aud05_instrument import (
     STRING_X,
     STRING_Z,
 )
+from .aud05_law import pitch
 from .task_kit import (
     obj_pos,
     obj_quat_xyzw,
@@ -19,11 +20,6 @@ from .task_kit import (
 
 ORIGIN = np.array([0.435, 0.0, 0.0])
 PICK_REST = (0.410, 0.275, 0.0)
-SCALE = 0.337
-LINE_DENSITY = 1780 * math.pi * 0.00043**2
-TENSION_PER_RAD = 4.6e9 * math.pi * 0.00043**2 / 0.402 * 0.0036 / 14.0
-
-
 BLADE = (0, 0.017, 0.003)
 
 
@@ -148,13 +144,7 @@ def track(ctx, uk, initial_tension, disengage):
         travel = float(measured[0, 0]) - c.shaft_zero
         if c.phase.startswith(("grip", "ready", "pluck", "turn")):
             uk.set_joint_position_target(measured.clone())
-        c.bearing_hz = math.sqrt(
-            max(
-                0.0,
-                initial_tension + travel * TENSION_PER_RAD,
-            )
-            / LINE_DENSITY
-        ) / (2 * SCALE)
+        c.bearing_hz = pitch(initial_tension, travel)
 
         if stroke(c):
             record(c, float(measured[0, 0]), disengage)

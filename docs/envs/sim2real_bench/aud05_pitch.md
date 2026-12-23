@@ -26,29 +26,33 @@ For each target 388, 424, 440 and 460 Hz, tune from each of −23, −15, +15 an
 
 Independently require predicted pitch errors below one cent at the last scored pluck and after letting go. Keep the task checks for at least three strokes, absolute first-to-last shaft travel above 0.15 rad, retraction and framing. A scored geometric crossing need not coincide with acoustic release.
 
-## Pre-migration calibration
+## Installed string calibration
 
-The [empirical preview](aud05.md#empirical-preview) uses native calibration to estimate opening prestress once per episode. [Seed 42 calibration](../../../tests/envs/test_a05_calibration.py) checks the opening model independently of the [mechanical refinement criterion](../../sensors/audio/pbr_engine/render/strings.md#production-sample-policy). The task evaluates shaft motion independently.
+Use nylon of radius 0.33 mm, density 1140 kg/m³ and modulus 2.6 GPa. The post radius to the string centre is 3.33 mm including one string radius. Approximate the compliant length by the tapered speaking segment. A circular cross section gives bending rigidity $EI=ESR^2/4$ for string radius $R$.
 
 ```mermaid
 flowchart LR
-    Opening[Settled nominal pitch] --> Inverse[Discrete string dispersion]
-    Loads[Top, cavity and radiation] --> Compliance[Bridge compliance]
-    Inverse --> Preload[Opening preload]
-    Compliance --> Preload
-    Preload --> Model[Progressive pick and coupled string]
-    Motion[Blade and relative shaft motion] --> Model
-    Model --> Pressure[Receiver WAV] --> Estimate[Free decay pitch]
-    Motion --> Score[Nominal motion score]
+    Opening[Target and opening error] --> Map[Discrete dispersion]
+    Shaft[Encoder travel] --> Map
+    Map --> Score[Task pitch and inverse correction]
+    Map --> Preload[Opening tension]
+    Map --> Probe[Reference pluck]
+    Graph[Loaded instrument] --> Probe
+    Probe -->|Pressure peak| Preload
+    Preload --> Solver[Coupled instrument]
+    Shaft --> Solver
+    Solver --> Mic[Independent decay estimate]
 ```
 
-For new instruments, harmonic propagation preserves the linear modal frequencies. The fixed-end calculation therefore uses the target angular frequency directly and accounts for spatial discretization and bending. The seed 42 replay fixture supplies its frozen opening preload directly. A compliant bridge changes effective speaking length by approximately tension times transverse compliance. The dominant bridge polarization contributes most to receiver pressure. Its in-phase compliance adjusts prestress to first order. The approximation uses continuous cavity modes and neglects string loading of the top during this estimate. The subsequent time-domain solve includes the full coupling.
+For $N$ equal spans use $k=2N\sin(\pi/(2N))/L$ and $P(f)=\mu(2\pi f/k)^2-EIk^2$. The shaft map is $F(\theta)=P^{-1}(P(f_0)+k_\theta\theta)$. Use its positive branch for taut strings. Evaluate the settled encoder relative to the commanded opening before starting the acoustic drive. The controller and score can use this map without a receiver or native library.
 
-The original shaft sensitivity applies throughout the episode. Changes in compliance during tuning, simultaneous polarizations and ongoing shaft motion can leave a residual pitch error. This estimate targets the benchmark's 388–460 Hz range. It supplies no calibration for a physical instrument. Archived runs retain their own model and preload.
+For acoustic initialization, pluck a separate instance of the fully assembled graph at $P(f_0)$. Fit the receiver frequency $f_p$ near the expected fundamental and set the opening tension to $2P(f_0)-P(f_p)$, one inverse correction. Rebuild equilibrium at that preload. This captures both transverse polarizations, bending, geometric elongation and bridge motion without choosing a single dominant mode. The reference sweep has a fixed geometry and speed and uses no episode trajectory. Only the prescribed shaft increments drive tuning after initialization. The encoder prediction neglects changes in this correction during the stroke. Test that approximation separately against receiver decay. All materials are estimates.
+
+The [16-case test](../../../tests/envs/test_a05_calibration.py) prescribes the inverse shaft travel and uses the archived final blade gesture. It checks the encoder and rendered pitch separately. The [22-second diagnostic](../../../tests/envs/benchmark_graph_a05.py) applies the archived angles, tip coordinates and preload to the current instrument. It checks the original fixture and the new take-up independently, then compares two solves of the current instrument. Neither test establishes robot success or replay equivalence across models.
 
 ## Listening check
 
-Run `python -m tests.envs.pitch_a05 listening.wav 2.59 4.02` with the actual receiver release times in seconds. Use the last exit from each contact plus propagation delay. The estimate refines the strongest Hann-windowed spectral peak between 370 and 480 Hz over 30–230 ms after each release. The window must contain free decay at a steady shaft position. A weak signal, body resonance or overlapping stroke can bias the result. Report cents relative to A440 separately from nominal score.
+Run `python -m tests.envs.pitch_a05 listening.wav 2.59 4.02` with the actual receiver release times in seconds. Use the last exit from each contact plus propagation delay. The estimate refines the strongest Hann-windowed spectral peak between 370 and 480 Hz over 30–230 ms after each release. The window must contain free decay at a steady shaft position. Reject a peak below 1% of the full spectrum maximum or a competing local peak at least 90% as high in the search band. Unresolved close modes, body resonances or overlapping strokes can still bias the result. Report cents relative to A440 separately from nominal score.
 
 ## Prescribed semitone comparison
 
@@ -65,4 +69,4 @@ flowchart LR
     Archive -->|Original pressure| Compare
 ```
 
-Opening one semitone flat keeps the full excursion within the preload estimate's range. A sharp opening of the same size would exceed 460 Hz. Scaling and reversing the relative shaft excursion between the first and last plucks preserves the timing of all three turns. This assumes an actuator capable of the larger travel. Only the short comparison edits the gaps between plucks.
+Opening one semitone flat keeps the full excursion within the diagnostic range. A sharp opening of the same size would exceed 460 Hz. Scaling and reversing the relative shaft excursion between the first and last plucks preserves the timing of all three turns. This assumes an actuator capable of the larger travel. Only the short comparison edits the gaps between plucks.

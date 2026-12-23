@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from sensetwin.envs.sim2real_bench import empirical_a05 as empirical
+from sensetwin.envs.sim2real_bench import aud05_law as law
 from sensetwin.envs.sim2real_bench.strict_recording import WIDTH, require
 from sensetwin.envs.sim2real_bench.aud05_drive import interpolate
 
@@ -21,17 +22,16 @@ DIGEST = sha256(SOURCE.read_bytes()).hexdigest()
 
 def drive(model, angles, stride, exits):
     opening = TARGET * 2 ** (-100 / 1200)
-    wire = model.driven()
-    factor = (2 * wire.length_m) ** 2 * wire.kg_per_m
     gain = model.tension_n_rad
-    radians = factor * (TARGET**2 - opening**2) / gain
+    radians = law.correction(opening, TARGET)
     knots = np.arange(len(angles)) * stride
     first, last = np.interp(exits[[0, -1]], knots, angles)
     require(first > last, "expected descending source")
     delta = (angles - first) * radians / (last - first)
-    nominal = np.sqrt(opening**2 + delta * gain / factor)
+    load = law.tension(opening)
+    nominal = np.array([law.pitch(load, q) for q in delta])
     require(nominal.min() >= 388 and nominal.max() <= 460, "pitch range")
-    preload = empirical._compensation(model, nominal[0])
+    preload = law.calibrate(nominal[0])
     path = np.zeros((len(delta), 3))
     nuts, _ = interpolate(path, delta, model, stride=stride)
     return nuts, dict(

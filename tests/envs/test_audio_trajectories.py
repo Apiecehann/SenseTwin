@@ -177,10 +177,10 @@ def test_tuning_needs_three_crossings_and_release(monkeypatch):
     monkeypatch.setattr(t, "_reset_shaft", lambda c, uk: None)
     tracker = score_aud.make_tracker(c)
     q[0, 0] = c.shaft_zero
-    goal = (2 * t.SCALE * c.target_hz)**2 * t.LINE_DENSITY
+    from sensetwin.envs.sim2real_bench.aud05_law import correction
+    travel = correction(t.pitch(tracker.tension, 0.), c.target_hz)
     for k, dx in enumerate((-.01, .01, -.01, .01)):
         if k > 1:
-            travel = (goal - tracker.tension) / t.TENSION_PER_RAD
             q[0, 0] = c.shaft_zero + travel
         xyz = ORIGIN + [-t.STRING_X - dx, -t.HOLE_Y - .017,
                           t.STRING_Z - .003]

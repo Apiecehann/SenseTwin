@@ -13,13 +13,8 @@ from .aud05_instrument import (
     PEG,
     STRING_X,
 )
-from .aud05_sensing import (
-    LINE_DENSITY,
-    ORIGIN,
-    SCALE,
-    TENSION_PER_RAD,
-    track,
-)
+from .aud05_law import correction, initial, pitch
+from .aud05_sensing import ORIGIN, track
 from .aud05_sequence import sequence
 from .d06_control import recalibrate
 from .servos import aloha_top_down
@@ -34,15 +29,14 @@ def controller(ctx, bank):
     par = ctx.ep_spec.params
     ctx.target_hz = par.get("target_hz", 440.0)
     ctx.initial_cents = par.get("initial_cents", -20.0)
-    f_init = ctx.target_hz * 2 ** (ctx.initial_cents / 1200.0)
-    initial_tension = (2 * SCALE * f_init) ** 2 * LINE_DENSITY
+    initial_tension = initial(ctx)
     uk = ctx.scene["ukulele"]
     # Clock the button at reset to keep the wrist clear of the E tuner.
     ctx.shaft_zero = 0.44 if ctx.initial_cents > 0 else -0.58
     opening = torch.full_like(uk.data.default_joint_pos.torch, ctx.shaft_zero)
     uk.write_joint_state_to_sim(opening, uk.data.default_joint_vel.torch)
     uk.set_joint_position_target(opening)
-    ctx.bearing_hz = f_init
+    ctx.bearing_hz = pitch(initial_tension, 0.)
     ctx.gear_parked = False
     body_id = uk.find_bodies("Soundbox")[0][0]
     button_id = uk.find_bodies("Button")[0][0]
@@ -173,10 +167,9 @@ def loaded(c):
 
 def turn(c, angle, disengage, brake):
     hz = c.plucks[-1]["f0_hz"]
-    d_tension = (2 * SCALE) ** 2 * LINE_DENSITY * (c.target_hz**2 - hz**2)
     # A pluck supplies the pitch error, and the shaft encoder measures
     # the corresponding incremental rotation at the physical tuning peg.
-    goal = c.plucks[-1]["shaft_rad"] + d_tension / TENSION_PER_RAD
+    goal = c.plucks[-1]["shaft_rad"] + correction(hz, c.target_hz)
     current = angle()
     delta = goal - current
     within_band = abs(1200 * math.log2(hz / c.target_hz)) < 0.6

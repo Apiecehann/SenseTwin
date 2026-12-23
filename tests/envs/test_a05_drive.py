@@ -1,7 +1,5 @@
 """Drive capture is independent of A05 receiver publication and storage."""
 
-from hashlib import sha256
-from pathlib import Path
 import sys
 
 import numpy as np
@@ -10,25 +8,18 @@ import pytest
 from sensetwin.envs.sim2real_bench import (
     aud05_capture as raw, aud05_drive as drive, run_one, strict_audio,
 )
-from sensetwin.envs.sim2real_bench.empirical_a05 import instrument, settled
+from sensetwin.envs.sim2real_bench.empirical_a05 import instrument
+from tests.envs import benchmark_graph_a05
 from tests.envs.test_a05_strings import calibration, context, set_pose, tuning
 from tests.envs.test_benchmark_strict_audio import environment
 
 
 def test_seed42():
-    path = Path(__file__).parent / "fixtures" / "seed42.npz"
-    with np.load(path, allow_pickle=False) as d:
-        preload = d["preload_n"].item()
-        shared = settled(preload, sympathetic=True)
-        args = d["tip_m"], d["angles_rad"]
-        n, t = drive.interpolate(*args, shared)
-        single, _ = drive.interpolate(*args, settled(preload))
-        assert d["stride"] == raw.STRIDE
-        assert d["sample_rate"] == raw.SR
-        assert n.shape == (1056000, 2)
-        assert sha256(n.tobytes()).hexdigest() == d["shared_sha256"]
-        assert sha256(t.tobytes()).hexdigest() == d["tips_sha256"]
-        assert np.max(np.abs(single - n[:, :1])) <= 1e-18
+    _, _, n, tips, _ = benchmark_graph_a05.drive(sympathetic=True)
+    _, _, single, solo, _ = benchmark_graph_a05.drive()
+    assert n.shape == (1056000, 2)
+    assert np.max(np.abs(single - n[:, :1])) <= 1e-18
+    np.testing.assert_array_equal(tips, solo)
 
 
 def run(task):

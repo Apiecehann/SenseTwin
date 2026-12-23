@@ -5,11 +5,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from sensetwin.envs.sim2real_bench.aud05_law import correction
 from sensetwin.envs.sim2real_bench.aud05_motion import loaded, turn
 from sensetwin.envs.sim2real_bench.aud05_sensing import (
-    LINE_DENSITY,
-    SCALE,
-    TENSION_PER_RAD,
     check,
     crosses,
     record,
@@ -57,10 +55,7 @@ def test_score():
         record(c, q, stops.append)
         turn(c, lambda: q, stops.append, lambda *_: None)
         if i == 0:
-            delta = (2 * SCALE) ** 2 * LINE_DENSITY * (440**2 - 435**2)
-            assert c.turn_stop[0] == pytest.approx(
-                delta / (3 * TENSION_PER_RAD)
-            )
+            assert c.turn_stop[0] == pytest.approx(correction(435, 440) / 3)
         c.bearing_hz = 440.0
     c.phase = "retract"
     assert check(c)[0]
@@ -97,8 +92,7 @@ def test_staged_correction(hz, direction):
     stop, sign = c.turn_stop
     assert sign == direction
     assert direction * (c.wrist_angle - stop) > 0
-    delta = (2 * SCALE) ** 2 * LINE_DENSITY * (440**2 - hz**2)
-    assert stop == pytest.approx(0.4 + delta / (3 * TENSION_PER_RAD))
+    assert stop == pytest.approx(0.4 + correction(hz, 440) / 3)
 
 
 def test_active_shell_fits_grip(monkeypatch):
