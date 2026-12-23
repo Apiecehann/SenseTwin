@@ -2,11 +2,13 @@
 
 from copy import copy
 from dataclasses import dataclass
-from hashlib import sha256
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+
+from .audio_publication import (
+    checked, checksum, declarations, require, stage,
+)
 
 TASK = "aud_05_bimanual_ukulele_tuning"
 DEFAULT = __package__ + ".empirical_a05:instrument"
@@ -14,11 +16,6 @@ BINDING = "ukulele.joint_pos[0] rad; plectrum.root_link_pose_w m xyzw"
 SR = 48000
 STRIDE = 200
 FRAME = 1600
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
 
 
 def configure(task, *, only=False, factory=None):
@@ -49,10 +46,28 @@ def row(ctx):
 
 
 def calibration(model):
-    # Hash local declarations only. Never deserialize archive objects.
-    from pickle import dumps
+    # Match the recorder's numerical inputs, independent of object identity.
+    from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
+        _snapshot,
+    )
 
-    return sha256(dumps(model, protocol=5)).hexdigest()
+    data = _snapshot(
+        model.body, model.strings, model.pick, np.zeros(3),
+        model.exterior, model.sources, model.outward_trace,
+        model.distances_m, model.cavities, model.graph,
+    )
+    data.update(equilibrium(model))
+    source = model.direct_source_m
+    data.update(reference=model.reference, gain=model.tension_n_rad,
+                source=() if source is None else source)
+    return checksum(data)
+
+
+def equilibrium(model):
+    reference = getattr(model, "equilibrium", None)
+    if reference is None:
+        return {}
+    return {f"opening.{k}": v for k, v in vars(reference).items()}
 
 
 def identity(factory):
@@ -60,22 +75,26 @@ def identity(factory):
 
 
 def scene_digest():
-    # Bind the default factory and scene declaration without importing them.
-    source = Path(__file__)
-    digest = sha256()
-    for name in ("empirical_a05", "aud05_instrument", "aud05_sensing"):
-        text = source.with_name(name + ".py").read_text(encoding="utf8")
-        digest.update(text.encode())
-    return digest.hexdigest()
+    return declarations(
+        "empirical_a05.py", "aud05_instrument.py", "aud05_sensing.py",
+        "aud05_body.py", "aud05_neck.py", "aud05_graph*.py", "aud05_law*.py",
+        "../../sensors/audio/pbr_engine/physics/graph/soundbox*.py",
+    )
 
 
-def checksum(fields):
-    digest = sha256()
-    for key in sorted(fields):
-        a = np.asarray(fields[key])
-        digest.update(repr((key, a.dtype.str, a.shape)).encode())
-        digest.update(a.tobytes())
-    return digest.hexdigest()
+def _metadata(data):
+    require(data["scene_digest"].item() == scene_digest(),
+            "A05 geometry or calibration declaration changed")
+    require(data["world"].item() == 0, "invalid A05 world")
+    require(type(data["episode_seed"].item()) is int, "invalid A05 seed")
+    require(data["factory"].item().strip(), "missing A05 factory")
+    bound = data["calibration"].item()
+    if data["mode"].item() == "settled":
+        require(len(bound) == 64, "missing settled calibration")
+        return
+    require(data["mode"].item() == "deferred", "invalid A05 mode")
+    require(data["factory"].item() == DEFAULT, "invalid deferred factory")
+    require(bound == "", "unexpected deferred calibration")
 
 
 def _check_rows(data, count):
@@ -83,6 +102,8 @@ def _check_rows(data, count):
     require(rows.shape == (count, 8), "invalid A05 bindings")
     require(rows.dtype == np.float64, "invalid A05 endpoints")
     require(np.isfinite(rows).all(), "nonfinite A05 endpoints")
+    length = np.linalg.norm(rows[:, 3:7], axis=1)
+    require(np.allclose(length, 1., atol=1e-6, rtol=0), "invalid A05 pose")
     scene = data["scene"]
     require(scene.dtype == np.float64, "invalid A05 scene type")
     require(scene.shape == (3,), "invalid A05 initial state")
@@ -91,7 +112,8 @@ def _check_rows(data, count):
 
 
 def _check(data):
-    require(data["version"].item() == 1, "invalid A05 drive version")
+    require(data["version"].item() == 2, "invalid A05 drive version")
+    _metadata(data)
     require(data["binding"].item() == BINDING, "invalid A05 binding")
     require(data["task"].item() == TASK, "invalid A05 scene")
     require(data["sample_rate"].item() == SR, "invalid A05 clock")
@@ -101,6 +123,7 @@ def _check(data):
     require(ticks.size > 1, "empty A05 episode")
     expected = np.arange(ticks.size) * STRIDE
     require(np.array_equal(ticks, expected), "missing A05 physics step")
+    require(ticks[-1] % FRAME == 0, "partial A05 control frame")
     _check_rows(data, ticks.size)
 
 
@@ -116,36 +139,42 @@ class Archive:
         pose = ns(torch=self.data["rows"][:1, :7].copy())
         return ns(
             target_hz=target, initial_cents=cents, shaft_zero=zero,
+            ep_spec=ns(seed=self.data["episode_seed"].item()), env_id=0,
             time_s=0., scene={
                 "ukulele": ns(data=ns(joint_pos=shaft)),
                 "plectrum": ns(data=ns(root_link_pose_w=pose)),
             },
         )
 
-    def bind(self, factory, replace):
+    @checked
+    def bind(self, factory, replace=False):
         require(checksum(self.data) == self.digest, "changed drive")
-        if not replace:
-            require(self.data["scene_digest"].item() == scene_digest(),
-                    "A05 scene or calibration declaration changed")
-            require(identity(factory) == self.data["factory"].item(),
-                    "A05 calibration factory mismatch")
+        require(not replace, "A05 factory replacement invalidates replay")
+        _check(self.data)
+        require(identity(factory) == self.data["factory"].item(),
+                "A05 calibration factory mismatch")
         model = factory(self.opening())
         expected = self.data["calibration"].item()
-        if expected and not replace:
+        if expected:
             require(calibration(model) == expected, "changed calibration")
         return model
 
     def save(self, path):
-        with Path(path).open("xb") as stream:
+        require(checksum(self.data) == self.digest, "changed drive")
+        _check(self.data)
+        with stage(path) as stream:
             np.savez_compressed(stream, **self.data, digest=self.digest)
 
 
+@checked
 def load(path):
     with np.load(path, allow_pickle=False) as archive:
+        names = archive.files
+        require(len(names) == len(set(names)), "duplicate A05 evidence")
         data = dict(archive)
+    _check(data)
     digest = data.pop("digest").item()
     require(checksum(data) == digest, "A05 drive checksum mismatch")
-    _check(data)
     return Archive(data, digest)
 
 
@@ -155,6 +184,8 @@ class Capture:
     def __init__(self, ctx, factory, model):
         require(ctx.time_s == 0, "bind A05 before stepping")
         require(not hasattr(ctx, "raw_drive"), "duplicate A05 drive")
+        require(getattr(ctx, "env_id", 0) == 0, "invalid A05 world")
+        self.seed = getattr(getattr(ctx, "ep_spec", None), "seed", -1)
         self.declaration = scene_digest()
         self.factory = identity(factory) if factory else DEFAULT
         self.model = calibration(model) if model is not None else ""
@@ -179,7 +210,9 @@ class Capture:
         count = len(self.rows)
         require((count - 1) * STRIDE == frames * FRAME, "short A05 drive")
         data = dict(
-            version=1, task=TASK, binding=BINDING,
+            version=2, task=TASK, binding=BINDING, world=0,
+            episode_seed=self.seed,
+            mode="settled" if self.model else "deferred",
             sample_rate=SR, stride=STRIDE, scene=self.scene,
             ticks=np.arange(count, dtype=np.int64) * STRIDE,
             rows=torch.stack(self.rows).cpu().numpy().astype(float),

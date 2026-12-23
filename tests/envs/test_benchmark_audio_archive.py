@@ -58,7 +58,7 @@ def _record(folder, monkeypatch, verify=True, *, rigid_work="off"):
 def test_record_and_export(tmp_path, monkeypatch):
     archive = _record(tmp_path, monkeypatch)
     audio, info = replay(tmp_path / ARCHIVE, 3)
-    assert info["points"] > 0
+    assert archive.header["version"] == 3 and info["points"] > 0
     audit = info["rigid_diagnostic"]
     assert audit == archive.cursor.diagnostic()
     assert audit is None

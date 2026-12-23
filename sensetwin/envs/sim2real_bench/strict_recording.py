@@ -7,6 +7,10 @@ import numpy as np
 
 from sensetwin.sensors.audio.online_pbr import SR
 
+from .audio_publication import (
+    checked, checksum, exact, require, stage, verify_fields,
+)
+from .aud05_capture import TASK, scene_digest
 from .collector_audio_scene import MIC
 from .strict_microphone import Microphone, Stream, decode
 
@@ -26,9 +30,14 @@ def close(actual, expected):
     return np.allclose(actual, expected, rtol=1e-6, atol=1e-10)
 
 
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
+def _stack(blocks):
+    return np.stack(blocks) if blocks else None
+
+
+def trace(block):
+    """Ordered contact forces, signed work and losses at each sample."""
+    rows = block.intervals.rows
+    return np.column_stack((rows[:, :3], rows[:, -7:-1]))
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,8 @@ class Recording:
     kind: str = "strings"
     layout: tuple[int, int, int] | None = None
     raw: object | None = None
+    evidence: np.ndarray | None = None
+    opening: dict | None = None
 
     @property
     def frames(self):
@@ -79,9 +90,12 @@ class Recording:
             self.payload, self.digest, samples,
             calibration=(self.reference, gain),
         )
+        self._validate_evidence()
         for start in range(0, samples, WIDTH):
             segment = slice(start, start + WIDTH)
             trial = session.render(start, nuts[segment], tips[segment])
+            i = start // WIDTH
+            exact("contact and work", trace(trial), self.evidence[i], i)
             yield trial.pressure_pa
 
     def verify(self):
@@ -102,6 +116,12 @@ class Recording:
         blocks = self.blocks(frames * WIDTH)
         stream = Stream(self.microphone, bins, history)
         for i, pressure in zip(range(frames), blocks, strict=True):
+            if self.kind == "strings":
+                exact("pressure", pressure, self.pressure[i], i)
+                codes, patch = stream.push(pressure)
+                exact("ADC", codes, self.adc[i], i)
+                exact("feature", patch, self.patches[i], i)
+                continue
             require(close(pressure, self.pressure[i]),
                     "pressure replay mismatch")
             codes, patch = stream.push(self.pressure[i])
@@ -123,17 +143,32 @@ class Recording:
         selected = selection(outputs)
         if not selected:
             return
-        stream = BytesIO()
-        np.savez(
-            stream, model=np.frombuffer(self.payload, dtype=np.uint8),
+        data = dict(
+            model=np.frombuffer(self.payload, dtype=np.uint8),
             digest=self.digest, reference=self.reference,
             kind=self.kind, strict_version=2, frames=self.frames,
             receiver_m=MIC, sample_rate=SR,
             **self.shaft(), **self.signals(selected),
             **self.drive_identity(),
         )
+        if self.kind == "strings":
+            self._validate_evidence()
+            data.update(strict_version=3, task=TASK, world=0,
+                        scene_digest=scene_digest(), evidence=self.evidence)
+            data.update(self.opening or {})
+            data["has_equilibrium"] = bool(self.opening)
+            with stage(path) as output:
+                np.savez(output, **data, archive_digest=checksum(data))
+            return
+        stream = BytesIO()
+        np.savez(stream, **data)
         with path.open("xb") as output:
             output.write(stream.getbuffer())
+
+    def _validate_evidence(self):
+        require(np.shape(self.evidence) == (self.frames, WIDTH, 9),
+                "missing A05 contact and work evidence")
+        require(np.isfinite(self.evidence).all(), "nonfinite A05 evidence")
 
     def drive_identity(self):
         if self.raw is None:
@@ -164,14 +199,36 @@ class Recording:
         return {}
 
 
+def _version(data):
+    version = data.get("strict_version", np.array(0)).item()
+    kind = data.get("kind", np.array("")).item()
+    if kind == "strings":
+        require(version == 3, "expected A05 strict version 3")
+        require(data["task"].item() == TASK, "invalid A05 task")
+        require(data["world"].item() == 0, "invalid A05 world")
+        require(data["scene_digest"].item() == scene_digest(),
+                "A05 graph or geometry changed")
+        return True
+    require(version == 2, "expected version 2 strict ADC archive")
+    return False
+
+
+@checked
 def replay(path):
     """Restore the original drive and compare every raw receiver sample."""
     with np.load(path, allow_pickle=False) as data:
-        require(data.get("strict_version", np.array(0)).item() == 2,
-                "expected version 2 strict ADC archive")
+        strings = _version(data)
         _complete(data)
         require(np.array_equal(data["receiver_m"], MIC), "receiver moved")
         require(data["sample_rate"].item() == SR, "wrong sample rate")
+        evidence = opening = None
+        if strings:
+            required = {"evidence", "tension_n_rad", "archive_digest"}
+            missing = sorted(required.difference(data.files))
+            require(not missing, f"missing A05 evidence {missing}")
+            data = verify_fields(data)
+            evidence = data["evidence"]
+            opening = _opening(data)
         patches = data["observed"]
         config = data["microphone_json"].item()
         recording = Recording(
@@ -180,10 +237,24 @@ def replay(path):
             data["pressure_pa"], patches,
             data["adc_codes"], decode(config, patches.shape[1:]),
             data["microphone_digest"].item(), data["kind"].item(),
+            evidence=evidence, opening=opening,
         )
         require(len(recording.patches) == data["frames"].item(),
                 "frame count mismatch")
     return recording.verify()
+
+
+def _opening(data):
+    if not data["has_equilibrium"].item():
+        return {}
+    keys = ("opening.displacement", "opening.saddle_m", "opening.take_up_m")
+    for key in keys:
+        value = data[key]
+        require(value.ndim == 1, f"invalid {key}")
+        require(value.size > 0, f"empty {key}")
+        require(np.isfinite(value).all(), f"nonfinite {key}")
+    require(data["opening.saddle_m"].shape == (3,), "invalid saddle")
+    return {key: data[key] for key in keys}
 
 
 def _complete(data):
@@ -192,7 +263,8 @@ def _complete(data):
         "receiver_m", "pressure_pa", "observed", "adc_codes",
         "microphone_json", "microphone_digest",
     }
-    require(needed <= set(data.files), "incomplete strict ADC archive")
+    missing = sorted(needed.difference(data.files))
+    require(not missing, f"incomplete strict ADC archive, missing {missing}")
 
 
 def _shaft(data):

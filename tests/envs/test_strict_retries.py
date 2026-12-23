@@ -41,6 +41,7 @@ def bench(monkeypatch):
         mic = env.scene["audio_mic"]
         ctx.scene = env.scene = Scene(ctx.scene, audio_mic=mic)
         ctx.seed = seed
+        ctx.task = task
         ctx.custom_events = []
         ctx.fill_fraction = 0.
         ctx.ep_spec = NS(to_meta_dict=dict)

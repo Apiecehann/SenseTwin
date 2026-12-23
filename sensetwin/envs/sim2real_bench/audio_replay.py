@@ -1,5 +1,6 @@
 """Export A04 pressure from the online preview or verified replay."""
 
+from hashlib import sha256
 import json
 from types import SimpleNamespace
 from zipfile import ZipFile
@@ -8,7 +9,9 @@ import numpy as np
 
 from sensetwin.sensors.audio.automatic_contact_points import MOTION
 
-from .audio_archive import ARCHIVE, decode
+from .audio_archive import ARCHIVE, graph_inputs
+from .audio_increment import activity, decode
+from .audio_publication import checked, exact, manifest_digest, require
 from .audio_binding import BenchBinding
 from .audio_strike_evidence import fresh_observer, reconstruct
 from .audio_preview import BenchSession, MIC, SR
@@ -22,8 +25,12 @@ def _manifest(archive, frames):
     if "manifest.json" not in archive.namelist():
         raise ValueError("missing A04 manifest, recapture required")
     header = json.loads(archive.read("manifest.json"))
-    _coverage(archive, frames, header)
     _check_settings(header)
+    _coverage(archive, frames, header)
+    specs = header["specs"]
+    order = header["pair_order"]
+    require(sorted(specs) == sorted(order), "invalid A04 pair order")
+    header["specs"] = {name: specs[name] for name in order}
     return SimpleNamespace(**header)
 
 
@@ -36,18 +43,27 @@ def _coverage(archive, frames, header):
 
 
 def _check_settings(header):
-    if header["version"] != 2 or header["sample_rate"] != SR:
-        raise ValueError("unsupported A04 archive, recapture required")
-    if tuple(header["listener"]) != MIC or header["duration"] != 1 / 30:
-        raise ValueError("incompatible A04 listener or clock")
+    from .aud04_assets import TASK_ID
 
-
-def _error(name, value, reference):
-    if value.shape != reference.shape or value.dtype != reference.dtype:
-        raise ValueError(f"A04 {name} layout mismatch")
-    if not np.allclose(value, reference, rtol=1e-5, atol=1e-7):
-        raise ValueError(f"A04 {name} replay mismatch")
-    return float(np.max(np.abs(value - reference)))
+    require(header["version"] == 3, "unsupported A04 archive")
+    require(header["task"] == TASK_ID, "incompatible A04 task")
+    require(header["sample_rate"] == SR, "unsupported A04 sample rate")
+    require(tuple(header["listener"]) == MIC, "incompatible A04 listener")
+    require(header["duration"] == 1 / 30, "incompatible A04 clock")
+    require(header["solver_clock"] is True, "missing A04 solver clock")
+    require(header["solver_drive"] is True, "missing A04 solver drive")
+    for key, value in graph_inputs().items():
+        require(header[key] == value, f"incompatible A04 {key}")
+    required = {
+        "episode_seed", "specs", "pair_order", "origin", "colliders",
+        "mass_kg", "material", "observer_model", "mic", "mel_shape",
+        "advances", "substeps", "frames", "hashes", "cumulative",
+    }
+    missing = sorted(required.difference(header))
+    require(not missing, f"missing A04 evidence {missing}")
+    digest = header.pop("digest")
+    require(manifest_digest(header) == digest, "A04 manifest mismatch")
+    require(len(header["hashes"]) == header["frames"], "missing hashes")
 
 
 class _Audit:
@@ -107,19 +123,23 @@ def _mean(data, ids, name):
 
 
 def _render(session, meta, index, batch, observer, audit):
-    start = index / 30
+    start = batch.start
     dt = meta.duration / meta.substeps
     observer.friction[0].clear()
     episode = SimpleNamespace(context=SimpleNamespace(time_s=start))
     observer.events[0] = reconstruct(observer, batch)
-    points = {} if observer.legacy else batch.contact_points
+    points = batch.contact_points
     drive(observer, [episode], batch.arrays, dt, points)
     impacts, _ = observer.drain()
+    actual = activity(impacts, observer.friction[0])
+    require(actual == batch.activity,
+            f"A04 event or work replay mismatch at frame {index}")
     audit.add(batch, impacts, enabled(observer.specs, points))
     return session.render(
         meta, start, meta.duration, impacts, observer.friction[0])
 
 
+@checked
 def replay(path, frames, *, rigid_work='off'):
     """Rebuild pressure without using recorded output as a render input."""
     with ZipFile(path) as archive:
@@ -129,26 +149,25 @@ def replay(path, frames, *, rigid_work='off'):
         cursor = BenchBinding(vars(meta), rigid_work)
         audit = _Audit()
         wave = []
-        pressure_error = mel_error = 0.0
         points = 0
         for index in range(frames):
             payload = archive.read(f"{index}.npz")
+            require(sha256(payload).hexdigest() == meta.hashes[index],
+                    f"A04 checksum mismatch at frame {index}")
             batch = decode(payload, vars(meta), index)
             batch.binding = cursor.bind(batch)
             points += sum(len(step.points) for step in batch.binding.clock)
             audio, patch = _render(session, meta, index, batch, observer,
                                    audit)
-            error = _error("pressure", audio, batch.pressure)
-            pressure_error = max(pressure_error, error)
-            error = _error("Mel", patch, batch.patch)
-            mel_error = max(mel_error, error)
+            exact("pressure", audio, batch.pressure, index)
+            exact("Mel", patch, batch.patch, index)
             wave.append(audio)
     audio = np.concatenate(wave)
     details = dict(
         source_audit=audit.report(audio), rigid_diagnostic=cursor.diagnostic(),
         frames=frames, sample_rate=SR, points=points,
-        pressure_max_abs_error=pressure_error, mel_max_abs_error=mel_error,
-        rtol=1e-5, atol=1e-7,
+        pressure_max_abs_error=0., mel_max_abs_error=0.,
+        rtol=0., atol=0.,
     )
     return audio, details
 

@@ -140,7 +140,8 @@ def test_old_archive(tmp_path):
 
 def test_compare(recording):
     patches = np.nextafter(recording.patches, np.float32(0))
-    replace(recording, patches=patches).verify()
+    with pytest.raises(ValueError, match="feature replay.*frame 0"):
+        replace(recording, patches=patches).verify()
     with pytest.raises(ValueError, match="identity"):
         replace(recording, patches=patches[:, :, 1:]).verify()
     with pytest.raises(ValueError, match="ADC replay"):

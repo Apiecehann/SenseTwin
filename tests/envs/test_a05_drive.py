@@ -103,7 +103,7 @@ def test_reject_invalid(tmp_path, key):
     data = result.raw.data
     data[key].flat[0] = 1
     path = tmp_path / "drive.npz"
-    raw.Archive(data, raw.checksum(data)).save(path)
+    np.savez(path, **data, digest=raw.checksum(data))
     with pytest.raises(ValueError):
         raw.load(path)
 
@@ -124,5 +124,5 @@ def test_explicit_replacement(tmp_path):
     result = run(raw.configure(tuning(), only=True))
     path = tmp_path / "drive.npz"
     result.raw.save(path)
-    block = next(drive.offline(path, calibration, replace=True))
-    assert block.pressure_pa.shape == (1600, 2)
+    with pytest.raises(ValueError, match="replacement.*recapture"):
+        next(drive.offline(path, calibration, replace=True))

@@ -12,7 +12,7 @@ from sensetwin.sensors.audio.online_pbr import SR
 from . import aud05_capture
 from .strict_microphone import Stream, microphone
 from .strict_recording import (
-    OUTPUTS, Recording, WIDTH, close, require, selection,
+    OUTPUTS, Recording, WIDTH, close, require, selection, _stack, trace,
 )
 
 
@@ -160,10 +160,6 @@ def save(recording, path, task=None):
         recording.save(path, getattr(task, "strict_outputs", OUTPUTS))
 
 
-def _stack(blocks):
-    return np.stack(blocks) if blocks else None
-
-
 class Receiver:
     """Expose only the most recent complete scripted microphone patch."""
 
@@ -181,6 +177,7 @@ class Receiver:
         self.blocks = []
         self.pressure = []
         self.observed = []
+        self.traces = []
         cfg = sensor.cfg
         self.stream = Stream(mic, cfg.n_mels, cfg.n_frames)
 
@@ -207,11 +204,14 @@ class Receiver:
 
     def append(self, block):
         require(block.start_sample == self.received, "receiver clock gap")
+        if self.retain and hasattr(block, "intervals"):
+            self.traces.append(trace(block))
         self.blocks.append(block.pressure_pa.copy())
         self.received += len(block.pressure_pa)
 
     def current(self, env):
-        return self.frames > 0 and self.step == env.sim.get_physics_step_count()
+        step = env.sim.get_physics_step_count()
+        return self.frames > 0 and self.step == step
 
     def commit(self, env):
         step = env.sim.get_physics_step_count()
@@ -282,15 +282,16 @@ class Receiver:
     def _recording(self, model, frames):
         payload, digest = self.drive.finish(self.received)
         shape = self.stream.mel.patch.shape
-        identity = ""
-        if "config" in self.outputs:
-            identity = self.microphone.fingerprint(shape)
+        identity = self.microphone.fingerprint(shape) if (
+            "config" in self.outputs) else ""
         recording = Recording(
             payload, digest, model.reference,
             getattr(model, "tension_n_rad", None),
             _stack(self.pressure), _stack(self.observed),
             _stack(self.adc), self.microphone, identity,
             getattr(self.drive, "kind", "strings"), (frames, *shape),
+            evidence=_stack(self.traces),
+            opening=aud05_capture.equilibrium(model),
         )
         if self.verify:
             recording.verify()

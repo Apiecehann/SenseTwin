@@ -46,9 +46,16 @@ def offline(path, factory, *, block_size=4800, replace=False):
     model = archive.bind(factory, replace)
     wire = model.driven()
     rows = archive.data["rows"]
-    tips = project(rows, (model.pick.node, wire.spans))
-    nuts, track = interpolate(tips, rows[:, 7], model)
-    session = model.recorder(tips[0], retain=False)
-    for start in range(0, len(track), width):
-        span = slice(start, start + width)
+    frame = model.pick.node, wire.spans
+    session = model.recorder(project(rows[:1], frame)[0], retain=False)
+    total = (len(rows) - 1) * STRIDE
+    for start in range(0, total, width):
+        stop = min(total, start + width)
+        first, offset = divmod(start, STRIDE)
+        last = (stop + STRIDE - 1) // STRIDE
+        window = rows[first:last + 1]
+        tips = project(window, frame)
+        nuts, track = interpolate(tips, window[:, 7], model,
+                                  zero=rows[0, 7])
+        span = slice(offset, offset + stop - start)
         yield session.render(start, nuts[span], track[span])
