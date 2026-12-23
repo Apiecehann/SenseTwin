@@ -574,3 +574,60 @@ These component sums exclude mesh and pose preparation. Expanded boundary and pr
 | Fixed level 0 versus fixed level 1 | 203.73% | 151.19% | 35.32% |
 
 Four disc self blocks at reception and emission indices (88,87), (99,93), (62,49) and (99,70) agreed with independent 400-point contour extraction within $8.19\times10^{-12}$ relative error. Mesh sensitivity dwarfs the motion effect. This tests geometry reuse in a stationary operator. Moving-boundary transport, energy exchange and accuracy over larger excursions remain unverified.
+
+#### 8. Whole-step propagation delays
+
+**Core Idea.** Advance the boundary kernel by the guaranteed whole steps of flight and restore them as an exact discrete delay. This suppresses early arrivals but leaves the original passivity defect.
+
+For each pair of fixed screens, divide the Euclidean gap between their axis-aligned bounding boxes by $h=c\Delta t$ and round down to $d$. Multiply the corresponding BDF2 block by $(z e^{s\Delta t})^d$. All near corrections had zero shift. Leave probe transfers unchanged.
+
+In trial 5's isolated test, use $d=28$. The first 28 samples contributed 0.1494% of the full response norm before shifting and $3.85\times10^{-8}$ of it afterwards. Reducing the contour radius from $(10^{-7})^{1/240}$ to $(10^{-12})^{1/240}$ reduced the shifted ratio to $3.85\times10^{-13}$. Including sample 28 raised it to 0.0404%. The shift protects only whole steps.
+
+Extend the mesh recipe through level 3. Each row uses 100 steps at 96 kHz, four CPU workers for setup except two at 627 unknowns, and median solve time over seven runs including endpoint probes. The final columns compare against the next finer mesh using trial 1's separate 24 by 24 receiver averages and summed face and gauge impulses.
+
+| Unknowns | Setup (s) | Solve (ms) | Work / slip (pJ) | Pressure / velocity change | Face / gauge change |
+|---:|---:|---:|---:|---:|---:|
+| 86 | 1.83 | 3.20 | 140.765 / 81.552 | 16.19% / 19.81% | 12.43% / 30.09% |
+| 207 | 8.62 | 13.34 | 198.031 / 112.811 | 8.94% / 12.16% | 4.75% / 11.97% |
+| 387 | 27.58 | 34.00 | 220.850 / 125.307 | 8.49% / 8.76% | 2.28% / 6.24% |
+| 627 | 120.15 | 84.72 | 232.014 / 131.414 | — | — |
+
+At 627 unknowns the receiver averages cost another 8.26 s to prepare and 16.76 ms to apply. Reducing the receiver rule to 16 by 16 changed both fields by less than 0.45%. The first jump agreed with a direct zero-lag solve within $7.02\times10^{-9}$ across all meshes. The finest disc child area had a median square root of 1.58 mm against a minimum disc–source centroid gap of 0.0554 mm. Spatial convergence remains open.
+
+At 207 unknowns doubling the rate changed endpoint pressure and velocity by 72.55% and 66.82%, interval averages by 8.71% and 10.91% and gauge impulses by 1.29%. At 96 kHz shifting changed aggregate gauge impulses by only 0.215% against unshifted BDF2, yet the target face changed by 15.89%.
+
+Minimum cumulative work less slip stayed positive on all four driven records. For arbitrary inputs, test the Hermitian part of $A^{-1/2}(W/k)A^{-1/2}$ without slip on the unit circle. At 207 unknowns the negative eigenvalue counts at 4, 8, 12 and 16 kHz remained 2, 14, 1 and 0 after shifting. The respective minima were −0.003094, −0.030734, −0.000735 and +0.002123.
+
+#### 9. Exact interval integration of the shell load
+
+**Core Idea.** Hold each jump constant and average the reaction over the receiving interval. Integrating trial 2's passive kernel with the same temporal basis on both sides preserves its work pairing and resolves fractional flight times.
+
+Expand the slip-free shell operator $Y=W/k$ into terms $C e^{-kr}/k^m$ for $m=0,\ldots,3$. At lag $\ell$ replace each by $C h^m\Delta^2[(\ell-r/h)_+^{m+1}]/(m+1)!$, where $\Delta^2$ is the centred second difference in lag and the positive part vanishes before arrival. Beyond the last shell arrival retain the constant tail $hS$. Starting from rest, solve
+
+$$
+(Y_0+A/8)j_i=\rho c ABv_i-\sum_{\ell=1}^i Y_\ell j_{i-\ell}.
+$$
+
+For trial 5's 56 isolated unknowns the closest contributing centroids were 30.410 steps apart. Two 2 mm radii brought first possible contact to 29.290 steps. The cross block vanished at lags 0–28 and its summed magnitude peaked at 58. Repeating each input twice at 192 kHz and averaging consecutive outputs reproduced the 96 kHz operator within $2.23\times10^{-16}$ relative error.
+
+| Unknowns, 2 mm radius | Static + lag setup (s) | Median of five marches (ms) | Work (pJ) | Slip (pJ) | Static storage (pJ) | Remainder (pJ) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 86 | 0.16 + 0.91 | 10.84 | 140.747 | 81.762 | 58.333 | 0.651 |
+| 207 | 0.77 + 5.84 | 106.47 | 197.992 | 113.200 | 83.786 | 1.00488 |
+| 387 | 2.42 + 20.38 | 466.32 | 220.779 | 125.805 | 93.784 | 1.18949 |
+
+These marches omit probe fields. After 100 steps charge $q^TSq/(2\rho)$ for $q=\Delta t\sum_i j_i$. For an independent energy check along each Fibonacci direction $d$, shift each area-weighted centroid pulse by $(-x\cdot d\mp a)/c$ with weight $\pm(n\cdot d)/(8\pi a)$. Split fractional delays linearly between adjacent time bins. Integrate the squared sum over all arrivals and multiply the directional mean by $4\pi/(\rho c)$. At 207 unknowns this gave 0.999659 and 1.001525 pJ at 1,024 directions with 32 subdivisions per step and 2,048 with 64. The latter falls 0.334% below the remainder.
+
+Separately subtract static storage from the lag sequence, half of $hS$ at zero and all of $hS$ thereafter. Apply trial 8's slip-free area normalization to a 512-point Fourier transform of the remaining finite sequence. At 207 and 387 unknowns the smallest nonzero-frequency eigenvalues were $7.03\times10^{-9}$ and $3.65\times10^{-9}$. The DC minima were $-7.19\times10^{-12}$ and $-5.09\times10^{-12}$ against theoretical zero. This sampled check complements trial 2's positivity argument.
+
+Successive mesh refinements changed face and gauge impulses by 12.46% and 30.11%, then 4.81% and 11.98%. At 207 unknowns solving again at twice the rate changed them by 1.61% and 1.83%. Halving the radius changed them by 1.44% and 1.66%. Exact temporal integration still leaves the spatial load unresolved.
+
+#### 10. Reconstructing adaptive contact history
+
+**Core Idea.** When refinement introduces material coordinates, reconstruct only their missing histories. Start from known open contact or admissible settled preload and replay prior affine motions in order. Retry ambiguous points individually.
+
+Repeat trial 6's eight-panel translation stress test with a fixed pair and fixed chart bounds. Process up to 512 missing coordinates at once. The 47 batches covered 18,880 missing instances and 102,784 prior evaluations including preload. There were 2,676 current and 7,111 historical point retries. Whole-panel fallback fell from seven panels to zero. In a fresh comparison the original took 100.930 s and the batch version 14.775 s (6.83 times faster), including 0.214 s in 250 native calls.
+
+All 34,592 ordered contact memories agreed exactly, including rejected coarse evaluations. Touch times and flags matched. Maximum differences were $1.74\times10^{-18}$ N in force, $8.48\times10^{-22}$ N s in linear impulse and $1.74\times10^{-18}$ J in integrated work or heat. Trial 6's energy totals and maximum 0.556 nJ panel residual persisted.
+
+The synthetic 15-panel path took 42.235 ms versus 1,070.533 ms originally. On the unchanged 100-step A04 interval, contact took 4.854 s of 6.933 s coupled time, slower than trial 6's 2.904 s of 4.849 s. The impulse check still failed. Keep the existing sticking path for that case. Reconstruct history only for refinement with known initial state and unchanged chart bounds. Changing pairs or bounds remains untested.
