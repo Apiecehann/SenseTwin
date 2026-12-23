@@ -36,9 +36,9 @@ flowchart LR
     Shaft[Encoder travel] --> Map
     Map --> Score[Task pitch and inverse correction]
     Map --> Preload[Opening tension]
-    Map --> Probe[Reference pluck]
+    Map --> Probe[Independent reference plucks]
     Graph[Loaded instrument] --> Probe
-    Probe -->|Pressure peak| Preload
+    Probe -->|Mean inferred tension| Preload
     Preload --> Solver[Coupled instrument]
     Shaft --> Solver
     Solver --> Mic[Independent decay estimate]
@@ -46,7 +46,7 @@ flowchart LR
 
 For $N$ equal spans use $k=2N\sin(\pi/(2N))/L$ and $P(f)=\mu(2\pi f/k)^2-EIk^2$. The shaft map is $F(\theta)=P^{-1}(P(f_0)+k_\theta\theta)$. Use its positive branch for taut strings. Evaluate the settled encoder relative to the commanded opening before starting the acoustic drive. The controller and score can use this map without a receiver or native library.
 
-For acoustic initialization, pluck a separate instance of the fully assembled graph at $P(f_0)$. Fit the receiver frequency $f_p$ near the expected fundamental and set the opening tension to $2P(f_0)-P(f_p)$, one inverse correction. Rebuild equilibrium at that preload. This captures both transverse polarizations, bending, geometric elongation and bridge motion without choosing a single dominant mode. The reference sweep has a fixed geometry and speed and uses no episode trajectory. Only the prescribed shaft increments drive tuning after initialization. The encoder prediction neglects changes in this correction during the stroke. Test that approximation separately against receiver decay. All materials are estimates.
+For acoustic initialization, start each reference pluck from the same settled graph at $P(f_0)$. Sweep the same 4.8 mm path in 20, 25 and 30 ms. Variation in contact duration changes how strongly the pluck excites each transverse polarization. To reduce sensitivity to any one release, measure each receiver peak $f_p$ over the free decay window above and average the inferred tensions $P(f_p)$. Subtract that mean from $2P(f_0)$ and rebuild equilibrium at the resulting preload. This single inverse correction includes bending, geometric elongation and bridge motion. It consumes no episode trajectory. Only the prescribed shaft increments drive tuning after initialization. The encoder prediction neglects changes in this correction during the stroke. Test that approximation separately against receiver decay. All materials are estimates.
 
 The [16-case test](../../../tests/envs/test_a05_calibration.py) prescribes the inverse shaft travel and uses the archived final blade gesture. It checks the encoder and rendered pitch separately. The [22-second diagnostic](../../../tests/envs/benchmark_graph_a05.py) applies the archived angles, tip coordinates and preload to the current instrument. It checks the original fixture and the new take-up independently, then compares two solves of the current instrument. Neither test establishes robot success or replay equivalence across models.
 

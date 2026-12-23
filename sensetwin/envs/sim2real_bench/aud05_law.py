@@ -64,20 +64,32 @@ def calibrate(hz):
 
     nominal = tension(hz)
     model = settled(nominal)
-    measured = _probe(model, hz)
-    return 2 * nominal - tension(measured)
+    durations = (.020, .025, .030)
+    loads = [tension(_probe(model, hz, t)) for t in durations]
+    return 2 * nominal - sum(loads) / len(loads)
 
 
-def _probe(model, hz):
+def _probe(model, hz, duration):
     start = np.array([0., -.0024, .00065])
     end = start + [0., .0048, 0.]
-    sweep = np.linspace(start, end, 1001)[1:]
-    tips = np.vstack([sweep, np.tile(end, (11200, 1))])
+    sweep = np.linspace(start, end, round(SR * duration) + 1)[1:]
+    delay = model.distances_m.item() / C_AIR
+    tail = round(SR * (.23 + delay))
+    tips = np.vstack([sweep, np.tile(end, (tail, 1))])
     recorder = model.recorder(start)
     block = recorder.render(0, np.zeros((len(tips), 1)), tips)
-    delay = model.distances_m.item() / C_AIR
-    lo = len(sweep) + round(SR * (.03 + delay))
+    contact = [np.any(i.pick_force_n) for i in block.intervals]
+    impacts = np.flatnonzero(contact)
+    if not len(impacts):
+        raise ValueError("missing A05 calibration contact")
+    lo = impacts[-1] + 1 + round(SR * (.03 + delay))
     signal = block.pressure_pa[lo:lo + SR // 5, 0]
+    return _peak(signal, hz)
+
+
+def _peak(signal, hz):
+    if len(signal) != SR // 5:
+        raise ValueError("incomplete A05 calibration decay")
     window = signal * np.hanning(len(signal))
     phase = -2j * pi * np.arange(len(signal)) / SR
 

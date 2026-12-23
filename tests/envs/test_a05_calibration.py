@@ -21,7 +21,7 @@ def test_seed42_opening():
              initial_cents=21.868783359291058)
     model = empirical.instrument(ctx)
     wire = model.driven()
-    assert wire.preload_n == pytest.approx(35.89422646339805, abs=2e-14)
+    assert wire.preload_n == pytest.approx(35.911629261755145, abs=2e-14)
     assert wire.axial_rigidity_n == 889.510543937414
     assert wire.bending_nm2 == 2.4216924558696096e-05
     assert model.tension_n_rad == 0.6278073333903202
