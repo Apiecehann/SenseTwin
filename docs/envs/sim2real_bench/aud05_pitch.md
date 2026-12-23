@@ -13,6 +13,10 @@ flowchart LR
     E --> R[Rendered pitch check]
 ```
 
+### Nominal continuous dispersion
+
+For the installed speaking length the continuous candidate uses the simply supported fundamental wave number $k=\pi/L$ with $T=\mu(2\pi f/k)^2-EI k^2$. The installed reference includes the measured opening angle. Sum its preload with the take-up increment from shaft rotation. The nominal inverse is exact for the pinned linearized string. The coupled solve returns a moving saddle and retains nonuniform strain. Qualification of the emitted pitch requires the final decay check below. Never re-fit the pinned estimate on a finer grid. The [failed structural check](aud05_validation.md#short-installed-wet-trial) leaves the existing calibration, controller and scoring unchanged.
+
 ## Shared tuning law
 
 The [graph design](aud05.md#geometry-and-task-binding) requires a single empirical string and equilibrium model. In SI units let the nut-to-saddle length be $L$, cross section $S$, material density $\rho$ and linear density $\mu=\rho S$ (kg/m). For target $f_*$ in Hz and signed opening error $c_0$ in cents, use

@@ -19,6 +19,10 @@ flowchart LR
 
 Resolve the back independently of the top support approximation. Exchange loads and motion at both string ends and pressure and normal velocity on moving surfaces. Verify [calibration](aud05_pitch.md#continuous-calibration) and [independent convergence](aud05_validation.md#continuous-reference) before adopting the new model.
 
+Reconstruct the blade marker and worm angle from accepted rigid poses and velocities by cubic Hermite interpolation on each physical partition. Use the installed base frame, the post centreline radius and the [continuous nominal map](aud05_pitch.md#nominal-continuous-dispersion). The speaking string has no rigid collider. Its pick traction comes from the local acoustic contact law. Grip impulses belong to Newton.
+
+Approximate the blade near its marker by the rounded edge of a 2 mm thick tip. Resolve the gap to the string centreline with the string radius included. Integrate an elastic foundation across a strip one string diameter wide. Its normal stiffness is the empirical blade stiffness per nominal contact area. Shear stiffness and friction remain estimates. Transport the local tangent axes with the contact normal and compare the projected motion work against the physical blade work. The passive comparison adds a second string with 3% greater linear density and fixed nut on the same saddle. Both use the [same air field and boundary solve](../../sensors/audio/pbr_engine/physics/soundbox.md#continuous-string-closure).
+
 ## Geometry and task binding
 
 The [approved migration](README.md#a04-and-a05-graph-migration) keeps one installed A string. Derive the elastic body and air loading from the outline, top and back thicknesses, side walls, round opening and bridge geometry. Record estimates for missing material and connection properties. Recompute static equilibrium for the selected basis and shaft preload, including bridge displacement. A fixed four-component correction cannot follow a change in mode count.

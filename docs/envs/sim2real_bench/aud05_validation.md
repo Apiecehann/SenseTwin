@@ -16,6 +16,51 @@ flowchart LR
 
 Force a reference change during free decay and check displacement, velocity and physical energy continuity. Repeat under strong plucking and large tuning motion with bridge feedback. Refine space, time, history quadrature and nonlinear iteration separately. Record missed errors, event order and unresolved cases for both choices. Preserve conflicting results for review. Reject both if neither qualifies. Runtime is descriptive. Recapture A04 and A05 and repeat [archive checks](../../learning/visualization/README.md#archive-comparison) independently of task success.
 
+### Short installed wet trial
+
+**Both policies rejected the first microsecond.** The continuous instrument remains an opt-in trial. Existing recording, control, scoring and replay retain their original calibration. A rejected trial cannot publish observations. The next attempt starts from the unchanged opening. At exhausted budget the solver reports the time range, grids and failed normalized errors. A single failed grid pair does not establish failure at finer resolutions.
+
+```mermaid
+flowchart LR
+    O[Installed opening with imposed displacement] --> F[Fine string, soundbox and air]
+    O --> C[Same settings with coarser structure]
+    F & C --> B[Check each work balance]
+    B --> G[Compare fields, ports, events and pressure]
+    G -->|Limits exceeded| R[Reject and retain opening]
+```
+
+Run `python -B -m tests.envs.a05_wet_comparison` and repeat with `--dynamic` from the repository root. Set OPENBLAS_NUM_THREADS and MKL_NUM_THREADS to 1. Both processes ran concurrently on Windows on a Core Ultra 7 265K. The one-attempt experiment took 98.65 s per process, excluding imports. This cost includes only the candidate and the first independent probe. It is insufficient to predict episode cost.
+
+Initialize both spans at 34 N reference tension with the passive span 3% denser. Start with zero sine coefficients and speeds, resting box and air, and 0.8 mm extra axial take-up on the active string. This is an imposed initial perturbation. The added tension is initially unbalanced at the saddle. Prescribe take-up $0.0008+50t^2$ m with time in seconds. Start the blade marker 0.65 mm above the active string at material distance 233 mm and translate at $(-0.12,0.01,0.04)$ m/s in world coordinates. Integrate [distributed contact](aud05.md#continuous-instrument) on the moving strip. The 360 N/m normal stiffness is spread over a nominal 2.66 mm by 0.66 mm footprint. Shear stiffness is half the normal stiffness, with friction ratio 0.14 along both tangent axes.
+
+The fixed reference uses 34 N throughout. The refreshed reference uses the opening mean strain, adding about 2.112 N on the active string at the first boundary. Both freeze their operators for the entire microsecond with no further refresh. The nonlinear correction subtracts the chosen linear stress. Their results agree to the precision shown. This trial cannot assess repeated updates or accumulated phase.
+
+The fine grid used six modes per field per string, two equal steps, three history nodes, displacement tolerance $10^{-15}$ m and two initial tiles per contact axis. Keep the installed geometry, 12.5 mm nominal air spacing, 26 mm exterior margin and drive fixed. Compare structural resolution 3 with 6. Observe at world position (0.418, 0.176, 0.065) m at the endpoint. Neither policy reached the independent air, modal, patch, history, substep or nonlinear tolerance probes.
+
+| Quantity for both policies | Coarse structure | Fine structure |
+| --- | ---: | ---: |
+| Pick input (nJ) | −4.395830 | −4.395830 |
+| Nut input (nJ) | 1.805678 | 1.805688 |
+| Work delivered at string end (nJ) | 10.85881 | 12.19211 |
+| Passive span energy gain (nJ) | 0.137396 | 0.173052 |
+| Pressure (nPa) | 22.49888 | 42.07688 |
+| Absolute accumulated bridge work mismatch (J) | 4.6491 × 10⁻¹⁴ | 5.8554 × 10⁻¹⁴ |
+
+For the instrument trial sum absolute discrepancies over mechanical steps for string energy, saddle exchange, pick projection, imposed motion, contact storage and wet structure balance. Require their sum to be at most the smaller of $10^{-10}$ J and $10^{-13}$ J plus $10^{-10}$ times the sum of absolute pick, nut, drag, saddle, contact heat, structural loss and span energy changes in joules. Both balances passed.
+
+For each common sample, zero-pad the coarse sine coefficients. Bound material deviation by the Euclidean norm of coefficient differences divided by $\sqrt{2}$ plus the saddle difference norm times $\sqrt{N/3}$ for $N$ spans. Compare the largest component error of the time-averaged pick and saddle forces. Check each work and span energy change per sample and cumulatively. Pressure uses the Euclidean norm over samples and probes. The table lists the largest normalized error across the two policies. Reject any ratio above one.
+
+| Comparison | Absolute allowance plus any relative term against fine result | Error / allowance |
+| --- | --- | ---: |
+| Displacement | 1 µm | 0.001060 |
+| Velocity | 1 mm/s | 1.57127 |
+| Force | 1 mN | 8.20186 |
+| Signed work and energy | 0.1 pJ + 0.001% | 6756.58 |
+| Peak strain | 0.00001 | 0.0004683 |
+| Pressure | 1 nPa + 0.1% | 18.78748 |
+
+Require agreement of loaded intervals, contact transition counts and sample bins at the strip ends and midpoint, with timing error at most 1 ns. This loaded interval contained no monitored transitions. Require phase error at most 0.001 rad at the strongest non-DC pressure bin when its magnitude exceeds the sample count times 1 nPa. A single sample provides no phase evidence. These short checks leave long-time qualification and independent reference tests outstanding.
+
 ## Replacement gates
 
 These requirements apply to the [graph migration](README.md#a04-and-a05-graph-migration). Historical [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) establish no result for the new model. Assess the engine on a fixed drive using numerical convergence, pressure, event timing, work, energy balance and replay. Missing required inputs, unresolved convergence or a failed numerical or replay check prevent qualification. Report task success, grip, penetration and robot tuning results separately as diagnostics. They do not determine engine quality.
