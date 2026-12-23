@@ -189,7 +189,7 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 
 ## Strict scripted runs
 
-These options and version 2 replay checks describe the current strict pipeline. For A04 and A05 the [new recording gates](README.md#recording-and-independent-replay) supersede its replay tolerances and archive eligibility after migration.
+The [recording contract](README.md#recording-and-independent-replay) requires exact A04 and A05 comparisons on the same deterministic build. A05 strict replay uses the reconstructed pressure for digitization and compares the first differing sample or feature.
 
 Preview and collection accept `--strict-audio module:factory` on `run_one`. The named local Python factory receives a settled context and returns the [liquid calibration](README.md), installed [instrument calibration](aud05.md#measured-string-audio) or [fill measurements](aud03.md#measured-fill-audio). Receiver zero must correspond to the fixed Bench microphone. Use the same factory with `strict_audio.configure` for programmatic runs. No calibration ships with the task. Omit the option for the original diagnostic workflow.
 
@@ -232,7 +232,7 @@ The default microphone is `empirical_reference`. Set `--microphone-model`, `--mi
 
 Select a first-order pattern through the device pressure fraction or pass a measured directional response as `microphone_polar` to `strict_audio.configure`. The microphone uses its local direction toward the source to select a causal filter before digitization. Filter history spans control intervals. The pressure export remains unweighted. Replay reconstructs the response from the archived source, receiver orientation and pattern and checks the path against the recorded instrument. The configuration records the resolved device, noise seed and feature dimensions.
 
-Only a complete version 2 archive supports `strict_recording.replay`. Partial exports and older direct-pressure features lack evidence for the full comparison. Physical replay tolerates floating-point roundoff. The digitizer uses the captured pressure to avoid turning a small solver difference at a quantization threshold into a different code. ADC codes, configuration identity and sample clocks must match exactly. Causal features allow floating-point roundoff.
+For liquid and fill, only a complete version 2 archive supports `strict_recording.replay`. Partial exports and older direct-pressure features lack evidence for the full comparison. Physical replay tolerates floating-point roundoff. The digitizer uses the captured pressure to avoid turning a small solver difference at a quantization threshold into a different code. ADC codes, configuration identity and sample clocks must match exactly. Causal features allow floating-point roundoff.
 
 Preview contact drivers remain diagnostics. Collection uses the observed patches directly. Each attempt starts with fresh state. The existing expert and audit determine task success independently of acoustic verification.
 

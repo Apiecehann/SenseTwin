@@ -168,7 +168,7 @@ class PreviewAudio:
         staged = copy(self.sensor)
         staged._data = copy(self.sensor._data)
         staged.publish_pressure_features(patch)
-        self._record(pressure, staged)
+        self._record(pressure, staged, work)
         observer.solved = work.solved
         observer.events[0] = work.events[0]
         for world, rows in work.friction.items():
@@ -179,9 +179,10 @@ class PreviewAudio:
         self.pressure = pressure
         self.step = step
 
-    def _record(self, pressure, staged):
+    def _record(self, pressure, staged, work):
         if self.archive is not None:
-            self.archive.write(pressure, staged.frames_mel()[0, ..., 0])
+            patch = staged.frames_mel()[0, ..., 0]
+            self.archive.write(pressure, patch, work)
         if self.wave is not None:
             self.wave.append(pressure)
 
