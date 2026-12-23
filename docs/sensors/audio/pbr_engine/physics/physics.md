@@ -4,6 +4,8 @@ This file records the formulas compiled by `physics/`. The implementation remain
 
 Unless a section says otherwise, its explicit one-metre distance is the legacy/regression reference used for source-domain power and budget accounting. It is not an intermediate microphone signal. Listener evaluation applies the same source model directly at each true microphone pose: resolved modal surfaces retarget their complex Rayleigh gain, and direct or compact sources use source strength, retarded source-to-microphone \(1/R\) amplitude and \(R/c_0\) propagation delay. Moving geometry solves \(R=\lVert x_s(\tau)-x_r(t)\rVert\), \(\tau=t-R/c_0\): the source is sampled at emission time \(\tau\), and the receiver is sampled at current time \(t\). Negative emission times clamp only the source track. The convergence fallback uses a source-only subsonic speed bound; receiver speed does not enter its bracket or rejection condition. Within each channel, Python serially materializes fixed gains for static microphones and per-sample gain tracks for moving microphones, including all listener/context/cache dependencies. The generic synchronous `sdt_pbr_run_jobs` ABI executes listener and bank work; oneTBB tasks never call Python. The [listener contract](listener.md) owns geometry and preparation, and the [regression baseline](../regression.md#verification-layers) owns current verification.
 
+The [coupled evolution design](coupled_evolution.md) extends these formulas to continuous feedback, unilateral events and conservative splitting. Its candidate methods require independent convergence checks.
+
 ## Modal oscillator
 
 A compiled mode is an oscillator with generalized coordinate \(q_m\), modal inertia \(M_m\) and generalized drive \(f_m\),

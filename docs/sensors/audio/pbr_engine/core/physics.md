@@ -42,13 +42,13 @@ These are `reduced_modulus`, `_contact_radius`, `hertz_duration` and `compute_tw
 
 ## Hunt–Crossley dissipation
 
-The impact kernel uses a Hunt–Crossley coefficient \(b\) (`diss_hc`, units s/m) with \(b v\) the dimensionless loss parameter. The post-impact restitution \(e\) is the solution of
+The impact kernel uses a Hunt-Crossley coefficient \(\alpha\) (`diss_hc`, units s/m). For positive approach speed \(v\) in m/s the dimensionless loss parameter is \(b=\alpha v\). The post-impact restitution \(e\) is the solution of
 
 \[
 -u-\ln(1-u)=b-\ln(1+b),\qquad u=be,
 \]
 
-so that \(e=u/b\). `_hc_b_from_restitution` solves this equation for \(b\) given \(e\), and `_restitution_from_hc_b` performs the inverse. The contact compiler derives \(e\) from the material loss factors,
+so that \(e=u/b\) for \(b>0\), with elastic limit \(e=1\) at \(b=0\). `_hc_b_from_restitution` solves for \(b\) given \(e\). `physics/contact.py` divides the result by \(v\) to obtain \(\alpha\). `_restitution_from_hc_b` performs the inverse dimensionless conversion. The contact compiler derives \(e\) from the material loss factors,
 
 \[
 e=\exp\!\left(-\frac{\pi}{2}\,\eta\,\sqrt{1+k_d t_c/m}\right),

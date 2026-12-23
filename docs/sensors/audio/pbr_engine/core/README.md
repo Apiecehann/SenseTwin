@@ -4,6 +4,20 @@ One-sentence responsibility: define the engine-wide contracts that every other m
 
 Under the [native execution contract](../README.md#native-migration-contract), core retains shared measurement definitions. Native numerical work includes frame transformations, contact work, friction motion and microphone response. Preserve the distinction between missing and unloaded measurements.
 
+## Physical evidence for the unified graph
+
+The target contract distinguishes two inputs at each physical time. Solved contact evidence identifies a pair, its oriented ports, the measured action and its interval. A boundary submitted for coupling identifies the motion or free state still awaiting a reaction. Preserve physical identity across a change of solver, sampling grid or compiled layout. Keep the measurement frame, units, reference configuration and provenance with the evidence. A missing reaction carries no claim of zero force.
+
+```mermaid
+flowchart LR
+    S[Solved pair] --> E[Timed evidence]
+    B[Boundary awaiting reaction] --> E
+    E -->|Known drive| D[Forced response]
+    E -->|Unknown reaction| C[Coupled trial]
+```
+
+These roles describe the intended shared vocabulary. [Physics](../physics/README.md#unified-graph-design) owns the models and energy accounting. The current measurement paths below retain their individual contracts.
+
 ## Shared native binding
 
 Core owns the synchronous batch descriptors and the numerical submission interface. Domain callers supply operation inputs and receive completed results or a native error. The binding keeps buffers alive until completion and reuses the loaded batch for the selected library unless the caller supplies one.

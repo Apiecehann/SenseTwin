@@ -1,5 +1,38 @@
 # Assembly graph compiler
 
+## Unified physical identity
+
+The target graph gives each physical element, oriented port and connection a unique identity in its scope. Resolve references before reduction. Preserve the mapping back from compiled coordinates to physical owners, including free rigid motion, each storage term and each radiating surface. A shared body has one state even when several ports sample it. Reject duplicate loads, incompatible dimensions or normals, conflicting restraints, invalid mass or stiffness and negative dissipation. Check constraint rank before discarding redundant rows.
+
+```mermaid
+flowchart LR
+    A[Geometry and measured or estimated properties] --> M[Physical elements]
+    M --> P[Oriented ports]
+    G[Ground anchors] --> J[Selected glue constraints]
+    P --> J
+    P --> L[Relative deformation and fluid loads]
+    J --> C[Constrained equilibrium]
+    L --> C
+    C --> D[Independent dynamic coordinates]
+    C --> R[Reaction and moment recovery]
+```
+
+Use SI geometry in the local reference configuration. Separate load-bearing geometry from collision proxies and visual textures. Derive mass, stiffness and radiating area from dimensions, section, material axes and boundary conditions. Identify measured or empirical moduli, losses, roughness and calibration by source and applicable conditions. Geometry alone cannot identify a loss factor. Preserve the [element families](#elements-are-reduced-models-not-meshes) and the measure and orientation of point, line, area, ring, volume and frame-line ports.
+
+Reuse modes and radiation only under equivalent geometry, materials, supports and loading. Rebuild affected dependencies on change or an incomplete key. Finish preparation before use. Contact locations, motion, random streams, histories and listener delays stay with the session. At a topology change project physical displacement and velocity into the new equilibrium coordinates and account for any change in stored energy against external work.
+
+### Static reference and support
+
+In this design Ground is a stationary body with independent oriented anchors and no integrated coordinates. Normalize a legacy `ground` junction to ordinary `glue` between a port and an anchor. Constrain only the selected relative translations and rotations at their assembly offsets. For a linear constraint \(C_f q_f+C_g q_g=d\), substitute the known anchor configuration \(q_g\), solve \(C_f q_f=d-C_g q_g\), and retain the mapping from constraint reactions to each anchor wrench. Here \(d\) is the assembled offset in the selected channels (m or rad). Only the free part of \(q_f\) evolves.
+
+An anchor may carry force and moment but has zero linear and angular velocity, hence zero [power](coupled_evolution.md#port-work). Sharing Ground transmits no vibration between objects and imposes no acoustic pressure condition. Assign elastic storage and damping to a finite support, external work to a prescribed moving base and dynamic coordinates to a transmitting baseplate.
+
+For `spring`, `support`, `line_support`, `line_contact`, `ring_contact` and `contact` assemble stiffness and damping from relative motion. For translation use point stiffness (N/m) directly, integrate line density (N/m²) over length and area density (N/m³) over area. Apply the corresponding measures to damping. Preserve totals already integrated over a ring. Use bilateral tangent stiffness only while preload maintains contact. Treat `fluid` through signed volume change and acoustic load.
+
+### Instrument migration
+
+Map `StringElement` to a prestressed string, `BridgePort` to a three-axis trace, `Saddle` to a connection and `PickContact` to a compliant pick and its interaction. A bridge may itself carry mass and compliance. Replace the separate `InstrumentGraph` topology and state with these graph identities while retaining joint native solves where required. Check the selected solver's capacity at compile time. The current response session handles one pick, one exterior port and at most one cavity. Reject unverified combinations. Migrate callers after checking units, work and equivalent responses. The [current instrument path](#connected-time-domain-elements) and [linear junction compiler](#junctions-are-constraints-or-energy-blocks) below describe existing behavior.
+
 ## Equilibrium and response
 
 Freeze separable static forcing at the interval midpoint. Recenter the perturbation while preserving physical position and velocity. Include a given constant load once, either through the equilibrium shift or the forced solution. Keep cavity compliance, free inertia and nonzero initial storage. Evaluate geometric forces in physical coordinates and differentiate the residual actually used in the split.

@@ -2,6 +2,26 @@
 
 Physics compiles physical descriptions into response models and accounts for coupled motion and energy.
 
+## Unified graph design
+
+This target extends the existing assembly and instrument paths described below. It defines acceptance conditions for migration. The current compilers still have distinct representations.
+
+```mermaid
+flowchart LR
+    S[Physical geometry and materials] --> G[Identified elements and connections]
+    G --> V[Validate and reduce constraints]
+    V --> E[Preloaded equilibrium]
+    E --> P[Coupled subgraphs and port maps]
+    T[Timed evidence] -->|Known action or open boundary| H[Trial evolution]
+    P --> H
+    H --> A{Events and work resolved}
+    A -->|Retry recoverable interval| H
+    A -->|Yes| R[Candidate state and accounts to render]
+    A -->|Unresolved at limit| X[Report interval]
+```
+
+Physics receives bound physical inputs and [timed evidence](../core/README.md#physical-evidence-for-the-unified-graph). The [graph compiler](assembly_graph.md#unified-physical-identity) owns topology, equilibrium and state ownership. An execution plan may fuse elements or partition by connectivity and stiffness without changing physical identity. Task names select scenes outside the solver. [Coupled evolution](coupled_evolution.md) defines the port exchange, event and work checks for the [render session](../render/README.md#assembly-session). A failed trial leaves the last accepted state intact.
+
 ## Propagation
 
 Python supplies sampled motion and evaluates geometry callbacks at requested times. Native jobs compute motion bounds, distance, retarded-time updates and bisection steps. Python controls convergence and bracket checks. The native exterior model fits the load and advances its stored energy and radiation alongside robot motion.
