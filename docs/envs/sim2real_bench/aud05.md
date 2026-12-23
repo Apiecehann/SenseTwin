@@ -24,7 +24,7 @@ Use the [same empirical law](aud05_pitch.md#shared-tuning-law) for control, obse
 
 ## Drive selection
 
-The remaining sections describe the pre-migration implementation and diagnostics. Existing drives and strict captures require [recapture](README.md#recording-and-independent-replay) for the graph.
+The remaining sections describe the pre-migration implementation and diagnostics. Use the [current recording revisions](README.md#recording-and-independent-replay) for replay. Recapture after changing the graph, geometry or empirical model. Offline replay requires the original calibration provider and forbids model substitution.
 
 Capture shaft angles and pick poses at physical step boundaries before acoustic interpolation. The [render session](../../sensors/audio/pbr_engine/render/README.md#assembly-session) owns the recording and replay contract. Online delivery follows simulation time with no wall-clock guarantee. Drive persistence defaults off and is independent of strict audio archiving and diagnostics. Disabling strict audio archiving still suppresses that archive. Offline results cannot replace observations already due to a controller.
 
