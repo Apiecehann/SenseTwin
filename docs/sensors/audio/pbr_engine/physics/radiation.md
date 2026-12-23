@@ -387,3 +387,109 @@ Each entry gives the norm of the difference divided by the finer result's norm o
 At 100 steps the 25 mm grid received 341.830 pJ of work, with 174.377 pJ of slip loss, 60.502 pJ of numerical dissipation, 0.128 pJ exported and 106.824 pJ stored. Extending the 207-unknown BEM run to 384 steps with zero drive after step 100 gave 198.0312 pJ of work and 195.6762 pJ of slip loss. Independent retarded dipole integration over 512 directions estimated 1.3232 pJ radiated. The remaining 1.0318 pJ is unresolved.
 
 For 100 steps the warm RTX 5070 grid replay at 25 mm took 0.995 s plus 0.047 s for probes. The 387-unknown CPU BEM needed 32.435 s for setup and 0.468 s to cache the response. Its median causal replay took 25.91 ms including probes but excluding the energy ledger. These timings omit contact, which consumed about 95% of five separately profiled coupled steps.
+
+### A04 follow-up trials
+
+These experiments isolate four costs or errors in the same failed interval. Only the contact trial advances coupled mechanics and grid air. The other three prescribe the recorded speeds. All timings are local wall times.
+
+```mermaid
+flowchart LR
+    C[Contact trial] <--> G[Solid and grid air]
+    G -->|Recorded normal speeds| B[Fixed screen replay]
+    B -->|Original jumps| R[Retarded receiver trial]
+    B -->|Replace load and observer| P[Passive shell trial]
+    P --> E[Independent angular energy integral]
+    B -->|Reassemble original load at frozen poses| K[Cache trial]
+```
+
+#### Reconstructing the comparison
+
+Capture one A04 scrape frame with seed 42. Open the first candidate's first motion interval at refinement level 2 on CUDA. Bisect each 48 kHz interval. Record imposed sheet speed plus the normal trace of the mean of the two solid velocities, using the midpoint pose and opening displacement for each step. Repeat each speed on finer substeps. Use $\rho=1.204$ kg/m³ and $c=343$ m/s. The nine probe positions in millimetres are (495, −69, 55), (495, −69, −45), (495, −69, 155), (595, −69, 105), (495, 158, 55), (505, −249, 55), (505, −249, −45), (375, −249, 115) and (495, −69, 305).
+
+Freeze nine faces at the first sampled positions and normals, using the face axes at 5 ms. At levels $l=0,1,2$ use $m=l+2$. Divide each rectangular span $L$ into $\max(m,\lceil L(1+0.7l)/(22\,\mathrm{mm})\rceil)$ cells. Use a centre and $m$ evenly spaced rings on the disc, $m+1$ on the target, with $6i$ points on ring $i$. For the source, project the disc mesh into its plane and add $m+1$ rings from 38 mm to the source radius with counts increasing from $6m$ to $12m$ in steps of six. Delaunay triangulate each face. Use continuous linear jumps with zero rim values and discard triangles with only rim vertices.
+
+Map gauge speeds to free vertices by locally fitting a plane with weights $(1+(r/w)^2)^{-2}$ for distance $r$ and gauge width $w$. Call this map $B$ and the diagonal lumped areas $A$. For $k=s/c$ solve $(W(k)+kA/8)j=\rho sABv$ for jump $j$. Return impulse $\Delta t B^TAj$, take its dot product with speed for work and charge $\Delta t\,j^TAj/(8\rho c)$ for slip. Use a length $2N$ Fourier contour of radius $10^{-7/(2N)}$ for $N$ steps with BDF2 symbol $s=(3-4z+z^2)/(2\Delta t)$ unless specified.
+
+The original $W$ pairs surface curls and adds $k^2$ times the paired normal basis functions through $e^{-kr}/(4\pi r)$. Quarter each triangle at edge midpoints and sample child centroids. Within 1.6 square roots of the source child area, integrate the radial kernel analytically from the projected target to each edge and use eight Gauss points along each edge. Average both integration orders. Original probes use the dipole kernel and its negative gradient divided by $\rho s$ at three permutations of barycentric coordinates $(2/3,1/6,1/6)$. Endpoint estimates extrapolate the current and previous midpoint fields with weights 1.5 and −0.5.
+
+#### 1. Retarded receivers
+
+**Core Idea.** Separate propagation error from load error by keeping the solved jumps and integrating each delayed arrival over the receiver interval.
+
+Hold each jump constant from its left edge with zero prehistory. For distance $r$, direction $h$ from source to probe and source normal $n$, integrate $(n\cdot h)(j+(r/c)\dot j)/(4\pi r^2)$ at time $t-r/c$. Obtain particle velocity from the negative pressure gradient integrated in time and divided by density. Cache sparse delay bins with fractional offsets, using jump primitives to difference interval boundaries exactly in time. Use 24 by 24 Gauss points per triangle under the square-to-triangle map $(a,(1-a)b,(1-a)(1-b))$.
+
+Average all substeps into the same 100 original intervals before taking norms. The CQ comparison uses midpoint samples. The endpoint results above answer a different question.
+
+| Comparison | Pressure | Particle velocity |
+|---|---:|---:|
+| 387 unknowns, 96 to 192 kHz, original CQ | 68.223% | 61.763% |
+| Same pair, retarded | 8.989% | 10.638% |
+| 207 unknowns, 96 to 192 kHz, retarded | 8.700% | 10.907% |
+| 207 unknowns, 192 to 384 kHz, retarded | 6.322% | 6.928% |
+| 207 to 387 unknowns at 96 kHz, retarded | 8.923% | 12.156% |
+
+At 387 unknowns, increasing the triangle rule from 16 to 24 points per axis changed both fields by less than 1% at either rate. Repeating identical jumps at double rate with a 12 by 12 rule reproduced combined interval averages within $2.2\times10^{-14}$ relative error. Solving again changed the averaged jumps by 1.14% relative to the coarse history. Work and slip stayed unchanged by observation at 220.850 and 125.305 pJ for 96 kHz, 220.851 and 125.510 pJ for 192 kHz. CPU setup at 96 kHz took 7.495 s and the median of seven batch observations took 19.28 ms. Keep the interval integral as a diagnostic. Both spatial and temporal sensitivity remain.
+
+#### 2. Passive shell load
+
+**Core Idea.** Give each quadrature dipole a finite spherical shell so that emission and reception use the same spatial average. This makes the radiation term a sum of squared amplitudes.
+
+Use the four child centroids with area-weighted linear basis values. Retain a positive static matrix $S$ by extrapolating the original slip-free matrix as $(4W(h)-W(2h))/3$ at $h=10^{-3}$ m⁻¹ with 12 edge points and reach 2. For separated components without overlapping shells use the point dipole static interaction across components. Check the resulting matrix by Cholesky factorization. Add the normal-projected Hessian of the twice shell-averaged Green function minus its static limit, including overlapping pairs. The relative offset of two uniform radius-$a$ shell samples has isotropic direction and length density $r/(2a^2)$ on $[0,2a]$. The diagonal dynamic term is $k(1-e^{-2ak})/(24\pi a^2)$ before area weighting. Outside each shell multiply the centroid probe transfer by $\sinh(ka)/(ka)$.
+
+For spatial wave vector $\xi$, subtracting the static Hessian and dividing by $k$ leaves the longitudinal projector $\xi\xi^T/|\xi|^2$ times $\mathrm{sinc}^2(a|\xi|)\,k/(|\xi|^2+k^2)$ with $\mathrm{sinc}(x)=\sin(x)/x$. The scalar rational factor is the mean of $1/(k\pm i|\xi|)$, each with positive real part for $\Re k>0$. Identical projection on both sides preserves positivity, and $S/k$ adds passive storage. At 207 unknowns the area-normalized real part of the original slip-free $W/k$ had 2, 14, 1 and 0 negative eigenvalues at BDF2 frequencies of 4, 8, 12 and 16 kHz. The 2 mm shells had zero in each check.
+
+For an independent energy check use trapezoidal CQ at 207 unknowns and 2 mm radius. Drive for the original interval then prescribe zero speed through 4 ms. Subtract slip and static storage $q^TSq/(2\rho)$ with $q=\Delta t\sum j$ from work. Transform the zero-extended jumps at midpoint angles $\theta$ on $(0,\pi)$ and use the trapezoidal frequency warp $\kappa=2\tan(\theta/2)/(c\Delta t)$. For each Fibonacci sphere direction $d$, sum the transformed area-weighted jumps times $(n\cdot d)e^{i\kappa x\cdot d}\sin(a\kappa)/(4\pi a)$ over centroid positions $x$. Multiply the mean squared magnitude over angles and directions by $4\pi\Delta t/(\rho c)$.
+
+| Steps | Work (pJ) | Slip (pJ) | Static (pJ) | Dynamic remainder (pJ) | Angular integral (pJ) |
+|---|---:|---:|---:|---:|---:|
+| 384 | 197.994389 | 196.561480 | 0.002389 | 1.430520 | 1.430433 |
+| 768 | 197.988042 | 196.562545 | 0.002394 | 1.423103 | 1.425042 |
+
+At 512 directions and 2,048 angles the differences were −0.0061% and +0.136%. Smaller 128 by 512 and 256 by 1,024 rules gave 1.426094 and 1.442208 pJ for 384 steps. Agreement is nonmonotonic. This estimates eventual radiation from the truncated jump history on warped time. It cannot measure how much had escaped by 4 ms or settle the earlier BDF2 balance.
+
+| BDF2 comparison over the driven interval | Endpoint pressure | Endpoint velocity | Face impulses | All gauge impulses |
+|---|---:|---:|---:|---:|
+| 2 mm, 207 to 387 unknowns | 8.50% | 9.53% | 4.80% | 11.96% |
+| 2 mm, 207 unknowns, 96 to 192 kHz | 71.25% | 63.48% | 0.66% | 0.78% |
+| 2 mm versus original at 207 unknowns | 13.71% | 15.42% | 4.23% | 4.30% |
+| 0.04 mm versus original at 207 unknowns | 53.78% | 47.47% | 48.16% | 49.64% |
+
+For the 2 mm BDF2 runs at 207 and 387 unknowns, three CPU workers took 9.032 and 29.615 s for setup. Response compilation added 0.215 and 0.598 s. Median causal replay over 15 runs took 31.42 and 50.84 ms. Keep the passivity construction for further tests. Shrinking the radius at fixed quadrature changes the self interaction substantially. Joint radius, spatial and time refinement is still needed.
+
+#### 3. Coupled contact cost
+
+**Core Idea.** Batch contact points that stay compressed and stick throughout a panel, while retaining the original mesh decisions and energy checks.
+
+Cache local geometry, motion projections and reference offsets for unchanged sample locations. Form affine stress increments from endpoint motion and projected solid displacement, carrying previous shear stress. Require consistent opening normal stress, positive compression and strict friction bounds along both axes at both ends. Fall back to the original contact step on an event or missing sample. Evaluate force, moment, generalized load and power at two Gauss times in double precision, either serially or with one CUDA thread per point in one block per batch. Return the samples to the original host refinement and storage checks.
+
+| Implementation | Contact within 100 steps | Coupled steps excluding setup and probe reads |
+|---|---:|---:|
+| Original | 81.857 s | 84.857 s |
+| Native serial CPU contact | 3.266 s | 5.745 s |
+| RTX 5070 contact | 4.905 s | 7.958 s |
+
+All runs used CUDA grid air. Across 300 contact evaluations the native paths made 900 calls with no fallback. The calls alone took 0.080 s on CPU and 0.521 s on CUDA including 648 MB of transfers. The two native runs produced identical saved arrays. Against the original, maximum absolute differences were $2.26\times10^{-16}$ Pa in pressure or less and below $2.44\times10^{-19}$ N s in linear contact impulse.
+
+The contact totals in pJ were +78.641 modal work, −74,086.705 imposed work, zero heat and +74,008.064 stored energy change. The absolute balance residual stayed below $1.24\times10^{-18}$ J. Air motion supplied 341.879 pJ with 174.377 pJ slip, 60.502 pJ air loss and 0.128 pJ export. All three runs still failed the same $1.867\times10^{-7}$ N s impulse check. Prefer the serial batch for this sticking case. No sliding, separation or fallback performance was demonstrated.
+
+#### 4. Reusing fixed geometry
+
+**Core Idea.** Rigid motion preserves within-face distances and relative normals in a frozen solve. Rebuild interactions between faces whose relative pose changes and update receiver transfers separately.
+
+Fit a proper rigid transform per screen from first to last sampled gauges by centred least squares. Move the opening mesh and normals without remeshing. At 207 unknowns and 101 complex BDF2 samples cache nine diagonal blocks including slip. Assemble the 36 unordered cross pairs with near corrections in both directions and fill the opposite blocks by transpose. Recombine, factor the full system and compile impulse and probe responses by solving for each gauge input and inverse transforming. Compare against full assembly at the same frozen endpoint.
+
+| Operation | CPU time |
+|---|---:|
+| Full boundary assembly | 8.692 s |
+| Self blocks, 22,544,816 bytes | 2.580 s |
+| All cross pairs | 5.321 s |
+| Recombine, probe transfer, LU, batch solve | 0.033, 0.106, 0.091, 0.013 s |
+| Response compilation, causal replay | 0.211, 0.0254 s |
+
+Relative differences from full assembly were $3.62\times10^{-13}$ for pressure, $3.66\times10^{-13}$ for particle velocity and $5.46\times10^{-13}$ for gauge impulses. Both gave 197.203624425 pJ work and 112.273870119 pJ slip. Moving from opening to endpoint changed those three observables by 0.241%, 0.351% and 0.614% relative to opening. The largest measured disc displacement was only 1.646 µm.
+
+With only the disc moved, eight cross pairs took 1.227 s versus 8.131 s for full assembly, plus 0.185 s for recombination through solve. Shifting probes 10 mm along positive x took 0.0614 s for transfer and 0.0105 s for solve versus 8.225 s for full setup. Pressure changed 35.4% while impulses and work stayed identical.
+
+Concurrent self and cross assembly with two and three workers took 7.098 s versus 7.902 s sequentially with five workers per phase. A preliminary run reversed the result at 9.319 versus 9.137 s. Preparing a hypothetical disc return in the background took 1.376 s overall. Replay covered only 0.034 s, leaving 1.342 s waiting.
+
+Reuse blocks for repeated frozen configurations and receiver changes. The source mesh follows the opening disc footprint. A moving solve would need to resolve the changing gap and evaluate interactions between emission and reception poses even on the same body. These timings establish neither moving-history accuracy nor real-time scheduling.
