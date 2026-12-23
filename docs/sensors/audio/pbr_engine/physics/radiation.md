@@ -718,3 +718,57 @@ For $S$ sites and $m=150$ modal coordinates, the cached projections require $O(S
 Setup took 8.373 s. The eight panels took 12.040 s including 5.744 s for full updates and 13.358 ms for 18,880 lookups. There were 2,676 current retries, zero historical retries and no fallback. All 34,592 ordered memories and event flags matched the original. Maximum absolute differences in force and work were $1.735\times10^{-18}$ N and $1.735\times10^{-18}$ J. The peak absolute panel residual remained 0.556 nJ.
 
 Separately, the narrower 37,204-site set covered trial 13's sticking and mixed tests at 8, 32 and 128 steps. Queries for 128 sites matched replay exactly and took about 60 microseconds versus 4–54 ms for replay. Advancing the set cost about 320 ms per step, roughly 41 s over 128 steps. The lookup savings alone do not establish an overall speedup. Coverage beyond the tested refinement patterns remains unverified.
+
+#### 15. Retaining the emitting pose in a moving disc load
+
+**Core Idea.** Give each selected disc pose its own copy of the seven disc basis functions. Share the other 79 functions. This lets trial 12's older sum retain the emitting geometry even after the disc moves.
+
+Fit a rigid transform from the initial disc gauges to each recorded pose by least squares. Assemble trial 12 at $p=8$ over the union of poses, including interactions between different copies of the disc. Let $P_i$ distribute the physical jump at step $i$ linearly between adjacent pose samples by record index. For lag $l$ use $P_i^T H_l P_{i-l}$, keeping the slip and gauge maps in the original 86 coordinates. Store $P_i j_i$ in the ring and use its cumulative sum for static energy. The union diameter was $154.68564h$, giving 155 recent vectors and one older sum.
+
+The reference assembled all 100 poses in 117.88 s and summed every emission directly. To exercise the tail, repeat the sequence 0 through 99 then 99 through 0 twice, taking the recorded speed at each index without changing its sign. This synthetic test spans 400 steps. Errors are relative norms against direct summation. The last column compares jumps from step index 156 onward.
+
+| Pose indices | Peak position error (nm) | Jump | Gauge impulse | Later jump |
+|---|---:|---:|---:|---:|
+| 0 | 1,681 | 0.1876% | 0.2131% | 0.5636% |
+| 0, 99 | 49.05 | 0.0899% | 0.0875% | 0.3039% |
+| 0, 25, 50, 75, 99 | 8.53 | 0.0191% | 0.0163% | 0.0752% |
+| Every tenth index plus 99 | 1.55 | 0.00358% | 0.00317% | 0.0141% |
+
+With five poses the original 100 steps gave 0.00641% jump and 0.00548% impulse errors. Over 400 steps work, slip, static storage and remainder were 172.0860, 88.2238, 82.9936 and 0.86858 pJ versus 172.0707, 88.2130, 82.9889 and 0.86885 pJ directly. Snapping both runs to the same five poses reduced relative jump error to $2.81\times10^{-14}$ or less. Freezing all disc-to-disc blocks at the first pose changed the five-pose impulse by 0.195%.
+
+Five poses took 2.922 s to prepare with three CPU workers. History used 142,272 of 16,554,728 solver array bytes. After 200 warm-up steps, eight blocks of 1,000 steps took 0.662–0.907 ms per step without probes. Resident memory was 88,268,800 bytes at every block end. Trial 9's spectral test on the expanded basis gave a minimum of $1.33\times10^{-10}$ at 256 nonzero frequencies. These checks cover a small prescribed displacement with a fixed pose set. They omit swept boundary work and cannot establish passivity for general motion.
+
+#### 16. Resolving the disc rim and projecting the load
+
+**Core Idea.** Concentrate triangles near the rim on both facing screens. Integrate the gauge fit against the linear basis and use the consistent mass matrix for slip.
+
+Repeat trial 12 at 96 kHz. Replace $AB$ by $G=\int\phi B(x)\,dA$ using order 6 and return impulses through $G^T$. Replace $A$ in the slip term and loss by $M=\int\phi\phi^T\,dA$. For each probe integrate $(x-y)\cdot n/(4\pi|x-y|^3)$ against the linear basis over each flight band $l$ using clipped solid angles and edge moments. Apply weights $l+1$ and $-l$ at lags $l$ and $l+1$. Compare face and gauge impulses and nine probe pressures over the first 100 steps in that order, relative to the finer result.
+
+On the original 387 to 627 refinement at $p=6$, changes were 2.28%, 6.23% and 9.05%. Using only $M$ gave 0.89%, 4.76% and 8.62%, only $G$ gave 2.28%, 5.87% and 9.01%, and both gave 0.89%, 3.65% and 8.57%. Pressure remained sensitive to the mesh.
+
+For $n$ rings use $6i$ points at radius $R[1-(1-i/n)^2]$ for $i=1,\ldots,n$ around the disc centre, with $R=22$ mm. Project the centre and rings onto the source. Add a source ring of $6n$ points just outside the rim at the offset below, then four equally spaced radii from 38 mm to the source edge with 18, 24, 30 and 36 points. Keep the other screens at level 1. Setup includes projection and three-worker assembly at $p=6$. Times exclude meshing and probes.
+
+| Rings | Offset (% of $R$) | Unknowns | Setup (s) | March (s) | Work / slip / storage / remainder (pJ) | Change to next mesh |
+|---:|---:|---:|---:|---:|---:|---:|
+| 7 | 2.0 | 489 | 11.334 | 0.843 | 245.893 / 138.754 / 104.670 / 2.469 | 0.196% / 1.122% / 1.145% |
+| 8 | 1.6 | 585 | 13.805 | 0.963 | 249.350 / 140.697 / 106.157 / 2.496 | 0.0446% / 0.556% / 0.477% |
+| 9 | 1.2 | 693 | 18.153 | 1.375 | 251.223 / 141.751 / 106.965 / 2.507 | — |
+
+At eight rings raising $p$ to 8 changed the three outputs by 0.0197%, 0.0291% and 0.118%. The original 627-unknown result differed from the graded 693-unknown result by 4.316%, 12.365% and 20.766%. As a separate check, isolate the disc at $p=8$ with at least 36 rim points. Compare $\rho h a^T H_{\infty}^{-1}a$ for lumped areas $a$ against added mass $8\rho R^3/3$. With 5, 7 and 9 rings, uniform radii underestimated it by 7.45%, 5.34% and 4.09%, graded radii by 3.33%, 1.84% and 1.31%. The small changes between successive graded meshes do not bound absolute error.
+
+#### 17. Reconstructing contact stress independently on each axis
+
+**Core Idea.** Keep a separate starting stress and pose for each tangential axis. One axis can slide while the other retains its elastic displacement without recording every panel.
+
+Use trial 13's chart and bounds. Start each component from preload, a signed friction limit reached everywhere, or the shear accumulated since local touch. Find the touch fraction by dividing the negative opening normal displacement by its increment. Add the net elastic shear change from the stored pose and clip at the local pressure limit. Clear both components on full separation. After partial sliding, retain this representation only if the lower bound on outward shear increment exceeds the upper bound on limit growth or the component saturates everywhere. Otherwise an earlier slip boundary can affect the result. Reject unresolved reversals, partial opening, changes of pair, chart or modal displacement, and motion outside the tested bounds.
+
+With fixed modal displacement the history update uses constant space and work in elapsed panels. Queries at $Q$ arbitrary coordinates cost $O(Qm)$ for $m$ modes. Estimated owned state was 2,696–3,768 bytes excluding shared chart data, caches and scratch space. On trial 6's eight panels the following times include refinement and solving in the totals. Updates and queries are parts of those totals.
+
+| Method | Field setup | Updates | 18,880 queries | Including field setup | Including fixture setup |
+|---|---:|---:|---:|---:|---:|
+| Independent axes | 0.165 ms | 1.067 ms | 313.514 ms | 6.630 s | 25.480 s |
+| Trial 14 rerun | 10.443 s | 6.199 s | 13.828 ms | 24.360 s | 43.142 s |
+
+All 34,592 ordered memories and event flags matched the original with 2,676 current retries and zero historical retries. Maximum force and work differences were $1.735\times10^{-18}$ N and $1.735\times10^{-18}$ J. Peak absolute panel residual remained 0.556 nJ. On trial 13's (4, 0.05) path, 128 updates took 4.255 ms versus 96.21 s for trial 14. Stresses at 128 sites agreed within $1.43\times10^{-14}$ Pa after 8, 32 and 128 steps.
+
+At 1,024 coordinates sampled uniformly in chart coordinates with NumPy seed 2814, all eight panels matched pointwise replay exactly. Moving along the first axis through offsets 0, 0.85, 0.88, 0.91, 0.94, 0.97, 0.99 and 1.02 in trial 6's units grew the saturated set from 21 sites after the first move to all 1,024. Maximum stress error was $9.10\times10^{-13}$ Pa. Reversing from 0.91 to 0.85 triggered rejection. A general reversal still needs additional state.
