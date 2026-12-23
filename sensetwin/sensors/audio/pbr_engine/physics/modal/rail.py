@@ -108,14 +108,21 @@ def _wall_drive(basis, modes, points, gauge):
 def wall_solution(geom, mat, points):
     from .convergence import refine
 
+    # A later strike must never change the basis of an earlier one.
+    width, height, gauge = geom.dims_m
+    grid = np.array([-.5, 0., .5])
+    probes = np.array([(x, 0., z) for x in width*grid for z in height*grid])
+
     def trial(order):
         basis = _wall_basis(geom, order)
         k, m, bend, _ = _wall_stiffness(mat, geom, basis)
         hz, modes = _wall_modes(k, m, order)
-        drive = _wall_drive(basis, modes, points, geom.dims_m[2])
-        return (basis, bend, hz, modes, drive), hz, drive.T
+        drive = _wall_drive(basis, modes, probes, gauge)
+        return (basis, bend, hz, modes), hz, drive.T
 
-    return refine(trial, range(4, 25, 2))
+    basis, bend, hz, modes = refine(trial, range(4, 25, 2))
+    drive = _wall_drive(basis, modes, points, gauge)
+    return basis, bend, hz, modes, drive
 
 
 def _wall_surface(basis, modes, k, receiver):
