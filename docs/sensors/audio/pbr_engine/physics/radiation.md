@@ -41,6 +41,20 @@ flowchart LR
     P --> Q[Passive pressure and velocity queries]
 ```
 
+The CPU is the reference and default. An explicitly selected CUDA device runs the same double-precision propagation and work quadrature through Warp. Device failures stop the trial. Each continuation owns its field, so a rejected candidate or a receiver query leaves the opening state intact. Compare integrated quantities within numerical tolerances because parallel sums may round differently.
+
+```mermaid
+flowchart LR
+    H[Host mesh and drives] --> D[CUDA propagation stages]
+    F[Resident opening field] --> D
+    D --> T[Resident candidate field]
+    D --> L[Host port loads and energy balance]
+    T -->|Selected nodes| S[Host sheet exchange and receiver queries]
+    S -->|Sheet velocity increments| U[Updated device field]
+    T --> R[CUDA refinement comparison]
+    R -->|Maximum normalized error| H
+```
+
 Surface normals point into air. The port input is relative normal speed. Mesh motion supplies normal transport once, including at unactuated walls. A fixed mesh with a velocity drive is the linearized stationary geometry approximation. To follow a moving reflector, move its mesh plane with the material. Planes can move independently while remaining ordered. Each time slab interpolates edge positions linearly. This representation requires conforming axis-aligned surfaces, consistent motion along shared mesh planes and fixed topology. It cannot represent arbitrary rotations or crossing planes. Both sides of an interior partition reflect unless an aperture interrupts the partition. An omitted outer boundary is rigid. Radiation faces suppress incoming normal characteristics, an approximation for oblique incidence. Check exterior extent separately when this error matters.
 
 Current face area weights serve both velocity interpolation and pressure integration. Reaction is negative integrated pressure along the inward normal. For a prescribed mesh trajectory and constant relative speed over a slab, superposition gives an affine reaction on mechanical coordinates. Apply the transpose of the normal-speed projection to the surface force. Solve for the common velocity before advancing the accepted field. Separate supplied work from moving-volume energy transport, outgoing radiation, upwind dissipation and time integration residual. In particular, the swept energy term accounts for the moving integration boundary in the linear quiescent-air equations. Receiver interpolation samples the evolving field without adding a load or history truncation.

@@ -1,6 +1,6 @@
 """Trial evolution for a coherent, moving pressure and velocity field."""
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
@@ -8,6 +8,9 @@ from ..core.constants import AIR_IMPEDANCE as Z, C_AIR as C
 from .exterior import real_array, require
 from .shared_air_flux import flux
 from .shared_air_mesh import AirGrid, Wall, edges
+
+if TYPE_CHECKING:
+    from .shared_air_gpu import DeviceField
 
 
 class AirCFL(ValueError):
@@ -17,11 +20,13 @@ class AirCFL(ValueError):
 @dataclass(frozen=True)
 class AirState:
     axes: tuple
-    field: np.ndarray
+    field: "np.ndarray | DeviceField"
     time_s: float
 
     @property
     def energy_j(self):
+        if not isinstance(self.field, np.ndarray):
+            return self.field.energy_j
         weights = tuple(np.diff(a).repeat(2) / 2 for a in self.axes)
         norm = np.einsum("ijkd,ijkd,i,j,k->", self.field, self.field,
                          *weights, optimize=True)
@@ -88,6 +93,7 @@ def _sample(speeds, time, size):
 
 
 def _rk4(state, dt, end, mesh, speeds, traces, size):
+    require(isinstance(state.field, np.ndarray), "need CPU state")
     mid = tuple((a + b) / 2 for a, b in zip(state.axes, end))
     q, t = state.field, state.time_s
     first = _sample(speeds, t, size)
@@ -103,8 +109,11 @@ def _rk4(state, dt, end, mesh, speeds, traces, size):
         return (x + 2 * (y + z) + w) / 6
 
     after = _freeze(end, q + dt * average("derivative"), t + dt)
-    load, area, work, motion = average("ports")
-    ledger = dt * average("ledger")
+    return _result(state, after, dt, average("ports"), dt * average("ledger"))
+
+
+def _result(state, after, dt, ports, ledger):
+    load, area, work, motion = ports
     require(np.isfinite(ledger).all(), "invalid air work")
     change = after.energy_j - state.energy_j
     residual = change + ledger[1] + ledger[2] - ledger[0] - ledger[4]
@@ -120,26 +129,40 @@ def _indices(axis, x):
     return i * 2, (x - axis[i]) / (axis[i + 1] - axis[i])
 
 
+def _corners(ijk):
+    for corner in np.ndindex(2, 2, 2):
+        index = tuple(i + b for (i, _), b in zip(ijk, corner))
+        weights = [abs(1 - b - t) for (_, t), b in zip(ijk, corner)]
+        yield index, np.prod(weights, axis=0)[..., None]
+
+
 def interpolate(state, xyz):
     """Use the higher-index trace at an interior cell interface."""
     x = real_array(xyz)
     require(x.shape[-1:] == (3,), "expected world positions")
     ijk = [_indices(a, x[..., k]) for k, a in enumerate(state.axes)]
+    if not isinstance(state.field, np.ndarray):
+        return state.field.interpolate(_corners(ijk))
     values = np.zeros((*x.shape[:-1], 4))
-    for corner in np.ndindex(2, 2, 2):
-        index = tuple(i + b for (i, _), b in zip(ijk, corner))
-        weights = [abs(1 - b - t) for (_, t), b in zip(ijk, corner)]
-        values += state.field[index] * np.prod(weights, axis=0)[..., None]
+    for index, weight in _corners(ijk):
+        values += state.field[index] * weight
     return values
 
 
 class SharedAir:
     """A fixed topology with independent, disposable continuation states."""
 
-    def __init__(self, grid: AirGrid):
+    def __init__(self, grid: AirGrid, *, device="cpu"):
         self.grid = grid
         self.size, self.traces = grid.traces()
         self.shape = tuple(2 * (len(a) - 1) for a in grid.axes)
+        self._advance = _rk4
+        self._initial = _freeze
+        if device != "cpu":
+            from .shared_air_gpu import CudaAir
+            backend = CudaAir(self, device)
+            self._advance = backend.advance
+            self._initial = backend.initial
 
     def initial(self, field=None, time_s=0.):
         """Initializer receives broadcast nodal xyz and returns p, Z u."""
@@ -149,7 +172,7 @@ class SharedAir:
             nodes = [a.repeat(2)[1:-1] for a in self.grid.axes]
             q = real_array(field(*np.meshgrid(*nodes, indexing="ij")))
         require(q.shape == (*self.shape, 4), "incorrect field dimensions")
-        return _freeze(self.grid.axes, q, time_s)
+        return self._initial(self.grid.axes, q, time_s)
 
     def quadrature(self, state):
         """Yield port ids, xyz, area, axis, sign per driven orientation."""
@@ -168,7 +191,8 @@ class SharedAir:
         for patch in self.grid.openings:
             require(mesh[patch.axis][patch.index] == 0,
                     "moving radiation plane")
-        return _rk4(state, dt, end, mesh, speeds, self.traces, self.size)
+        return self._advance(state, dt, end, mesh, speeds, self.traces,
+                             self.size)
 
     def observe(self, state, xyz):
         """Instantaneous passive pressure (Pa) and velocity (m/s)."""

@@ -75,11 +75,30 @@ def _points(edges):
 
 
 def _field_error(a, b, limits):
-    if a.field.shape == b.field.shape:
-        return _ratio(a.field, b.field, limits, limits.pressure_pa)
+    if not isinstance(a.field, np.ndarray) and not isinstance(
+            b.field, np.ndarray):
+        return _device_error(a, b, limits)
+    return _host_error(a, b, limits)
+
+
+def _device_error(a, b, limits):
+    nodes = None
+    if a.field.shape != b.field.shape:
+        nodes = _common_nodes(a, b)
+    return a.field.error(b.field, nodes, a.axes, b.axes, limits)
+
+
+def _common_nodes(a, b):
     for x, y in zip(a.axes, b.axes):
         require(np.isin(x, y).all(), "need nested spatial refinements")
-    nodes = [_points(axis) for axis in b.axes]
+    return [_points(axis) for axis in b.axes]
+
+
+def _host_error(a, b, limits):
+    if a.field.shape == b.field.shape:
+        return _ratio(np.asarray(a.field), np.asarray(b.field),
+                      limits, limits.pressure_pa)
+    nodes = _common_nodes(a, b)
     xyz = np.stack(np.meshgrid(*nodes, indexing="ij"), axis=-1)
     return _ratio(interpolate(a, xyz), interpolate(b, xyz),
                   limits, limits.pressure_pa)
