@@ -12,7 +12,7 @@ from sensetwin.sensors.audio.pbr_engine.render.pressure_budget import (
     pressure_samples,
 )
 from sensetwin.sensors.audio.pbr_engine.render.solved_modal import (
-    PointLoad, SolvedReceiver, SurfaceTrace,
+    PointLoad, SolvedReceiver, SourceBalance, SurfaceTrace,
 )
 from sensetwin.sensors.audio.pbr_engine.render.surface_field import (
     ContactPath, profiles,
@@ -94,7 +94,7 @@ def _sliding(batch, rows, seed):
 class GraphSession:
     """Keep two additive receiver states for the requested stem split."""
 
-    def __init__(self, seed=42):
+    def __init__(self, seed=42, *, audit=False):
         from .collector_audio_pbr import _library_path
 
         self.owners = {}
@@ -108,12 +108,15 @@ class GraphSession:
                        if any(p.id.startswith("face") for p in e.ports)}
         self.strike = SolvedReceiver(assembly.bank, MIC)
         self.slide = SolvedReceiver(assembly.bank, MIC)
+        self.source = SourceBalance(assembly.bank) if audit else None
 
     def trial(self):
         trial = copy(self)
         trial.owners = self.owners.copy()
         trial.strike = self.strike.trial()
         trial.slide = self.slide.trial()
+        if self.source is not None:
+            trial.source = self.source.trial()
         return trial
 
     def _bind(self, pair, point):
@@ -134,6 +137,9 @@ class GraphSession:
     def render(self, start, stop, hits, work):
         impacts = self._loads(_strikes(hits))
         sliding = self._loads(_sliding(self.batch, work, self.seed))
+        if self.source is not None:
+            impacts, sliding = tuple(impacts), tuple(sliding)
+            self.source.observe(start, stop, (*impacts, *sliding))
         a = self.strike.observe(start, stop, impacts)
         b = self.slide.observe(start, stop, sliding)
         return pressure_samples(a), pressure_samples(b)
@@ -162,7 +168,7 @@ def _clip(session, count, impacts, work):
 
 
 def render_graph(duration, seed, impacts, work):
-    session = GraphSession(seed)
+    session = GraphSession(seed, audit=True)
     count = round(duration * SR)
     hit, slip = _clip(session, count, impacts, work)
     pairs = sorted({r.pair_id for r in (*impacts, *work)})
@@ -172,7 +178,9 @@ def render_graph(duration, seed, impacts, work):
     details = dict(
         engine="PhysicalGraph", seed=seed, sample_rate=SR, microphone_m=MIC,
         slip_work_j=totals[0], rolling_work_j=totals[1],
-        spin_work_j=totals[2], rendered_work_j=sum(totals),
+        spin_work_j=totals[2], measured_dissipation_j=sum(totals),
+        undriven_free_couple_j=totals[1] + totals[2],
+        modal_blocks=session.source.blocks,
         surface_evidence=bool(work), events_count=len(impacts),
         voices=[dict(pair_id=p) for p in pairs],
     )

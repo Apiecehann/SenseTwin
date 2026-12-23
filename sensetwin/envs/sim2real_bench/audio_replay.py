@@ -144,7 +144,7 @@ def replay(path, frames, *, rigid_work='off'):
     """Rebuild pressure without using recorded output as a render input."""
     with ZipFile(path) as archive:
         meta = _manifest(archive, frames)
-        session = BenchSession(*meta.mel_shape)
+        session = BenchSession(*meta.mel_shape, audit=True)
         observer = fresh_observer(meta)
         cursor = BenchBinding(vars(meta), rigid_work)
         audit = _Audit()
@@ -163,8 +163,11 @@ def replay(path, frames, *, rigid_work='off'):
             exact("Mel", patch, batch.patch, index)
             wave.append(audio)
     audio = np.concatenate(wave)
+    graph = session.graph
     details = dict(
-        source_audit=audit.report(audio), rigid_diagnostic=cursor.diagnostic(),
+        modal_blocks=graph.source.blocks if graph is not None else None,
+        source_audit=audit.report(audio),
+        rigid_diagnostic=cursor.diagnostic(),
         frames=frames, sample_rate=SR, points=points,
         pressure_max_abs_error=0., mel_max_abs_error=0.,
         rtol=0., atol=0.,

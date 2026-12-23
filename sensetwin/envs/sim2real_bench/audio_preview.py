@@ -83,7 +83,8 @@ class _PairSession(RenderSession):
 class BenchSession:
     """Run the identical causal synthesis and features on both paths."""
 
-    def __init__(self, bins, frames):
+    def __init__(self, bins, frames, *, audit=False):
+        self.audit = audit
         self.mel = CausalMel(bins, frames)
         self.sessions = {}
         self.graph = None
@@ -115,7 +116,7 @@ class BenchSession:
         if round(start * SR) != self.position:
             raise ValueError("nonconsecutive A04 clock")
         if self.graph is None:
-            self.graph = GraphSession()
+            self.graph = GraphSession(audit=self.audit)
         stop = self.position + round(duration * SR)
         hit, slip = self.graph.render(self.position, stop, impacts, work)
         self.position = stop

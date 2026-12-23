@@ -106,6 +106,8 @@ flowchart LR
     C --> M[Prescribed modal response]
     D --> M
     R --> M
+    D --> B[Combined source modal balance]
+    R --> B
     M --> P[Receiver and causal Mel]
     O[Simulation observer] --> V[Independent event verification]
 ```
@@ -129,6 +131,8 @@ Use m/s and rad/s with N and N·m. Positive work adds rigid energy. Use measured
 The graph adapter advances each pair detector through every solver substep, including silence. Only an accepted strike admits the compressing points' measured normal impulses. Each impulse is distributed uniformly over the remaining substep, rounded up to a whole number of audio samples with its integral preserved. A valid positive gap delays the drive by its traversal time and a gap that cannot close in the interval suppresses it. The estimated compression work integrates positive closing motion against the measured impulse and can include recoverable energy. The simulation observer never adds a second drive.
 
 Sliding uses both collider-local paths with the archived seed, world and shape. A dissipating point excites a zero-mean fluctuation of the measured load from the unit-mean texture profile. This can overlap the normal strike without adding its impulse twice. Stationary paths have no variation. Pure spin texture and the acoustic effect of free couples remain unresolved. Signed work still includes the couple.
+
+Offline graph rendering reports the sum of measured sliding, rolling and spin dissipation for the supplied friction rows. The rolling and spin subtotal identifies free couples with no direct modal drive. A stationary pure spin can dissipate energy in Newton and produce silence. Offline rendering and verified graph replay also report the [source balance](../../sensors/audio/pbr_engine/render/README.md#prescribed-moving-point-loads) by observation interval. The prescribed force model does not enforce equality between solver dissipation and modal input work. Replay without graph activation has no modal audit. Changes to the graph sources require a fresh capture for verified replay.
 
 The adapter selects the heel or tine from the local blade footprint and interpolates planar surface traces with inverse fourth-power distance weights. It rotates opposite loads into the respective frames. A contact on a lip or rim uses the same planar approximation. Each point uses one compact path from its measured world position to the microphone. The [render session](../../sensors/audio/pbr_engine/render/README.md#prescribed-moving-point-loads) retains modal decay and pending arrivals through silence and publication retries. This is a one-way acoustic estimate. It does not solve the contact again or certify passivity.
 

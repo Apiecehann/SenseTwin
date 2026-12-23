@@ -911,6 +911,9 @@ flowchart LR
     C[Compiled vector traces] --> G[Generalized load per point]
     L[Measured bilateral loads] --> G
     G --> R[Distance gain and fractional flight]
+    G --> A[Source sample grid without flight or gain]
+    A --> B[Joint motion of all prescribed loads]
+    B --> E[Work, storage and damping by block]
     R --> Q[Pending arrivals per stem]
     Q --> W[Modal observation window]
     W --> P[Receiver pressure]
@@ -918,3 +921,5 @@ flowchart LR
 ```
 
 For a fixed linear bank and stationary microphone, propagation of each point contribution commutes with the modal response. Apply distance gain and delay once to that point's generalized drive before summation. Linear interpolation on the sample grid can move the first nonzero sample earlier by less than one sample. The resulting oscillator state belongs to the receiver and cannot supply source mechanical work. Keep each stem's checkpoint and unconsumed arrivals together. A trial can share immutable history and commit only after publication. The model assumes compact radiation at each excitation location during its decay.
+
+The optional source audit uses the same fractional interpolation at emission and carries pending force across blocks. Sum the stems before computing work to retain their interaction. Integrate each held force against modal displacement change and independently integrate viscous loss from squared velocity. The residual equals opening kinetic and elastic storage plus input work less closing storage and loss. The bank describes aggregate damping without a separate measurement of radiated energy.
