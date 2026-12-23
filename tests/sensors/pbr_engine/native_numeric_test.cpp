@@ -136,6 +136,17 @@ void budget_rollback() {
     for (double x : output) check(x == 12.);
 }
 
+void retired_operations() {
+    for (int op = 900; op <= 903; ++op) {
+        Trial t;
+        t.jobs[1].data.numeric.operation = op;
+        t.run(-1);
+        // An unknown operation rejects the batch before either job runs.
+        check(t.statuses[0] == -1);
+        check(t.statuses[1] == -1);
+    }
+}
+
 void retired_kind(int kind) {
     Trial t;
     t.jobs[1] = {};
@@ -170,6 +181,7 @@ int main() {
     aliases();
     metadata_aliases();
     invalid_layouts();
+    retired_operations();
     retired_kind(14);
     retired_kind(20);
     failures();

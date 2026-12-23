@@ -20,7 +20,41 @@ flowchart LR
 
 Keep preparation independent of live scheduling. Physics depends only on core and material within the engine. Render consumes records without importing extraction. No engine module imports simulation or dispatches on task identity. Return pressure to [audio](../README.md#graph-observation-target) and provisional loads through the [injected port](../../../sim/README.md#acoustic-step-coordination-target). Reject unsupported combinations before advancement.
 
+## Graph migration coverage
+
+The Bench adapters own task selection. The engine receives physical descriptions and timed loads. The current routes have different limits.
+
+```mermaid
+flowchart LR
+    P[Measured A04 points] --> G[Mounted body graph]
+    G --> M[Modal pressure and work]
+    U[Unmeasured Bench events] --> V[Equivalent body voices]
+    S[A05 shaft and string properties] --> T[Loaded pitch probe]
+    T --> B[Shared bridge and vented soundbox]
+    D[Pick motion] --> B
+    B --> R[Coupled string response]
+```
+
+Both online preview and whole-clip rendering route [measured A04 events](../../../envs/sim2real_bench/audio_events.md) to the graph before voice selection. Preview continues the graph through quiet intervals. The former solved-strike and equivalent-body surface responses are unreachable through these measured entry points. The local roughness regression in `test_benchmark_audio_solver.py` still constructs a surface voice directly. Migrate that check to graph contact paths before removing the fixture. Preserve surface path advancement used by the graph and the separate unmeasured event path.
+
+The [A05 adapter](../../../envs/sim2real_bench/aud05.md) probes the loaded instrument to correct opening tension. The passive-string experiment shares the bridge, cavity and radiation load. It tests coupling without establishing physical calibration.
+
+### Specialized models awaiting migration
+
+Keep each model separate until the graph can represent its state, exchange power through its ports and account for the same stored and dissipated energy. This inventory grants no additional graph coverage.
+
+| Existing model | Reusable response | Required before migration |
+| --- | --- | --- |
+| A01 pouring (`aud01_adapter`) | Jet, bubble and liquid column | Track flux, mixing history and retained volume. |
+| A03 container (`empirical_a03`) | Shell, lid and air modes | Resolve fill loading, rolling and shear history. |
+| Joint motion (`joint/mixin`) | Beam and LuGre friction | Carry preload and resolve seal and latch transitions. |
+| Soft materials (`soft`) | Plate response and fragment impacts | Update fracture topology and distribute mass among fragments. |
+| Basin (`fluid/basin`) | Film and droplet responses | Account separately for continuous film power and discrete droplet events. |
+| Granular media (`granular`) | Particle and fluid sources | Locate dry grains, wet slaps, bubbles and set-downs independently. |
+
 ## Native migration contract
+
+Numeric operations 900–903 are permanently retired. Never reuse these identifiers. They encoded the former four-mode nylon preview and its opening compensation. Reject batches containing them during layout validation before publishing any result. The general passive radiation fit remains available. The batch layout stays at ABI v3.
 
 The [string session](render/strings.md#production-sample-policy) uses FP64 strategy A. The [paired trial](render/string_trials.md#paired-results) identifies the measured build and the frozen baseline by library digest. Rebuild the native library with the matching bindings. A missing or incompatible native job fails before publication. Historical solvers and Python numerical backends are unavailable.
 

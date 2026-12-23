@@ -22,7 +22,6 @@ set(numeric_sources
   ../render/modal_window.cpp
   compiled_calibration.cpp
   compiled_model.cpp
-  numeric_calibration.cpp
   numeric_extract.cpp
   numeric_device_geometry.cpp
   numeric_device_radiation.cpp
