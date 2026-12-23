@@ -1164,3 +1164,133 @@ $$
 $$
 
 per step. Track this loss separately from heat. At 256 rings and 1,024 steps, the final center fraction was one, heat was 0.0308768085 and numerical loss was 0.00007393987. Including that loss, final storage $\alpha^TK\alpha/2$, oscillator energy, heat and damping closed the initial balance within $6.44\times10^{-15}$. At 128 rings and 4,096 steps heat was 0.0308727072. The box constraint bounds traction throughout each ring. The residual tests slip against ring averages, so it cannot establish the pointwise slip law inside a ring.
+
+#### 34. Coupling physical rings to 64 radial modes through eight reversals
+
+**Core Idea.** Trial 33's active set can enforce the friction law on ring averages during reversals. A separate reconstruction tests how much slip inside each ring this averaging hides.
+
+Start trial 29's drive and oscillators with zero contact state. Write $\kappa_i$ for its wave numbers and $c_i=(2b-1)\cos(0.73i)$ for the signed amplitudes. Fix the patch and use radial traces $\phi_i(r)=c_iJ_0(\kappa_i r)$. With trial 33's basis and compliance set $m_j=-\Delta(1-t_j)^{3/2}$ and $G_{ji}=\langle B_j c_i\cos(\kappa_i x)\rangle$. Integrate on each foundation interval with 16 Gauss points mapped from $z\in[-1,1]$ to fractional position $(1+\sin(\pi z/2))/2$.
+
+For duration $\delta=2h$ use trial 29's $A,a$. Solve trial 33's box problem with
+
+$$
+R=h^2G\operatorname{diag}(1/A)G^T,\quad L=K+R,\quad
+f=(K-R)\alpha+m\Delta X+\delta Ga.
+$$
+
+Reuse the free Cholesky factor while the active set stays fixed. With $\bar\alpha=(\alpha+\alpha')/2$ advance as in trial 29 using $\bar v=a-h(G^T\bar\alpha)/A$. The slip residual $p=f-L\alpha'$ equals $m\Delta X+\delta G\bar v-K\Delta\alpha$. Midpoint work $(m^T\bar\alpha)\Delta X$ therefore charges $\bar\alpha^Tp$ to heat. The endpoint law instead gives $(\alpha')^Tp=\|p\|_1$.
+
+At 64 rings and 4,096 panels, work 2.92237873 split into midpoint heat 0.99947017, damping 0.78725751, modal energy 1.10068668 and storage 0.03496437. Peak cumulative imbalance was $2.83\times10^{-13}$. Midpoint heat fell short of the endpoint sum by $7.02\times10^{-6}$, down from $2.85\times10^{-5}$ at 2,048 panels. The solve took at most six iterations. Without monitoring, seven-run Python medians were 2.65 ms for setup and 45.7 $\mu$s per panel over 2,048 panels.
+
+The peak ring gap $(|p_j|-\alpha'_jp_j)/(m_j\delta)$ was $4.43\times10^{-13}$. To test locally, replace $p_j/m_j$ by
+
+$$
+l(r)=\Delta X+\delta\phi(r)^T\bar v-
+\frac2\pi\int_0^{\pi/2}B(r\sin\theta)^T\Delta\alpha\,d\theta.
+$$
+
+Split at ring boundaries in foundation coordinates and use the same mapping with 12 Gauss points. At four uniform squared-radius midpoints per ring the peak $(|l|-\alpha'_jl)/\delta$ was 0.07893. Doubling quadrature order changed it by less than $4\times10^{-13}$, but using 16 probes per ring raised it to 0.08064. With four probes the peak fell from 0.16464 at 16 rings to 0.03956 at 256. These samples give no upper bound between probes.
+
+Direct integration of $\phi$ against Hertz load with 24 points per ring in $\sqrt{1-r^2}$ reproduced $G$ within $2.43\times10^{-16}$. At trial 31's sample times compare peak absolute endpoint force and velocity differences and the absolute final midpoint heat difference.
+
+| Change from 64 rings and 4,096 panels unless indicated | Force | Velocity | Heat |
+|---|---:|---:|---:|
+| Bounded least squares on the Cholesky factor, both at 512 panels | $3.94\times10^{-14}$ | $3.63\times10^{-14}$ | $1.97\times10^{-13}$ |
+| 32 Gauss points | $4.89\times10^{-15}$ | $3.34\times10^{-15}$ | $5.45\times10^{-15}$ |
+| 65,536 panels | 0.00001047 | 0.00003588 | 0.00002177 |
+| 512 rings | 0.00008130 | 0.00002016 | 0.00011062 |
+
+#### 35. Testing momentum, power and local friction on two free planar bodies
+
+**Core Idea.** Applying equal and opposite tractions at common points preserves momentum even with an incorrect friction law. Test the traction limit and slip direction separately.
+
+Use a fixed unit disk with independent shear springs of stiffness 6, initially unloaded. Keep their history at fixed spatial points as the bodies move. In planar position and angle coordinates start with
+
+$$
+x=(-0.5,0.18,0.2,0.37,-0.33,-0.6),\quad
+v=(0.61,-0.14,1.15,-0.21,0.31,-0.49),\quad
+M=\operatorname{diag}(1,1,0.56,1.4,1.4,0.81).
+$$
+
+Use $n$ uniform midpoints in $u=\sqrt{1-r^2}$ and $4n$ uniform angular midpoints around the disk. Each point $z$ has normalized area weight $w=2u/(4n^2)$ and traction limit $c=1.5u$. Let $J$ rotate by a positive quarter turn. At midpoint centers $x_A,x_B$ define $B_z\bar v$ as the difference A minus B of point velocities $\bar v_i^{\rm lin}+\bar\omega_i J(z-x_i)$. For uniform panels on $[0,1]$ solve
+
+$$
+d_z=\delta B_z\bar v,\quad T'_z=\operatorname{proj}_{\|T\|\le c}(T_z+6d_z),\quad
+P=\sum_z w B_z^TT'_z,\quad v'=v-\delta M^{-1}P.
+$$
+
+Start with $\bar v=v$, recompute midpoint positions from $x+\delta\bar v/2$ and iterate $\bar v=(v+v')/2$ to maximum change below $10^{-14}$ within 25 iterations. Advance $x$ by $\delta\bar v$. With $p=d-\Delta T/6$, spring storage is $\sum w\|T'\|^2/12$, panel heat is $\sum w T'\cdot p$ and the endpoint traction removes another $\sum w\|\Delta T\|^2/12$ numerically.
+
+At $n=8$ and 256 panels the peak linear momentum change was below $5.0\times10^{-16}$ and angular momentum change below $4.45\times10^{-15}$ about each of $(0,0),(3.2,-7.1),(-8.4,0.31)$. Peak power discrepancy between $P^T\bar v$ and $\sum w T'\cdot d/\delta$ was $4.45\times10^{-16}$ rounded up. All three projections below balanced energy within $1.23\times10^{-15}$ including numerical loss. Evaluate the peak gap $|c\|p\|-T'\cdot p|/\delta$ against the original limit throughout.
+
+| Projection | Peak traction ratio | Peak gap | Heat | Numerical loss |
+|---|---:|---:|---:|---:|
+| Disk | 1 | $1.35\times10^{-14}$ | 0.587511 | 0.002335 |
+| Clip each component to $[-c,c]$ | $\sqrt2$ | 0.72474 | 0.554003 | 0.002844 |
+| Disk of radius $0.65c$ | 0.65 | 0.76084 | 0.522156 | 0.001542 |
+
+With the original disk, 4,096 panels reduced numerical loss to 0.000147 and gave heat 0.589290. At 256 panels compare 64 evenly spaced endpoints with $n=64$. Raising $n$ from 8 to 32 reduced peak velocity error from 0.00433 to 0.000206 and force error from 0.01042 to 0.000753.
+
+Move the probes to quarter cells in $u$ and three-quarter cells in angle, preserving each spring's traction fraction. The peak gap was 0.23057 at $n=8$ and 0.11826 at 32. Instead replay each body's midpoint motion with fresh histories on a separate $n=48$ grid at angular cell fraction 0.427. The gap stayed below $1.53\times10^{-14}$, but the replayed forces and moments differed from those driving the bodies. Peak power discrepancy fell from 0.00885 to 0.000569 as the driving grid grew from 8 to 32. Local consistency under replay leaves a quadrature error in the feedback. This test omits patch transport and elastic coupling between springs.
+
+#### 36. Following two slip fronts during passive release
+
+**Core Idea.** In trial 33's release, positive slip near the center accounts for most of the heat. Test a self-similar sticking annulus between that core and a rim slipping in the opposite direction.
+
+Write $t=r^2$ for squared radius and use dots for time derivatives. Normalize traction $\tau$ to limits $\pm\sqrt{1-t}$, initially at the positive limit. Assume the sticking interval is $ab<t<b$ with constant $a$ and $b=e^{-w}$ decreasing from one. Seek the traction decrease per unit oscillator displacement $s$ as
+
+$$
+-\partial_s\tau(t)=\sqrt b\,Q(t/b),\qquad
+Q(z)=\frac{h(X(z))}{\sqrt{1-X(z)^2}},\qquad
+X(z)=\frac{z-a}{\ell}-1,\quad \ell=(1-a)/2,
+$$
+
+with $Q=0$ outside $(a,1)$. For $z(\theta)=a+\ell(1+\cos\theta)$ the elastic displacement decrease per unit $s$ at $t=by$ is $bV(y)$, where
+
+$$
+V(y)=\frac{4\ell}{\pi^2}\int_0^\pi
+\frac{\mathcal K(1-m)}{U}h(\cos\theta)\,d\theta,\qquad
+U=\sqrt y+\sqrt{z(\theta)},\quad m=\left(\frac{y-z(\theta)}{U^2}\right)^2.
+$$
+
+Here $\mathcal K$ is the complete elliptic integral of the first kind with parameter argument. Sticking requires $V(y)=y$ on $[a,1]$. The inner front leaves the traction at its initial limit, so cancel the inner singularity with $h(-1)=0$.
+
+**Logarithmic collocation.** Use $x_i=\cos(\pi(i+1/2)/n)$, $i=0,\ldots,n-1$. At $y_i=a+\ell(1+x_i)$ and source $y_j$, form $U,m$ as above. Split the kernel with $B=2\mathcal K(m)/\pi$, $C=\mathcal K(1-m)+B\log\sqrt m$, setting $B=1,C=\log4$ on the diagonal. Integrate the logarithm against Chebyshev polynomials $T_k$ using
+
+$$
+L_{ij}=\log2+2\sum_{k=1}^{n-1}T_k(x_i)T_k(x_j)/k,\qquad
+A_{ij}=\frac{4\ell}{\pi n U}\left[C+B\left(L_{ij}+\log(U^2/\ell)\right)\right].
+$$
+
+Solve $A h_{\rm nodes}=y$, interpolate $h=\sum_{k=0}^{n-1}h_kT_k$ and find the zero of $h(-1)$ by Brent's method on $[0.1,0.8]$ with absolute tolerance $10^{-14}$. At $n=16$ this gave $a=0.708873778742067$. Integrating the tangent against unity and squared radius gives total and modal force slopes
+
+$$
+\frac{dF}{ds}=-C_F b^{3/2},\quad C_F=\frac{3\pi\ell}{2}h_0=1.13448596487950,\qquad
+\frac{dG}{ds}=-C_G b^{5/2},\quad C_G=\frac{3\pi\ell}{2}[(1-\ell)h_0+\ell h_1/2]=1.05626016432021.
+$$
+
+**Front motion.** At the outer front the accumulated decrease must equal twice the initial limit. For $S=ds/dw$ this gives a Volterra equation on $0<w\le0.16<-\log a$,
+
+$$
+\int_0^w e^{u/2}Q(e^{-u})S(w-u)\,du=2\sqrt{e^w-1}.
+$$
+
+Substitute $u=wp^2$, divide by $2\sqrt w$ and integrate over $0<p<1$ with $k$ Gauss points. Solve for the degree $n-1$ Chebyshev expansion of $S$ by collocating at $w_i=0.08(1+x_i)$. At $(n,k)=(16,96)$, checking 513 equally spaced positive $w$ values with 80 Gauss points gave minimum $S=1.06626$ and maximum relative saturation residual $1.67\times10^{-15}$.
+
+**Heat and motion.** The signed slip per unit $s$ is $b[V(y)-y]$. Weight it by the positive limit across the core to obtain $I$ and across the entire patch to obtain $J$. The rim contributes $I-J$ to heat because its traction is negative.
+
+$$
+I=\frac32 b^2\int_0^a\sqrt{1-by}\,[V(y)-y]\,dy,\quad
+J=C_F b^{3/2}-C_G b^{5/2}/2-0.4,\quad
+\dot H=(2I-J)v.
+$$
+
+Use $y=a(1-p^2)$ for $I$. To evaluate $V$, split the angle interval at $\theta_*=\arccos(\operatorname{clip}(X(y),-1,1))$ and map $\theta=\theta_*+(\theta_{\rm end}-\theta_*)p^4$ toward either end. Use $k$ Gauss points per integral on $[0,1]$. Integrate trial 33's oscillator and damping with the same DOP853 tolerances, $\dot w=v/S(w)$, $\dot s=v$, $\dot G=-C_G b^{5/2}v$ and $G(0)=0.4$.
+
+At time one, $w=0.14356382$, $ab=0.61407291$, $b=0.86626552$, $s=0.16702951$, $v=0.27718842$ and $G=0.25253402$. Of heat 0.030871525117844, the core supplied 0.030136076623480. Changing $(n,k)$ to $(8,24)$ or $(24,128)$ changed heat by less than $2\times10^{-14}$. Direct rim integration using $y=1+(1/b-1)p^2$ gave a less accurate check of $J$. The final absolute signed rate discrepancy fell from $6.32\times10^{-7}$ at 24 points to $1.03\times10^{-8}$ at 96.
+
+**Independent checks.** Recover $\tau(t)=\sqrt{1-t}-\int_0^w e^{-u/2}Q(te^u)S(u)\,du$. At 1,025 equally spaced points across the final sticking annulus the traction fraction decreased from one to within $5\times10^{-12}$ of minus one. On 512 uniform samples on each side excluding the fronts, $V(y)-y$ was positive on $[0,a)$ and negative on $(1,e^{0.16}]$.
+
+Reconstruct the foundation state $Y(x)=(2/\pi)\int_{x^2}^1\tau(t)/\sqrt{t-x^2}\,dt$. Integrate the initial state analytically as $1-x^2$. For the decrease integrate history up to $\min(w,-\log x^2)$, splitting where $x^2e^u=a$. In the inner Abel integral use $t=e^{-u}z(\theta)$ and $\theta=\arccos(\operatorname{clip}(X(x^2e^u),-1,1))(1-p^2)$. Split the final $x$ integral at $\sqrt{ab},\sqrt a,\sqrt b$ and use 48 Gauss points per interval with fractional position $\sin^2(\pi p/2)$ for $x$, history and $p$. This gave $E=\langle Y^2\rangle/2=0.3153683088091276$ and $\langle2x^2Y\rangle$ within $1.12\times10^{-16}$ of $G$. With damping $D=0.001394026747707$, the absolute balance error $|E+H+D+(s^2+v^2)/2-0.4|$ was $2.67\times10^{-15}$ rounded up.
+
+Trial 33's independent 512-ring solve gave heat 0.03087422824174 and 0.03087290254394 at 2,048 and 4,096 panels. First-order time extrapolation gave 0.03087157684613, about $5.17\times10^{-8}$ above the moving-front result. These numerical checks support the assumed branch for this monotone release. They neither prove the inequalities everywhere nor establish that the fronts retain this form after a reversal.
