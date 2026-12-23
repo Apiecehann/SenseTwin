@@ -32,7 +32,7 @@ def _project(aperture, block, frequencies, distance=1.):
     return values[:, 0]
 
 
-def _track(aperture, frequencies, receivers):
+def _track(aperture, frequencies, receivers, effective=None):
     """Absolute-phase coordinate gains, or None for an unknown wrapper."""
     from ..radiation_track import project_aperture_track
 
@@ -41,7 +41,8 @@ def _track(aperture, frequencies, receivers):
 
     try:
         return project_aperture_track(
-            aperture, frequencies, receivers, fixed, 1.0)
+            aperture, frequencies, receivers, fixed, 1.0,
+            effective_modes=effective)
     except ValueError as error:
         if str(error).startswith("spatial mode does not support "):
             return None
@@ -62,6 +63,16 @@ def _receiving_projection(component, block, frequencies):
         component, block, frequencies)
     if fallback is not None:
         return None, fallback
+    from .large_aperture import project_large, receiving
+
+    projected = project_large(receiving, aperture, block,
+                              frequencies, receiver)
+    if projected is not None:
+        return None, projected
+    return _raw_projection(aperture, block, frequencies, receiver)
+
+
+def _raw_projection(aperture, block, frequencies, receiver):
     projected = _track(aperture, frequencies, receiver[None, :])
     if projected is None:
         return None, _project(aperture, block, frequencies)
@@ -99,7 +110,7 @@ def _finish_receiving(projection):
     values, sensitive = native_project(
         block, frequencies, projected, phase=True)
     # Re-evaluate cancellation-sensitive gains in the scalar aperture.
-    mask = sensitive[:, 0]
+    mask = sensitive[:, 0] & np.any(block != 0, axis=0)
     if mask.any():
         values[mask, 0] = _project(
             aperture, block[:, mask], frequencies[mask])
@@ -183,6 +194,12 @@ def _directional_projection(aperture, block, receivers, frequencies):
     """Return a raw projection, a final local value, or a fallback request."""
     if not len(receivers) or _redirect(aperture, receivers[0]) is None:
         return aperture, block, None, False
+    from .large_aperture import directional, project_large
+
+    result = project_large(directional, aperture, block, frequencies,
+                           receivers)
+    if result is not None:
+        return aperture, np.ones((1, len(frequencies))), result, True
     return aperture, block, _track(
         aperture, frequencies, receivers), True
 
@@ -203,10 +220,22 @@ def radiation_metrics(components: list[ComponentModel],
                       frequencies: np.ndarray
                       ) -> tuple[np.ndarray, np.ndarray]:
     """Receiving gain and coherent mean squared far-field magnitude."""
+    # Tile the frequency axis only. Keep one far-field distance for every
+    # tile, including those containing just the slowest resonances.
+    tile = max(1, (512 * 512) // max(1, len(vectors)))
+    windows = np.array_split(np.arange(len(frequencies)),
+                             max(1, int(np.ceil(len(frequencies) / tile))))
+    result = [_window(components, offsets, vectors[:, subset],
+                      frequencies[subset], frequencies)
+              for subset in windows]
+    return tuple(np.concatenate(parts) for parts in zip(*result))
+
+
+def _window(components, offsets, vectors, frequencies, spectrum):
     apertures, blocks, projections, faces, spectral_faces = _metric_inputs(
         components, offsets, vectors, frequencies)
     directions, weights = _direction_set(spectral_faces)
-    distance, receivers = native_receivers(faces, frequencies, directions)
+    distance, receivers = native_receivers(faces, spectrum, directions)
     directional = [_directional_projection(
         aperture, block, receivers, frequencies)
         for aperture, block in zip(apertures, blocks)]

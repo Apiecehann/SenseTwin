@@ -9,6 +9,8 @@ import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 
 from ...material.si.catalog import resolve_si_material
 from ..faces import piston
+from ..modal.families import pad_modes
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -20,9 +22,9 @@ def _pad(mat, dims):
         raise ValueError(
             "a porous pad needs a fibrous material with porosity above 0.5"
         )
-    params = [x, y, z, mat.density_kg_m3, mat.wave_speed_m_s, phi]
-    values = en.run(841, params, 14, [])
-    return (*values[:2], *values[2:].reshape(3, 4))
+    mass = x * y * z * mat.density_kg_m3
+    hz, weights = pad_modes(mat, dims)
+    return mass, x * y, hz, np.full(len(hz), mass / 2), weights
 
 
 def _resistance(frequencies, area, weights):
@@ -35,7 +37,7 @@ def _frame_loss(mat, frequencies, resistance):
 
 
 def build_porous(spec: ElementSpec) -> ComponentModel:
-    """Compile a resting fibrous pad into four compression coordinates."""
+    """Compile a resting fibrous pad into compression coordinates."""
     mat = resolve_si_material(spec.material)
     mass, area, frequencies, masses, weights = _pad(mat, spec.dims_m)
     return compression_component(
@@ -47,8 +49,8 @@ def compression_component(spec, mat, mass, local_mass, area, frequencies,
     """Assemble reciprocal pad ports and mass-normalized piston losses."""
     unit = _resistance(frequencies, area, weights) / masses
     damping = _frame_loss(mat, frequencies, unit)
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
     column = en.coupling(weights, local_mass, .5)[:, None]
     maps = {port.id: column[order] for port in spec.ports}
     return ComponentModel(

@@ -6,10 +6,14 @@ import numpy as np
 import pytest
 from sensetwin.sensors.audio.pbr_engine.core.constants import AIR_IMPEDANCE
 from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
-from sensetwin.sensors.audio.pbr_engine.physics.slide import aperture_radiation, compile_two_body_slide_plan
+from sensetwin.sensors.audio.pbr_engine.physics.slide import (
+    aperture_radiation, compile_two_body_slide_plan,
+)
 from sensetwin.sensors.audio.pbr_engine.extraction.regex import SR
 from sensetwin.sensors.audio.pbr_engine.render.constants import GLOBAL_MIC_GAIN
-from sensetwin.sensors.audio.pbr_engine.si_materials import resolve_si_material as material
+from sensetwin.sensors.audio.pbr_engine.si_materials import (
+    resolve_si_material as material,
+)
 from physical_fixtures import (
     MECHANISMS,
     ROOT,
@@ -45,7 +49,8 @@ def test_slide_plan_radiates_within_recorded_power(renderer):
     # Compare radiated work averaged over direction. The microphone above
     # the finite tabletop receives a stronger pressure than this average.
     seed = zlib.crc32(repr((a, table)).encode())
-    omni = renderer._principled_slide(obs, replace(plan, baffle_radius_m=0.), obs.slip_speed_48k,
+    omni = renderer._principled_slide(obs, replace(plan,
+        baffle_radius_m=0.), obs.slip_speed_48k,
                                      obs.power_w_48k, seed)
     emitted = 4*math.pi*np.sum(omni**2)/(AIR_IMPEDANCE*SR)
     assert 0 < emitted < .001*np.sum(obs.power_w_48k)/SR
@@ -56,7 +61,8 @@ def test_slide_plan_scales_with_added_mass(renderer):
     a, _, table = renderer._contact_geometry(obs)
     m = material(a.material)
     plan = compile_two_body_slide_plan(m, m, a, table, obs.contact_mu)
-    twice_loaded = compile_two_body_slide_plan(m, m, replace(a, mass_kg=2*a.mass_kg), table, obs.contact_mu)
+    twice_loaded = compile_two_body_slide_plan(m, m, replace(
+        a, mass_kg=2*a.mass_kg), table, obs.contact_mu)
     assert twice_loaded.cutoff_hz < plan.cutoff_hz
     x, y_dim, h = table.dims_m
     thick = replace(table, dims_m=(x, y_dim, 2*h), mass_kg=2*table.mass_kg)
@@ -65,12 +71,14 @@ def test_slide_plan_scales_with_added_mass(renderer):
     # panel radiates through its coherent aperture.
     thicker = compile_two_body_slide_plan(m, m, a, thick, obs.contact_mu)
     assert thicker.structural_share < plan.structural_share
-    assert thicker.pressure_per_sqrt_w**2*(1-thicker.structural_share) == pytest.approx(
+    direct = thicker.pressure_per_sqrt_w**2 * (1-thicker.structural_share)
+    assert direct == pytest.approx(
         plan.pressure_per_sqrt_w**2*(1-plan.structural_share))
 
 
 def test_box_modal_participation_tracks_strike_point():
-    obs = observation("box", [(0., 0., 0.), (.42*.18, 0., 0.), (.013, -.031, 0.), (0., .04, 0.)])
+    obs = observation("box", [(0., 0., 0.), (.42*.18, 0.,
+        0.), (.013, -.031, 0.), (0., .04, 0.)])
     plan = compile_obs(obs)
     bank = plan.body_b
     center, edge = bank.per_event_pickup_gains[:2]
@@ -105,8 +113,17 @@ def test_slide_hit_preserves_miss_prefix(renderer):
 def test_slide_plan_selects_poplar_strip(renderer):
     hit = _loaded_slide_hit()
     a, _, table = renderer._contact_geometry(hit)
-    plan = compile_two_body_slide_plan(material(a.material), material(table.material), a, table, hit.contact_mu)
-    assert plan.strip == "poplar_wood" and len(plan.receiver.frequency_hz) == 12
+    plan = compile_two_body_slide_plan(material(a.material),
+        material(table.material), a, table, hit.contact_mu)
+    from sensetwin.sensors.audio.pbr_engine.physics.graph import (
+        compile_assembly, flat_table_scene,
+    )
+
+    spec = flat_table_scene(material=table.material, dims_m=table.dims_m,
+                            thickness_m=table.dims_m[2])
+    expected = compile_assembly(spec).bank.frequency_hz
+    assert plan.strip == "poplar_wood"
+    np.testing.assert_allclose(plan.receiver.frequency_hz, expected)
 
 
 def test_native_contacts_superpose_linearly(renderer):
@@ -114,7 +131,8 @@ def test_native_contacts_superpose_linearly(renderer):
     events = [o.events[0], replace(o.events[1], time_s=.00501)]
     plan = compile_obs(replace(o, events=events))
     n = o.n_samples
-    audio, f, df, pulses, deriv = renderer._principled_native(plan, n, np.ones(n))
+    audio, f, df, pulses, deriv = renderer._principled_native(
+        plan, n, np.ones(n))
     assert np.all(audio[:240] == 0) and np.max(abs(audio)) > 0
     np.testing.assert_allclose(f[240:240+pulses.shape[1]], pulses.sum(axis=0))
     np.testing.assert_allclose(df[240:240+deriv.shape[1]], deriv.sum(axis=0))
@@ -128,30 +146,38 @@ def test_seating_decay_ignores_contact_count(renderer):
     cup, bowl, _ = renderer._contact_geometry(o)
     decay = renderer._seating_decay(o, plan.contacts, cup, bowl)
     assert np.all(decay[:240] == 1) and 0 < decay[-1] < decay[241] <= 1
-    np.testing.assert_array_equal(decay, renderer._seating_decay(o, plan.contacts[:1], cup, bowl))
+    np.testing.assert_array_equal(decay, renderer._seating_decay(
+        o, plan.contacts[:1], cup, bowl))
 
 
 def test_rolling_plan_uses_ball_surface(renderer):
     obs = _rolled_sphere_obs()
     a, b, table = renderer._contact_geometry(obs)
-    args = material(a.material), material(table.material), a, table, obs.contact_mu
+    args = (material(a.material), material(table.material),
+            a, table, obs.contact_mu)
     roll = compile_two_body_slide_plan(*args, rolling=True)
     slide = compile_two_body_slide_plan(*args)
-    assert roll.cutoff_hz < slide.cutoff_hz and .25 <= roll.rolling_work_fraction <= .45
+    assert roll.cutoff_hz < slide.cutoff_hz
+    assert .25 <= roll.rolling_work_fraction <= .45
 
 
-@pytest.mark.parametrize("ball", ["steel", "wood_medium"], ids=["steel", "wood-medium"])
+@pytest.mark.parametrize("ball", ["steel", "wood_medium"],
+    ids=["steel", "wood-medium"])
 def test_planar_rolling_load_drives_support_contact(renderer, ball):
-    obs = extracted_contact([["roll", [ball, "hardwood"]]], work=.006, speed=.30, mass=.12)
+    obs = extracted_contact([["roll", [ball, "hardwood"]]],
+        work=.006, speed=.30, mass=.12)
     a, b, table = renderer._contact_geometry(obs)
     assert a.material == ball and b == table and b.shape == "flat_table"
     # Kinematic sidecars supply load and travel instead of friction power.
     active = np.arange(obs.n_samples)/SR < .2
-    obs = replace(obs, events=[], power_w_48k=np.empty(0), load_n_48k=1.2*active,
-                  slip_speed_48k=np.zeros(obs.n_samples), travel_speed_48k=.25*active)
+    obs = replace(obs, events=[], power_w_48k=np.empty(0),
+        load_n_48k=1.2*active,
+                  slip_speed_48k=np.zeros(obs.n_samples),
+                travel_speed_48k=.25*active)
     signal, _ = renderer.render_stream_window(obs)
     assert np.max(abs(signal)) > 1.e-5 and not np.any(signal[~active])
-    silent, _ = renderer.render_stream_window(replace(obs, power_w_48k=np.zeros(obs.n_samples)))
+    silent, _ = renderer.render_stream_window(replace(obs,
+        power_w_48k=np.zeros(obs.n_samples)))
     assert not np.any(silent)
 
 
@@ -161,26 +187,35 @@ def test_planar_rolling_load_drives_support_contact(renderer, ball):
     ((.42*.18, .42*.14, 0.), .003),
 ], ids=["center", "edge", "corner"])
 def test_box_volume_pressure_is_band_limited(renderer, point, floor):
-    obs = replace(observation("box", [point], energy=.0058, velocity=.045, mass_kg=.07),
+    obs = replace(observation("box", [point], energy=.0058,
+        velocity=.045, mass_kg=.07),
                   secondary_material="aluminum")
     plan = compile_obs(obs)
     contact, = plan.contacts
-    assert all(port.coherent_bandwidth_hz < contact.cutoff_hz for port in contact.volume_radiators)
+    assert all(
+        port.coherent_bandwidth_hz < contact.cutoff_hz
+        for port in contact.volume_radiators)
     signal, _ = renderer.render_stream_window(obs)
-    bypass = replace(contact, volume_radiators=tuple(port._replace(coherent_bandwidth_hz=math.inf)
-                                                     for port in contact.volume_radiators))
-    modal, _, _, force, df = renderer._principled_native(plan, obs.n_samples, np.ones(obs.n_samples))
+    radiators = tuple(port._replace(coherent_bandwidth_hz=math.inf)
+                      for port in contact.volume_radiators)
+    bypass = replace(contact, volume_radiators=radiators)
+    modal, _, _, force, df = renderer._principled_native(
+        plan, obs.n_samples, np.ones(obs.n_samples))
     a, _, table = renderer._contact_geometry(obs)
-    renderer._radiate_contacts(modal, replace(plan, contacts=(bypass,)), force, df, zlib.crc32(repr((a, table)).encode()))
+    renderer._radiate_contacts(modal, replace(plan, contacts=(
+        bypass,)), force, df, zlib.crc32(repr((a, table)).encode()))
     assert floor < GLOBAL_MIC_GAIN * np.max(abs(signal)) < .9
     # Signed lid modes can cancel in the unfiltered sum. Measure diffraction
-    # on each pressure transfer, keeping modal and direct paths out of the comparison.
+    # for each pressure transfer, isolating the volume radiator.
     for port in contact.volume_radiators:
-        test_contact = replace(contact, volume_radiators=(port,), direct_pa_per_n_s=0., texture_pa_per_n=0.)
+        test_contact = replace(contact, volume_radiators=(
+            port,), direct_pa_per_n_s=0., texture_pa_per_n=0.)
         filtered, raw = np.zeros_like(modal), np.zeros_like(modal)
-        unfiltered = replace(test_contact, volume_radiators=(port._replace(coherent_bandwidth_hz=math.inf),))
+        unfiltered = replace(test_contact, volume_radiators=(
+            port._replace(coherent_bandwidth_hz=math.inf),))
         for dst, src in ((filtered,test_contact),(raw,unfiltered)):
-            renderer._radiate_contacts(dst, replace(plan, contacts=(src,)), force, df, 0)
+            renderer._radiate_contacts(dst, replace(plan,
+                contacts=(src,)), force, df, 0)
         f, powers = spectral(filtered)
         mask = f > 2*port.coherent_bandwidth_hz
         assert powers[mask].sum() < .3*spectral(raw)[1][mask].sum()
@@ -210,15 +245,19 @@ def test_high_energy_impact_keeps_headroom(case, renderer):
 def test_high_energy_contact_carries_event_energy(case):
     obs = case()
     contact = compile_obs(obs).contacts[0]
-    assert .5*contact.mass_eff_kg*contact.velocity_m_s**2 == pytest.approx(obs.events[0].energy_j)
+    work = .5*contact.mass_eff_kg*contact.velocity_m_s**2
+    assert work == pytest.approx(obs.events[0].energy_j)
 
 
 def test_edge_sliding_plan_radiates_stored_energy():
     alu = material("aluminum")
     stl = material("steel")
-    blade = BodyGeometrySpec("aluminum", "solid_block", 0.08, (0.12, 0.04, 0.002), 0.002, contact_radius_m=0.001)
-    plate = BodyGeometrySpec("steel", "flat_plate", 1.2, (0.30, 0.30, 0.002), 0.002, "table_resting")
-    plan_edge = compile_two_body_slide_plan(alu, stl, blade, plate, 0.35, guided=True, edge_contact=True)
+    blade = BodyGeometrySpec("aluminum", "solid_block",
+        0.08, (0.12, 0.04, 0.002), 0.002, contact_radius_m=0.001)
+    plate = BodyGeometrySpec("steel", "flat_plate", 1.2, (
+        0.30, 0.30, 0.002), 0.002, "table_resting")
+    plan_edge = compile_two_body_slide_plan(alu, stl, blade,
+        plate, 0.35, guided=True, edge_contact=True)
     eff = aperture_radiation(plan_edge.receiver, plan_edge.cutoff_hz)
     # The edge share is the aperture's radiated fraction, not a first-pass
     # impedance transmission.

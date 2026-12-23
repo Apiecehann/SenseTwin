@@ -131,19 +131,22 @@ class PlateAperture:
         kernel = _kernel(self.sides, area_weight,
                          [self._distances(z_m) for z_m, _ in self.sides],
                          frequency_hz)
-        out = np.empty(len(self.rows), dtype=complex)
-        for index, (m, n, _, mass) in enumerate(self.rows):
-            shape = self.shape(points, int(m), int(n))
-            out[index] = (self.normal_sign * _FREE_FIELD * RHO_AIR
-                          * float(frequency_hz)
-                          * np.dot(shape / math.sqrt(float(mass)), kernel))
-        return out
+        return np.array([self._row(row, frequency_hz, kernel)
+                         for row in self.rows])
+
+    def _row(self, row, frequency, kernel):
+        m, n, _, mass = row
+        shape = self.shape(self._grid[0], int(m), int(n))
+        return (self.normal_sign * _FREE_FIELD * RHO_AIR * float(frequency)
+                * np.dot(shape / math.sqrt(float(mass)), kernel))
 
     def gain_modal(self) -> np.ndarray:
-        """Complex gain of every coordinate at its own modal frequency."""
-        return np.asarray([
-            self.gain_at(float(row[2]))[index]
-            for index, row in enumerate(self.rows)
+        """Project only the diagonal of the coordinate-frequency table."""
+        distances = [self._distances(z) for z, _ in self.sides]
+        return np.array([
+            self._row(row, row[2], _kernel(
+                self.sides, self._grid[1], distances, float(row[2])))
+            for row in self.rows
         ])
 
 
@@ -260,16 +263,18 @@ class SurfaceAperture:
     def gain_at(self, frequency_hz: float) -> np.ndarray:
         """Complex gain of every coordinate at one frequency."""
         kernel = self._kernel(frequency_hz)
-        out = np.empty(len(self.rows), dtype=complex)
-        for index, (_, mass) in enumerate(self.rows):
-            values = np.asarray(self.shape(index, self.points), dtype=float)
-            out[index] = (_FREE_FIELD * RHO_AIR * float(frequency_hz)
-                          * np.dot(values, kernel) / math.sqrt(float(mass)))
-        return out
+        return np.array([self._row(i, frequency_hz, kernel)
+                         for i in range(len(self.rows))])
+
+    def _row(self, index, frequency, kernel):
+        mass = self.rows[index][1]
+        values = np.asarray(self.shape(index, self.points), dtype=float)
+        return (_FREE_FIELD * RHO_AIR * float(frequency)
+                * np.dot(values, kernel) / math.sqrt(float(mass)))
 
     def gain_modal(self) -> np.ndarray:
         """Complex gain of every coordinate at its own modal frequency."""
-        return np.asarray([
-            self.gain_at(float(row[0]))[index]
-            for index, row in enumerate(self.rows)
+        return np.array([
+            self._row(i, hz, self._kernel(float(hz)))
+            for i, (hz, _) in enumerate(self.rows)
         ])

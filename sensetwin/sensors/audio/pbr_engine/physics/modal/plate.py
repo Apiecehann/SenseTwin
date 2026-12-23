@@ -5,14 +5,13 @@ import math
 from typing import NamedTuple
 
 import numpy as np
-from ...core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI, RHO_AIR
 from ..contact import is_shell_contact_model
 from ..bank import ModalBank
 from ..listener import BodyRadiationGroup, BodyRadiationSource
 from ..radiation import PlateAperture
 from .block_axes import block_axes
 from .shapes import clamped_free_shape, plate_shape
-
 
 
 def _cantilever_aperture(span, width, gauge, hz, roots):
@@ -29,26 +28,35 @@ def _cantilever_aperture(span, width, gauge, hz, roots):
     return PlateAperture((span, width, gauge), rows, shape)
 
 
+def _valid_stock(dimensions):
+    if len(dimensions) != 3 or not _lengths(dimensions):
+        raise ValueError("Cantilever needs three positive finite lengths")
+    return sorted(dimensions, reverse=True)
+
+
+def _stock(material, dimensions, span, mass):
+    if dimensions:
+        return _valid_stock(dimensions)
+    if not _lengths((span, mass)):
+        raise ValueError("Cantilever needs positive finite span and mass")
+    width = math.sqrt(mass / (material.density_kg_m3 * span))
+    return span, width, width
+
+
+def _lengths(values):
+    return all(math.isfinite(d) and d > 0 for d in values)
+
+
 def cantilever_bank(material, dimensions, span, mass, dashpot):
     """Euler-Bernoulli clamped-free bending modes referred to tip velocity."""
     if dashpot is not None and (not math.isfinite(dashpot) or dashpot < 0):
         raise ValueError("Cantilever dashpot must be finite and non-negative")
-    if dimensions:
-        if len(dimensions) != 3 or not all(math.isfinite(d) and d > 0 for d in dimensions):
-            raise ValueError("Cantilever dimensions must be three positive finite lengths")
-        span, width, gauge = sorted(dimensions, reverse=True)
-    else:
-        if not (math.isfinite(span) and span > 0 and math.isfinite(mass) and mass > 0):
-            raise ValueError("Cantilever span and mass must be positive and finite")
-        # Square stock of the known mass and free length.
-        width = gauge = math.sqrt(mass/(material.density_kg_m3*span))
-    # Roots of cos(beta)*cosh(beta)=-1. Higher roots approach (n-1/2)*pi.
-    beta = np.arange(.5,16)*PI
-    for _ in range(6):
-        beta -= (np.cos(beta)+1/np.cosh(beta))/(-np.sin(beta)-np.tanh(beta)/np.cosh(beta))
-    hz = beta**2*material.wave_speed_m_s*gauge/(2*PI*math.sqrt(12)*span**2)
-    keep = hz < AUDIO_BAND_HZ
-    hz, roots = hz[keep], beta[keep]
+    span, width, gauge = _stock(material, dimensions, span, mass)
+    from .beam import bending
+
+    roots = bending("cantilever")
+    scale = material.wave_speed_m_s * gauge / (2 * PI * math.sqrt(12))
+    hz = roots**2 * scale / span**2
     inertia = np.full(len(hz),material.density_kg_m3*span*width*gauge/4)
     aperture = _cantilever_aperture(span, width, gauge, hz, roots)
     gain = aperture.gain_modal()
@@ -59,8 +67,9 @@ def cantilever_bank(material, dimensions, span, mass, dashpot):
         masses=(1.0,) * len(hz),
     ),), len(hz))
     resistance = 4*PI*np.abs(gain)**2/AIR_IMPEDANCE
-    loss = material.loss_factor_eta+(resistance+(dashpot or 0.))/(2*PI*hz*inertia)
-    # Modes are normalized to unit tip displacement (M_j = M/4), so generalized tip force is F_j = F.
+    loss = material.loss_factor_eta + (
+        resistance + (dashpot or 0.)) / (2 * PI * hz * inertia)
+    # Unit tip displacement gives M_j = M/4 and F_j = F.
     return ModalBank(hz,np.log(1000)/(PI*hz*loss),inertia,gain,
                      np.ones((1,len(hz))),("bending",)*len(hz),loss,
                      radiation_source=source)
@@ -90,6 +99,26 @@ def _wood_shear_between(shear, first, second):
         return shear.rt
     return shear.lt
 
+def _bend_family(lengths, i, j, moduli, shear, c):
+    length = lengths[i]
+    modes = []
+    gyration = lengths[j]/math.sqrt(12)
+    shear_ratio = _wood_shear_between(shear, i, j)
+    from .families import block_orders
+
+    orders = block_orders(length, gyration, moduli[i], shear_ratio)
+    for order in orders:
+        wave = (order+.5)*PI/length  # free-free bending roots
+        modulus_ratio = moduli[i]/(5/6*shear_ratio)
+        correction = 1 + (wave*gyration)**2*(1+modulus_ratio)
+        modes.append((
+            "bend",
+            wave**2*gyration*c*math.sqrt(moduli[i]/correction)/(2*PI),
+            (i, j, order),
+        ))
+    return modes
+
+
 def _block_mode_specs(mat, dims, grain_axis=None):
     """Bulk families of a rectangular block with the axis/order they use."""
     lengths, _ = block_axes(dims, grain_axis)
@@ -100,42 +129,13 @@ def _block_mode_specs(mat, dims, grain_axis=None):
     modes = []
     for i, length in enumerate(lengths):
         for j in ((i+1) % 3, (i+2) % 3):
-            gyration = lengths[j]/math.sqrt(12)
-            shear_ratio = _wood_shear_between(shear, i, j)
-            for order in range(1, 4):
-                wave = (order+.5)*PI/length  # free-free bending roots
-                modulus_ratio = moduli[i]/(5/6*shear_ratio)
-                correction = 1 + (wave*gyration)**2*(1+modulus_ratio)
-                modes.append((
-                    "bend",
-                    wave**2*gyration*c*math.sqrt(moduli[i]/correction)/(2*PI),
-                    (i, j, order),
-                ))
+            modes.extend(_bend_family(lengths, i, j, moduli, shear, c))
         modes.append(("axial", c*math.sqrt(moduli[i])/(2*length), (i,)))
         torsion_shear = _wood_shear_between(
             shear, (i+1) % 3, (i+2) % 3,
         )
         modes.append(("torsion", c*math.sqrt(torsion_shear)/(2*length), (i,)))
-    return modes + _weyl_modes(c, lengths, shear, min(f for _, f, _ in modes))
-
-
-def _weyl_modes(c, lengths, shear, f0):
-    """Stratify the unresolved finite-size mobility continuum."""
-    # Finite-size Weyl counting with line, surface and bulk terms. The 18
-    # quadrature samples are statistical, not exact eigenvalues.
-    if f0 >= AUDIO_BAND_HZ:
-        return []
-    # Smoothly extend the unresolved branch through the short-stock crossover.
-    upper = min(AUDIO_BAND_HZ, math.hypot(5800., f0))
-    grid = np.linspace(f0, upper, 128)
-    q = grid/(c*math.sqrt(float(np.min(shear))))
-    count = (sum(lengths)*q
-             + sum(lengths*np.roll(lengths, 1))*PI*q**2
-             + (4*PI/3)*np.prod(lengths)*q**3)
-    i = np.arange(18)
-    quantile = (i + .25 + .5*np.mod((i+1)*math.sqrt(2), 1))/len(i)
-    freqs = np.interp(count[0]+quantile*(count[-1]-count[0]), count, grid)
-    return [("weyl", f, (index,)) for index, f in enumerate(freqs)]
+    return modes
 
 
 def _block_frequencies(mat, dims, grain_axis=None):
@@ -146,8 +146,9 @@ def _plate_scale(mat, thickness):
     return mat.wave_speed_m_s * thickness/math.sqrt(12*(1-mat.poisson**2))
 
 def plate_work_fraction(material, thickness, dashpot):
-    """Share of interface power entering a plate in parallel with a contact dashpot."""
-    impedance = 8*material.density_kg_m3*thickness*_plate_scale(material,thickness)
+    """Plate power share with a parallel contact dashpot."""
+    impedance = 8 * material.density_kg_m3 * thickness
+    impedance *= _plate_scale(material, thickness)
     return impedance/(impedance + max(0.,dashpot))
 
 def _plate_is_clamped(geom) -> bool:
@@ -155,11 +156,14 @@ def _plate_is_clamped(geom) -> bool:
                           "orthotropic_plate"} and geom.support_boundary in {
                               "fixed_static", "edge_clamped"}
 
+def _mean_square(order):
+    # Integral of the squared product of the two clamped sine factors.
+    return 3 / 8 if order == 1 else .25
+
+
 def _plate_modal_mass(geom, body_mass: float, m: int, n: int) -> float:
     if _plate_is_clamped(geom):
-        # Peak-normalized trial function sin(pi*u)*sin(m*pi*u): integral of square is 3/8 for m=1, 1/4 for m>=2.
-        nx = 3.0 / 8.0 if m == 1 else 0.25
-        ny = 3.0 / 8.0 if n == 1 else 0.25
+        nx, ny = _mean_square(m), _mean_square(n)
         return body_mass * nx * ny
     return body_mass / 4.0
 
@@ -168,7 +172,7 @@ def _plate_area_mean(geom, m, n):
     # zero net volume velocity for every higher clamped trial function.
     if _plate_is_clamped(geom):
         return .25 if m == n == 1 else 0.
-    return 4/(PI**2*m*n) if m % 2 and n % 2 else 0.
+    return 4 * (m % 2) * (n % 2) / (PI**2 * m * n)
 
 def _lid_modal_mass(mat, geom, m=1, n=1) -> float:
     if geom.modal_mass_kg is not None:
@@ -190,33 +194,48 @@ def _participating_mass(mat, geom, other):
 def _participating_share(model, mass):
     return mass/2 if is_shell_contact_model(model) else mass
 
+def _clamped_frequency(mat, a, b, h, m, n):
+    # Product of clamped trial functions sin(pi*u) sin(order*pi*u).
+    # Integrating curvature and slope separately also handles unequal spans.
+    def moments(order, span):
+        if order == 1:
+            return PI**2/(2*span**2), 2*PI**4/span**4
+        return ((order**2+1)*PI**2/(4*span**2),
+                (order**4+6*order**2+1)*PI**4/(4*span**4))
+    sx, bx = moments(m, a)
+    sy, by = moments(n, b)
+    axes, shear = _wood_axes(mat)
+    cross = (mat.poisson*axes[2]
+             + 2*shear.lt*(1-mat.poisson**2*axes[2]))
+    bending = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
+    nx = _mean_square(m)
+    ny = _mean_square(n)
+    inertia = mat.density_kg_m3*h*nx*ny
+    stiffness = bending*(bx*ny+axes[2]*by*nx
+                          +2*cross*sx*sy)
+    return math.sqrt(stiffness/inertia)/(2*PI)
+
+
+def _orthotropic(geom, mat):
+    shapes = {"closed_hollow_box", "flat_plate", "orthotropic_plate"}
+    return geom.shape in shapes and mat.category == "wood"
+
+
+def _shear_scale(geom, h, kx, ky, axes, shear):
+    if geom.shape == "closed_hollow_box":
+        return 1.
+    transverse = kx*kx/shear.lt + ky*ky*axes[2]/shear.lr
+    return 1 + h*h*transverse / (12 * (5/6))
+
+
 def _plate_f(mat, geom, m, n):
     a, b, _ = geom.dims_m
     h = geom.wall_thickness_m or geom.dims_m[2]
     if _plate_is_clamped(geom):
-        # Product of clamped trial functions sin(pi*u) sin(order*pi*u).
-        # Integrating curvature and slope separately also handles unequal spans.
-        def moments(order, span):
-            if order == 1:
-                return PI**2/(2*span**2), 2*PI**4/span**4
-            return ((order**2+1)*PI**2/(4*span**2),
-                    (order**4+6*order**2+1)*PI**4/(4*span**4))
-        sx, bx = moments(m, a)
-        sy, by = moments(n, b)
-        axes, shear = _wood_axes(mat)
-        cross = (mat.poisson*axes[2]
-                 + 2*shear.lt*(1-mat.poisson**2*axes[2]))
-        bending = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
-        nx = 3.0/8.0 if m == 1 else 0.25
-        ny = 3.0/8.0 if n == 1 else 0.25
-        inertia = mat.density_kg_m3*h*nx*ny
-        stiffness = bending*(bx*ny+axes[2]*by*nx
-                              +2*cross*sx*sy)
-        return math.sqrt(stiffness/inertia)/(2*PI)
-    if (geom.shape in {"closed_hollow_box", "flat_plate",
-                       "orthotropic_plate"} and mat.category == "wood"):
+        return _clamped_frequency(mat, a, b, h, m, n)
+    if _orthotropic(geom, mat):
         # Sawn lid/plate with the grain along the first dimension (L-T plane).
-        # D11, D22, D12, D66 are orthotropic Kirchhoff bending rigidities (N m).
+        # D11, D22, D12, D66 are Kirchhoff rigidities (N m).
         axes, shear = _wood_axes(mat)
         d11 = mat.youngs_pa*h**3/(12*(1-mat.poisson**2*axes[2]))
         d22 = axes[2]*d11
@@ -224,11 +243,9 @@ def _plate_f(mat, geom, m, n):
         d66 = mat.youngs_pa*shear.lt*h**3/12
         kx, ky = m*PI/a, n*PI/b
         stiffness = d11*kx**4 + 2*(d12+2*d66)*kx**2*ky**2 + d22*ky**4
-        shear_correction = 1.
-        if geom.shape != "closed_hollow_box":
-            transverse = kx*kx/shear.lt+ky*ky*axes[2]/shear.lr
-            shear_correction += h*h*transverse/(12*(5/6))
-        return math.sqrt(stiffness/(mat.density_kg_m3*h*shear_correction))/(2*PI)
+        shear_correction = _shear_scale(geom, h, kx, ky, axes, shear)
+        inertia = mat.density_kg_m3 * h * shear_correction
+        return math.sqrt(stiffness / inertia) / (2 * PI)
     return PI/2*_plate_scale(mat, h)*((m/a)**2+(n/b)**2)
 
 def _sealed_lid_modes(mat, geom, panel_mass):
@@ -253,43 +270,27 @@ def _sealed_lid_modes(mat, geom, panel_mass):
     return np.sqrt(eigenvalues)/(2*PI), 1/lid_motion**2
 
 def _loaded_cushion_modes(mat, geom, load, load_mat):
+    return cushion(mat, geom, load, load_mat)[:2]
+
+
+def cushion(mat, geom, load, load_mat):
     # Normal compliance per unit area (m/Pa) of the backed mat and loaded body.
-    # A linear through-thickness velocity field entrains one third of the layer mass.
+    # Linear motion entrains one third of the layer mass.
     h = geom.dims_m[2]
     area = min(geom.area_m2, load.area_m2)
     radius = math.sqrt(area/PI)
     depth = 2*load.radius_m if load.shape == "solid_sphere" else load.dims_m[2]
-    compliance = (h*(1-mat.poisson**2)/mat.contact_modulus_pa
-                  + depth*(1-load_mat.poisson**2)/load_mat.contact_modulus_pa)
-    areal_mass = load.mass_kg/area + mat.density_kg_m3*h/3
-    shear = mat.contact_modulus_pa/(2*(1+mat.poisson))
-    # First three axisymmetric lateral lobes on a freely draining circular patch.
-    roots = np.array([0., 3.831706, 7.015587])
-    stiffness = 1/compliance + shear*h/3*(roots/radius)**2
-    return np.sqrt(stiffness/areal_mass)/(2*PI), areal_mass*area
+    from .families import loaded_modes
+
+    return loaded_modes(mat, h, area, depth, load_mat.contact_modulus_pa,
+                        load_mat.poisson, load.mass_kg)
+
 
 def _plate_phi(geom, points, m, n):
     """Evaluate the panel shape on the body's boundary coordinates."""
     return plate_shape(geom.dims_m, _plate_is_clamped(geom), points, m, n)
 
-def _table_modes(mat, geom, max_modes: int = 12, in_band: bool = True):
-    """The plate's computed modal table, in the audio band unless asked for all.
+def _table_modes(mat, geom, max_modes=None):
+    from .panel import table
 
-    ``in_band=False`` states every computed mode, including the ones above the
-    band. An element uses it to say what it computed when none of its modes is
-    audible, so the assembler can report a silent body instead of a missing one.
-    """
-    # Enumerate a rotation-invariant symmetric index set, sort by frequency,
-    # and keep degenerate partners together at the truncation boundary.
-    cands = []
-    for m in range(1, 6):
-        for n in range(1, 6):
-            hz = _plate_f(mat, geom, m, n)
-            if 0.0 < hz and (not in_band or hz <= AUDIO_BAND_HZ):
-                cands.append((hz, min(m, n), max(m, n), m, n))
-    cands.sort()
-    if len(cands) > max_modes:
-        cutoff_hz = cands[max_modes - 1][0]
-        cands = [c for c in cands if c[0] <= cutoff_hz * (1.0 + 1.0e-9)]
-    for hz, _, _, m, n in cands:
-        yield m, n, hz
+    return iter(table(mat, geom, max_modes))

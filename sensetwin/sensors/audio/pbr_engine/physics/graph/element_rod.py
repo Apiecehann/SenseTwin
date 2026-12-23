@@ -8,6 +8,7 @@ import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 from ...material.si.catalog import resolve_si_material
 from ...core.constants import PI
 from ..modal.shapes import cosine_shape
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .rod_vector import build_vector_rod
@@ -15,13 +16,13 @@ from .spec import ElementSpec
 from ..faces import cosine_rod, disk_pair
 from ..radiation import PlateAperture
 
-_BEND_ORDERS = np.arange(1, 5)
+from ..modal.families import rod_orders
 _FIXED_END_LOSS = 0.035
 
 
-def _frequencies(mat, length: float, diameter: float) -> np.ndarray:
+def _frequencies(mat, length: float, diameter: float, orders):
     params = [length, diameter, mat.wave_speed_m_s]
-    return en.run(820, params, _BEND_ORDERS.size + 1, [])
+    return en.run(820, params, orders.size + 1, [])
 
 
 def _damping(mat, frequencies: np.ndarray, boundary: str) -> np.ndarray:
@@ -41,12 +42,13 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
     mat = resolve_si_material(spec.material)
     length, diameter, _ = spec.dims_m
     mass = mat.density_kg_m3 * PI * (diameter / 2.0) ** 2 * length
-    frequencies = _frequencies(mat, length, diameter)
+    orders = rod_orders(length, diameter)
+    frequencies = _frequencies(mat, length, diameter, orders)
     masses = np.full(frequencies.size, mass / 2.0)
-    labels = (("rod_bend",) * _BEND_ORDERS.size + ("rod_axial",))
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
-    mapping = en.coupling(1., masses)[:, None]
+    labels = (("rod_bend",) * orders.size + ("rod_axial",))
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
+    mapping = en.coupling(np.r_[1 / orders, 1.], masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
     rows = [
         (int(index), 0, float(frequencies[index]),
@@ -58,8 +60,8 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
         # The aperture grid is centred on the rod, so the normalized position
         # is 1/2 + x/L rather than a clipped x/L.
         x = np.clip(0.5 + points[:, 0] / length, 0.0, 1.0)
-        if mode_index < _BEND_ORDERS.size:
-            return cosine_shape(int(mode_index), x, 1.0)
+        if mode_index < orders.size:
+            return cosine_shape(int(orders[mode_index]), x, 1.0)
         return np.cos(PI * x)
 
     aperture = PlateAperture(
@@ -82,7 +84,7 @@ def build_rod(spec: ElementSpec) -> ComponentModel:
         aperture=aperture,
         faces=tuple(
             cosine_rod(length, diameter, int(index + 1))
-            if index < _BEND_ORDERS.size
+            if index < orders.size
             else disk_pair(diameter / 2.0, length)
             for index in order
         ),

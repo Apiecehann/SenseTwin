@@ -40,8 +40,8 @@ def validate_rod(element):
              "free rigid coordinates")
     _require(diameter == second, "equal diameters")
     _require(1 <= length / diameter <= 2, "length/diameter in [1,2]")
-    _require(isinstance(element.max_modes, int), "integer mode count")
-    _require(2 <= element.max_modes <= 12, "2 to 12 elastic modes")
+    if element.max_modes is not None:
+        _require(element.max_modes >= 2, "complete elastic family")
     _require(tuple(element.face_position) == (0, 0, 0), "centred geometry")
     overrides = (element.profile, element.modal_mass_kg,
                  element.rigid_mass_kg, element.grain_axis)

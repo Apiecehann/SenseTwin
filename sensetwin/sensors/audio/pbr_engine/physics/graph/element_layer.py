@@ -17,7 +17,7 @@ from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_LOAD_ROOTS = np.asarray([0.0, 3.831706, 7.015587])
+from ..modal.families import loaded_modes
 
 
 def _shear_modes(mat, spec: ElementSpec) -> tuple[float, float, float]:
@@ -77,11 +77,12 @@ def _compression_modes(mat, spec: ElementSpec,
         raise ValueError(
             f"layer {spec.id!r}: compression needs a full load profile"
         )
-    params = [length, width, thickness, profile.load_radius_m,
-              mat.poisson, mat.contact_modulus_pa, mat.density_kg_m3,
-              *fields]
-    values = en.run(843, params, 10, _LOAD_ROOTS)
-    return (*values[:9].reshape(3, 3), values[9])
+    radius = profile.load_radius_m
+    area = min(length * width, math.pi * radius**2)
+    hz, mass, weights = loaded_modes(
+        mat, thickness, area, fields[0], fields[2], fields[3], fields[1])
+    radiating = min(length * width, math.pi * (radius + thickness)**2)
+    return hz, np.full(len(hz), mass), weights, radiating
 
 
 def _build_compression(spec: ElementSpec, mat,

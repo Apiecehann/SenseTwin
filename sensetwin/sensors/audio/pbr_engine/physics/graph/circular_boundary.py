@@ -89,7 +89,7 @@ def _forms(mat, radius, thickness, boundary, orders):
     angular_weight = 2.0 * PI / count
     r, theta = np.meshgrid(ratio * radius, angle, indexing="ij")
     weight = (r * radial_weight[:, None]) * angular_weight
-    modulus = mat.youngs_pa * thickness ** 3 / (12.0 * (1.0 - mat.poisson ** 2))
+    modulus = mat.youngs_pa * thickness**3 / (12 * (1 - mat.poisson**2))
     areal = mat.density_kg_m3 * thickness
     masses, stiffnesses = [], []
     for order in orders:
@@ -154,8 +154,7 @@ def circular_aperture(radius, boundary, base_rows, rim, hint_hz, receiver,
         angular = np.arctan2(values[:, 1], values[:, 0])
         if index < base_count:
             order = base_rows[index][0][0]
-            return np.asarray([disk_shape(order, float(value), boundary)
-                               for value in radial])
+            return disk_shape(order, radial, boundary)
         order = rim.orders[index - base_count]
         return radial_lift(order, boundary, poisson, radial) * np.cos(
             order * angular)

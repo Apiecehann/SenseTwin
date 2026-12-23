@@ -6,7 +6,8 @@ import numpy as np
 import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 
 from ..faces import aperture as face_aperture
-from ..modal.plate import _plate_area_mean, _plate_phi
+from ..modal.plate import _plate_area_mean, _plate_phi, _plate_is_clamped
+from ..modal.panel import cell_shape
 from .element_plate import (
     _line_points,
     _frame_line_map,
@@ -46,8 +47,8 @@ def _calibrated_point(port, geom, rows, coupling: np.ndarray,
                       profile: PlateProfile):
     if profile.flat_pickup:
         return coupling[:, None]
-    points = np.asarray([port.position], dtype=float)
-    shape = [_plate_phi(geom, points, m, n)[0] for m, n, _, _ in rows]
+    shape = cell_shape(geom.dims_m, _plate_is_clamped(geom),
+                       port.position, port.cell_m, [r[:2] for r in rows])
     return en.scaled(shape, coupling)
 
 

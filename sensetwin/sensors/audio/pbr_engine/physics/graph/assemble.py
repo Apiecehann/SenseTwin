@@ -22,7 +22,7 @@ from .contact_patch import boundary_names
 from .model import ComponentModel
 from .numeric import assembled, modal_outputs, project, run
 from .radiation_model import assembly_radiation_source
-from .reduce import solve_modes
+from .independent_modes import independent
 from .spec import AssemblySpec, split_port_ref
 from .traction import assembled_vector_pickups, freeze_traction_arrays
 
@@ -218,7 +218,7 @@ def _compile(key, component_cache=None) -> CompiledAssembly:
     junction = build_junctions(key, components, offsets)
     M, K, damping = assembled(components, junction)
     reduction, reference = reduce_structure(junction, K)
-    modes = solve_modes(M, K, reduction.N)
+    modes = independent(M, K, reference[0], reduction.N)
     frequencies = modes.frequency_hz
     vectors = modes.vectors
     gain, mean_square = radiation_metrics(

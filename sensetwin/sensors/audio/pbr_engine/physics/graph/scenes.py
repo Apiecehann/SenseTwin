@@ -66,7 +66,7 @@ def flat_plate_scene(material: str | SIMaterialPrior = "hardwood",
                      ),
                      resolved_contact: bool = False,
                      structural_damping_scale: float = 1.0,
-                     max_modes: int = 12) -> AssemblySpec:
+                     max_modes: int | None = None) -> AssemblySpec:
     """A legacy-compatible flat plate built from one generic plate node."""
     mat = resolve_si_material(material)
     thickness = thickness_m or dims_m[2]
@@ -166,7 +166,7 @@ def flat_table_scene(material: str | SIMaterialPrior = "hardwood",
                      structural_damping_scale: float = 1.0,
                      isotropic_basis: bool = True,
                      clamped: bool = False,
-                     max_modes: int = 12) -> AssemblySpec:
+                     max_modes: int | None = None) -> AssemblySpec:
     """A tabletop with optional compliant legs on a rigid floor.
 
     With no ``supports`` the scene reproduces the legacy flat-table plate.

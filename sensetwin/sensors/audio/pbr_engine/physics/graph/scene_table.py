@@ -45,7 +45,7 @@ def table_scene(material: str = "hardwood",
                     (0.0, 0.0, 0.0),
                 ),
                 rails: tuple[PortSpec, ...] = (),
-                max_modes: int = 12) -> AssemblySpec:
+                max_modes: int | None = None) -> AssemblySpec:
     """A tabletop with its three rigid-body coordinates on four legs.
 
     ``rails`` is empty for a plain bench. A rail fixture resting on the top

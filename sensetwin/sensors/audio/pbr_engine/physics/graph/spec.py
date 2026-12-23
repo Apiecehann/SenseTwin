@@ -51,6 +51,8 @@ class PortSpec:
     group_position: tuple[float, float, float] | None = None
     group_normal: tuple[float, float, float] | None = None
     group_direction: tuple[float, float, float] | None = None
+    cell_m: tuple[float, float] | None = None
+    """Representative face extents of a distributed point sample."""
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,8 @@ class ElementSpec:
     thickness_m: float | None = None
     modal_mass_kg: float | None = None
     ports: tuple[PortSpec, ...] = ()
-    max_modes: int = 12
+    max_modes: int | None = None
+    """Finite reference size. Automatic builders refine when omitted."""
     profile: PlateProfile | LayerProfile | None = None
     drive: DriveProfile | None = None
     planform: str = "rectangular"

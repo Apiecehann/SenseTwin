@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from sensetwin.sensors.audio.pbr_engine.core.constants import (
-    AIR_IMPEDANCE, C_AIR,
+    C_AIR,
 )
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
@@ -54,33 +54,24 @@ def test_vessel_scene_builds_wall_floor_and_air():
     assert spec.contact_ports == ("floor.p0",)
 
 
-def test_vessel_scene_floor_mode_matches_the_circular_plate():
+@pytest.mark.parametrize("edge", ["simply_supported", "clamped"])
+def test_floor_satisfies_bessel_boundary_equation(edge):
+    from scipy.special import j0, j1, i0, i1
+
     mat = resolve_si_material("hardwood")
     radius, thickness = 0.08, 0.003
-    expected = (4.98 * _plate_scale(mat, thickness)
-                / (2.0 * math.pi * radius * radius))
-    floor = vessel_scene().elements[1]
+    floor = vessel_scene(floor_boundary=edge).elements[1]
     component = build_component(floor)
-    modes = solve_modes(component.M, component.K, np.eye(2))
-    nearest = float(modes.frequency_hz[
-        np.argmin(np.abs(modes.frequency_hz - expected))
-    ])
-    assert nearest == pytest.approx(expected, rel=1.0e-12)
-
-
-def test_vessel_scene_clamped_floor_uses_the_clamped_eigenvalue():
-    mat = resolve_si_material("hardwood")
-    radius, thickness = 0.08, 0.003
-    expected = (10.22 * _plate_scale(mat, thickness)
-                / (2.0 * math.pi * radius * radius))
-    floor = vessel_scene(floor_boundary="clamped").elements[1]
-    modes = solve_modes(
-        build_component(floor).M, build_component(floor).K, np.eye(2)
-    )
-    nearest = float(modes.frequency_hz[
-        np.argmin(np.abs(modes.frequency_hz - expected))
-    ])
-    assert nearest == pytest.approx(expected, rel=1.0e-12)
+    modes = solve_modes(component.M, component.K, np.eye(len(component.M)))
+    scale = _plate_scale(mat, thickness) / (2 * math.pi * radius**2)
+    k = math.sqrt(modes.frequency_hz[0] / scale)
+    # J0 + c I0 vanishes at the rim. Check moment or slope there.
+    assert 2 < k < 3.5
+    c = -j0(k) / i0(k)
+    slope = -k * j1(k) + c * k * i1(k)
+    moment = -2 * k**2 * j0(k) - (1 - mat.poisson) * slope
+    residual = slope if edge == "clamped" else moment
+    assert abs(residual) < 1.e-5
 
 
 def test_vessel_scene_rejects_an_unsupported_floor_boundary():
@@ -180,11 +171,11 @@ def test_vessel_scene_is_passive_and_radiates():
     bank = compile_assembly(vessel_scene()).bank
     gamma = np.log(1000.0) / bank.rt60_s
     damping = 2.0 * bank.mass_kg * gamma
-    radiated = 4.0 * np.pi * bank.radiation_magnitude ** 2 / AIR_IMPEDANCE
-    assert float(np.sum(radiated)) <= float(np.sum(damping))
-    # H3 dissipates the coherent far-field mean, not one receiver's power.
-    # A directional mode may receive more strongly than it dissipates, so
-    # only the total radiated-power budget is a per-scene passivity bound.
+    # The integrated power is the far-field angular mean. A fixed
+    # receiver alone cannot measure it for a directive vessel.
+    assert np.any(bank.radiation_magnitude > 0)
+    assert np.any(bank.radiation_resistance > 0)
+    assert np.all(bank.radiation_resistance <= damping)
     assert np.all(bank.rt60_s > 0.0)
 
 
@@ -239,6 +230,7 @@ def test_the_floor_joint_does_not_pin_the_wall_ring():
         thickness_m=thickness)).bank
     ring = [hz for label, hz in zip(bank.labels, bank.frequency_hz)
             if label == "wall:shell"]
-    assert len(ring) == 5
+    assert len(ring) == sum(label == "wall:axial_shell"
+                            for label in bank.labels)
     assert min(ring) == pytest.approx(
         float(_free_ring_frequencies()[0]), rel=5.0e-2)

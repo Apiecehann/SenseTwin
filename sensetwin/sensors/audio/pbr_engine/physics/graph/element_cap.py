@@ -15,13 +15,14 @@ from ..modal.plate import _plate_scale
 from ..modal.shell import _shell_modes, cap_lobe, cap_mean_square
 from ..radiation import SurfaceAperture
 from .drive_calibration import mode_weights, point_coupling, point_maps
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
 _SUPPORT = {"free": "free", "clamped": "edge_clamped",
             "table_resting": "table_resting"}
-_ORDERS = np.arange(2, 7)
+
 
 
 def _cap_radius(radius: float, height: float) -> float:
@@ -60,8 +61,9 @@ def _families(mat, geom: BodyGeometrySpec,
     frequencies = np.concatenate((ring, axial, [axisym]))
     labels = (("shell",) * ring.size + ("axial_shell",) * axial.size
               + ("axisymmetric",))
-    shapes = ([(n, "shell") for n in _ORDERS]
-              + [(n, "axial_shell") for n in _ORDERS]
+    orders = range(2, 2 + len(ring))
+    shapes = ([(n, "shell") for n in orders]
+              + [(n, "axial_shell") for n in orders]
               + [(0, "axisymmetric")])
     masses = np.asarray([
         geom.mass_kg*cap_mean_square(
@@ -87,9 +89,9 @@ def _point_map(port, spec: ElementSpec,
     radius, height, _ = spec.dims_m
     points = np.asarray([port.position], dtype=float)
     columns = [cap_lobe(order, False, radius, height, points)[0]
-               for order in _ORDERS]
+               for order in range(2, 2 + len(masses) // 2)]
     columns += [cap_lobe(order, True, radius, height, points)[0]
-                for order in _ORDERS]
+                for order in range(2, 2 + len(masses) // 2)]
     columns.append(1.0)
     values = np.asarray(columns, dtype=float)[:, None]
     return en.scaled(values, en.coupling(1., masses))
@@ -106,9 +108,9 @@ def _ring_map(port, spec: ElementSpec,
     radius, height, _ = spec.dims_m
     points = _ring_points(port, spec)
     values = [cap_lobe(order, False, radius, height, points)
-              for order in _ORDERS]
+              for order in range(2, 2 + len(masses) // 2)]
     values += [cap_lobe(order, True, radius, height, points)
-               for order in _ORDERS]
+               for order in range(2, 2 + len(masses) // 2)]
     values.append(np.ones(port.samples))
     return np.asarray(values) / np.sqrt(masses)[:, None]
 
@@ -144,8 +146,8 @@ def build_cap(spec: ElementSpec) -> ComponentModel:
     frequencies, masses, labels, normal, shapes = _families(mat, geom, spec)
     damping = _damping(mat, frequencies)
     resistance = _radiation(frequencies, masses, normal, area)
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
     kept_labels = tuple(labels[index] for index in order)
     radius, height, _ = spec.dims_m
     faces = tuple(

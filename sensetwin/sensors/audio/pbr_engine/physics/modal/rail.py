@@ -2,7 +2,7 @@
 from __future__ import annotations
 import math
 import numpy as np
-from ...core.constants import AUDIO_BAND_HZ, C_AIR, PI, RHO_AIR
+from ...core.constants import C_AIR, PI, RHO_AIR
 from ..bank import ModalBank
 from ..listener import BodyRadiationGroup, BodyRadiationSource
 from numpy.polynomial import legendre
@@ -27,14 +27,13 @@ class _WallBasis:
     height: float
 
 
-def _wall_basis(geom) -> _WallBasis:
+def _wall_basis(geom, order=6) -> _WallBasis:
     """Sample the clamped-free wall basis on its quadrature grid."""
     width, height, _ = geom.dims_m
     # Multiplying by the height coordinate enforces the three essential
     # conditions. The free sides and top have natural zero moment/shear
     # conditions in the weak form. Independent rotations retain the shear
     # displacement of a thick cantilever near its clamp.
-    order = 6
     nodes, weights = legendre.leggauss(order+1)
     coeff = np.eye(order)
     basis = legendre.legval(nodes, coeff).T
@@ -81,14 +80,42 @@ def _wall_stiffness(mat, geom, basis):
 
 
 def _wall_modes(stiffness, inertia, order):
-    """Lowest audible modes with unit generalized mass."""
+    """All positive Mindlin modes, including rotary inertia."""
     from ..numeric_physical import modes
 
-    mode_count = 12  # same modal truncation as the horizontal plate bank
     omega2, vectors = modes(stiffness, inertia)
-    omega2, vectors = omega2[:mode_count], vectors[:, :mode_count]
-    audible = (omega2 > 0) & (omega2 <= (2*PI*AUDIO_BAND_HZ)**2)
-    return np.sqrt(omega2[audible])/(2*PI), vectors[:order**2, audible]
+    if np.any(omega2 <= 0):
+        raise ArithmeticError("non-positive clamped wall stiffness")
+    return np.sqrt(omega2) / (2 * PI), vectors[:order**2]
+
+
+def _wall_drive(basis, modes, points, gauge):
+    # Average over a gauge-wide square, clipped at the plate perimeter.
+    dims = np.array([basis.width, basis.height])
+    centre = np.clip(.5 + points[:, [0, 2]] / dims, 0, 1)
+    low = np.maximum(centre - .5 * gauge / dims, 0)
+    high = np.minimum(centre + .5 * gauge / dims, 1)
+    q, w = legendre.leggauss(basis.order + 1)
+    sample = low + .5 * (1 + q[:, None, None]) * (high - low)
+    values = legendre.legval(2 * sample - 1, basis.coeff)
+    xb = np.einsum("q,iqp->pi", .5 * w, values[:, :, :, 0])
+    zb = np.einsum("q,qp,iqp->pi", .5 * w, sample[:, :, 1],
+                   values[:, :, :, 1])
+    averaged = (xb[:, :, None] * zb[:, None, :]).reshape(len(points), -1)
+    return np.einsum("ij,jk->ik", averaged, modes)
+
+
+def wall_solution(geom, mat, points):
+    from .convergence import refine
+
+    def trial(order):
+        basis = _wall_basis(geom, order)
+        k, m, bend, _ = _wall_stiffness(mat, geom, basis)
+        hz, modes = _wall_modes(k, m, order)
+        drive = _wall_drive(basis, modes, points, geom.dims_m[2])
+        return (basis, bend, hz, modes, drive), hz, drive.T
+
+    return refine(trial, range(4, 25, 2))
 
 
 def _wall_surface(basis, modes, k, receiver):
@@ -113,14 +140,7 @@ def _wall_aperture(geom, basis, hz, modes, points, receiver=None):
     """Rayleigh integral over the face toward the stated microphone."""
     if receiver is None:
         receiver = np.full(3, 1.0/math.sqrt(3.0))
-    # Evidence packs the upright face as (world X, world Z, gauge).
-    x, z = np.clip(.5+points[:, [0, 2]]/[basis.width, basis.height], 0., 1.).T
-    at_x = legendre.legval(2*x-1, basis.coeff).T
-    at_z = z[:, None]*legendre.legval(2*z-1, basis.coeff).T
-    at_point = ((at_x[:, :, None]*at_z[:, None, :])
-                .reshape(len(points), basis.order**2))
-    # Sum in the same order for each event, including single-event prefixes.
-    drive = np.einsum("ij,jk->ik", at_point, modes)
+    drive = _wall_drive(basis, modes, points, geom.dims_m[2])
     k = 2*PI*hz/C_AIR
     surface, distance = _wall_surface(basis, modes, k, receiver)
     # Opposing lobes cancel according to their acoustic phase.

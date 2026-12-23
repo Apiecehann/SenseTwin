@@ -6,15 +6,14 @@ from numbers import Integral
 
 import numpy as np
 
-from ...core.numeric import numeric
+from scipy.special import jv, iv, ive
+from scipy.optimize import brentq
+
+from .convergence import refine
 
 
 def _basis(n, k):
-    data = np.asarray(k)
-    if not data.size:
-        return np.empty((2, *data.shape))
-    raw = numeric(746, [n], data, 2 * data.size)
-    return raw.reshape(2, *data.shape)
+    return np.array([jv(n, k), iv(n, k)])
 
 
 def edge(order, k, poisson):
@@ -54,7 +53,14 @@ class Mode:
         return self.scale * angular * shape
 
 
-def _family(k, n, poisson, r, weight):
+@lru_cache(maxsize=256)
+def _grid(size):
+    nodes, weights = np.polynomial.legendre.leggauss(size)
+    return (nodes + 1) / 2, weights / 2
+
+
+def _family(k, n, poisson):
+    r, weight = _grid(int(np.ceil(k)) + 12)
     (a, b), _ = edge(n, k, poisson)
     mixture = -a / b
     j, i = _basis(n, k * r)
@@ -66,36 +72,92 @@ def _family(k, n, poisson, r, weight):
 
 
 def valid_budget(count):
-    return isinstance(count, Integral) and 2 <= count <= 256
+    return isinstance(count, Integral) and 2 <= count
 
 
 def _check_parameters(poisson, count):
     if not valid_budget(count):
-        raise ValueError("free disk mode budget must be 2 through 256")
+        raise ValueError("free disk needs at least two modes")
     if not 0 <= poisson <= 0.5:
         raise ValueError("unsupported free disk Poisson ratio")
+
+
+def _zeros(n, limit, poisson):
+    def determinant(k):
+        (a, b), (c, d) = edge(n, k, poisson)
+        return a * d - b * c
+
+    grid = np.arange(max(.5, .5 * n), limit + .25, .25)
+    signs = np.signbit(determinant(grid))
+    for i in np.flatnonzero(np.diff(signs)):
+        yield brentq(determinant, grid[i], grid[i + 1], xtol=1.e-14), n
 
 
 @lru_cache(maxsize=64)
 def free_modes(poisson, count):
     """Lowest complete angular families in ascending frequency order."""
     _check_parameters(poisson, count)
-    # Weyl estimate k ~ 2 sqrt(count), with extra radial and angular
-    # coverage. Check the retained spectrum fits inside the search.
     limit = int(3 * np.sqrt(count)) + 6
-    size = 4 * limit * (limit + 4)
-    grid = numeric(745, [limit, poisson], [], size).reshape(limit + 4, -1)
-    roots = sorted((grid[n, i], int(n)) for n, i in zip(*np.nonzero(grid)))
-    nodes, weights = np.polynomial.legendre.leggauss(64)
+    roots = sorted(root for n in range(limit + 4)
+                   for root in _zeros(n, limit, poisson))
     modes = []
     for k, n in roots:
-        family = _family(k, n, poisson, (nodes + 1) / 2, weights / 2)
+        family = _family(k, n, poisson)
         if len(modes) + len(family) > count:
             return tuple(modes)
         modes.extend(family)
     raise ValueError("free disk mode search incomplete")
 
 
-def pickup(modes, position, radius):
+def _average(modes, xy, sigma, count):
+    r, weights = _grid(count)
+    d = np.hypot(*xy)
+    theta = np.arctan2(xy[1], xy[0])
+    angular = r * d / sigma**2
+    mass = r * weights * np.exp(-.5 * ((r - d) / sigma)**2)
+    mass /= mass @ ive(0, angular)
+    values = []
+    for mode in modes:
+        n = mode.order
+        phase = np.sin if mode.sine else np.cos
+        j, i = _basis(n, mode.k * r)
+        ring = ive(n, angular) * (j + mode.mixture * i)
+        values.append(mode.scale * phase(n * theta) * (mass @ ring))
+    return np.array(values)
+
+
+@lru_cache(maxsize=512)
+def _cell(modes, xy, sigma):
+    size = max(int(modes[-1].k) + 2, int(2 / sigma))
+    coarse = _average(modes, xy, sigma, size)
+    while size < 2048:
+        size *= 2
+        fine = _average(modes, xy, sigma, size)
+        if np.allclose(coarse, fine, rtol=1.e-8, atol=1.e-10):
+            return fine
+        coarse = fine
+    raise ArithmeticError("unresolved disk footprint quadrature")
+
+
+def pickup(modes, position, radius, cell=None):
     xy = np.asarray(position[:2]) / radius
-    return np.array([mode.value(xy) for mode in modes])
+    if cell is None:
+        return np.array([mode.value(xy) for mode in modes])
+    if np.linalg.norm(xy) > 1 + 1.e-12:
+        raise ValueError("free disk point outside radius")
+    sigma = np.sqrt(np.prod(cell) / 12) / radius
+    return _cell(modes, tuple(xy), sigma)
+
+
+def basis(spec, poisson):
+    if spec.max_modes is not None:
+        return free_modes(poisson, spec.max_modes)
+
+    def trial(count):
+        modes = free_modes(poisson, count)
+        points = [pickup(modes, p.position, spec.dims_m[0], p.cell_m)
+                  for p in spec.ports if p.kind == "point"]
+        traces = np.array(points).T if points else np.ones(len(modes))
+        return modes, np.array([m.k**2 for m in modes]), traces
+
+    return refine(trial, (2**level for level in range(3, 12)))

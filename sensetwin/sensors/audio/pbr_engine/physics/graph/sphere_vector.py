@@ -23,7 +23,8 @@ def validate_sphere(spec):
     radius = spec.dims_m[0]
     _require(spec.rigid_body and spec.boundary == "free", "free rigid body")
     _require(spec.dims_m == (radius,) * 3, "three equal radii")
-    _require(spec.max_modes >= 6, "six elastic modes")
+    if spec.max_modes is not None:
+        _require(spec.max_modes >= 6, "six elastic modes")
     _require(tuple(spec.face_position) == (0, 0, 0), "centred origin")
     overrides = (spec.drive, spec.profile, spec.rigid_mass_kg,
                  spec.modal_mass_kg, spec.grain_axis)

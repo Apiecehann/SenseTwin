@@ -17,7 +17,7 @@ def wire_rack_scene(material: str = "steel",
                     points: tuple[tuple[float, float, float], ...] = (
                         (0.0, 0.0, 0.0),
                     ),
-                    max_modes: int = 5) -> AssemblySpec:
+                    max_modes: int | None = None) -> AssemblySpec:
     """One fixed-end wire of a rack as a thin rod."""
     ports = _point_ports(points)
     element = ElementSpec(
@@ -40,7 +40,7 @@ def solid_cylinder_scene(material: str = "hardwood",
                          points: tuple[tuple[float, float, float], ...] = (
                              (0.0, 0.0, 0.0),
                          ),
-                         max_modes: int = 5) -> AssemblySpec:
+                         max_modes: int | None = None) -> AssemblySpec:
     """An upright cylinder in the legacy rod approximation."""
     ports = _point_ports(points)
     diameter = 2.0 * radius_m

@@ -19,12 +19,15 @@ from ..faces import (
 from ..modal.block_axes import block_axes
 from ..modal.plate import (
     _block_mode_specs,
-    _loaded_cushion_modes,
+    cushion,
     _plate_is_clamped,
     _plate_modal_mass,
     _plate_phi,
 )
 from ..modal.shell import _shear_patch
+from ..modal.families import (
+    pad_modes, rod_orders, sphere_orders, tread_orders,
+)
 from ..contact import support_compliance
 from .body_modes_shapes import _add_bowl
 from .environment import stated_face
@@ -75,19 +78,17 @@ def _add_porous(state, add):
     radiating_area = state.geom.area_m2
     if state.contact_load and state.geom.support_boundary == "table_resting":
         load, load_mat = state.contact_load
-        frequencies, modal_mass = _loaded_cushion_modes(
+        frequencies, modal_mass, weights = cushion(
             state.mat, state.geom, load, load_mat)
         radiating_area = min(state.geom.area_m2, PI*(load.radius_m+state.z)**2)
         state.radiation_area = radiating_area
     else:
         # Unloaded drained-frame slow waves can vent across the whole pad.
-        c_slow = state.mat.wave_speed_m_s*math.sqrt(1-state.phi)
-        drainage = math.sqrt(state.z*state.geom.radius_m)
-        frequencies = c_slow*np.sqrt(np.arange(1, 5))/(4*drainage)
+        frequencies, weights = pad_modes(state.mat, state.geom.dims_m)
     side = math.sqrt(radiating_area)
-    for order, hz in enumerate(frequencies, start=1):
+    for weight, hz in zip(weights, frequencies):
         # The compressed footprint, not the whole pad, is the moving surface.
-        add("compression", hz, inertia=modal_mass/order, weight=1/order,
+        add("compression", hz, inertia=modal_mass, weight=weight,
             extra_eta=state.phi, face=piston((side, side)))
 
 
@@ -101,19 +102,13 @@ def _add_block(state, add):
     face_axes = axes if state.geom.grain_axis is not None else (0, 1, 2)
     modes = _block_modes(state.mat, state.geom.dims_m, state.geom.grain_axis)
     for label, hz, spec in modes:
-        taper = _block_taper(label, hz)
-        add(label, hz, pickup=overlap, weight=taper,
+        add(label, hz, pickup=overlap,
             face=_block_face(lengths, label, spec, face_axes))
 
 
 def _block_overlap(state):
     """Isotropic polarization overlap, or unity for resolved wood axes."""
     return 1. if state.mat.category == "wood" else 1/math.sqrt(6)
-
-
-def _block_taper(label, hz):
-    """Only the continuum Weyl branch carries the high-frequency taper."""
-    return 1/(1+(hz/5800.)**4) if label == "weyl" else 1.
 
 
 def _add_block_support(state, add):
@@ -183,7 +178,7 @@ def _block_face(lengths, label, spec, axes):
 def _add_tread(state, add):
     """Add tread bending and surface-wave families."""
     shear_speed = state.mat.wave_speed_m_s/math.sqrt(2*(1+state.mat.poisson))
-    for order in range(1, 5):
+    for order in tread_orders(state.x, state.z, state.mat.poisson):
         # A tread can flex between its constrained ends as well as
         # carry surface waves. Include shear/rotary inertia for thick stock.
         k = (order+.5)*PI/state.x
@@ -211,7 +206,7 @@ def _add_cylinder(state, add):
 def _add_rod(state, add, wire):
     """Add bending and axial modes of a thin rod."""
     state.length, diameter = _rod_dimensions(state, wire)
-    for order in range(1, 5):
+    for order in rod_orders(state.length, diameter):
         k = (order+.5)*PI/state.length
         correction = math.sqrt(1+(k*diameter/4)**2)
         freq = k*k*diameter*state.mat.wave_speed_m_s/(8*PI*correction)
@@ -237,7 +232,7 @@ def _rod_bend_loss(state, wire):
 def _add_sphere(state, add):
     """Add spheroidal modes of a solid sphere."""
     cs = state.mat.wave_speed_m_s/math.sqrt(2*(1+state.mat.poisson))
-    for order in range(2, 6):
+    for order in sphere_orders():
         add("spheroidal", cs*math.sqrt((order-1)*(order+2))/(2*PI*state.x),
             weight=1/order, face=sphere(state.x, (order,)))
 

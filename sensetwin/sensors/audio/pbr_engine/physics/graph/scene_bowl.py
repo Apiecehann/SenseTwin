@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 from ...material.si.catalog import resolve_si_material
+from ..modal.shell import shell_orders
 from .drive_profile import DriveProfile
 from .spec import AssemblySpec, ElementSpec, PortSpec
 
@@ -20,6 +21,10 @@ def _cap_mass(mat, radius_m: float, height_m: float,
     return mat.density_kg_m3 * area * thickness_m
 
 
+def _drive_mass(mass, reference):
+    return mass if reference is None else reference
+
+
 def bowl_scene(material: str = "ceramic",
                radius_m: float = 0.08,
                height_m: float = 0.04,
@@ -28,7 +33,7 @@ def bowl_scene(material: str = "ceramic",
                points: tuple[tuple[float, float, float], ...] = (
                    (0.08, 0.0, 0.04),
                ),
-               max_modes: int = 12,
+               max_modes: int | None = None,
                local_mass_kg: float | None = None,
                resolved_contact: bool = False,
                support_material: str = "") -> AssemblySpec:
@@ -52,12 +57,13 @@ def bowl_scene(material: str = "ceramic",
         PortSpec(f"p{index}", "point", position=point)
         for index, point in enumerate(points)
     )
+    orders = shell_orders(radius_m, height_m, thickness_m, mat.poisson)
     ports += (
         PortSpec("rim", "ring", position=(0.0, 0.0, height_m),
-                 radius_m=radius_m, samples=8),
+                 radius_m=radius_m, samples=2 * (int(orders[-1]) + 1)),
     )
     drive = DriveProfile(
-        local_mass_kg=mass if local_mass_kg is None else local_mass_kg,
+        local_mass_kg=_drive_mass(mass, local_mass_kg),
         weight_rule="shell",
         resolved_contact=resolved_contact,
         axisymmetric_weight=thickness_m / radius_m,

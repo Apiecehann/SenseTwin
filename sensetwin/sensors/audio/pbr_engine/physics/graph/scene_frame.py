@@ -28,7 +28,7 @@ def frame_element(material: str, width_m: float, height_m: float,
     )
     return ElementSpec(
         element_id, "frame", material, (width_m, height_m, section_m),
-        thickness_m=section_m, ports=ports, max_modes=3,
+        thickness_m=section_m, ports=ports,
         section_area_m2=section_area_m2,
     )
 
@@ -45,5 +45,5 @@ def frame3d_element(material: str, dims_m: tuple[float, float, float],
     )
     return ElementSpec(
         element_id, "frame3d", material, dims_m, ports=ports,
-        section_dims_m=section_m, elastic_frame=elastic, max_modes=48,
+        section_dims_m=section_m, elastic_frame=elastic,
     )

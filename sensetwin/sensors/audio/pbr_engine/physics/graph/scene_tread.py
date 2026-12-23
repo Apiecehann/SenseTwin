@@ -12,7 +12,7 @@ def stair_tread_scene(material: str = "hardwood",
                       points: tuple[tuple[float, float, float], ...] = (
                           (0.0, 0.0, 0.0),
                       ),
-                      max_modes: int = 8) -> AssemblySpec:
+                      max_modes: int | None = None) -> AssemblySpec:
     """A thick stock tread held between its ends."""
     ports = tuple(
         PortSpec(f"p{index}", "point", position=point)

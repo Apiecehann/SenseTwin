@@ -27,7 +27,7 @@ def wall_scene(material: str = "hardwood",
                points: tuple[tuple[float, float, float], ...] = (
                    (0.0, 0.0, 0.0),
                ),
-               max_modes: int = 12,
+               max_modes: int | None = None,
                support_material: str = "",
                support_thickness_m: float | None = None,
                support_areal_mass_kg_m2: float | None = None) -> AssemblySpec:

@@ -34,7 +34,8 @@ _MIN_SAMPLES = {"ring": 4, "line": 2, "frame_line": 4}
 
 def _validate_vector(value, name: str, where: str) -> None:
     if not is_vector(value):
-        raise AssemblySpecError(f"{where}: {name} must be three finite numbers")
+        detail = f"{where}: {name} must be three finite numbers"
+        raise AssemblySpecError(detail)
 
 
 def _validate_optional_positive(port: PortSpec, name: str, where: str) -> None:
@@ -172,6 +173,20 @@ def _validate_footing(port: PortSpec, where: str) -> None:
         )
 
 
+def _validate_cell(element, port, where):
+    if port.cell_m is None:
+        return
+    allowed = (("plate", "point"), ("plate", "line"))
+    if (element.kind, port.kind) not in allowed:
+        raise AssemblySpecError(f"{where}: cell needs a plate point or line")
+    _check_widths(port, where)
+
+
+def _check_widths(port, where):
+    if len(port.cell_m) != 2 or not all(map(is_positive, port.cell_m)):
+        raise AssemblySpecError(f"{where}: invalid face cell")
+
+
 def validate_port(element: ElementSpec, port: PortSpec) -> None:
     """Run one port's checks against the element that owns it."""
     where = f"element {element.id!r} port {port.id!r}"
@@ -181,6 +196,7 @@ def validate_port(element: ElementSpec, port: PortSpec) -> None:
         raise AssemblySpecError(
             f"{where}: a {element.kind} cannot own a {port.kind} port"
         )
+    _validate_cell(element, port, where)
     _validate_port_position(port, where)
     _validate_group_port(port, where)
     _validate_sampled_port(port, where)

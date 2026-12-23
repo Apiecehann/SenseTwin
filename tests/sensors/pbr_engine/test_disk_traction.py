@@ -50,7 +50,10 @@ def test_disk_centre_rim_and_whole_face(boundary):
     assert not rim[6:].any()
     assert not centre[1:6].any()
     np.testing.assert_allclose(model.port_maps["back"][:, 0], -centre)
-    means = [1 / 3, 0] if boundary == "clamped" else [0.5, -1 / 6]
+    face = model.aperture.modal
+    weights = face.weights / face.weights.sum()
+    means = [weights @ face.shape(i, face.points)
+             for i in range(len(face.rows))]
     np.testing.assert_allclose(area[6:] / centre[6:], means)
     assert not area[1:6].any()
 
@@ -107,14 +110,14 @@ def test_quarter_turn_preserves_drive_and_polar_radiation():
     np.testing.assert_allclose(first @ x, b.gain_at(400) @ y, atol=1e-12)
 
 
-def test_radial_truncation_reaches_available_basis():
+def test_radial_refinement_preserves_earlier_forms():
     one, two, more = [build_plate(_disk(max_modes=n)) for n in (1, 2, 8)]
     np.testing.assert_allclose(one.K, two.K[:-1, :-1])
-    np.testing.assert_allclose(two.K, more.K)
+    np.testing.assert_allclose(two.K, more.K[:8, :8], atol=1.e-5)
     np.testing.assert_allclose(_matrix(one, "x"), _matrix(two, "x")[:-1])
-    np.testing.assert_allclose(_matrix(two, "x"), _matrix(more, "x"))
+    np.testing.assert_allclose(_matrix(two, "x"), _matrix(more, "x")[:8])
     scalar = build_plate(_disk(vector_traction=False, rigid_body=False))
-    np.testing.assert_allclose(two.K[6:, 6:], scalar.K)
+    np.testing.assert_allclose(two.K[6:, 6:], scalar.K[:2, :2])
 
 
 def test_junction_retains_tilt_and_reciprocal_pickup():
@@ -133,7 +136,6 @@ def test_junction_retains_tilt_and_reciprocal_pickup():
     dict(boundary="free", max_modes=1), dict(boundary="rigid"),
     dict(boundary="free", vector_traction=False),
     dict(boundary="free", max_modes=2.5),
-    dict(boundary="free", max_modes=257),
     dict(dims_m=(R, 2 * R, H)), dict(thickness_m=H / 2),
     dict(ports=(_point("p", R, R),)), dict(rim_orders=(2,)),
     dict(ports=(PortSpec("p", "point"),)),

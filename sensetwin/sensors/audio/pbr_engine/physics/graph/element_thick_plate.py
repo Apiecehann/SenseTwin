@@ -8,18 +8,20 @@ import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 from ...material.si.catalog import resolve_si_material
 from ..faces import aperture as face_aperture
 from ..faces import cosine_tread
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_ORDERS = np.arange(1, 5)
+from ..modal.families import tread_orders
 
 
 def _families(mat, length: float, thickness: float):
+    orders = tread_orders(length, thickness, mat.poisson)
     params = [length, thickness, mat.wave_speed_m_s, mat.poisson]
-    frequencies = en.run(821, params, 2*_ORDERS.size, [])
+    frequencies = en.run(821, params, 2*orders.size, [])
     labels = tuple(
-        label for _ in _ORDERS for label in ("tread_bend", "surface_wave")
+        label for _ in orders for label in ("tread_bend", "surface_wave")
     )
     return frequencies, labels, thickness / length
 
@@ -43,9 +45,10 @@ def build_thick_plate(spec: ElementSpec) -> ComponentModel:
     mass = mat.density_kg_m3 * length * width * thickness
     frequencies, labels, ratio = _families(mat, length, thickness)
     masses = np.full(frequencies.size, mass / 2.0)
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
-    mapping = en.coupling(1., masses)[:, None]
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
+    n = np.arange(len(masses)) // 2 + 1
+    mapping = en.coupling(1 / n**2, masses)[:, None]
     maps = {port.id: mapping[order] for port in spec.ports}
 
     rows = [((int(index//2 + 1),), float(frequencies[index]),

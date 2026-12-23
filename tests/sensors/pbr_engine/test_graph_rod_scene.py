@@ -108,7 +108,7 @@ def test_rod_scene_matches_the_legacy_rod_frequencies(kind):
 def test_rod_labels_keep_bending_and_axial_families():
     bank = compile_assembly(wire_rack_scene()).bank
     labels = [label.split(":", 1)[1] for label in bank.labels]
-    assert labels.count("rod_bend") == 4
+    assert labels.count("rod_bend") == len(labels) - 1
     assert labels.count("rod_axial") == 1
 
 

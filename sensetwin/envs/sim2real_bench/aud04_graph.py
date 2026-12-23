@@ -23,23 +23,33 @@ HEEL = (.012, .064, .00046)
 TINE = (.034, .016, .00046)
 
 
-def _point(name, x, y, z, sign=1):
-    return PortSpec(name, "point", (x, y, z), normal=(0, 0, sign))
+def _point(name, x, y, z, sign=1, cell=None):
+    return PortSpec(name, "point", (x, y, z), normal=(0, 0, sign),
+                    cell_m=cell)
 
 
 def _grid(dims):
     a, b, h = dims
     for i, x in enumerate((-.48, 0., .48)):
         for j, y in enumerate((-.46, 0., .46)):
-            yield _point(f"face{i}{j}", a*x, b*y, -h/2, -1)
+            yield _point(f"face{i}{j}", a*x, b*y, -h/2, -1,
+                         (a / 3, b / 3))
+
+
+def _joint_cell(port, dims):
+    from dataclasses import replace
+
+    edge = min(dims[:2])
+    return replace(port, cell_m=port.cell_m or (edge, edge))
 
 
 def _piece(name, dims, material, mass, ports):
     # Peak-normalized rectangular modes have mean square 1/4.
     return ElementSpec(
         name, "plate", material, dims, boundary="free",
-        modal_mass_kg=mass / 4, thickness_m=dims[2], max_modes=5,
-        ports=ports, rigid_body=True, vector_traction=True,
+        modal_mass_kg=mass / 4, thickness_m=dims[2],
+        ports=tuple(_joint_cell(p, dims) for p in ports),
+        rigid_body=True, vector_traction=True,
     )
 
 
@@ -71,13 +81,14 @@ def _spatula():
 
 
 def _disk_grid(radius, height, sign):
-    yield _point("face0", 0, 0, sign * height / 2, sign)
+    cell = (radius / 3,) * 2
+    yield _point("face0", 0, 0, sign * height / 2, sign, cell)
     for ring in range(1, 4):
         r = ring * radius / 3
         for j in range(8):
             a = j * pi / 4
             yield _point(f"face{ring}_{j}", r*cos(a), r*sin(a),
-                         sign * height / 2, sign)
+                         sign * height / 2, sign, cell)
 
 
 def _disk(name, material, radius, depth, sign, mounts=(), mass=None):
@@ -85,7 +96,7 @@ def _disk(name, material, radius, depth, sign, mounts=(), mass=None):
     return ElementSpec(
         name, "plate", material, (radius, radius, depth),
         boundary="free", planform="circular", thickness_m=depth,
-        modal_mass_kg=mass, ports=face + mounts, max_modes=12,
+        modal_mass_kg=mass, ports=face + mounts,
         rigid_body=True, vector_traction=True,
     )
 
@@ -95,7 +106,8 @@ def _dish(name, radius):
 
     h = PLATE_FLOOR_Z
     # Four samples with the uniform footprint's mean square radius.
-    pads = tuple(_point(f"pad{i}", x*radius/2, y*radius/2, -h/2, -1)
+    pads = tuple(_point(f"pad{i}", x*radius/2, y*radius/2, -h/2, -1,
+                        (radius,) * 2)
                  for i, (x, y) in enumerate(
                      ((1, 1), (1, -1), (-1, 1), (-1, -1))))
     return _disk(name, PLATE.material, .1025, h, 1, pads)

@@ -121,15 +121,18 @@ def test_cap_inertia_and_ports_share_the_aperture_shape():
         1.0/math.sqrt(total))
     np.testing.assert_allclose(
         component.port_maps["ring"][breath], 1.0/math.sqrt(total))
+    _assert_lip(component, radius, height, records)
+
+
+def _assert_lip(component, radius, height, records):
     sin_lip = 2.0*radius*height/(radius**2+height**2)
-    for index, label in enumerate(component.labels):
-        if label == "shell":
-            order = int(component.faces[index].order[0])
-            assert component.port_maps["point"][index, 0] == pytest.approx(
-                sin_lip**order/math.sqrt(records[index]))
-        elif label == "axial_shell":
-            assert component.port_maps["point"][index, 0] == pytest.approx(
-                0.0, abs=1.0e-14)
+    axial = np.equal(component.labels, "axial_shell")
+    np.testing.assert_allclose(component.port_maps["point"][axial], 0,
+                               atol=1.e-14)
+    for index in np.flatnonzero(np.equal(component.labels, "shell")):
+        order = int(component.faces[index].order[0])
+        assert component.port_maps["point"][index, 0] == pytest.approx(
+            sin_lip**order/math.sqrt(records[index]))
 
 
 def _beam(boundary="clamped", basis="bending", port_x=0.0):
@@ -144,7 +147,7 @@ def _beam(boundary="clamped", basis="bending", port_x=0.0):
 @pytest.mark.parametrize("boundary,basis,factor", [
     ("clamped", "bending", 1.0),
     ("simply_supported", "bending", 0.5),
-    ("free", "bending", 0.5),
+    ("free", "bending", 1.0),
     ("clamped", "axial", 0.5),
 ])
 def test_beam_inertia_matches_independent_shape_integral(

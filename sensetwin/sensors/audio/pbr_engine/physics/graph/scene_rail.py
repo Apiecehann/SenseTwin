@@ -104,7 +104,7 @@ def rail_scene(material: str = "hardwood",
                points: tuple[tuple[float, float, float], ...] = (
                    (0.0, 0.0, 0.0),
                ),
-               max_modes: int = 12) -> AssemblySpec:
+               max_modes: int | None = None) -> AssemblySpec:
     """The free slab: two bearings, four named rims and its strike points.
 
     The bearings are inside the plate, where its nodal basis carries motion.
@@ -122,11 +122,15 @@ def rail_scene(material: str = "hardwood",
         mat, width, thickness, rail_radius_m,
         mass * STANDARD_GRAVITY / 2.0,
     )
+    from dataclasses import replace
+
+    cell = (thickness, thickness)
     strike_ports = tuple(
-        PortSpec(f"p{index}", "point", position=point)
+        PortSpec(f"p{index}", "point", position=point, cell_m=cell)
         for index, point in enumerate(points)
     )
     rails = _rail_lines("rail", span, width, rail_radius_m, stiffness)
+    rails = tuple(replace(p, cell_m=cell) for p in rails)
     rims = _rim_lines(length, width)
     plate = ElementSpec(
         "plate", "plate", mat.name, dims_m, boundary="free",
@@ -157,7 +161,7 @@ def baseplate_scene(footprint_m: tuple[float, float] = (0.30, 0.23),
                     *, preload_n: float,
                     rail_radius_m: float = 0.005,
                     material: str = "steel",
-                    max_modes: int = 12) -> AssemblySpec:
+                    max_modes: int | None = None) -> AssemblySpec:
     """The steel baseplate the rail lines sit on, and the bench beneath it.
 
     Its top lines meet the slab; its foot lines meet the bench. The foot
@@ -189,7 +193,7 @@ def rail_bench_scene(table_material: str = "hardwood",
                      span_m: float = 0.17,
                      width_m: float = 0.16,
                      offset_m: tuple[float, float] = (0.0, 0.0),
-                     max_modes: int = 12) -> AssemblySpec:
+                     max_modes: int | None = None) -> AssemblySpec:
     """The bench: the table object with the fixture's two rail lines on top."""
     rails = _rail_lines("rail", span_m, width_m, None, offset=offset_m)
     return table_scene(

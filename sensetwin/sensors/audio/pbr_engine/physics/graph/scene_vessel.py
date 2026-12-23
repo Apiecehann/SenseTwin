@@ -5,6 +5,7 @@ import math
 
 from ...core.constants import PI
 from ...material.si.catalog import resolve_si_material
+from ..modal.shell import shell_orders
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
 
@@ -30,6 +31,9 @@ def _mount_share(mat, radius, height, thickness):
 def _vessel_elements(mat, radius, height, thickness, floor_thickness,
                      floor_boundary, points, max_modes, mount_damping,
                      structural_scale):
+    orders = tuple(map(int, shell_orders(
+        radius, height, thickness, mat.poisson)))
+    samples = 2 * (max(orders) + 1)
     share = _mount_share(mat, radius, height, thickness)
     damping = share * mount_damping
     area = PI * radius * radius
@@ -38,9 +42,9 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
         boundary="free", thickness_m=thickness,
         ports=(
             PortSpec("bottom", "ring", position=(0.0, 0.0, 0.0),
-                     radius_m=radius, samples=16),
+                     radius_m=radius, samples=samples),
             PortSpec("top", "ring", position=(0.0, 0.0, height),
-                     radius_m=radius, samples=16),
+                     radius_m=radius, samples=samples),
             PortSpec("side", "point",
                      position=(radius, 0.0, height / 2.0)),
         ),
@@ -53,22 +57,22 @@ def _vessel_elements(mat, radius, height, thickness, floor_thickness,
         planform="circular",
         ports=(
             PortSpec("ring", "ring", position=(0.0, 0.0, 0.0),
-                     radius_m=radius, samples=16),
+                     radius_m=radius, samples=samples),
             PortSpec("area", "area", area_m2=area),
         ) + _floor_points(points),
-        max_modes=2, rim_orders=(2, 3, 4, 5, 6),
+        rim_orders=orders,
         parallel_damping_ns_m=damping,
         structural_damping_scale=structural_scale,
     )
     air = ElementSpec(
         "air", "air_column", mat.name,
         (height, 2.0 * radius, 2.0 * radius),
-        ports=(PortSpec("volume", "volume"),), max_modes=1,
+        ports=(PortSpec("volume", "volume"),),
     )
     wall_junction = ElementSpec(
         "wall_junction", "beam", mat.name,
         (height, 2.0 * PI * radius, thickness),
-        boundary="clamped", beam_basis="axial", max_modes=1,
+        boundary="clamped", beam_basis="axial",
         parallel_damping_ns_m=damping,
         structural_damping_scale=structural_scale,
         ports=(PortSpec("foot", "point",
@@ -105,7 +109,7 @@ def vessel_scene(material: str = "hardwood",
                  wall_junction_coupling_n_m: float = 1.0e3,
                  mount_damping_ns_m: float = 0.0,
                  structural_damping_scale: float = 1.0,
-                 max_modes: int = 6) -> AssemblySpec:
+                 max_modes: int | None = None) -> AssemblySpec:
     """An open cylinder with a floor, open air column and wall junction.
 
     The floor is glued to the wall at the bottom rim. The air column's

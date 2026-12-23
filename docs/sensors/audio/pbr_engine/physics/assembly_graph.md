@@ -29,6 +29,43 @@ Preserve every valid discrete coordinate before port projection, including compl
 
 Assemble the perforated top, independent back, sides and bridge through distributed ports. Validate individual components and joint forces, moments and work before comparing whole-body compliance, shapes and bridge response. Refining the old supported top cannot recover independent back motion.
 
+### Basis refinement
+
+A prescribed finite basis is a comparison experiment. In automatic builds, compare complete spectral families using the same load functional across refinements. Project the static inverse stiffness and the dynamic displacement response onto work-conjugate ports. Compare the work of a finite force pulse separately. Test the resolved elastic response apart from rigid motion, which otherwise masks discrepancies at low frequency. Isolated point loading on a three-dimensional continuum requires a finite contact area for static compliance.
+
+```mermaid
+flowchart LR
+    F[Fixed physical footprint] --> T[Force and velocity trace]
+    Q[Spatial integration] --> T
+    E[Complete elastic families] --> P[Projected response and work]
+    T --> P
+    P -->|Unresolved| E
+    P -->|Converged| G[Assembly with rigid coordinates]
+    P -->|Exhausted refinement| X[Compilation error]
+```
+
+For an uncalibrated free vector plate the rectangular bending field is a tensor product of mass-orthogonal Legendre polynomials. Remove the constant and both linear fields from the bending space and carry them in the rigid frame. Use the actual areal inertia and the material bending and twist rigidities. All four edges have natural moment and shear conditions. This thin-wall approximation omits thickness shear and rotary inertia. Check these assumptions independently when modelling thick handles. Legacy calibrated panels and constrained edge lifts use their declared trial shapes.
+
+Compare the rectangular contact ports separately from the unforced edge probes. Bound the largest principal angle through four times the fundamental frequency using the mass inner product. A two-port steel strip with a spring on its second cell passes the elastic transfer and pulse tests against six more polynomial orders. A pulse one hundred times faster exceeds the work tolerance in that example. Changing force duration requires checking the response again.
+
+The moving-contact adapter evaluates the same footprint at the displaced centre and applies the difference to the original elastic rows. The rigid wrench retains its supplied moment. Rectangular cells use exact separable integration. A disk uses a Gaussian pressure profile restricted to its face, normalized after clipping, with analytically integrated azimuth and separately refined radial quadrature.
+
+An automatic vector cylinder uses a smooth distributed traction over its end or barrel, with quadratic weights favouring the application point. The commanded rigid moment is independent of the pressure average. The finite reference path retains the original point sampling for comparison.
+
+The clamped wall uses a gauge-wide average to avoid ideal point loading of Mindlin shear. Integrate the receiver kernel directly against tensor-product polynomials, checking a second quadrature. For radiated power use their analytical plane-wave transforms at infinity.
+
+The block model resolves orthogonal bending families with shear and rotary corrections plus the fundamental stretch and twist per material axis. It omits mixed three-dimensional stresses. A statistical mode count supplies no displacement field for reciprocal drive, so it contributes no extra resonances. Supported disks use radial Jacobi polynomials in squared radius with the displacement condition imposed at the rim. The clamped space also enforces zero slope. The complete curvature form couples these coordinates.
+
+In automatic structural refinement, hold the first trial's lowest positive angular frequency fixed. Compare the static response, complex displacement at Laplace frequencies with imaginary parts equal to this rate and four times this rate and real parts half the imaginary parts, and net elastic work of unit-height raised-cosine pulses at both rates. Require relative Frobenius changes at or below 2% per probe against a larger basis. Retain the tested space and fail on exhausted refinement. This is a component test. Local events shorter than the probes, high-frequency resonances and cancellations in an assembled transfer need further checks against the intended loads. The scalar families use representative modal loading envelopes. Their convergence does not certify every drive, the complete elastic continuum, or the exterior acoustic quadrature.
+
+For the shear-corrected wood rail slab, project a gauge-wide uniform cell at each strike and bearing sample. This models load spreading to the midplane and keeps the width fixed as the spectral order increases. It is an assumption about transmitted pressure, independent of the Hertz width used for contact stiffness. The unloaded fibrous model uses odd quarter waves along its effective drainage path. A loaded pad uses radially symmetric drained modes under a parabolic footprint. These are effective compressive families.
+
+A free beam uses the nonzero free-free Euler-Bernoulli roots, retaining both hyperbolic end fields. The scalar member models only its selected deformation family. The shell reference represents cosine lobes and the first axial half wave. Refining its circumferential spectrum leaves out the orthogonal sine family and higher axial branches. The sealed-lid and double-panel presets remain explicit two-coordinate comparison models.
+
+Before diagonalization separate exactly disconnected coordinate groups using the mass, stiffness and constraint incidence. Preserve the global constraint rank and all null vectors. This keeps structural symmetry zeros exact when unrelated eigenvalues differ by many orders of magnitude.
+
+A compile-time probe checks only its stated load distribution and time scales. Faster or more localized forcing needs a separate refinement check. The test cannot establish correctness of an empirical constitutive law or convergence of acoustic radiation.
+
 ### Static reference and support
 
 Apply constraints direction by direction. An unwired optional support exerts no force or moment. A mechanical area mount requires a structural surface. Air and duct area ports belong to the acoustic domain. Other loads still apply. An unloaded free beam end has zero shear and bending moment. Glue to a prescribed trajectory follows its selected motion and exchanges reaction work. Recover the moving constraint contributions to velocity and acceleration when eliminating coordinates. A missing required drive is an error. A floor is a physical vibrating surface with its own supports. Open air boundaries follow [wave conditions](radiation.md#shared-wave-domain).
@@ -54,6 +91,8 @@ The physical compiler binds all saddles to one dry body, either supplied with it
 Map `StringElement` to a prestressed string, `BridgePort` to a three-axis trace, `Saddle` to a connection and `PickContact` to a compliant pick and its interaction. A bridge may itself carry mass and compliance. Replace the separate `InstrumentGraph` topology and state with these graph identities while retaining joint native solves where required. Check the selected solver's capacity at compile time. The current response session handles one pick, one exterior port and at most one cavity. Reject unverified combinations. Migrate callers after checking units, work and equivalent responses. The [current instrument path](#connected-time-domain-elements) and [linear junction compiler](#junctions-are-constraints-or-energy-blocks) below describe existing behavior.
 
 ### Vented soundbox reduction
+
+See the [continuous soundbox](soundbox.md) for the coupled spline, rib and bridge formulation.
 
 For a star-shaped outline around a round opening, use a uniform tensor product of cubic splines for each Kirchhoff displacement field. Refine the cell spacing independently of the frequency cutoff. Split the polygon edges and the circular arc at grid crossings and integrate cell moments by Green's theorem. Split bonded footprints at the same grid lines. Drop basis functions with negligible supported inertia and normalize the remaining coordinates by their diagonal masses before the dense native solve. Cache only the projected dry response under the full geometry, material, restraint and grid specification. Integrate mass and curvature energy over the actual footprint, excluding the opening on the top. The bonded bridge shares top displacement and slopes. Its effective inertia and the saddle's lever arm enter the same basis. Interpolate axial motion through the side walls between the two edges and support the back perimeter elastically. Apply the assembled eigenproblem to these dry matrices before projecting the saddle and volume traces.
 
@@ -230,11 +269,11 @@ An element contributes generalized coordinates with a mass matrix, a stiffness m
 | `plate` | Kirchhoff bending modes; rectangular or circular planform | point, area mean, ring |
 | `shell` | open-cylinder ring and axial wave families | point, ring |
 | `cap` | spherical-cap shell: lip ring, axial and axisymmetric cap families | point, ring |
-| `solid` | bulk modes of a block (orthotropic standing modes plus a statistical Weyl branch) or a sphere (spheroidal family) | point, area mean |
+| `solid` | bulk modes of a block (orthotropic standing modes) or a sphere (spheroidal family) | point, area mean |
 | `rod` | scalar thin rod or vector free solid cylinder | point |
 | `beam` | rectangular one-dimensional member: bending or axial family | point |
 | `thick_plate` | thick stock: tread bending and surface waves with shear and rotary inertia | point, area mean |
-| `porous` | resting fibrous layer: four drained-frame compression modes | point, area mean |
+| `porous` | resting fibrous layer: drained-frame compression modes | point, area mean |
 | `layer` | compliant layer: shear of a backed layer or loaded compression of a cushion | point, area mean |
 | `wall` | clamped-free Mindlin panel: foot-clamped bending modes | point |
 | `frame` | planar rigid perimeter: heave and two in-plane tilts, with optional physical section area | four named full-edge lines |
@@ -268,7 +307,7 @@ A free homogeneous isotropic solid sphere can opt into vector traction at outwar
 
 ### Free solid cylinder
 
-The vector rod uses a centred cylinder along local x with length between one and two diameters. Its elastic budget ranges from two to twelve modes and rounds down at an incomplete multiplet. It accepts surface point loads on the barrel or either end of a homogeneous isotropic solid. The scalar thin-rod approximation remains available separately. A short cylinder needs three-dimensional elasticity because transverse shear and section deformation can contribute appreciably.
+The vector rod uses a centred cylinder along local x with length between one and two diameters. An explicit comparison budget rounds down at an incomplete multiplet. It accepts surface point loads on the barrel or either end of a homogeneous isotropic solid. The scalar thin-rod approximation remains available separately. A short cylinder needs three-dimensional elasticity because transverse shear and section deformation can contribute appreciably.
 
 ```mermaid
 flowchart LR
@@ -300,11 +339,11 @@ flowchart LR
 
 A rigid circular plate can opt into vector traction on its two planar faces. The circular dimensions are two equal radii and the thickness. The material density sets the homogeneous cylinder mass and moments of inertia. Tilt and yaw amplitudes measure displacement at the rim. A uniform whole-face force acts at the face centre. A point force retains its actual lever arm, including its height above the midplane.
 
-Simply supported and clamped disks retain their two axisymmetric shapes relative to the moving rigid frame. Tangential loads drive rigid motion only. Side walls, prescribed rim lifts and independent mass overrides are outside the vector reduction.
+Simply supported and clamped disks use their radial displacement fields relative to the moving rigid frame. Tangential loads drive rigid motion only. Side walls, prescribed rim lifts and independent mass overrides are outside the vector reduction.
 
 For a homogeneous thin disk with vector traction and a free edge, the regular Kirchhoff solution combines ordinary and modified Bessel functions. Both radial moment and effective transverse shear vanish at the rim. Only positive elastic roots enter the bending bank. Heave and both tilts are already present in the six rigid coordinates, so uniform pressure excites heave alone. Unit area-mean square makes each elastic inertia equal to the disk mass. An explicit free-disk modal mass therefore specifies the total distributed mass for both rigid and elastic motion. Holding bending stiffness fixed scales frequencies by the square root of the density-derived mass divided by the specified mass. The same shapes supply point traction and polar radiation.
 
-The numerical search covers nonnegative Poisson ratios through 0.5 and budgets from 2 through 256 elastic modes. Truncation preserves complete sine and cosine pairs. The upper bound keeps the oscillations within the fixed radial quadrature. Compare [Leissa, NASA SP-160, Table 2.5](https://ntrs.nasa.gov/api/citations/19700009156/downloads/19700009156.pdf#page=19) and the thin limit in [Senjanović et al., Table 3](https://am.ippt.pan.pl/index.php/am/article/download/v66p389/pdf/4009#page=13).
+The numerical search covers nonnegative Poisson ratios through 0.5. Complete angular pairs share a common radial normalization with quadrature order growing with their wavenumber. Compare [Leissa, NASA SP-160, Table 2.5](https://ntrs.nasa.gov/api/citations/19700009156/downloads/19700009156.pdf#page=19) and the thin limit in [Senjanović et al., Table 3](https://am.ippt.pan.pl/index.php/am/article/download/v66p389/pdf/4009#page=13).
 
 ### Rigid solids can carry vector traction
 
@@ -324,7 +363,7 @@ A layer's load footprint, mobilized depth, boundary loss and port normalization 
 
 ### A plate can carry its rigid-body motion
 
-A plate whose edges are its own bending basis cannot heave or rock: its edges are nodal, so a point near an edge carries almost no modal displacement, and a leg attached there cannot load the top. A scene may enable the plate's three rigid-body coordinates — a heave and a rock about each in-plane axis — which complete the basis with the motions every point of the plate shares. A `support` junction at a leg then couples the frame to the bending modes; a plate with no support keeps the coordinates at zero stiffness and the assembler drops them as zero-frequency modes, so an element that does not enable them keeps its exact bank.
+A plate whose edges are its own bending basis cannot heave or rock: its edges are nodal, so a point near an edge carries almost no modal displacement, and a leg attached there cannot load the top. A scene may enable the plate's three rigid-body coordinates — a heave and a rock about each in-plane axis — which complete the basis with the motions every point of the plate shares. A `support` junction at a leg then couples the frame to the bending modes; a plate with no support keeps the coordinates at zero stiffness and the structural reference retains them as zero-frequency modes outside the positive-frequency bank, so an element that does not enable them keeps its exact bank.
 
 Each coordinate is peak-normalized like a bending mode, carries the face its motion moves — a piston for the heave, a tilt for a rock — and states the plate's second side, so a top with air on both faces radiates as a dipole. A scene may state a physical rigid mass independently of the bending stock mass; that mass sets the heave coordinate's inertia and one third of it sets each rock's inertia, so a supported plate's rigid modes respond to the stated mass rather than silently inheriting the plate's bending mass. `assemble.py` reports the face of each mode's dominant coordinate, which lets a scene label a rigid mode after the motion it carries instead of after a bending order. `graph/scene_table.py` is the object that enables all of this; [the scene definitions](scene_definitions.md) state its leg data and why a support junction is enough.
 
@@ -357,7 +396,7 @@ Local coordinates are lazy and additive: an unnamed point, an interior point, an
 
 A `support` junction may bind a rectangular boundary point only when the scene states its `footprint_radius_m`; that explicit footprint activates the same local coordinate as a direct contact. An interior point keeps its nodal support, and an area port states a distributed foundation through its area mean. Neither requires a point footprint. A footprintless point on an exact rim is rejected at compile time with its full port name: the bending basis has a node there, so accepting the junction would add exactly zero stiffness and damping. The scene must state the contact geometry, use an area port, or choose a line/frame boundary. Exact corners remain outside the single-edge local contract. `table_scene` keeps its existing bank because its leg points are interior and its plate carries rigid-body coordinates.
 
-A circular plate can carry a different lazy boundary basis. When a junction names its boundary `ring`, the scene's `rim_orders` declare the circumferential harmonics. Each order \(n\ge2\) has a regular radial lift \(g_n(r/R)\cos(n\theta)\) with unit rim displacement: clamped rims impose zero slope and simply supported rims impose zero moment. The polar Kirchhoff bending energy and areal mass give its stiffness and mass without a scene-tuned coefficient. Order zero is rigid heave and order one is a rigid translation/rotation-like motion, so neither is an elastic rim coordinate. The existing axisymmetric interior modes are angularly orthogonal to these lifts. Ring and point maps sample the same harmonic field, and a polar surface aperture radiates it. Joined rings must use more than twice the highest order's sample count; the vessel uses 16 samples for orders 2–6.
+A circular plate can carry a different lazy boundary basis. When a junction names its boundary `ring`, the scene's `rim_orders` declare the circumferential harmonics. Each order \(n\ge2\) has a regular radial lift \(g_n(r/R)\cos(n\theta)\) with unit rim displacement: clamped rims impose zero slope and simply supported rims impose zero moment. The polar Kirchhoff bending energy and areal mass give its stiffness and mass without a scene-tuned coefficient. Order zero is rigid heave and order one is a rigid translation/rotation-like motion, so neither is an elastic rim coordinate. The existing axisymmetric interior modes are angularly orthogonal to these lifts. Ring and point maps sample the same harmonic field, and a polar surface aperture radiates it. Joined rings must use more than twice the highest order's sample count; the vessel increases both sample counts with the circumferential basis.
 
 ### A frame line carries displacement, slope and twist
 
@@ -543,6 +582,6 @@ The constrained stiffness determines how many independent motions have restoring
 
 ## Relationship to scene and group paths
 
-Every body family has an authoritative scene template. The closed box moved whole; its recorded frame rows were a force partition rather than a joint, and the default box scene deliberately keeps its recorded canaries while opt-in planar and three-dimensional frames are separate physical choices. The rail plate is three graph objects bound by two `line_contact` junctions. The open vessel is a whole bank with five non-axisymmetric floor rim harmonics, distributed `ring_contact` support and shared structural mount damping. The scene layer owns the mapping from a body description to a graph template; the framework never reads an object's shape. `group_impact` composes authored N-object timelines through this compiler, while `assembly_impact` remains the single-object, no-direct-radiation special case.
+Every body family has an authoritative scene template. The closed box moved whole; its recorded frame rows were a force partition rather than a joint, and the default box scene deliberately keeps its recorded canaries while opt-in planar and three-dimensional frames are separate physical choices. The rail plate is three graph objects bound by two `line_contact` junctions. The open vessel is a whole bank with matched non-axisymmetric floor rim harmonics, distributed `ring_contact` support and shared structural mount damping. The scene layer owns the mapping from a body description to a graph template; the framework never reads an object's shape. `group_impact` composes authored N-object timelines through this compiler, while `assembly_impact` remains the single-object, no-direct-radiation special case.
 
 The graph-first interface authors scenes as `AssemblySpec` graphs, with each scene template owning the family's bank fingerprint. A deviation is allowed only for a missing binding between objects and is recorded as debt against the current baseline with its remedy. A scene template may carry calibration constants that look shape-specific; that is the intended boundary, not a framework branch.

@@ -154,7 +154,7 @@ def _validate_frame3d_request(section, planar_area) -> None:
 
 
 def _frame3d_option(panels, material, dims, section, elastic, planar_area):
-    """Validate the opt-in section and add its closed three-dimensional cage."""
+    """Validate the section and add the closed frame."""
     if section is None:
         return _no_frame3d(panels, elastic)
     _validate_frame3d_request(section, planar_area)
@@ -170,7 +170,7 @@ def box_scene(material: str = "hardwood",
               points: tuple[tuple[float, float, float], ...] = (
                   (0.0, 0.0, 0.0),
               ),
-              max_modes: int = 6,
+              max_modes: int | None = None,
               cavity_damping_ns_m: float = 0.0,
               panel_mass_kg: float | None = None,
               panel_boundary: str = "simply_supported",

@@ -20,11 +20,12 @@ from .drive_calibration import (
     point_coupling,
     point_maps,
 )
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
 
-_SPHERE_ORDERS = np.arange(2, 6)
+from ..modal.families import sphere_orders
 
 
 def _block_special_face(label: str, spec, dims, axes):
@@ -75,11 +76,12 @@ def _block_modes(mat, dims, grain_axis):
 
 
 def _sphere_families(mat, radius):
+    orders = sphere_orders()
     params = [mat.wave_speed_m_s, mat.poisson, radius]
-    frequencies = en.run(845, params, len(_SPHERE_ORDERS), _SPHERE_ORDERS)
-    labels = tuple("spheroidal" for _ in _SPHERE_ORDERS)
+    frequencies = en.run(845, params, len(orders), orders)
+    labels = tuple("spheroidal" for _ in orders)
     faces = tuple(
-        sphere(radius, (int(order),)) for order in _SPHERE_ORDERS
+        sphere(radius, (int(order),)) for order in orders
     )
     return frequencies, labels, faces
 
@@ -147,8 +149,8 @@ def build_solid(spec: ElementSpec) -> ComponentModel:
     masses = np.full(frequencies.size, mass / 2.0)
     damping = _damping(mat, frequencies)
     resistance = _radiation(frequencies, masses, _area(spec))
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
     kept_labels = tuple(labels[index] for index in order)
     kept_faces = tuple(faces[index] for index in order)
     maps = _kept_port_maps(spec, kept_faces, kept_labels,

@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 from ..modal.free_disk import valid_budget
-from ..modal.shapes import DISK_ROOTS
+from ..modal.supported_disk import BOUNDARIES
 from .spec import AssemblySpecError, ElementSpec
 
 
@@ -64,10 +64,11 @@ def _disk(element):
 
 def _disk_boundary(element):
     if element.boundary == "free":
-        _require(valid_budget(element.max_modes), element,
-                 "free disk requires a mode budget of 2 through 256")
+        if element.max_modes is not None:
+            _require(valid_budget(element.max_modes), element,
+                     "free disk requires complete angular families")
         return
-    _require(element.boundary in DISK_ROOTS, element,
+    _require(element.boundary in BOUNDARIES, element,
              "disk needs free, clamped or simply supported bending")
 
 

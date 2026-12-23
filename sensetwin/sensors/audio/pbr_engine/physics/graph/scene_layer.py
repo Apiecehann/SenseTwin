@@ -24,7 +24,7 @@ def backed_rubber_scene(material: str = "silicone",
                             (0.0, 0.0, 0.0),
                         ),
                         damping_scale: float = 1.0,
-                        max_modes: int = 1) -> AssemblySpec:
+                        max_modes: int | None = None) -> AssemblySpec:
     """A nearly incompressible layer on a rigid backing.
 
     The layer has one shear coordinate. ``load_radius_m`` is the footprint

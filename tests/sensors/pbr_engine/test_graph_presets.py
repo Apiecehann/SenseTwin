@@ -72,8 +72,10 @@ def test_guitar_body_has_a_helmholtz_a0():
     length = 0.08
     effective = length + 1.7 * math.sqrt(area / PI)
     a0 = C_AIR / (2.0 * PI) * math.sqrt(area / (0.010 * effective))
-    assert abs(bank.frequency_hz[0] - a0) / a0 < 0.05
-    assert bank.rt60_s[0] > 0.0
+    # Other bending modes can fall below the air resonance.
+    index = np.argmin(abs(bank.frequency_hz - a0))
+    assert abs(bank.frequency_hz[index] - a0) / a0 < 0.05
+    assert bank.rt60_s[index] > 0.0
     assert compiled.diagnostics.grounded is True
     assert compiled.port_rows == {"top.bridge": 0}
     assert {junction.kind for junction in spec.junctions} == {

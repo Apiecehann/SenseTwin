@@ -92,8 +92,26 @@ def test_wall_scene_is_passive_and_radiates():
 
 def test_wall_scene_uses_the_free_field_gain_scale():
     bank = compile_assembly(wall_scene()).bank
-    assert bank.frequency_hz[0] == pytest.approx(81.90927354295887)
-    assert bank.gain_rad[0] == pytest.approx(0.38664725755985224)
+    # Independently solve the same variational form at higher order.
+    from scipy.linalg import eigh
+    from sensetwin.sensors.audio.pbr_engine.physics.modal.rail import (
+        _wall_aperture, _wall_basis, _wall_stiffness,
+    )
+
+    mat = resolve_si_material("hardwood")
+    mass = math.prod(_WALL) * mat.density_kg_m3
+    geom = BodyGeometrySpec(mat.name, "fixed_wall", mass, _WALL,
+                            _WALL[2], "fixed_static")
+    order = bank.radiation_source.apertures[0].basis.order + 2
+    basis = _wall_basis(geom, order)
+    k, m, *_ = _wall_stiffness(mat, geom, basis)
+    values, vectors = eigh(k, m, subset_by_index=(0, 0))
+    hz = np.sqrt(values) / (2 * np.pi)
+    _, gain, _ = _wall_aperture(
+        geom, basis, hz, vectors[:order**2], np.zeros((1, 3)))
+    np.testing.assert_allclose(bank.frequency_hz[0], hz[0], rtol=.001)
+    np.testing.assert_allclose(bank.radiation_magnitude[0],
+                               abs(gain[0]), rtol=.001)
     assert bank.rt60_s[0] > 0.0
 
 

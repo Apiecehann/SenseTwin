@@ -9,7 +9,7 @@ import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 from .frame3d_math import rigid_field
 from .inertia import mass_inertia
 from .model import ComponentModel, VectorPortMap
-from .rod_ritz import displacement, solve
+from .rod_ritz import adaptive, average, displacement, solve
 from .spec import AssemblySpecError
 from .traction import channel_frame
 from .validate_rod import surface_normal, validate_rod
@@ -22,7 +22,12 @@ def _geometry(element):
     if mat.poisson >= .5 or mat.category == "wood":
         raise AssemblySpecError("rod requires isotropic solid elasticity")
     mass = np.pi * radius**2 * length * mat.density_kg_m3
-    waves, basis = solve(length, radius, mat.poisson, element.max_modes)
+    if element.max_modes is None:
+        points = tuple(p.position for p in element.ports)
+        waves, basis = adaptive(length, radius, mat.poisson,
+                                points or ((0., radius, 0.),))
+    else:
+        waves, basis = solve(length, radius, mat.poisson, element.max_modes)
     return mat, mass, waves, basis
 
 
@@ -37,9 +42,11 @@ def _field(basis, points):
     return np.concatenate((rigid, displacement(basis, points)), axis=1)
 
 
-def _port(port, basis, masses):
+def _port(port, basis, masses, distributed):
     frame = channel_frame(port.normal, port.direction)
     field = _field(basis, port.position)[0]
+    if distributed:
+        field[6:] = average(basis, port.position)
     return VectorPortMap(en.vector_map(frame, field, masses), frame)
 
 
@@ -61,9 +68,19 @@ def _surface(length, radius, highest):
 def _aperture(basis, frequencies, masses):
     half, radius, _ = basis[1]
     points, normals, weights = _surface(2 * half, radius, max(frequencies))
-    field = _field(basis, points)
-    n, m, _ = field.shape
-    values = en.run(827, [n, m], n*m, normals, field).reshape(m, n)
+    # Contract normal components in tiles so the full 3-D displacement
+    # table need never coexist with the projected aperture.
+    powers, scale, coeff = basis
+    values = np.empty((len(masses), len(points)))
+    for first in range(0, len(points), 1024):
+        tile = slice(first, first + 1024)
+        xyz, axis = points[tile], normals[tile]
+        rigid = rigid_field(xyz, radius)
+        values[:6, tile] = np.einsum("nci,nc->in", rigid, axis)
+        terms = np.prod((xyz[:, None] / scale)**powers, axis=-1)
+        modal = (terms @ coeff.reshape(len(powers), -1))
+        field = modal.reshape(len(xyz), 3, -1)
+        values[6:, tile] = np.einsum("nci,nc->in", field, axis)
 
     def shape(index, _):
         return values[index]
@@ -78,7 +95,8 @@ def build_vector_rod(element, damping):
     params = [2*half, radius, mass, mat.wave_speed_m_s]
     result = en.run(825, params, 3*(len(waves)+6), waves)
     omega2, freq, masses = result.reshape(3, -1)
-    maps = {p.id: _port(p, basis, masses) for p in element.ports}
+    maps = {p.id: _port(p, basis, masses, element.max_modes is None)
+            for p in element.ports}
     rigid = ("rod_tx", "rod_ty", "rod_tz", "rod_rx", "rod_ry", "rod_rz")
     return ComponentModel(
         element_id=element.id,
@@ -102,13 +120,18 @@ def rod_sampler(element, port, rows, rotation):
     """Add elastic motion only. The point wrench carries the rigid moment."""
     _, mass, _, basis = _geometry(element)
     anchor = np.asarray(port.position)
-    reference = displacement(basis, anchor)[0]
+    def trace(point):
+        if element.max_modes is None:
+            return average(basis, point)
+        return displacement(basis, point)[0]
+
+    reference = trace(anchor)
     masses = np.full(len(rows)-6, mass)
 
     def sample(offset):
         point = en.local_point(anchor, rotation, offset)
         surface_normal(element.dims_m, point)
-        change = displacement(basis, point)[0] - reference
+        change = trace(point) - reference
         return en.elastic(rows[6:], rotation, masses, change)
 
     return sample

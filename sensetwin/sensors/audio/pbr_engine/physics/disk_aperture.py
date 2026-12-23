@@ -38,7 +38,7 @@ def radial_disk(face, rows):
     def shape(index, values):
         ratios = np.hypot(values[:, 0], values[:, 1]) / face.dims[0]
         order = rows[index][0][0]
-        return np.array([disk_shape(order, r, face.boundary) for r in ratios])
+        return disk_shape(order, ratios, face.boundary)
 
     return _surface(face, rows, shape)
 

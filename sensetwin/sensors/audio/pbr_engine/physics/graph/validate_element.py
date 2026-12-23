@@ -255,15 +255,11 @@ def _valid_rim_order(order) -> bool:
             and order >= 2)
 
 
-def _validate_rim_owner(element: ElementSpec) -> None:
-    _require(element.kind == "plate" and element.planform == "circular",
-             element, "only a circular plate has rim orders")
-
-
 def _validate_rim_orders(element: ElementSpec) -> None:
     if not element.rim_orders:
         return
-    _validate_rim_owner(element)
+    _require(element.kind == "plate" and element.planform == "circular",
+             element, "only a circular plate has rim orders")
     _require(all(_valid_rim_order(order) for order in element.rim_orders),
              element, "rim orders must be integers >= 2")
     _require(len(set(element.rim_orders)) == len(element.rim_orders),
@@ -281,7 +277,10 @@ def validate_element(element: ElementSpec) -> None:
 
     _validate_element_id(element)
     _validate_element_properties(element)
-    _require(element.max_modes >= 1, element, "max_modes must be >= 1")
+    limit = element.max_modes
+    if limit is not None:
+        _require(type(limit) is int and limit >= 1, element,
+                 "max_modes must be a positive integer")
     _validate_element_geometry(element)
     _validate_element_ports(element)
     _validate_profile(element)

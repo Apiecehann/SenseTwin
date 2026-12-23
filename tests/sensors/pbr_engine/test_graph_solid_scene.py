@@ -94,13 +94,13 @@ def test_solid_block_scene_matches_the_legacy_block_frequencies():
     )
 
 
-def test_solid_block_labels_keep_bend_axial_torsion_and_weyl():
+def test_solid_block_labels_keep_bend_axial_torsion():
     bank = compile_assembly(solid_block_scene()).bank
     labels = [label.split(":", 1)[1] for label in bank.labels]
-    assert labels.count("bend") == 18
+    assert labels.count("bend") == len(labels) - 6
     assert labels.count("axial") == 3
     assert labels.count("torsion") == 3
-    assert labels.count("weyl") == 18
+    assert "weyl" not in labels
 
 
 def test_solid_sphere_scene_matches_the_spheroidal_formula():

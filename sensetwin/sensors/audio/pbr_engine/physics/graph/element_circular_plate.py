@@ -13,9 +13,11 @@ from ...material.si.catalog import resolve_si_material
 from ..disk_aperture import free_disk, radial_disk
 from ..faces import ON_AXIS, aperture as face_aperture
 from ..faces import disk
-from ..modal.free_disk import free_modes, pickup
+from ..modal.free_disk import basis, pickup
 from ..modal.plate import _plate_scale
-from ..modal.shapes import DISK_ROOTS, disk_mean_square, disk_shape
+from ..modal.supported_disk import (
+    BOUNDARIES, area_mean, disk_mean_square, disk_shape, radial_stiffness,
+)
 from .circular_boundary import (
     boundary_ring,
     circular_aperture,
@@ -27,12 +29,6 @@ from .model import ComponentModel
 from .parallel_damping import with_parallel_damping
 from .spec import ElementSpec
 from .validate_vector import validate_vector_traction
-
-_AREA_MEANS = {
-    "simply_supported": (0.5, -1.0 / 6.0),
-    "clamped": (1.0 / 3.0, 0.0),
-}
-
 
 def _modal_masses(mat, radius: float, thickness: float,
                   boundary: str, count: int) -> np.ndarray:
@@ -52,7 +48,7 @@ def _point_map(port, radius: float, masses: np.ndarray, count: int,
 
 def _area_map(port, radius: float, masses: np.ndarray, count: int,
               boundary: str):
-    column = [_AREA_MEANS[boundary][index] for index in range(count)]
+    column = [area_mean(boundary, index) for index in range(count)]
     return np.asarray(column, dtype=float)[:, None] / np.sqrt(masses)[:, None]
 
 
@@ -149,7 +145,7 @@ def _radiators(spec, radius, count):
 def _free_port(port, modes, radius, mass):
     if port.kind == "area":
         return np.zeros((len(modes), 1))
-    values = pickup(modes, port.position, radius)
+    values = pickup(modes, port.position, radius, port.cell_m)
     return values[:, None] / math.sqrt(mass)
 
 
@@ -158,7 +154,7 @@ def _free_plate(spec):
 
     mat = resolve_si_material(spec.material)
     radius, _, thickness = spec.dims_m
-    modes = free_modes(mat.poisson, spec.max_modes)
+    modes = basis(spec, mat.poisson)
     count = len(modes)
     nominal = mat.density_kg_m3 * PI * radius ** 2 * thickness
     mass = spec.modal_mass_kg or nominal
@@ -202,8 +198,7 @@ def build_circular_plate(spec: ElementSpec,
 
 
 def _supported_plate(spec, named):
-    roots = DISK_ROOTS.get(spec.boundary)
-    if roots is None:
+    if spec.boundary not in BOUNDARIES:
         raise ValueError(
             f"circular plate {spec.id!r} does not support "
             f"{spec.boundary!r}"
@@ -211,12 +206,10 @@ def _supported_plate(spec, named):
     mat = resolve_si_material(spec.material)
     radius = spec.dims_m[0]
     thickness = spec.thickness_m or spec.dims_m[2]
-    count = min(spec.max_modes, len(roots))
-    scale = _plate_scale(mat, thickness)
-    frequencies = np.asarray([
-        root * scale / (2.0 * PI * radius * radius)
-        for root in roots[:count]
-    ])
+    unit = radial_stiffness(spec.boundary, mat.poisson, spec.max_modes)
+    count = len(unit)
+    stiffness = unit * (_plate_scale(mat, thickness) / radius**2)**2
+    frequencies = np.sqrt(np.diag(stiffness)) / (2 * PI)
     masses = _modal_masses(mat, radius, thickness, spec.boundary, count)
     port_maps = {
         port.id: _port_map(
@@ -231,7 +224,7 @@ def _supported_plate(spec, named):
         element_id=spec.id,
         kind="plate",
         M=np.eye(count),
-        K=en.stiffness(frequencies),
+        K=stiffness,
         damping_eta=with_parallel_damping(
             spec, _damping(mat, frequencies), frequencies, masses),
         port_maps=port_maps,

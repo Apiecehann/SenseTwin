@@ -83,29 +83,33 @@ def guitar_body(top_material: str = "hardwood",
     """A top, back, rim, cavity compliance and soundhole air plug."""
     width, depth = body_dims_m
     height = rim_height_m
+    from ..modal.shell import shell_orders
+    from ...material.si.catalog import resolve_si_material
+
     radius = rim_radius_m
+    mat = resolve_si_material(rim_material)
+    orders = shell_orders(radius, height, .003, mat.poisson)
+    samples = 2 * (int(orders[-1]) + 1)
     top = ElementSpec(
         "top", "plate", top_material, (width, depth, height),
         boundary="simply_supported", thickness_m=top_thickness_m,
         ports=(PortSpec("bridge", "point", position=(0.0, -0.12, 0.0)),
-               PortSpec("edge", "ring", radius_m=radius, samples=8),
+               PortSpec("edge", "ring", radius_m=radius, samples=samples),
                PortSpec("area", "area")),
-        max_modes=6,
     )
     back = ElementSpec(
         "back", "plate", bottom_material, (width, depth, height),
         boundary="simply_supported", thickness_m=back_thickness_m,
-        ports=(PortSpec("edge", "ring", radius_m=radius, samples=8),
+        ports=(PortSpec("edge", "ring", radius_m=radius, samples=samples),
                PortSpec("area", "area")),
-        max_modes=6,
     )
     rim = ElementSpec(
         "rim", "shell", rim_material, (radius, height, 0.003),
         thickness_m=0.003,
         ports=(PortSpec("top_edge", "ring", position=(0.0, 0.0, height),
-                        radius_m=radius, samples=8),
+                        radius_m=radius, samples=samples),
                PortSpec("back_edge", "ring", position=(0.0, 0.0, 0.0),
-                        radius_m=radius, samples=8),
+                        radius_m=radius, samples=samples),
                PortSpec("neck_block", "point", position=(radius, 0.0, 0.0))),
     )
     neck = ElementSpec(

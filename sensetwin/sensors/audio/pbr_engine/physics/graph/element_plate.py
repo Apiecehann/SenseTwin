@@ -18,8 +18,9 @@ from ..modal.plate import (
     _plate_is_clamped,
     _plate_modal_mass,
     _plate_phi,
-    _table_modes,
+
 )
+from ..modal.panel import cell_shape, table
 from ..sided_kernel import BackSide
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -74,10 +75,10 @@ def _ring_points(port, samples: int) -> np.ndarray:
 
 
 def _point_map(port, geom, rows):
-    points = np.asarray([port.position], dtype=float)
-    column = [_plate_phi(geom, points, m, n)[0] / math.sqrt(mass)
-              for m, n, _, mass in rows]
-    return np.asarray(column, dtype=float)[:, None]
+    orders = [(m, n) for m, n, _, _ in rows]
+    shape = cell_shape(geom.dims_m, _plate_is_clamped(geom),
+                       port.position, port.cell_m, orders)
+    return (shape / np.sqrt([row[3] for row in rows]))[:, None]
 
 
 def _area_map(port, geom, rows):
@@ -105,6 +106,11 @@ def _line_points(port) -> np.ndarray:
 
 def _line_map(port, geom, rows):
     points = _line_points(port)
+    if port.cell_m:
+        orders = [(m, n) for m, n, _, _ in rows]
+        traces = [cell_shape(geom.dims_m, _plate_is_clamped(geom),
+                             point, port.cell_m, orders) for point in points]
+        return np.array(traces).T / np.sqrt([r[3] for r in rows])[:, None]
     columns = [_plate_phi(geom, points, m, n) / math.sqrt(mass)
                for m, n, _, mass in rows]
     return np.asarray(columns, dtype=float)
@@ -216,12 +222,21 @@ def _with_frame(spec: ElementSpec, component: ComponentModel, geom,
 
 
 def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):
-    """The plate's computed modes, stating all of them when none is audible."""
-    table = list(_table_modes(mat, geom, spec.max_modes))
-    if not table:
-        table = list(_table_modes(mat, geom, spec.max_modes, in_band=False))
-    return [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
-            for m, n, hz in table]
+    def physical(entries):
+        return [(m, n, hz, _plate_modal_mass(geom, body_mass, m, n))
+                for m, n, hz in entries]
+
+    def traces(entries):
+        rows = physical(entries)
+        maps = [_port_map(port, geom, rows) for port in spec.ports]
+        return np.hstack(maps) if maps else np.ones(len(rows))
+
+    projection = traces
+    if spec.profile and not spec.profile.physical_ports:
+        # The calibrated pickup varies with event history. Refine the
+        # unit trace envelope so the basis is stable across strikes.
+        projection = None
+    return physical(table(mat, geom, spec.max_modes, projection))
 
 
 def _plate_component(spec, mat, geom, rows, body_mass, face, faces):
@@ -238,6 +253,14 @@ def _build_rectangular(spec: ElementSpec, named: frozenset[str]):
     thickness = spec.thickness_m or spec.dims_m[2]
     body_mass = _body_mass(mat, spec, thickness)
     geom = _geometry(mat, spec, thickness, body_mass)
+    from .element_free_panel import component as free_panel, uses_free_field
+
+    if uses_free_field(spec):
+        return free_panel(spec, mat, geom.dims_m, body_mass)
+    return _supported(spec, mat, geom, body_mass, named)
+
+
+def _supported(spec, mat, geom, body_mass, named):
     rows = _plate_rows(spec, mat, geom, body_mass)
     if not rows:
         raise ValueError(f"plate {spec.id!r} computed no mode")

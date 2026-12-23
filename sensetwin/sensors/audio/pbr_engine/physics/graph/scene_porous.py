@@ -13,7 +13,7 @@ def porous_pad_scene(material: str = "open_cell_foam",
                      points: tuple[tuple[float, float, float], ...] = (
                          (0.0, 0.0, 0.0),
                      ),
-                     max_modes: int = 4) -> AssemblySpec:
+                     max_modes: int | None = None) -> AssemblySpec:
     """A drained-frame pad whose base rests on a rigid substrate."""
     ports = tuple(
         PortSpec(f"p{index}", "point", position=point)
@@ -43,7 +43,7 @@ def loaded_porous_scene(material: str = "open_cell_foam",
                         points: tuple[tuple[float, float, float], ...] = (
                             (0.0, 0.0, 0.0),
                         ),
-                        max_modes: int = 3) -> AssemblySpec:
+                        max_modes: int | None = None) -> AssemblySpec:
     """A fibrous layer compressed by a body of the given footprint."""
     mat = resolve_si_material(material)
     load = resolve_si_material(load_material)

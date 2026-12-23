@@ -71,9 +71,24 @@ def _resting_cap(mat, geom, support, r, h, n, ring, ring_mass):
     return np.hypot(ring, membrane), ring_mass, normal
 
 
+def shell_orders(radius, height, gauge, poisson):
+    from .convergence import spectral
+
+    def trial(count):
+        n = np.arange(2, count + 2)
+        bend = gauge / radius / math.sqrt(12 * (1 - poisson**2))
+        azimuth = bend * n * (n**2 - 1) / np.sqrt(n**2 + 1)
+        axial = (PI * radius / height)**2
+        wave = np.hypot(bend * (axial + n**2), axial / (axial + n**2))
+        frequency = np.r_[azimuth, wave]
+        return n, frequency, np.repeat(np.eye(2), count, axis=0)
+
+    return spectral(trial)
+
+
 def _shell_modes(mat, geom, support):
     r, h, gauge = geom.dims_m
-    n = np.arange(2, 7)
+    n = shell_orders(r, h, gauge, mat.poisson)
     flex = _plate_scale(mat, gauge)/(2*PI*r*r)
     ring = flex*n*(n*n-1)/np.sqrt(n*n+1)
     ring_mass = geom.mass_kg/2

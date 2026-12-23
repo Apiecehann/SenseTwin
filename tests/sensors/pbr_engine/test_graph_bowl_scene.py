@@ -71,7 +71,7 @@ def test_bowl_scene_builds_one_cap():
 def test_bowl_scene_matches_the_legacy_mode_frequencies(boundary):
     _, legacy = _legacy(boundary)
     bank = compile_assembly(bowl_scene(boundary=boundary)).bank
-    assert bank.frequency_hz.size == legacy.frequency_hz.size == 11
+    assert bank.frequency_hz.size == legacy.frequency_hz.size
     np.testing.assert_allclose(
         np.sort(bank.frequency_hz),
         np.sort(legacy.frequency_hz),
@@ -82,8 +82,9 @@ def test_bowl_scene_matches_the_legacy_mode_frequencies(boundary):
 def test_bowl_scene_labels_keep_the_three_mode_families():
     bank = compile_assembly(bowl_scene()).bank
     labels = [label.split(":", 1)[1] for label in bank.labels]
-    assert labels.count("shell") == 5
-    assert labels.count("axial_shell") == 5
+    count = labels.count("shell")
+    assert count > 5
+    assert labels.count("axial_shell") == count
     assert labels.count("axisymmetric") == 1
 
 
@@ -165,7 +166,7 @@ def test_aluminum_shell_axial_family_uses_the_first_half_wave():
     )
     _, axial, _, _ = _shell_modes(mat, geom, None)
     np.testing.assert_allclose(
-        axial, [3952.950, 2676.885, 3002.080, 4158.335, 5758.445],
+        axial[:5], [3952.950, 2676.885, 3002.080, 4158.335, 5758.445],
         rtol=1.0e-6,
     )
 

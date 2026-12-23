@@ -13,12 +13,11 @@ from ...material.si.catalog import resolve_si_material
 from ..bodies import BodyGeometrySpec
 from ..modal.rail import (
     _wall_aperture,
-    _wall_basis,
+    wall_solution,
     _wall_foot_transmission,
-    _wall_modes,
-    _wall_stiffness,
 )
 from .assembly_radiation import radiation_metrics
+from ..modal.convergence import family_order
 from .inertia import mass_inertia
 from .model import ComponentModel
 from .spec import ElementSpec
@@ -112,18 +111,14 @@ def wall_projection(spec, mat, geom):
 
 
 def _wall_coordinates(spec, mat, geom):
-    basis = _wall_basis(geom)
-    stiffness, inertia, dz_bend, _ = _wall_stiffness(mat, geom, basis)
-    frequencies, modes = _wall_modes(stiffness, inertia, basis.order)
     positions = (
         np.asarray([port.position for port in spec.ports])
         if spec.ports else np.zeros((1, 3))
     )
-    drive, gain, _ = _wall_aperture(
-        geom, basis, frequencies, modes, positions
-    )
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
+    basis, dz_bend, frequencies, modes, drive = wall_solution(
+        geom, mat, positions)
+    order = family_order(frequencies, spec.max_modes)
+    count = len(order)
     damping = en.damping(mat, frequencies, floor=0.)
     if spec.support_bending_n_m is not None:
         damping = damping + _foot_loss(
@@ -132,7 +127,7 @@ def _wall_coordinates(spec, mat, geom):
     maps = {
         port_id: mapping[order]
         for port_id, mapping in _port_maps(
-            spec, drive, np.ones_like(gain.real)
+            spec, drive, np.ones_like(frequencies)
         ).items()
     }
     return ComponentModel(

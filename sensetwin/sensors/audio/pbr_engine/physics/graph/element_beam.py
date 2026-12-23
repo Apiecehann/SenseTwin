@@ -7,12 +7,12 @@ import numpy as np
 
 import sensetwin.sensors.audio.pbr_engine.physics.graph.element_numeric as en
 
-from ...core.constants import AUDIO_BAND_HZ
+from ..modal.beam import axial, bending
 from ...material.si.catalog import resolve_si_material
 from ..faces import aperture as face_aperture
 from ..faces import beam
 from ..modal.shapes import (
-    AXIAL_FACTOR, BENDING_ROOTS, beam_mean_square, beam_shape,
+    AXIAL_FACTOR, beam_mean_square, beam_shape,
 )
 from .inertia import mass_inertia
 from .model import ComponentModel
@@ -31,8 +31,8 @@ def _point_map(port, length: float, boundary: str, basis: str,
 
 
 def _bending_frequencies(mat, length: float,
-                         height: float, boundary: str) -> np.ndarray:
-    roots = BENDING_ROOTS[boundary]
+                         height: float, boundary: str, budget) -> np.ndarray:
+    roots = bending(boundary, budget)
     params = [mat.wave_speed_m_s, height, length]
     return en.run(846, params, len(roots), roots)
 
@@ -65,22 +65,16 @@ def build_beam(spec: ElementSpec) -> ComponentModel:
     mass = mat.density_kg_m3 * length * width * height
     if spec.beam_basis == "bending":
         frequencies = _bending_frequencies(
-            mat, length, height, spec.boundary
+            mat, length, height, spec.boundary, spec.max_modes
         )
         labels = tuple("beam_bend" for _ in frequencies)
     else:
-        frequencies = np.asarray([
-            _axial_frequency(mat, length, spec.boundary)
-        ])
-        labels = ("beam_axial",)
+        factor = _axial_frequency(mat, length, spec.boundary)
+        frequencies = factor * axial(spec.boundary, spec.max_modes)
+        labels = ("beam_axial",) * len(frequencies)
     masses = _modal_masses(mass, spec.boundary, spec.beam_basis,
                            frequencies.size)
-    count = min(spec.max_modes, frequencies.size)
-    order = np.argsort(frequencies, kind="stable")[:count]
-    audible = order[frequencies[order] <= AUDIO_BAND_HZ]
-    # A beam with no audible mode still states what it computed; the assembler
-    # decides which coordinates are in band and reports the rest.
-    order = audible if audible.size else order
+    order = np.arange(len(frequencies))
     maps = {
         port.id: _point_map(
             port, length, spec.boundary, spec.beam_basis, masses

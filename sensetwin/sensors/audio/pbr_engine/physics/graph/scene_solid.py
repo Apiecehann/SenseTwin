@@ -1,7 +1,7 @@
 """Solid scenes: a rectangular block and a sphere.
 
 Each template states the family's point drive beside its modes: the block's
-Weyl taper and transit band, the sphere's ``1/order`` weight, and the local
+transit band, the sphere's ``1/order`` weight, and the local
 mass the drive is referred to. The element applies the profile, so an
 assembled bank's pressure is the body resonator's for the same mode.
 
@@ -24,8 +24,6 @@ from .drive_calibration import transit_corner_hz
 from .drive_profile import DriveProfile
 from .spec import AssemblySpec, ElementSpec, JunctionSpec, PortSpec
 
-_BLOCK_TAPER_LABEL = "weyl"
-_BLOCK_TAPER_HZ = 5800.0
 _FOOT_CORNERS = ((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))
 
 
@@ -81,7 +79,7 @@ def solid_block_scene(material: str = "hardwood",
                       points: tuple[tuple[float, float, float], ...] = (
                           (0.0, 0.0, 0.0),
                       ),
-                      max_modes: int = 42,
+                      max_modes: int | None = None,
                       local_mass_kg: float | None = None,
                       resting: bool = False,
                       table_material: str = "",
@@ -93,15 +91,12 @@ def solid_block_scene(material: str = "hardwood",
     ports = _point_ports(points)
     drive = DriveProfile(
         local_mass_kg=_local_mass(local_mass_kg, mass),
-
         weight_rule="block",
-        taper_label=_BLOCK_TAPER_LABEL,
-        taper_hz=_BLOCK_TAPER_HZ,
         transit_corner_hz=transit_corner_hz(mat, dims_m),
     )
     junctions = ()
+    weight = _local_mass(body_mass_kg, mass)
     if resting:
-        weight = mass if body_mass_kg is None else body_mass_kg
         radius, _, junctions = _resting_support(
             mat, dims_m, table_material, weight * STANDARD_GRAVITY / 4.0)
         ports += _foot_ports(dims_m, radius)
@@ -110,18 +105,17 @@ def solid_block_scene(material: str = "hardwood",
         ports=ports, max_modes=max_modes, solid_basis="block",
         grain_axis=grain_axis,
         drive=drive, rigid_body=resting,
-        rigid_mass_kg=(mass if body_mass_kg is None else body_mass_kg)
-        if resting else None,
+        rigid_mass_kg=weight if resting else None,
     )
     contact_ports = tuple(
         f"block.p{index}" for index in range(len(points))
     )
     feet = tuple(
-        f"block.foot{index}" for index in range(len(_FOOT_CORNERS))
+        f"block.foot{index}" for index in range(len(_FOOT_CORNERS) * resting)
     )
     return AssemblySpec(
         (element,), junctions, contact_ports=contact_ports,
-        support_ports=contact_ports + (feet if resting else ()),
+        support_ports=contact_ports + feet,
         name="solid_block",
     )
 
@@ -131,7 +125,7 @@ def solid_sphere_scene(material: str = "hardwood",
                        points: tuple[tuple[float, float, float], ...] = (
                            (0.0, 0.0, 0.0),
                        ),
-                       max_modes: int = 4,
+                       max_modes: int | None = None,
                        local_mass_kg: float | None = None) -> AssemblySpec:
     """A solid sphere as one spheroidal family."""
     mat = resolve_si_material(material)
@@ -139,7 +133,6 @@ def solid_sphere_scene(material: str = "hardwood",
     ports = _point_ports(points)
     drive = DriveProfile(
         local_mass_kg=_local_mass(local_mass_kg, mass),
-
         weight_rule="order",
     )
     element = ElementSpec(

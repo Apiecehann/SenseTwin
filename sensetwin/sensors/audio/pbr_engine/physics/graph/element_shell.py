@@ -24,7 +24,7 @@ _SUPPORT = {
     "simply_supported": "free",
     "free": "free",
 }
-_ORDERS = np.arange(2, 7)
+
 
 
 def _shell_geometry(mat, spec: ElementSpec) -> BodyGeometrySpec:
@@ -54,7 +54,8 @@ def _ring_port_map(port, height: float, masses: np.ndarray) -> np.ndarray:
     angles = 2.0 * PI * np.arange(port.samples) / port.samples
     z = min(max(port.position[2] / height, 0.0), 1.0)
     values = [np.cos(n * angles) * (math.sin(PI * z) if axial else 1.0)
-              for axial in (False, True) for n in _ORDERS]
+              for axial in (False, True)
+              for n in range(2, 2 + len(masses) // 2)]
     return np.asarray(values, dtype=float) / np.sqrt(masses)[:, None]
 
 
@@ -62,7 +63,8 @@ def _port_map(port, spec: ElementSpec, masses: np.ndarray) -> np.ndarray:
     _, height, _ = spec.dims_m
     if port.kind == "point":
         columns = [_point_shape(port, height, n, axial)
-                   for axial in (False, True) for n in _ORDERS]
+                   for axial in (False, True)
+              for n in range(2, 2 + len(masses) // 2)]
         values = np.asarray(columns, dtype=float)[:, None]
         return en.scaled(values, en.coupling(1., masses))
     if port.kind == "ring":
@@ -74,8 +76,9 @@ def _aperture(spec: ElementSpec, ring: np.ndarray, axial: np.ndarray,
               masses: np.ndarray) -> SurfaceAperture:
     """Project the ring and axial families onto the cylinder's wall."""
     radius, height, _ = spec.dims_m
-    families = ([(order, False) for order in _ORDERS]
-                + [(order, True) for order in _ORDERS])
+    orders = range(2, 2 + len(ring))
+    families = ([(order, False) for order in orders]
+                + [(order, True) for order in orders])
     frequencies = np.concatenate((ring, axial))
     rows = [((order, int(axial_family)), float(frequency), float(mass))
             for (order, axial_family), frequency, mass
@@ -101,6 +104,9 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
     mat = resolve_si_material(spec.material)
     geom = _shell_geometry(mat, spec)
     ring, axial, ring_mass, _ = _shell_modes(mat, geom, None)
+    if spec.max_modes is not None:
+        pairs = max(1, spec.max_modes // 2)
+        ring, axial = ring[:pairs], axial[:pairs]
     frequencies = np.concatenate((ring, axial))
     masses = np.concatenate((
         np.full(ring.size, ring_mass),
@@ -113,7 +119,7 @@ def build_shell(spec: ElementSpec) -> ComponentModel:
     faces = tuple(
         wall(radius, height, (int(order), axial_family))
         for axial_family in (0, 1)
-        for order in _ORDERS
+        for order in range(2, 2 + len(ring))
     )
     if spec.drive is None:
         port_maps = {port.id: _port_map(port, spec, masses)
