@@ -181,12 +181,12 @@ def test_planar_rolling_load_drives_support_contact(renderer, ball):
     assert not np.any(silent)
 
 
-@pytest.mark.parametrize(("point", "floor"), [
-    ((0., 0., 0.), .1),
-    ((.42*.18, 0., 0.), .02),
-    ((.42*.18, .42*.14, 0.), .003),
+@pytest.mark.parametrize(("point", "band"), [
+    ((0., 0., 0.), (.004, .0045)),
+    ((.42*.18, 0., 0.), (.007, .008)),
+    ((.42*.18, .42*.14, 0.), (.0048, .0055)),
 ], ids=["center", "edge", "corner"])
-def test_box_volume_pressure_is_band_limited(renderer, point, floor):
+def test_box_volume_pressure_is_band_limited(renderer, point, band):
     obs = replace(observation("box", [point], energy=.0058,
         velocity=.045, mass_kg=.07),
                   secondary_material="aluminum")
@@ -204,7 +204,10 @@ def test_box_volume_pressure_is_band_limited(renderer, point, floor):
     a, _, table = renderer._contact_geometry(obs)
     renderer._radiate_contacts(modal, replace(plan, contacts=(
         bypass,)), force, df, zlib.crc32(repr((a, table)).encode()))
-    assert floor < GLOBAL_MIC_GAIN * np.max(abs(signal)) < .9
+    # The sealed volume is now in the coupled panel bank. The centre
+    # and edge modal transfer predict .00424 and .00744 before skin noise.
+    assert plan.body_b.encloses_air
+    assert band[0] < GLOBAL_MIC_GAIN * np.max(abs(signal)) < band[1]
     # Signed lid modes can cancel in the unfiltered sum. Measure diffraction
     # for each pressure transfer, isolating the volume radiator.
     for port in contact.volume_radiators:

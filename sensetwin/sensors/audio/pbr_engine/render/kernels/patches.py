@@ -54,6 +54,13 @@ def patch_traction(force, cutoff, sr):
             traction += weight*lfilter([alpha], [1., alpha-1.], force)
     return traction
 
+def panel_work_share(moving, wall):
+    """Equal tractions deliver power proportional to admittance."""
+    moving_z = moving.density_kg_m3 * moving.wave_speed_m_s
+    wall_z = wall.density_kg_m3 * wall.wave_speed_m_s
+    return wall_z / (moving_z + wall_z)
+
+
 def joint_panel_pressure(obs, moving, wall, work, sr):
     """Stick-slip work excites flexure of the mounted assembly."""
     from ...physics.bodies import BodyGeometrySpec
@@ -81,9 +88,7 @@ def joint_panel_pressure(obs, moving, wall, work, sr):
         BodyGeometrySpec(moving.name, "flat_table", obs.mass_kg,
                          (length, width, gauge), gauge, "free"))
     efficiency = aperture_radiation(housing, corner)
-    # Work crossing the mating interface launches waves into both bodies.
-    z1,z2 = moving.density_kg_m3*moving.wave_speed_m_s,wall.density_kg_m3*wall.wave_speed_m_s
-    efficiency *= 4*z1*z2/(z1+z2)**2
+    efficiency *= panel_work_share(moving, wall)
     efficiency *= plate_work_fraction(moving,gauge,obs.contact_kd or 0.)
     # Static bristle strain released on transition to dynamic friction.
     recoverable = 1-(moving.mu_dynamic/moving.mu_static)**2

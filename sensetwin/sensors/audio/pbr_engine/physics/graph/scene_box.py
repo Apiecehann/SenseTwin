@@ -52,6 +52,23 @@ def _point_port(index, point, footprints):
                     footprint_radius_m=radius)
 
 
+def panel_cells(spec, radii):
+    """Match Hertz disk variance a²/5 along each axis of the contact."""
+    if radii is None:
+        return spec
+    lid, *rest = spec.elements
+    area, *points = lid.ports
+
+    def cell(port, radius):
+        if not radius:
+            return port
+        width = math.sqrt(12 / 5) * radius
+        return replace(port, cell_m=(width, width))
+
+    ports = (area, *map(cell, points, radii))
+    return replace(spec, elements=(replace(lid, ports=ports), *rest))
+
+
 def _panel(element_id: str, material: str, dims, thickness: float,
            area: float, max_modes: int, profile: PlateProfile,
            position, normal, boundary: str, points=(), point_footprints=(),

@@ -82,15 +82,19 @@ def _surface_compliance(mat, geom, point, tau, resolved):
             and geom.support_boundary != "nested_in_vessel"):
         # A shallow cap deflects under a local transverse force. Opposed
         # conformal shells are handled separately from a point on dishware.
-        r, h, gauge = geom.dims_m
-        curvature_radius = (r*r+h*h)/(2*h)
-        bending = mat.youngs_pa*gauge**3/(12*(1-mat.poisson**2))
-        # A short pulse launches a bending wave before the entire cap can
-        # deflect. Infinite-plate driving-point impedance is 8 sqrt(D rho h).
-        spring = 8*math.sqrt(bending*mat.youngs_pa*gauge)/curvature_radius
-        impedance = 8*math.sqrt(bending*mat.density_kg_m3*gauge)
-        return 1/(spring + impedance*2*PI/tau) if resolved else 1/spring
+        return wall_compliance(geom, mat, 2*PI/tau if resolved else 0.)
     return 0.
+
+
+def wall_compliance(geom, mat, rate):
+    """Curvature spring and outgoing bending waves at a shell contact."""
+    r, h, gauge = geom.dims_m
+    radius = (r*r+h*h)/(2*h) if geom.contact_model == "bowl" else r
+    bending = mat.youngs_pa*gauge**3/(12*(1-mat.poisson**2))
+    spring = 8*math.sqrt(bending*mat.youngs_pa*gauge)/radius
+    impedance = 8*math.sqrt(bending*mat.density_kg_m3*gauge)
+    return 1/(spring + impedance*rate)
+
 
 def _displaced_volume_per_kg(geom, material):
     if geom.is_static:

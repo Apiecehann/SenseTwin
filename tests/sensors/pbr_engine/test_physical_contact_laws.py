@@ -35,7 +35,8 @@ from physical_fixtures import (
     [
         ("nest", 80e9, 120e9, 0.001, 0.08),
         ("wood", 3.5e9, 10e9, 0.08, 0.25),
-        ("box", 6e6, 20e6, 0.7, 1.25),
+        # Recoil of the loaded cell gives 0.197 and 0.560 ms.
+        ("box", 6e6, 20e6, 0.18, 0.60),
         ("mat", 0.15e6, 1e6, 2.8, 7.5),
     ],
     ids=["nest", "wood", "box", "mat"],

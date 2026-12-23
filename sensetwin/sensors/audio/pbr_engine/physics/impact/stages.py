@@ -200,6 +200,10 @@ def _stage_modal_banks(state):
 
 
 def _strike_radii(state, geom):
+    if geom.contact_model == "box":
+        from .events import panel_radii
+
+        return panel_radii(state)
     if not (state.rail_punch and geom is state.geom_b and state.events):
         return None
     return _held_strike_radii(state)

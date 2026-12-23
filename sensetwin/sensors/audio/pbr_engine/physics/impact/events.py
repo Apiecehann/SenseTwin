@@ -3,6 +3,26 @@ from dataclasses import replace
 import math
 
 
+def panel_radii(state):
+    """Elastic contact radius at the incident work turning point."""
+    from ..contact import _contact_radius, compute_two_body_contact_law
+
+    a, b = state.geom_a, state.geom_b
+    radius = state.pair_contact_radius_m or _contact_radius(a, b)
+
+    def patch(event):
+        if event.measured_load is not None:
+            return 0.
+        mass, speed, work, _ = _kinematics(event, state.reduced_mass)
+        law = compute_two_body_contact_law(
+            state.mat_a, state.mat_b, a, b, speed, mass,
+            pair_contact_radius_m=radius)
+        indentation = (2.5 * work / law.k_hertz)**.4
+        return math.sqrt(radius * indentation)
+
+    return tuple(map(patch, state.events))
+
+
 def _stage_event_banks(state):
     from .inertia import pulse_masses
 

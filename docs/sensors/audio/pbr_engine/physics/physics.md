@@ -366,7 +366,11 @@ flowchart LR
     R -->|Modal motion| W
 ```
 
-The short-pulse model for a sealed panel uses the pulse mass with the local Hertz stiffness. Opposed shells use their local yielding law. At a point on an open vessel the wall or floor can bend throughout loading. As in prescribed contact geometry and shared group banks, the mass-normalized point amplitudes \(\psi_j\) give a bandwidth-dependent series compliance
+On a sealed panel, an ideal point impulse makes recoil depend on the shortest represented wavelength. For a generated strike, estimate the largest elastic contact disk by assigning the incident work to local Hertz compression. A square cell with the same second moments as that disk's Hertz pressure distributes the load and measures the reciprocal velocity. The cell remains fixed during the pulse and is clipped to the panel. This approximation neglects patch growth and overestimates the area when substantial work enters bending. Prescribed forces retain their supplied geometry.
+
+Opposed shells bend even below the onset of local yield. Each wall contributes the reciprocal of its curvature stiffness plus its bending impedance times the bare pulse angular frequency. Use the spherical radius for a cap and the hoop radius for a vessel. This local estimate uses the contact duration before series compliance and retains additional compliance from yielding. It approximates the duration of a short pulse without solving the moving shell contact.
+
+At a point on an open vessel the wall or floor can bend throughout loading. As in prescribed contact geometry and shared group banks, the mass-normalized point amplitudes \(\psi_j\) give a bandwidth-dependent series compliance
 
 \[
 C=\sum_j\frac{\psi_j^2}{(2\pi f_j)^2+(2\pi/\tau)^2}.

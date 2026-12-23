@@ -10,7 +10,7 @@ from ..contact import (
     compute_two_body_contact_law,
     is_shell_contact_model,
 )
-from .fields import _receptance, _surface_compliance
+from .fields import _receptance, _surface_compliance, wall_compliance
 from .radiation_steps import _event_radiation
 
 
@@ -173,11 +173,12 @@ def _both_shells(state):
 
 
 def _shell_compliance(state, law, m, v):
-    # Beyond one wall gauge of local indentation the shell flexes in series.
+    # Local bending precedes any additional travel from yielding.
     force = law.k_hertz**.4*(1.25*m*v*v)**.6
     compliance = 0.
     for shell, stock in ((state.geom_a, state.mat_a),
                          (state.geom_b, state.mat_b)):
+        compliance += wall_compliance(shell, stock, 2*PI/law.tau_c_s)
         compliance += _shell_yield_compliance(shell, stock, force)
     return compliance
 

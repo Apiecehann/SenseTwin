@@ -124,6 +124,8 @@ surface phase. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the
 early panel-front terms from `physics/impact`; joint mechanisms add local
 rubbing and panel radiation.
 
+In the statistical joint panel model, equal and opposite traction launches waves into both stocks. Under the local plane-wave approximation the power delivered to each side varies with its specific admittance. The moving panel therefore receives \(Z_\mathrm{wall}/(Z_\mathrm{moving}+Z_\mathrm{wall})\) of the available interfacial work, with \(Z=\rho c\). The remainder leaves through the support. Only the moving panel share funds this panel's flexural emission. This split assumes equal contact area and neglects reflected waves.
+
 ## Native block execution
 
 The final native dispatcher partitions independent modal work into fixed \(K=8\) mode blocks; the final block contains the remainder. A block owns private double-precision state and readout partials; jobs within a wave do not share mutable audio or energy buffers. The compiled scheduler width is \(P=8\), and scratch admission limits a wave to

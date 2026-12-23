@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .scene_bowl import bowl_scene
-from .scene_box import box_scene
+from .scene_box import box_scene, panel_cells
 from .scene_layer import backed_rubber_scene
 from .scene_porous import loaded_porous_scene, porous_pad_scene
 from .scene_rail import rail_scene
@@ -183,7 +183,8 @@ _CLAMPED = frozenset({"edge_clamped", "fixed_static"})
 
 def _point_footprints(context: BodyContext) -> tuple[float, ...]:
     if context.strike_radii is not None:
-        return tuple(float(value) for value in context.strike_radii)
+        return tuple(float(value or context.contact_radius_m)
+                     for value in context.strike_radii)
     if context.contact_radius_m is not None:
         return (float(context.contact_radius_m),) * len(context.points)
     return ()
@@ -198,7 +199,7 @@ def build_box(context: BodyContext) -> AssemblySpec:
     rigidly gives every panel a clamped edge.
     """
     clamped = context.geom.support_boundary in _CLAMPED
-    return box_scene(
+    spec = box_scene(
         material=context.mat,
         dims_m=context.geom.dims_m,
         thickness_m=_thickness(context.geom),
@@ -207,6 +208,7 @@ def build_box(context: BodyContext) -> AssemblySpec:
         panel_boundary="clamped" if clamped else "simply_supported",
         point_footprints_m=_point_footprints(context),
     )
+    return panel_cells(spec, context.strike_radii)
 
 
 def build_vessel(context: BodyContext) -> AssemblySpec:
