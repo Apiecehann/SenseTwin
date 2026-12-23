@@ -470,7 +470,7 @@ Cache local geometry, motion projections and reference offsets for unchanged sam
 
 All runs used CUDA grid air. Across 300 contact evaluations the native paths made 900 calls with no fallback. The calls alone took 0.080 s on CPU and 0.521 s on CUDA including 648 MB of transfers. The two native runs produced identical saved arrays. Against the original, maximum absolute differences were $2.26\times10^{-16}$ Pa in pressure or less and below $2.44\times10^{-19}$ N s in linear contact impulse.
 
-The contact totals in pJ were +78.641 modal work, −74,086.705 imposed work, zero heat and +74,008.064 stored energy change. The absolute balance residual stayed below $1.24\times10^{-18}$ J. Air motion supplied 341.879 pJ with 174.377 pJ slip, 60.502 pJ air loss and 0.128 pJ export. All three runs still failed the same $1.867\times10^{-7}$ N s impulse check. Prefer the serial batch for this sticking case. No sliding, separation or fallback performance was demonstrated.
+The contact totals in pJ were +78.641 modal work, −74,086.705 imposed work, zero heat and +74,008.064 stored energy change. The absolute balance residual stayed below $1.24\times10^{-18}$ J. Imposed motion supplied 341.8794 pJ. Multiplying the same impulses by the normal trace of solid velocity adds −0.0496 pJ, giving the 341.830 pJ of total sheet work reported above. Slip consumed 174.377 pJ, air loss 60.502 pJ and export 0.128 pJ. All three runs still failed the same $1.867\times10^{-7}$ N s impulse check. Prefer the serial batch for this sticking case. No sliding, separation or fallback performance was demonstrated.
 
 #### 4. Reusing fixed geometry
 
