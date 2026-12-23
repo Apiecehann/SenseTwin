@@ -33,7 +33,7 @@ class Unresolved(RuntimeError):
     """The caller must discard this trial."""
 
 
-class Interval:
+class Frozen:
     """A frozen operator shared by every retry within one interval."""
 
     def __init__(self, fields, drive, tension, accuracy, h):
@@ -52,6 +52,8 @@ class Interval:
         drag = self.fields.law.drag
         return Propagator(self.squared, drag, h, self.nodes)
 
+
+class Interval(Frozen):
     def iterate(self, flow, free, drive):
         q = free[:-1] @ self.basis.T
         for iteration in range(1, self.accuracy.iterations+1):

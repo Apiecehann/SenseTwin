@@ -52,6 +52,52 @@ Each run passed at 64 modes per field, two substeps per sample, six history node
 
 All four transitions matched receiver bins on every drive. Relative errors reached 1.28 × 10⁻⁸ in nut work and 1.23 × 10⁻⁵ in transferred energy on the second string. Refreshing every millisecond changed physical storage by at most 2.78 × 10⁻¹⁷ J through the basis round trip. These observations leave the two policies indistinguishable. Retain both for review. The benchmark has one averaged contact constraint, a passive bridge and a velocity proxy. It cannot qualify local stick and slip, an acoustic receiver or the complete A05 instrument.
 
+### Distributed pick experiment
+
+Couple a rectangular material patch on one string to a translating pick with a fixed contact frame. Retain the axial lift at the moving nut and the transverse lift at the shared bridge in the patch trace. Integrate local contact against this same trace. The pick supplies external work. The force paired with the nut lift reduces the required tuning effort. The remaining forces enter the continuous string evolution.
+
+```mermaid
+flowchart LR
+    S[Opening material state and local friction memory] --> H[Trial displacement history]
+    H --> P[Local gaps and shear paths]
+    P --> F[Traction moments and interface work]
+    F --> D[Duhamel propagation with internal stress correction]
+    D -->|Update stages and endpoint| H
+    D --> A[Compare refined fields, events, work and energy]
+    A -->|Reject| S
+    A -->|Accept| C[Retain material state and local memory together]
+```
+
+Project the contact load history onto Legendre polynomials at the same order as the volume force interpolation. Interpolate motion through the opening state, interior stages and closing state. Rebuild the local friction history from the unchanged opening state at each nonlinear iteration. Check the work on the interpolated motion against the propagated velocity. Keep the whole material history available for quadrature refinement.
+
+Use independent changes in spatial order, substep length, history order, iteration tolerance and contact quadrature to estimate error. A change of spatial order requires replay from the original initial conditions. Withhold the candidate if a solve or an audit fails. A continuation at unchanged resolution may reuse the accepted closing state with its contact memory.
+
+#### Short release check
+
+Start the two strings with 0.8 mm of nut travel, an affine axial velocity for a further 0.1 m/s of take-up and 4 mm first-mode transverse displacement on the first string. Observe a 1 mm square preloaded pick leaving the midpoint obliquely over 3 µs. This isolates the closing portion of a pluck with friction and passive bridge response. It cannot establish long-time phase or propagation to a distant receiver.
+
+Compare independent chain and modal refinements at 0.5 µs intervals. Use the pinned field, pressure, bridge, strain, second-string energy and signed work limits. Check release times at both patch ends and the middle to 1 ns and require the same observation bins. Require contact storage, dissipation and material work errors below 0.1 pJ. Check the total energy change including initial preload and dissipation against the interval balance limits. Keep the signed difference between integrated contact work and the propagated port work below 0.1 pJ.
+
+#### Short release observations
+
+Run `python -B -m pytest -q -s tests/sensors/pbr_engine/test_string_field.py` with BLAS threads set to one. The [independent reference](../../../../../tests/sensors/pbr_engine/test_string_field_reference.py) used a 5,200-span Verlet chain with 128 steps per observation and 64 local sliders. Halving each count separately passed the same comparison limits. The [coupled trial](../../../../../tests/sensors/pbr_engine/test_string_field.py) passed at 256 modes per field, two substeps, four history stages, a 10⁻¹⁵ m iteration tolerance and a two-by-two initial subdivision of the strip. Independently halve the modes, substeps or initial subdivision count along each direction, reduce history to three stages or relax the tolerance tenfold to reproduce the error estimates.
+
+| Largest discrepancy for either reference tension | Measured error |
+| --- | ---: |
+| Pressure proxy, relative L2 | 1.33 × 10⁻⁴ |
+| Phase, strongest nonzero Fourier bin | 4.71 × 10⁻⁵ rad |
+| Bridge travel, relative L2 | 1.62 × 10⁻⁴ |
+| Signed pick work, relative | 1.87 × 10⁻⁷ |
+| Nut work, relative | 2.13 × 10⁻⁹ |
+| Local material work | 1.73 × 10⁻¹⁵ J |
+| Contact storage | 9.27 × 10⁻¹⁶ J |
+| Frictional heat | 3.82 × 10⁻¹⁶ J |
+| Release time at monitored positions | 2.19 ps |
+
+Maximum cumulative balance residual was 3.30 × 10⁻¹⁶ J. Material work and propagated port work agreed within 5.14 × 10⁻²¹ J. Both policies resolved sliding and progressive release in the same observation bin as the chain. The spatial estimate of release time error was only 1.04 ps. These short records leave both policies viable. The loaded restart check with fixed reference reproduced uninterrupted material coordinates, velocities, storage and release times exactly after rejecting a failed iteration.
+
+The chart has a fixed orientation and material footprint. The local solve integrates events at the quadrature points. The independent timing comparison samples only the ends and midpoint. This test uses preloaded displacement and a prescribed withdrawal. It leaves a full attack, transported patches, complete instrument coupling and sustained playback unverified.
+
 ## Replacement experiment
 
 Freeze source, binaries, build flags, calibration and input provenance before comparison. Extract seed42 motion there without transferring old solver state or pressure. Verify the initial state and all 1,056,000 samples against the same source with at most 1e-18 m absolute active-string travel error. Recollect only if source motion cannot be verified. Reuse a reference only after checking the model, integration method, clock, alignment and receiver. Recompute missing events from verified starts or generate one shared full reference.

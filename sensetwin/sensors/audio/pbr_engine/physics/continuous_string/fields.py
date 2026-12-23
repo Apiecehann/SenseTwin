@@ -31,7 +31,7 @@ class Drive:
 class Fields:
     """Material coordinates are sine amplitudes followed by bridge travel."""
 
-    def __init__(self, law, count, n, patch, normal):
+    def __init__(self, law, count, n, patch=None, normal=None):
         self.law = law
         self.count = count
         self.shape = (count, 3, n)
@@ -45,6 +45,8 @@ class Fields:
         self.left = -law.density/self.k
         self.right = self.left * (-1.)**np.arange(1, n+1)
         self.patch = np.zeros(self.size)
+        if patch is None:
+            return
         locations, values = patch
         projected = values @ np.sin(locations[:, None]*self.k)
         self.parts(self.patch)[0, 1:] = normal[:, None]*projected
@@ -86,22 +88,28 @@ class Fields:
         strain = slopes[:, :, 0] + .5*(slopes[:, :, 1:]**2).sum(2)
         return slopes, strain
 
-    def residual(self, q, drive, tension):
+    def volume(self, q, drive, tension, rhs=None):
         law = self.law
         slopes, strain = self.gradients(q, drive.nut)
         excess = law.axial * strain
         correction = excess + (law.tension - tension[:, None])
         slopes[:, :, 0] = excess - law.axial*slopes[:, :, 0]
         slopes[:, :, 1:] *= correction[:, :, None]
-        gap = drive.position - q @ self.patch
-        force = law.pick * np.maximum(gap, 0.)
-        rhs = force[:, None]*self.patch
+        if rhs is None:
+            rhs = np.zeros_like(q)
         self.parts(rhs)[:] -= slopes @ self.derivative * (
             law.length/len(self.x)
         )
         rhs[:, -1] -= slopes[:, :, 1].mean(-1).sum(-1)
         inertial = drive.acceleration + law.drag*drive.rate
         self.parts(rhs)[:, :, 0] -= inertial[:, None, None]*self.left
+        return rhs, excess
+
+    def residual(self, q, drive, tension):
+        gap = drive.position - q @ self.patch
+        force = self.law.pick * np.maximum(gap, 0.)
+        rhs = force[:, None]*self.patch
+        rhs, excess = self.volume(q, drive, tension, rhs)
         return rhs, force, gap, excess
 
     def kinetic(self, velocity, rate):
@@ -113,7 +121,7 @@ class Fields:
         energy += self.mass/3*(rate**2 + b**2)
         return energy
 
-    def power(self, drive, force, excess, v, acceleration):
+    def boundary_power(self, drive, excess, v, acceleration):
         law = self.law
         inertia = acceleration + law.drag*v
         nut = self.parts(inertia)[:, :, 0] @ self.left
@@ -123,10 +131,13 @@ class Fields:
         nut += law.tension + excess.mean(-1)
         kinetic = self.kinetic(v, drive.rate[:, None]).sum(-1)
         kinetic += .5*law.mass*v[:, -1]**2
-        return np.column_stack((force*drive.speed, nut.sum(-1)*drive.rate,
-                                2*law.drag*kinetic))
+        return nut.sum(-1)*drive.rate, 2*law.drag*kinetic
 
-    def observe(self, q, v, drive):
+    def power(self, drive, force, excess, v, acceleration):
+        tuning, heat = self.boundary_power(drive, excess, v, acceleration)
+        return np.column_stack((force*drive.speed, tuning, heat))
+
+    def storage(self, q, v, drive):
         law = self.law
         _, strain = self.gradients(q[None], drive.nut)
         strings = self.kinetic(v, drive.rate[0])
@@ -135,8 +146,12 @@ class Fields:
         storage = strain * (law.tension + .5*law.axial*strain)
         strings += law.length*storage[0].mean(-1)
         bridge = .5*(law.mass*v[-1]**2 + law.spring*q[-1]**2)
+        return strings, bridge, abs(strain).max()
+
+    def observe(self, q, v, drive):
+        strings, bridge, strain = self.storage(q, v, drive)
         gap = drive.position[0] - q @ self.patch
-        force = law.pick*max(gap, 0.)
+        force = self.law.pick*max(gap, 0.)
         energy = strings.sum() + bridge + .5*force*max(gap, 0.)
         return (v[-1], q[-1], force, energy, strings[1:].sum(),
-                abs(strain).max(), gap)
+                strain, gap)
