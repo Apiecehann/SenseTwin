@@ -64,6 +64,8 @@ Supply geometry and connections to [physics](../../sensors/audio/pbr_engine/phys
 
 ### Recording and independent replay
 
+`physical_dataset.py` supplies each verified frame to the selected stateful acoustic solver. It sends uniform committed field observations to [passive microphones](../../sensors/audio/pbr_engine/render/README.md#passive-field-microphones) and publishes a separate [aligned variant](../../learning/visualization/README.md#offline-datasets) only after validating the entire episode. The solver must expose its validated clock, accept every frame including quiet intervals and provide a spatial query at each sample from the settled opening. Missing samples, invalid clocks and failed solves abort publication. No debug stream or reference audio is required.
+
 Recapture A04 and A05. The new reader must reject older or incomplete acoustic drives and recordings, identify the missing or incompatible evidence and request recapture. Retain historical files without adding a converter or legacy player. Other tasks retain their existing recording contracts.
 
 A complete drive must reconstruct the graph, geometry and material versions, estimated properties, equilibrium and initial state, clocks, ordered events and boundary motion, random streams, listener and boundary histories. Restore in-flight sound, contact and texture state and causal microphone history at checkpoints. Publish a complete archive atomically. Failed writes must leave the original intact.

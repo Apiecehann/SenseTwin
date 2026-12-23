@@ -2,6 +2,23 @@
 
 Render advances timed acoustic inputs and publishes pressure, state and audit evidence together.
 
+## Passive field microphones
+
+`field_microphone.py` receives uniform committed observations from a task solver. One read at each channel's world position gives pressure and particle velocity at the same instant. Interpolate the path linearly between timed positions and hold the end poses outside the path.
+
+```mermaid
+flowchart LR
+    A[Committed field] --> Q[Read pressure and velocity]
+    M[Channel trajectories] --> Q
+    Q --> D[Directional pressure]
+    D --> L[Whole-episode low-pass and rate conversion]
+    L --> F[Causal device impulse response]
+    F --> N[Independent seeded channel noise]
+    N --> W[Observation windows]
+```
+
+With unit axis $n$ pointing towards the source, omni fraction $a$ and air impedance $Z$, read $a p - (1-a) Z n \cdot u$. This gives omni at unity, cardioid at half and figure eight at zero. Downsampling uses a centered Kaiser-windowed polyphase filter with zero extension at episode edges. Apply the device response on the delivery clock from rest. Add Gaussian pressure noise after filtering. Mask only the final samples outside active windows, preserving all device and solver history. Reject rates above the validated field clock until the drive is solved again at adequate resolution.
+
 ## Graph session target
 
 For full-spectrum evolution, consume physical operators and timed drives under a single interval decision. Return provisional work, refinement needs and optional reactions to the task. Online refinement also requires joint acceptance in one-way mode. Replace the coarse candidate with the accepted fine history and continue from its terminal state. Replay follows committed subdivisions without wall-clock decisions. Supply [audio](../../README.md#graph-observation-target) only with committed observation history. Apply [interval checks](intervals.md#full-spectrum-acceptance) even when no microphone is active.

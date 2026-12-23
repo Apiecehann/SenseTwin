@@ -21,6 +21,23 @@ flowchart LR
 
 Open the drive with `physical_archive.replay`. Pass a single stateful renderer to `physical_replay.observe` for the whole sequence. It receives each verified frame and its sample window, including silence. Keep the drive open until the stream is exhausted. Publish only after all frames and output lengths pass validation.
 
+Generate a separate observation with `python -m sensetwin.envs.sim2real_bench.physical_dataset episode.zip microphones.json variant.npz --solver MODULE:build`. Select a trusted installed solver factory for the recorded task. The JSON below requests one stationary channel and one moving cardioid with a two-tap response, independent noise and a half-open listening window. Positions are in world metres and times in seconds after settling.
+
+```json
+{
+  "rate": 16000,
+  "channels": [
+    {"name": "reference", "seed": 14, "xyz": [0, 0, 1]},
+    {"name": "moving", "seed": 88, "times": [0, 1],
+     "xyz": [[0, 0, 1], [0.1, 0, 1]], "facing": [0, 1, 0],
+     "omni": 0.5, "response": [0.8, 0.2], "noise_pa": 0.0001,
+     "windows": [[0.1, 0.9]]}
+  ]
+}
+```
+
+Join the NPZ to video using the drive digest and control index. Each row carries the action time, original command, resulting state and sample boundaries. The full sensor configuration orders the columns of the delivered pressure and active mask. Preserve the outcome and initial state alongside this variant. The variant contains no video frames and leaves the source drive and recorded policy inputs intact.
+
 Validate the [Bench archive](../../envs/sim2real_bench/README.md#interval-ownership) before rendering. Identify missing evidence explicitly. Use the same [audio](../../sensors/audio/README.md) solve and accuracy checks on recorded partitions without invoking Newton, repeating online budget decisions or changing the policy trajectory. Frame poses alone omit substep contacts. Preserve original timestamps and sensor settings and label generated variants separately from policy observations.
 
 Query the directional field for stationary, moving or multichannel receivers. Allow independent placement, channel selection, directivity, response, sample rate and noise with saved per-channel seeds. A single pressure trace cannot recover directionality. Apply anti-aliasing and revalidate any higher-rate solve from the original drive. Changes to room, materials or physical occluders require a different physical experiment.
