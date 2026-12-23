@@ -12,6 +12,27 @@ $$
 
 Count any independent couple once. Sum subdivisions before comparison. Preserve the application region, event times, coordinate transforms and provenance of estimated distributions. These constraints leave local traction and work underdetermined. The [local solve](../physics/coupled_evolution.md#distributed-contact) must also satisfy the constitutive law. Report both impulse residuals and reject incompatible trials while keeping the original one-way input. Standalone and two-way cases solve each reaction once without imposing a duplicate measured load.
 
+### Distributed trial evidence
+
+```mermaid
+flowchart LR
+    P[Material overlap and candidate motion] --> C[Local elastic and sliding histories]
+    H[Committed material paths] -->|replay on refined cells| C
+    C --> Q[Weighted forces, work and heat]
+    Q --> G{Energy and optional measured wrench checks}
+    G -->|pass| T[Reversible candidate]
+    G -->|fail| H
+    T -->|accept| H
+```
+
+The standalone physics trial follows a rectangular material chart shared by a pair. Preserve its identity across contact record renumbering. Replay immutable motion on the overlap when the mesh or footprint changes. New area begins without shear memory. Removing loaded area or changing partners requires a resolved unloading trajectory first. A zero-pressure edge carries zero recoverable energy, since the two elastic shear stresses are bounded separately by pressure times their directional friction coefficients. Sliding converts only irreversible travel into heat.
+
+Each interval supplies polynomial material motion, a fixed orthonormal contact frame and a relative velocity map for all generalized coordinates. Linear unilateral compression and two independent elastic sliders describe an orthotropic interface. Partition time at polynomial contact roots and slider transitions, then integrate smooth pieces by Gaussian quadrature. Transpose the same relative map for generalized loading. Refine the material cells against changes in local impulses, work and storage. The caller must seed the chart finely enough to expose geometric features and refine the supplied motion and force sampling for the desired structural response.
+
+The same time samples provide Legendre moments of generalized force over the whole trial for structural projection. The projection order controls quadrature on each smooth piece. Split trials at the required projection boundaries and check convergence separately for nonpolynomial response kernels. Root isolation covers the supplied polynomial motion. Events missing from that representation require a refined motion proposal.
+
+For measured trials, compare the resulting traction moments with the signed pair totals about the world origin. Record independent couple work separately using its conjugate angular motion. The coordinator owns the motion iteration, the separate couple energy balance and reversible publication. The standalone trial verifies a candidate distribution and cannot infer the missing geometry or identify a unique distribution from load evidence alone.
+
 ## Static evidence
 
 One-sentence responsibility: define the engine-independent evidence contract for static contact loads measured before an impact, without importing Newton, physics or render.
