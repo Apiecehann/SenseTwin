@@ -31,7 +31,11 @@ def _ratio(a, b, absolute, relative):
     return np.linalg.norm(a-b)/(absolute + relative*np.linalg.norm(b))
 
 
-def _material(coarse, fine):
+def _material(a, b):
+    """Compare sine fields with absent higher coefficients set to zero."""
+    if a.shape[:-1] != b.shape[:-1]:
+        raise ValueError("incompatible material fields")
+    coarse, fine = sorted((a, b), key=lambda x: x.shape[-1])
     delta = fine.copy()
     delta[..., :coarse.shape[-1]] -= coarse
     return np.linalg.norm(delta)/np.sqrt(2)

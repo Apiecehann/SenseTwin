@@ -98,3 +98,47 @@ def test_rejected_grid_retains_opening():
     with pytest.raises(Unresolved, match="CFL"):
         advance.trial(candidate)
     assert advance.session.record is before
+
+
+def test_modal_error_includes_unshared_modes():
+    a = np.array([[[3., 1.]]])
+    b = np.array([[[3., 4., 4.]]])
+    expected = 5/np.sqrt(2)
+    assert assessment._material(a, b) == pytest.approx(expected)
+    assert assessment._material(b, a) == pytest.approx(expected)
+    np.testing.assert_array_equal(a, [[[3., 1.]]])
+    np.testing.assert_array_equal(b, [[[3., 4., 4.]]])
+    with pytest.raises(ValueError, match="incompatible"):
+        assessment._material(a, np.repeat(b, 2, axis=0))
+
+
+def test_refine_after_quiet_commit(monkeypatch):
+    def refine_strings(grid):
+        return Grid(grid.strings.finer(), grid.cells, grid.spacing)
+
+    monkeypatch.setattr(Grid, "finer", refine_strings)
+    rate = 384000
+    advance, first = _setup(1, rate)
+    advance.trial(first).commit(first.motion)
+    stream = advance.session
+    previous = stream.record
+    stream.budget = 2
+    validate = session._validate
+
+    def reject_once(report):
+        monkeypatch.setattr(session, "_validate", validate)
+        validate(dict(velocity=2.))
+
+    monkeypatch.setattr(session, "_validate", reject_once)
+    second = Candidate(1/rate, first.motion, 0)
+    proposal = advance.trial(second)
+    assert "velocity" in proposal.attempts[0]["failure"]
+    assert stream.record is previous
+    proposal.commit(second.motion)
+    assert stream.record.level == previous.level.finer()
+    assert stream.record.samples[0] is previous.samples[0]
+    assert stream.record.samples[1][0].q.shape[-1] == 12
+    proposal.rollback()
+    assert stream.record is previous
+    assert len(previous.samples) == 1
+    assert not np.any(previous.samples[0][0].q)
