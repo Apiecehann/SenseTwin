@@ -43,6 +43,12 @@ class StringElement:
     spans: int
     relaxation_s: float = 0.
 
+    def on_bridge(self, trace):
+        """Bind material properties to the chosen local velocity rows."""
+        props = vars(self).copy()
+        del props["name"]
+        return String(bridge=trace, **props)
+
 
 @dataclass(frozen=True)
 class BridgePort:
@@ -129,9 +135,7 @@ def _connections(graph):
 def _strand(element, edge, traces):
     frame = array(edge.frame, (3, 3))
     trace = rotate_traction_map(traces[edge.port].T, frame, saddle=True).T
-    props = vars(element).copy()
-    del props["name"]
-    return String(bridge=trace, **props)
+    return element.on_bridge(trace)
 
 
 def _coordinates(start, ndof, elements):
@@ -145,13 +149,18 @@ def _coordinates(start, ndof, elements):
     return MappingProxyType(result)
 
 
+def validate_load_trace(load, modes):
+    """Check the normal velocity rows against the dry mode basis."""
+    require(np.ndim(load.trace) == 2, "invalid load trace")
+    require(len(load.trace), "empty load trace")
+    array(load.trace, (len(load.trace), modes))
+
+
 def _loads(loads, modes):
     states = {id(load.state) for load in loads}
     require(len(states) == len(loads), "duplicate acoustic state")
     for load in loads:
-        require(np.ndim(load.trace) == 2, "invalid load trace")
-        require(len(load.trace), "empty load trace")
-        array(load.trace, (len(load.trace), modes))
+        validate_load_trace(load, modes)
     return tuple(loads)
 
 
