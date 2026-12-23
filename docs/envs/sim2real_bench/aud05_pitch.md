@@ -26,6 +26,8 @@ For each target 388, 424, 440 and 460 Hz, tune from each of −23, −15, +15 an
 
 Independently require predicted pitch errors below one cent at the last scored pluck and after letting go. Keep the task checks for at least three strokes, absolute first-to-last shaft travel above 0.15 rad, retraction and framing. A scored geometric crossing need not coincide with acoustic release.
 
+Run `python -m pytest -s tests/envs/test_a05_calibration.py -k encoder_and_final_decay`. At `87dc244f` all 16 prescribed corrections passed with the shaft stationary during the pluck and decay. The worst microphone error was +0.269 cent. The [robot episodes](aud05_validation.md#seed-42-graph-results) have measurable shaft motion during decay.
+
 ## Installed string calibration
 
 Use nylon of radius 0.33 mm, density 1140 kg/m³ and modulus 2.6 GPa. The post radius to the string centre is 3.33 mm including one string radius. Approximate the compliant length by the tapered speaking segment. A circular cross section gives bending rigidity $EI=ESR^2/4$ for string radius $R$.

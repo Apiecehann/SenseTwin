@@ -31,7 +31,7 @@ The diagnostic recomputes both input works from forces and imposed displacements
 | Per-pluck input work | Relative error at most 0.001% |
 | Native and end-to-end elapsed times with diagnostics off | Each median at most 105% of its paired baseline |
 
-Extend the calibration and audit tests with the [16 final pitch cases](aud05_pitch.md#final-pitch-gate) and rendered fundamentals. A synthetic sinusoid tests the estimator alone. Extend `tests/envs/test_graph_a05.py` with the [passive string and disconnected control](aud05.md#instrument-graph). Verify energy transfer without direct excitation and count shared body storage, cavity and radiation once.
+The [16 final pitch cases](aud05_pitch.md#final-pitch-gate) measure rendered fundamentals. The [passive string test](../../../tests/envs/test_graph_a05.py) checks for a change in passive tension only with the bridge connected. Audit the transferred energy separately and count shared body storage, cavity and radiation once.
 
 For applicable double-precision audits, independently integrate external work positive into the graph, including pick and shaft work. Cancel ideal internal port work, retain connection storage and losses and count radiated energy outward. With all terms in joules require
 
@@ -88,7 +88,33 @@ Each control frame covers eight physics steps. The audit records clutch and park
 
 Check continuity between consecutive frames and the [balance tolerance](../../sensors/audio/pbr_engine/physics/robot.md) of each frame. Apply the cumulative check above separately.
 
-Listening and pitch analysis use the original receiver pressure before digitization. The WAV uses the v3 listening gain unless that would clip. The [pitch measurement](aud05_pitch.md) starts from each geometric node exit delayed by the receiver propagation time. The encoder score and receiver estimates answer separate questions. A failed episode can produce a separate diagnostic replay for investigation.
+The audit estimates pitch from a floating-point listening copy of the pressure before digitization. It reduces the fixed gain if needed to prevent clipping and adds 77 samples to each geometric node exit. The [final pitch gate](aud05_pitch.md#final-pitch-gate) uses raw pressure and measured separation. A failed episode can produce a separate diagnostic replay for investigation.
+
+## Seed 42 graph results
+
+At `87dc244f` with the default Release library (SHA-256 prefix `f8e9d27c30aa`), run the [integrated diagnostic](#existing-integrated-diagnostic) and a separate `python -m sensetwin.envs.sim2real_bench.run_one aud_05_bimanual_ukulele_tuning --headless --tactile-type none --seed 42 --strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument --record-drive --verify-strict-audio --out-dir RUN`. Both single-string episodes passed the task score. Each matched its own replay exactly over 660 frames. The target was 443.724835 Hz.
+
+| Final error in cents | Run | Audit |
+| --- | ---: | ---: |
+| Pressure, geometric exit plus 77 samples | −0.0184 | −0.0169 |
+| ADC, same timing | +0.2207 | +0.2317 |
+| Pressure, actual separation plus propagation | −0.0182 | −0.0167 |
+| ADC, same timing | +0.2209 | +0.2317 |
+
+For the last two rows, start at the boundary after the last nonzero pick force in each strict recording and add the receiver distance divided by 343 m/s. Apply the [pitch estimator](../../../tests/envs/pitch_a05.py) to the following 30–230 ms window. Over those samples the linearly interpolated shaft angle dropped by 0.00292 and 0.00287 rad respectively, equivalent to 0.0452 and 0.0445 cent under the [encoder map](aud05_pitch.md#installed-string-calibration). These estimates are diagnostic because the shaft was moving.
+
+The tuner lost simultaneous pad loading for 25 ms during the third engagement. After disengagement the shaft drifted −2.384° by episode end. Neither mounted pick pad registered load in any of 5,280 steps. The score therefore leaves continuous grip unverified.
+
+### Independent numerical fixture
+
+The [time](#replacement-gates) and [space](aud05.md#spatial-and-bandwidth-checks) tests use a separate 22 s two-string drive. All four release indices matched in both comparisons. Phase and work are the largest absolute differences across plucks.
+
+| Refinement | Relative pressure L2 | Phase (rad) | Relative pick work |
+| --- | ---: | ---: | ---: |
+| 48 to equivalent 768 kHz | 0.045653% | 0.00034934 | 0.00017305% |
+| 48 native to 192 sparse cells at 1.8 kHz | 0.014604% | 0.00022279 | 0.000225% |
+
+At 48 kHz all 220 independently checked blocks balanced with a peak absolute residual of 3.822 × 10⁻¹⁴ J. The maximum absolute cumulative residual at the 660 frame boundaries was 1.737 × 10⁻¹² J. Increasing the cutoff from 1.8 to 2.3 and then 2.8 kHz changed pressure by 1.955% and 2.513% respectively. Modal truncation remains unresolved. The paired 105% timing gate remains unverified, so these runs do not establish replacement acceptance.
 
 ## Wider interval diagnostic
 

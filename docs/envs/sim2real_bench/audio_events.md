@@ -140,6 +140,14 @@ Verified replay independently resolves the signed work of the observed task pair
 
 The legacy force and speed keys stay in existing driver artifacts for compatibility. They no longer participate in impact or activity decisions, and the removed global maximum-speed and per-pair force-scalar-difference rules are not fallback paths.
 
+### Seed 42 graph replay
+
+Run `python -m sensetwin.envs.sim2real_bench.run_one aud_04_spatula_scrape --seed 42 --tactile-type none --verify-a04-preview --out-dir OUTPUT` with rendering enabled. At `4120a707` the stock gripper completed the transfer in 42 s. The archive contained 4,515,328 solver points and five blade strikes. Replay matched all 2,016,000 pressure samples and the Mel observations exactly.
+
+Reintegrate the [rigid work](#a04-graph-binding) over the 336,604 matching points in world zero and compare each component with `audio_render.json`. Normal, sliding and free-couple work were +0.006226016315 J, −0.037995099214 J and 0 J respectively. The largest discrepancy was 3.47 × 10⁻¹⁷ J. The separate sliding dissipation estimate was 0.038168901916 J. Summing the 970 modal blocks from activation through the tail gave 0.000107028083 J of input work with a maximum absolute block residual of 1.25 × 10⁻¹⁹ J.
+
+The separate [Xense probe](penetration.md) still found 1.257 mm penetration on a 0.46 mm blade. Physical quarantine remains in force.
+
 ## Invariants
 
 - One canonical pair has one state lane and at most one impact per armed-to-latched transition.
