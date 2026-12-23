@@ -252,7 +252,28 @@ def test_high_energy_contact_carries_event_energy(case):
     assert work == pytest.approx(obs.events[0].energy_j)
 
 
-def test_edge_sliding_plan_radiates_stored_energy():
+def _edge_work(plate, blade, cutoff, dashpot):
+    from sensetwin.sensors.audio.pbr_engine.physics.body import (
+        compile_body_resonator,
+    )
+
+    transit = min(blade.dims_m[:2]) / math.sqrt(9.81 * max(plate.dims_m))
+    radiated = stored = 0.
+    for body in (plate, replace(blade, shape="flat_plate")):
+        bank = compile_body_resonator(material(body.material), body)
+        # Integrate each mode's energy decay from a filtered unit impulse.
+        initial = cutoff**8 / (cutoff**8 + bank.frequency_hz**8)
+        rate = math.log(1.e6) * (1 / bank.rt60_s + 1 / transit)
+        rate += dashpot / bank.mass_kg
+        velocity_integral = initial / (bank.mass_kg * rate)
+        radiated += bank.radiation_resistance @ velocity_integral
+        stored += initial.sum()
+    assert 0 < radiated < stored
+    return radiated / stored
+
+
+@pytest.mark.parametrize("dashpot", [0., 120.])
+def test_edge_sliding_plan_radiates_stored_energy(dashpot):
     alu = material("aluminum")
     stl = material("steel")
     blade = BodyGeometrySpec("aluminum", "solid_block",
@@ -260,9 +281,13 @@ def test_edge_sliding_plan_radiates_stored_energy():
     plate = BodyGeometrySpec("steel", "flat_plate", 1.2, (
         0.30, 0.30, 0.002), 0.002, "table_resting")
     plan_edge = compile_two_body_slide_plan(alu, stl, blade,
-        plate, 0.35, guided=True, edge_contact=True)
+        plate, 0.35, guided=True, edge_contact=True, contact_kd=dashpot)
     eff = aperture_radiation(plan_edge.receiver, plan_edge.cutoff_hz)
     # The edge share is the aperture's radiated fraction, not a first-pass
     # impedance transmission.
     assert eff > 0.0
     assert plan_edge.edge_pressure_per_sqrt_w > 0.0001
+    emitted = 2 * math.pi * plan_edge.edge_pressure_per_sqrt_w**2
+    angle_sq = (max(blade.dims_m) / max(plate.dims_m))**2 / 6
+    fraction = _edge_work(plate, blade, plan_edge.cutoff_hz, dashpot)
+    assert emitted / AIR_IMPEDANCE == pytest.approx(angle_sq * fraction)

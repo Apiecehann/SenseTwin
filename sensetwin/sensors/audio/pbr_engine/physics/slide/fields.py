@@ -53,10 +53,27 @@ def _slide_plate_efficiency(mat, geom, cutoff):
         area = geom.area_m2/(4*m*n)
         ka_sq = (2*PI*hz/C_AIR)**2 * area/PI
         z_air = AIR_IMPEDANCE*area*ka_sq/(4*(1+ka_sq))
-        weight = 1/(1+(hz/cutoff)**8)  # fourth-order patch filter, squared magnitude
+        weight = 1/(1+(hz/cutoff)**8)  # fourth-order filter power
         total += weight*4*z_air*z_plate/(z_air+z_plate)**2
         weight_sum += weight
     return total/weight_sum if weight_sum else 0.
+
+
+def _patch_average(hz, frequency, efficiency, valid):
+    weight = 1.0 / (1.0 + (hz / max(float(frequency), 1.0)) ** 8)
+    weight = np.where(valid, weight, 0.0)
+    if weight.sum() <= 0.0:
+        return 0.0
+    return float(np.sum(weight * efficiency) / np.sum(weight))
+
+
+def edge_radiation(bank, frequency, resistance):
+    """A mixed blade bank retains both physical faces' loaded decay."""
+    if resistance is None:
+        return aperture_radiation(bank, frequency)
+    hz = bank.frequency_hz
+    total = 2 * PI * hz * bank.mass_kg * bank.loss_eta
+    return _patch_average(hz, frequency, resistance / total, total > 0)
 
 
 def aperture_radiation(bank, frequency):
@@ -84,8 +101,4 @@ def aperture_radiation(bank, frequency):
     total = radiated + resistance
     efficiency = np.divide(radiated, total, out=np.zeros_like(hz),
                            where=total > 0.0)
-    weight = 1.0 / (1.0 + (hz / max(float(frequency), 1.0)) ** 8)
-    weight = np.where(valid, weight, 0.0)
-    if weight.sum() <= 0.0:
-        return 0.0
-    return float(np.sum(weight * efficiency) / np.sum(weight))
+    return _patch_average(hz, frequency, efficiency, valid)

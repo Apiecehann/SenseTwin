@@ -153,6 +153,10 @@ def _blade_bank(state):
     if not len(blade_bank.frequency_hz) or blade_eff <= 0.0:
         return
     bank = state.bank
+    # Keep physical work separate from the normalized pressure mix.
+    state.edge_resistance = np.r_[
+        bank.radiation_resistance, blade_bank.radiation_resistance
+    ]
     receiver_scale = math.sqrt(state.flexural) / max(
         float(bank.radiation_magnitude.sum()), 1.0e-15)
     blade_scale = math.sqrt(blade_eff) / max(
@@ -192,6 +196,7 @@ def _joined_resistance(first, second, first_share, second_share):
 
 def _lateral_banks(state):
     """Choose between the smooth-patch slider and the guided blade bank."""
+    state.edge_resistance = None
     state.slider = None
     state.slider_eff = 0.0
     if state.smooth_patch:
