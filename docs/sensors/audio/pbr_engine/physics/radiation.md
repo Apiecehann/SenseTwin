@@ -835,3 +835,46 @@ Use trial 16's nine rings, 1.2% offset, level 1 elsewhere and $p=6$. Place $m+1$
 Work changed by less than 0.00164% in each pair. Reference pressure was about 2.976 mPa RMS. The first two probes accounted for 72.68%, 81.98% and 86.16% of squared pressure differences. At $m=3$, the pressure norms from the disc and source nodes within 23 mm of the projected disc centre were 0.38165 and 0.30048 Pa separately, 0.09034 Pa together and 0.08930 Pa including all other nodes. Recombining the contributions reproduced the full pressure within $6\times10^{-17}$ Pa.
 
 At $m=5$, raising $p$ to 8 changed face impulse, gauge impulse and pressure by 0.00507%, 0.00970% and 0.05440%. Adding two equally spaced 54-point projected rings between the offset ring and 38 mm at $p=6$ changed pressure by 4.453%. At $m=3$, raising the other screens to level 2 changed pressure by 0.213%. Increasing the rim count from 9 to 10 to 11 rings with offsets of 1.2%, 1.0% and 0.8% changed pressure by 0.453% then 0.320%. Trial 16's isolated added mass check at 11 and 13 rings underestimated the exact value by 1.074% and 0.792%. These separate checks leave global pressure convergence unresolved.
+
+#### 21. Relaxation between reversals
+
+**Core Idea.** A scalar slider needs only its current elastic shear at each material point. Recovering shear at arbitrary points across a continuous chart is a separate problem. Relaxation reduces the influence of old reversals but can leave every boundary distinct.
+
+Use trial 19's units, preload and paths with $N=1024$, 16,384 area samples and one constant-speed panel per 96 kHz step. These are synthetic stress tests. For a Maxwell element with relaxation time $M=1,16,1024,10^6$ panels, set $q=e^{-1/M}$ and $\beta=M(1-q)$. Slide strictly when $|q\tau+\beta\Delta x|>p$. Clip this trial shear to $[-p,p]$. Integrate input work until and after reaching the limit, charging viscous heat at rate $\tau^2/M$ and sliding heat at $p|\Delta x-\tau/M|$ while sliding, in panel time. Multiply mean normalized force and energy by 0.833796 N and 1.446049 mJ respectively.
+
+Store each envelope piece with its creation time so its slope decays as $\pm q^{\rm age}$. Against direct Maxwell updates, all slide flags matched, peak shear error was below $7\times10^{-11}$ Pa and peak panel imbalance below $3\times10^{-10}$ nJ. Independent ten-point Gauss integration before yield at 1,024 sites agreed on work and each heat within $6\times10^{-9}$ nJ per panel for increments $-2,0,0,2$ then 256 uniform draws on $[-2,2]$ (seed 2814).
+
+Changing the law changed the results. On the cyclic path at $M=1024$, 62 flags differed from trial 19's law. Input work rose from 28.74653 to 29.13268 mJ with 0.39857 mJ viscous and 28.14985 mJ sliding heat. Holding $x=-0.91$ for 1,024 more panels relaxed force from -0.75035 to -0.27604 N and released 0.50651 mJ without sliding. Trial 19's force stayed at -0.75057 N.
+
+Starting with zero shear, visit $x=0.9,-1.1$ to saturate $[a,0.91]$. Apply $\Delta x_i=(-1)^{i-1}(1+q)w_i/\beta$ with $w_i=0.91-(0.91-a)i/(N+1)$ for $i=1,\ldots,N$. Motion stayed within $[-1.1,0.9]$ but reached 333 m/s. Of 1,025 alternating slopes, double precision recovered the expected sign at paired quarter-strip samples in 28, 416, 1,025 and 1,025 strips respectively. All four runs rejected panel 65 with $B=64$ pieces per envelope. The same budget covered 131,072 cyclic or random panels with at most 52 pieces combined.
+
+Arrays used $64B$ bytes. With $B=N+2$ and $M=1024$, median update / query / reset times were 11.35 / 1.75 / 16.50 µs at $N=1024$ and 13.49 / 1.91 / 19.40 µs at $N=4096$ (11 runs, last 64 updates, 4,096 queries, reset increment -4). Times exclude force and energy integration.
+
+#### 22. Bounding the effect of discarded history
+
+**Core Idea.** Propagate both extremes of unknown shear. Clipping cannot increase their separation, so each Maxwell step contracts uncertainty by at least a factor of $q$.
+
+Start with known preload. Every $K$ panels start another envelope pair from $[-p,p]$ and replace the older pair once the newer one has advanced $K$ panels. In real arithmetic the midpoint error is at most $4045.198958\,b\,q^K$ Pa after replacement. For an illustrative 0.1 Pa target the four arrays of pieces use $96(2K+1)$ bytes. Time the last 128 updates and 4,096 single-site interval queries over five runs (medians). Use trial 21's alternating increments with $b$ replacing 0.91 and initial increment $-1.1/\beta$.
+
+| $M$ | $K$ | Array bytes | Reversals | Update / query (µs) |
+|---:|---:|---:|---:|---:|
+| 1 | 11 | 2,208 | 4,096 | 7.18 / 0.89 |
+| 16 | 170 | 32,736 | 4,096 | 13.50 / 1.04 |
+| 1,024 | 10,864 | 2,085,984 | 32,656 | 20.04 / 1.44 |
+| 1,000,000 | 10,609,348 | 2,036,994,912 | — | Estimate only |
+
+At 16,384 sites on trial 19's 1,024 random moves, $M=1,K=11$ gave peak errors of 0.01577 Pa and 1.44 µN against direct Maxwell updates. Two site-panel intervals straddled a slide threshold. Continuing with the midpoint changed one strict flag and gave a peak imbalance of 2.20979 nJ because replacing the interval can change stored energy. Rejecting ambiguous steps instead stopped at panel 430 with queries unchanged. At $M=1024,K=10864$, tests with 128 sites and $N=32768$ on cyclic, random and both nested paths had no ambiguous flags and peak error below $5.3\times10^{-6}$ Pa. Floating-point interval endpoints missed direct shear by up to $1.85\times10^{-11}$ Pa in these longer runs.
+
+No finite $K$ guarantees strict flags for arbitrary drives. At $p=0.92$, hold $\tau=\pm0.8$ initially at rest for $K$ steps then apply $\beta\Delta x=p$. The trials $p\pm0.8q^{K+1}$ give opposite decisions. The contraction also applies only to relaxing branches. A parallel rate-independent slider weighted by 0.1 retains $\mp72.814$ Pa after excursions to $\pm1.1$ and back to zero, however long the hold.
+
+#### 23. Replacing contacts after a fixed travel
+
+**Core Idea.** Accumulated slip and imposed travel give different lifetimes. Travel counts elastic motion too, so replacement can erase preload even without sliding.
+
+For trial 19's nested path from zero shear, accumulate absolute plastic slip separately at the quarter and three-quarter points of each strip, starting from the largest limits. Through strip $j$ the slip grows as a constant initial contribution plus $O(j^2/N)$ because successive excesses grow in steps proportional to $1/(N+1)$. Before either sample reached 0.5 slip, 13, 25, 51, 102 and 204 consecutive strips retained alternating slopes for $N=64,256,1024,4096,16384$. This $\sqrt N$ growth defeats a fixed piece budget based on slip alone.
+
+Instead split the contact into $K=16$ equal groups with first replacement distances $(i+1/2)L/K$ for $i=0,\ldots,K-1$, $L=8$. Accumulate $|\Delta x|$, split the panel at replacement, dissipate stored energy, reset shear to zero and repeat every $L$. Require $|\Delta x|<L$. Each additional retained reversal needs at least $2a$ travel, giving $B=1+\lfloor L/(2a)\rfloor=5$ pieces per envelope. Envelope and distance arrays used 3,968 bytes. At $N=4096$ the last 64 nested updates averaged 34.05 µs each and 4,096 single-site group averages took 13.99 µs each (seven-run medians).
+
+At 1,024 sites the envelopes exactly matched direct group states. On the nested path with $N=1024$, input work of 238.876 mJ went to sliding (189.151), replacement (49.219) and increased storage (0.506), with peak panel imbalance below $2\times10^{-10}$ nJ. Without replacement, work was 66.175 mJ. Counting any strict slide before or after a reset in any group added 522,683 site-panel events and missed none of the original 526,917. Separately, at 256 sites and $N=128$, peak force differences from 512 groups fell from 26.70 to 1.52 mN as group count rose from 16 to 256.
+
+Move to $x=0.4$ then repeat $0.45,0.4$ for 100 cycles. At 1,024 sites neither law slid. Replacement dissipated 0.14072 mJ and reversed final force from +0.33197 to -0.04169 N. The 0.5 spacing synchronized all 16 groups with the same phase. Integrating uniformly over travel ages gives mean birth position 0.425 and hence final force $-0.025(0.833796)=-0.020845$ N. The sign change survives exact age integration.
