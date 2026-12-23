@@ -101,18 +101,23 @@ def _coverage(cells, points):
 
 def tetra_modes(vertices_m, tetrahedra, cutoff_hz, patches):
     """Solve K phi = k² M phi and integrate each boundary trace."""
-    if not 0 < cutoff_hz < np.inf:
+    if cutoff_hz is not None and not 0 < cutoff_hz < np.inf:
         raise ValueError("invalid cavity cutoff")
     points, cells = _mesh(vertices_m, tetrahedra)
     available = _boundary(cells)
     k, m = _matrices(points, cells)
-    upper = (2 * np.pi * cutoff_hz / C_AIR) ** 2
     values, shapes = modes(k, m)
-    keep = values <= upper
-    values, shapes = values[keep], shapes[:, keep]
+    values, shapes = _window(values, shapes, cutoff_hz)
     if not values.size or np.any(values[1:] <= 0):
         raise ValueError("unresolved cavity nullspace")
     values[0] = 0
     shapes[:, 0] = 1 / np.sqrt(m.sum())
     ports = [p.project(points, shapes, available) for p in patches]
     return CavityModes(C_AIR * np.sqrt(values), ports)
+
+
+def _window(values, shapes, cutoff_hz):
+    if cutoff_hz is None:
+        return values, shapes
+    keep = values <= (2 * np.pi * cutoff_hz / C_AIR) ** 2
+    return values[keep], shapes[:, keep]

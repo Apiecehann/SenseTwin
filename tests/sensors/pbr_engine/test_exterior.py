@@ -136,5 +136,14 @@ def test_invalid_geometry_and_band():
         exterior_bem([100], t[1:], ports[1:], [[0, 0, 1]])
     with pytest.raises(ValueError, match="wavelength"):
         _pair([16000])
-    with pytest.raises(ValueError, match="band"):
-        piston([21000], .05, [1])
+    with pytest.raises(ValueError, match="positive"):
+        piston([-1], .05, [1])
+
+
+def test_ultrasonic_piston_phase():
+    values = piston([21000], .05, [1])
+    k = 2 * np.pi * 21000 / C_AIR
+    edge = np.exp(-1j * k * np.hypot(1, .05))
+    expected = AIR_IMPEDANCE * (np.exp(-1j * k) - edge)
+    assert values.pressure_transfer.item() == pytest.approx(expected)
+    assert values.power_w([1]).item() > 0

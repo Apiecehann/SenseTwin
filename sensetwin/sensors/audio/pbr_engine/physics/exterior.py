@@ -5,7 +5,7 @@ import numpy as np
 
 
 from ..core.numeric import numeric
-from ..core.constants import AIR_IMPEDANCE, AUDIO_BAND_HZ, C_AIR
+from ..core.constants import AIR_IMPEDANCE, C_AIR
 
 
 def require(valid, detail):
@@ -23,7 +23,7 @@ def real_array(data):
 def frequencies(hz):
     f = real_array(hz)
     require(f.ndim == 1 and f.size, "frequency vector required")
-    require(np.all((0 < f) & (f <= AUDIO_BAND_HZ)), "unsupported band")
+    require(np.all(f > 0), "expected positive frequencies")
     require(np.all(np.diff(f) > 0), "expected ascending frequencies")
     return f
 

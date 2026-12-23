@@ -24,6 +24,39 @@ A causal multiport propagation operator must preserve phase, delay, loss, stored
 
 Check the first return to a stationary source at distance $d$ from a rigid infinite plane at $2d/c$, separately from direct self action. Check sign, amplitude, interference, higher returns and area-averaged feedback. Refine boundary integration and space-time propagation. Verify passivity, reciprocity where applicable, stationary and oscillating pistons, moving reflectors and receivers, Doppler shifts, replay and microphone independence. Compare known trajectories with sparse reconstructions separately from wave error.
 
+### Moving Cartesian air domain
+
+The shared air solver evolves signed pressure and all three particle velocity components on a moving rectilinear mesh. A tensor product discontinuous Galerkin approximation uses linear interpolation inside cells, endpoint quadrature and characteristic fluxes across faces. Apertures are ordinary connections between air cells. Each oriented solid face replaces only its incoming characteristic, so a returning wave reaches the same pressure trace as the local driving impedance.
+
+```mermaid
+flowchart LR
+    M[Prescribed mesh trajectory] --> G[Moving cells]
+    G --> F[Characteristic exchange]
+    S[Relative surface velocity] --> F
+    F -->|Quadrature of pressure traction| S
+    F -->|Evolution and work ledger| A[Trial field]
+    A --> C{Space and time checks}
+    C -->|Retry from initial state| G
+    C -->|Accepted| P[Committed field]
+    P --> Q[Passive pressure and velocity queries]
+```
+
+Surface normals point into air. The port input is relative normal speed. Mesh motion supplies normal transport once, including at unactuated walls. A fixed mesh with a velocity drive is the linearized stationary geometry approximation. To follow a moving reflector, move its mesh plane with the material. Planes can move independently while remaining ordered. Each time slab interpolates edge positions linearly. This representation requires conforming axis-aligned surfaces, consistent motion along shared mesh planes and fixed topology. It cannot represent arbitrary rotations or crossing planes. Both sides of an interior partition reflect unless an aperture interrupts the partition. An omitted outer boundary is rigid. Radiation faces suppress incoming normal characteristics, an approximation for oblique incidence. Check exterior extent separately when this error matters.
+
+Current face area weights serve both velocity interpolation and pressure integration. Reaction is negative integrated pressure along the inward normal. For a prescribed mesh trajectory and constant relative speed over a slab, superposition gives an affine reaction on mechanical coordinates. Apply the transpose of the normal-speed projection to the surface force. Solve for the common velocity before advancing the accepted field. Separate supplied work from moving-volume energy transport, outgoing radiation, upwind dissipation and time integration residual. In particular, the swept energy term accounts for the moving integration boundary in the linear quiescent-air equations. Receiver interpolation samples the evolving field without adding a load or history truncation.
+
+Let $e=(p^2/(\rho c^2)+\rho|u|^2)/2$ be the stored energy density, $w_n$ the mesh velocity into air and $v_n$ the total imposed velocity into air. Evaluate both boundary terms on the same characteristic trace. The residual over a moving interval is
+
+$$
+r=\Delta\int_{\Omega(t)}e\,dV+E_{\mathrm{rad}}+D_{\mathrm{upwind}}
+-\int\!\!\int_{\Gamma(t)}p v_n\,dA\,dt
++\int\!\!\int_{\Gamma(t)}e w_n\,dA\,dt.
+$$
+
+A candidate step can be discarded without changing its input. For a prescribed trajectory, replay the physical interval with two time resolutions and nested spatial meshes. Keep physical patches and port identities fixed. Compare pressure and force averages over matching slabs, cumulative work and losses, and the interpolated fields at common interior points. Bound numerical dissipation and accumulated absolute energy residual separately from physical radiation. Resolve input variation in the initial time grid because aliased drives can agree across refinements. Reject inadmissible geometry, unresolved error or exhausted resources before publishing results. The fixed exterior and cavity reductions remain separate reference models. Do not attach those loads in parallel to the same resolved air.
+
+The harmonic exterior reference accepts positive frequencies subject to the numerical resolution of the selected physical model. The tetrahedral reference can retain its entire discrete eigenspace. Finite frequency windows in reference reductions enable comparisons against specific analytic cavity modes.
+
 ## Modal observation baseline
 
 One-sentence responsibility: define the retargetable complex radiation gain of a resolved modal surface, the apertures that produce it from a radiating surface, and how both compilers and the render kernels separate true listener pressure from the legacy one-metre reference.
