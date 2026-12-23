@@ -1005,3 +1005,72 @@ Compare at 513 equally spaced times including endpoints, recomputing force with 
 | 8,192 | 0.00004766 | 0.0000148 |
 
 With analytic amplitudes, time refinement still changed the trajectory despite the small energy imbalance. Analytic and $n=16$ quadrature setup took 32.1 and 1,995.6 µs respectively. With amplitudes cached, seven-run medians were 13.81 and 13.68 µs per panel. This test couples velocities through a memoryless friction law. The patch path and radius remain prescribed, and the test does not resolve local stick and slip histories.
+
+#### 30. Subtracting concentric Hertz loads at each edge
+
+**Core Idea.** Subtract the two analytic primitives before rounding their values. This preserves the finite shell thickness even when the inner radius rounds to the outer radius. Trial 28's surface approximation instead places the whole shell on the outer sphere.
+
+Use trial 28's geometry and assembly. For $0<u\le1$ set $c=\sqrt{1-u}$, $b=u/(1+c)$ and resultant $N=b(1+c+c^2)=1-c^3$. At a point with $a=1-|p|^2>u$, the difference in heights is $u/(\sqrt a+\sqrt{a-u})$. Elsewhere it is $\sqrt{\max(a,0)}$. The same rationalization works inside the edge integrals.
+
+Write $d,t$ for the absolute values of trial 28's signed edge coordinates $D,T$. For radius $s$ in outer-radius units put $a_s=(s^2-d^2)_+$, $z_s=\sqrt{(a_s-t^2)_+}$, $\theta_s=\operatorname{atan2}(t,z_s)$ and $\phi=\operatorname{atan2}(t,d)$. Integrating trial 28's edge terms from zero to $t>0$ gives, for $s>d$,
+
+$$
+\begin{aligned}
+M_s&=s^3[\arctan(dz_s/(st))-\arctan(d/t)]
++d[(s^2+a_s/2)\theta_s+tz_s/2],\\
+F_s&=-[3a_s^2\theta_s+tz_s(5a_s-2t^2)]/8.
+\end{aligned}
+$$
+
+For $s\le d$ use $(s^3\phi,0)$. Seek $(M,F)=(M_1-M_c,F_1-F_c)$ before the common $1/(2\pi)$. Return zero for $T=0$ and $(N\phi,0)$ for $d\ge1$ before restoring signs. Multiply mass by $\operatorname{sign}(DT)$ and the first moment by $\operatorname{sign}(T)$, then take end minus start on each edge.
+
+For $d<1$ write $a=(1-d)(1+d)$, $\delta=\min(a,u)$, $z=z_1$, $w=z_c$, $\ell=\max(d,c)$ and $h=\min(z^2,u)/(z+w)$ with $h=0$ if $z=0$. Use the radicand directly for $z^2$. Split the radius interval at $\ell$ so the part below $d$ contributes only swept angle. The angle subtraction identity gives $\theta_1-\theta_c=\arctan x$ with
+
+$$
+P=t^2+zw,\quad x=th/P,\quad Q=t^2+d^2zw+dx^2P,\quad
+e=(1-d)(dzw-t^2)/Q,\quad k=(1-d)^2(1+d/2).
+$$
+
+Similarly $\arctan(dz/t)-\arctan(dw/t)-\arctan x=\arctan(ex)$. Collect the changes involving $h$ as
+
+$$
+m=\arctan(ex)+k\arctan x+dth/2,\qquad
+f=th(5a-2t^2)-3a^2\arctan x.
+$$
+
+Near grazing, even these terms can cancel. When $x,|ex|<0.1$, collect linear terms using $a-P=zh$ and evaluate $L(y)=\arctan y-y$ by its alternating series from $-y^3/3$ through $y^{17}/17$.
+
+$$
+\begin{aligned}
+g&=(1-d)d[(1+d)zw+x^2P]/Q,\\
+m&=L(ex)+(g-dzh/2)x+kL(x),\\
+f&=(2Pz^2-3azh)x-3a^2L(x).
+\end{aligned}
+$$
+
+For $w>0$ rationalize the inner angle and separate the change in its radius factor using
+
+$$
+A=\operatorname{atan2}(-dt(d^2+t^2),(d^2w+ct^2)(c+w)),\qquad
+B=\operatorname{atan2}(-bdtw,ct^2+d^2w^2).
+$$
+
+For $w=0$ use $A=-\arctan(d/t)$ and $B=0$. Factoring $1-\ell^3$ and $\ell^3-c^3$ gives
+
+$$
+\begin{aligned}
+M&=m+\delta\frac{1+\ell+\ell^2}{1+\ell}A+B
++\tfrac32d\delta\theta_c+(u-a)_+\frac{d^2+dc+c^2}{d+c}\phi,\\
+F&=-[f+\delta(3(2a-\delta)\theta_c+5tw)]/8.
+\end{aligned}
+$$
+
+Omit the last mass term when $u\le a$.
+
+Test $u=1,0.64,10^{-6},10^{-12},10^{-18}$. Continue trial 28's generator after drawing speeds. Draw 300 uniform $d$ on $[0,1)$ and put $v=\sqrt{1-d^2}$. Pair each $d$ with $v,v(1-u/2),v(1-u)$ and each $2d$ with a fresh uniform ordinate per trial value of $u$. For 64 logarithmically spaced $r$ from $10^{-18}$ to 0.1 add $(1-r,r),(r,r),(r,v)$ using the first 64 values of $v$. Against direct subtraction at 72 decimal digits on the same rounded inputs, peak absolute errors divided by $N$ over 1,392 endpoints per thickness were at most $4.82\times10^{-16}$ for mass and $4.24\times10^{-16}$ for first moment before division by $2\pi$.
+
+Over all 65 interior centers, nodal weights divided by $N$ summed to one within $4.45\times10^{-16}$, reproduced each center coordinate within $5.56\times10^{-16}$ and had minimum at least $-1.36\times10^{-16}$. At $u=10^{-18}$ assembly and projection onto 256 modes took 173 to 254 $\mu$s per center across measurements (seven-run Python medians, one OpenBLAS thread).
+
+Repeat the high-precision comparison through triangle assembly at every eighth center including both ends, corner node 0 and that node plus $(0.1,-0.13)$. Across all five thicknesses the peak absolute nodal discrepancy divided by $N$ was $2.78\times10^{-16}$ and peak relative Euclidean modal error was $1.66\times10^{-15}$ rounded up. The offset patch retained 0.23338568 of the load at $u=1$ and 0.24398284 at $10^{-18}$ without renormalization. The reference shares the rounded geometry and analytic primitives, so this checks cancellation and assembly accuracy on this mesh. It does not bound geometry errors or establish a physical rule for contact beyond the mesh.
+
+Small absolute error can still erase a sliver of contact. At $u=1$, the triangle $(d,2),(d,-2),(3,0)$ with $d=1-10^{-10}$ intercepted the cap to the right of $d$. Integrating the chord load $3(1-x^2)/4$ from $d$ to 1 gives $(1-d)^2(2+d)/4\approx7.5\times10^{-21}$. The edge sum returned zero through cancellation.
