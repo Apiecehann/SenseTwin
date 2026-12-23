@@ -1,6 +1,30 @@
 # A05 tuning
 
+## Geometry and task binding
+
+The [approved migration](README.md#a04-and-a05-graph-migration) keeps one installed A string. Derive the elastic body and air loading from the outline, top and back thicknesses, side walls, round opening and bridge geometry. Record estimates for missing material and connection properties. Recompute static equilibrium for the selected basis and shaft preload, including bridge displacement. A fixed four-component correction cannot follow a change in mode count.
+
+```mermaid
+flowchart LR
+    Assets[Geometry and materials] --> Body[Bridge, plates, walls and air]
+    Assets --> Parameters[One empirical A string]
+    Parameters --> Map[Bidirectional tuning map]
+    Map --> Control[Expert and scripted observations]
+    Map --> Score[Script and policy scores]
+    Parameters --> A[Active string]
+    Pick[Observed blade motion] --> A
+    Shaft[Settled and current encoder] --> Map
+    Map -->|Prescribed take-up| A
+    A <--> Body
+    Test[Passive test string only] <-.-> Body
+    Body --> Mic[Bench microphone]
+```
+
+Use the [same empirical law](aud05_pitch.md#shared-tuning-law) for control, observations, scoring and synthesis. Keep the blade trajectory in the string frame and the shaft boundary prescribed under default one-way coupling. Test a second string with distinct properties only in the [shared-bridge experiment](aud05_validation.md#replacement-gates). This model carries no claim of specimen calibration.
+
 ## Drive selection
+
+The remaining sections describe the pre-migration implementation and diagnostics. Existing drives and strict captures require [recapture](README.md#recording-and-independent-replay) for the graph.
 
 Capture shaft angles and pick poses at physical step boundaries before acoustic interpolation. The [render session](../../sensors/audio/pbr_engine/render/README.md#assembly-session) owns the recording and replay contract. Online delivery follows simulation time with no wall-clock guarantee. Drive persistence defaults off and is independent of strict audio archiving and diagnostics. Disabling strict audio archiving still suppresses that archive. Offline results cannot replace observations already due to a controller.
 
@@ -50,7 +74,7 @@ flowchart LR
     Body <--> Air[Cavity and exterior]
 ```
 
-For the archived seed 42 drive, follow the [replay and refinement procedure](../../sensors/audio/pbr_engine/render/string_trials.md#episode-reproduction). Check a new configuration with a pluck from rest at fixed tuning. A coupled passive string can acquire energy through the bridge with zero direct boundary work. Disconnect its bridge transfer as a control and verify it stays at rest. Repeat with different string counts and declaration orders to check that connections determine the response.
+The [seed 42 trials](../../sensors/audio/pbr_engine/render/string_trials.md#episode-reproduction) document the historical model. Check a new configuration with a pluck from rest at fixed tuning. A coupled passive string can acquire energy through the bridge with zero direct boundary work. Disconnect its bridge transfer as a control and verify it stays at rest. Repeat with different string counts and declaration orders to check that connections determine the response.
 
 ## Measured string audio
 

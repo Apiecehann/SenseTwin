@@ -12,6 +12,8 @@ The earlier trajectory tested with the probe from `97260125` struck the disc on 
 
 These historical deficits describe a zero-response probe. They provide no estimate of upstream error and impose no limit on prescribed acoustic loads.
 
+The [A04 graph migration](audio_events.md#a04-graph-binding) keeps penetration, material calibration and passivity under separate review. Report missing Newton inputs separately from graph energy residuals. Neither a balanced graph nor exact acoustic replay clears any of these checks. Repeat the probe and verified preview on newly captured motion. Mark unavailable hardware or skipped runs as unverified.
+
 The slotted blade must straddle the wooden foot while the two tines pass under the recessed face. Review the measured poses as well as the contact report. A command at the gripper includes compliance and slip, so its displacement does not measure the gap at the tines. The 26 g beech disc's turned profile encloses about 5.47 cm³, implying about 4,760 kg/m³. Check its mass and construction against the specimen before treating the transfer as a physical reference.
 
 The expert uses tip feedback during descent to stay clear of the disc until the plate supports the blade. It starts force tracking at the measured touchdown height. Placement uses a slow final descent without accumulating downward position error during the approach. Withdrawal ends inside the plate so the heel clears the rim before retraction.

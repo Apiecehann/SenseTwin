@@ -90,7 +90,39 @@ The shared state machine owns activity diagnostics. Authored activity may amplif
 
 The latch suppresses duplicate impacts while friction may continue through the same substep. With only simulation-step data, the observer estimates compression work from current normal force, the elapsed sampling interval and a linear stop from the approach speed. A first sample with no measured interval has no work estimate and contributes zero drive. Archived driver events retain their supplied energy. Send both kinds of evidence to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
 
+## A04 graph binding
+
+For the [approved migration](README.md#a04-and-a05-graph-migration), assemble the two steel tines, bent neck and wooden handle under one spatula mass budget. Bind the beech disc and both ceramic plates to their own asset geometry and masses. Record the sources of estimates for grip, joints, pads, support stiffness and loss. Pad elevation alone cannot determine stiffness. Kinematic plates retain internal elastic motion.
+
+```mermaid
+flowchart LR
+    N[Read-only Newton points and poses] --> S[Spatula against source plate]
+    N --> T[Beech disc against target plate]
+    S --> P[Timed contact ports on both surfaces]
+    T --> P
+    P --> L[Graph onset latch and impact]
+    P --> F[Graph friction and two surface textures]
+    L --> B[Elastic bodies and supports]
+    F --> B
+    B -->|One propagation delay from each actual contact| M[Receiver]
+    N --> O[Independent observer audit]
+```
+
+Preserve every substep including empty intervals. Additional pairs require measured evidence first. The graph owns strike latching and simultaneous friction. The Bench observer remains an independent check without adding a second excitation. Preserve texture history across chunks and follow moving contacts instead of freezing the first radiation point.
+
+Extend `tests/envs/test_benchmark_audio_ports.py` to check loaded points, body ownership and power under frame changes. With fixed motion and identical friction excitation, compare pressure and final state with a [converged reference](aud05_validation.md#replacement-gates). Check recorded opening, closure, stick and slip events exactly by identity, count and order. Test roots between samples with synthetic trajectories of known crossing times. Compare port impulse (N·s) and signed work (J) to input precision. Report band energies across texture seeds separately. Keep [physical quarantine](penetration.md) independent of replay.
+
+For the rigid evidence check, use one world frame. Let $F$ and $M$ be force and free couple on body A from B at the contact, and take relative point velocity and angular velocity as A minus B. For step duration $h$ (s), constant substep loads and midpoint velocities give
+
+$$
+J=hF,\qquad W_{pair}\simeq J\cdot(v_A-v_B)_{mid}+hM\cdot(\omega_A-\omega_B)_{mid}.
+$$
+
+Use m/s and rad/s with N and N·m. Positive work adds rigid energy. Use measured impulse directly when available. Include rotational point motion once. A compression estimate cannot replace this signed work or determine heat. Compare graph storage and loss separately under the [block balance](aud05_validation.md#replacement-gates).
+
 ## A04 solved contact drive
+
+The following describes the pre-migration solver evidence and preview.
 
 ```mermaid
 flowchart LR
@@ -112,7 +144,7 @@ When A04 has version 3 solver evidence, the solver clock replaces the coarser dr
 
 Each loaded point traces opposing tangential motion on the two local surfaces. The varying part of its unit-mean contact profile drives the response in proportion to the square root of dissipated power. A stationary path has no texture variation. Spatial phase depends on the seed, world, collider and local position across control frames and contact gaps. The blade uses stainless steel and the patty uses a hardwood proxy for beech. Both plates use ceramic. The effective contact curvature uses the blade bevel or patty foot radius. The radiation geometry remains an equivalent solid with a fixed support and a fixed voice anchor. The model cannot resolve pure spin texture without translational slip, detailed blade modes or the actual plate mounting.
 
-Each solved strike combines its direct and modal responses at the reference distance. Bench then applies one compact free-field path from that strike's measured position. Sliding uses one cached response from the first active contact of each pair to the fixed receiver. Both paths account for travel time before microphone features are computed. Legacy archives retain their original listener model, whose modal phase alone does not guarantee a delayed onset.
+Each solved strike combines its direct and modal responses at the reference distance. Bench then applies one compact free-field path from that strike's measured position. Sliding uses one cached response from the first active contact of each pair to the fixed receiver. Both paths account for travel time before microphone features are computed.
 
 Verified replay independently resolves the signed work of the observed task pairs from raw forces, couples and midpoint velocities in world zero. The report separates this work from the strike estimates and time-integrated squared microphone pressure. A fault marks the evidence incomplete. These measurements do not establish acoustic energy over all directions.
 
@@ -156,6 +188,8 @@ The legacy force and speed keys stay in existing driver artifacts for compatibil
 | Pair state survives an episode reset | Treat this as a lifecycle defect; pair state must not leak into the next episode. |
 
 ## Strict scripted runs
+
+These options and version 2 replay checks describe the current strict pipeline. For A04 and A05 the [new recording gates](README.md#recording-and-independent-replay) supersede its replay tolerances and archive eligibility after migration.
 
 Preview and collection accept `--strict-audio module:factory` on `run_one`. The named local Python factory receives a settled context and returns the [liquid calibration](README.md), installed [instrument calibration](aud05.md#measured-string-audio) or [fill measurements](aud03.md#measured-fill-audio). Receiver zero must correspond to the fixed Bench microphone. Use the same factory with `strict_audio.configure` for programmatic runs. No calibration ships with the task. Omit the option for the original diagnostic workflow.
 

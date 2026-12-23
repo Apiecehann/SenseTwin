@@ -1,5 +1,45 @@
 # Sim2Real Bench
 
+## A04 and A05 graph migration
+
+This approved design defines the migration gates. The preview, strict recording and instrument paths below describe the pre-migration implementation. Bench owns asset selection, episode parameters and task bindings. The [acoustic engine](../../sensors/audio/pbr_engine/README.md) owns the physical graph and its evolution.
+
+```mermaid
+flowchart TD
+    B[Bench assets and empirical properties] --> G[Graph and initial equilibrium]
+    N[Newton] -->|Read-only substeps| T[Bench task binding]
+    T -->|A04 contact points or A05 pick and shaft| D[Timed drive]
+    G --> S[Online session]
+    D --> S
+    S -->|Retry before publication| C[Restore acoustic and receiver checkpoint]
+    C --> S
+    S -->|Commit once at observation deadline| O[Microphone observation]
+    G --> A[Staged recording]
+    D --> A
+    A -->|Complete and atomically published| F[Independent archive]
+    F --> R[Fresh process replay]
+    R --> V[Compare committed outputs]
+    O --> V
+    T -.->|Optional coupling ports only| P[Simulation trial step]
+    P -->|Accepted load once| N
+```
+
+### Incoming task evidence
+
+Both tasks default to one-way drive. Bind read-only simulation evidence by world, body and physical time to the [A04 contact pairs](audio_events.md#a04-graph-binding) or the [A05 instrument](aud05.md#geometry-and-task-binding). Preserve the Newton trajectory. Only committed microphone observations may reach the controller. A failed publication must retry the same interval without stepping Newton again. Keep the pending inputs, solved output if available, receiver history and publication cursor until commit.
+
+### Outgoing graph inputs
+
+Supply geometry and connections to [physics](../../sensors/audio/pbr_engine/physics/README.md), timed evidence to [render](../../sensors/audio/pbr_engine/render/README.md) and optional feedback ports to [simulation](../../sim/README.md). Task migration depends on an independent free-pick and single-string test of synchronous feedback, rollback and one-time force application. Disable Newton collision for that test pair. A failed trial capability check blocks feedback. Delaying loads by one step changes the experiment.
+
+### Recording and independent replay
+
+Recapture A04 and A05. The new reader must reject older or incomplete acoustic drives and recordings, identify the missing or incompatible evidence and request recapture. Retain historical files without adding a converter or legacy player. Other tasks retain their existing recording contracts.
+
+A complete drive must reconstruct the graph, geometry and material versions, estimated properties, equilibrium and initial state, clocks, ordered events and boundary motion, random streams, listener and boundary histories. Restore in-flight sound, contact and texture state and causal microphone history at checkpoints. Publish a complete archive atomically. Failed writes must leave the original intact.
+
+Extend `tests/envs/test_benchmark_audio_archive.py` with rejection and interrupted publication cases. Replay in a fresh process without live state or future samples. On the same deterministic path, platform and build, require identical PCM samples, Mel frames, events and work records. Report the first difference. Repeat across irregular chunks, silent tails, checkpoint restores and injected retries. Report other backends separately. See [numerical and timing gates](aud05_validation.md#replacement-gates).
+
 ## A05 acoustic boundary
 
 Bench supplies [timed instrument observations](../../sensors/audio/pbr_engine/render/README.md#assembly-session) and the initial scene. It accepts committed pressure at the current observation deadline for tasks that consume live microphone input. A05 mechanical control and nominal pitch scoring can proceed with [drive recording alone](aud05.md#drive-selection).
@@ -289,6 +329,8 @@ Read [audio_events.md](audio_events.md) for the canonical contact-pair observer,
 
 ## Online preview audio
 
+This section documents the existing pair renderer. Its fixed tail and first-contact anchors do not carry over to the [graph migration](#a04-and-a05-graph-migration).
+
 `audio_preview.py` publishes current contact-derived features for the single Bench preview microphone at the replay listener position.
 
 ```mermaid
@@ -316,7 +358,7 @@ After settling, only a complete solver interval can advance the microphone. Miss
 
 ### A04 replay
 
-The [A04 solved contact drive](audio_events.md#a04-solved-contact-drive) uses solver-local motion for preview, collection and verified replay. The Bench archive retains the simulation-step observer independently of the rendered solver drive. Earlier recordings preserve their supplied event energies and pair-level playback. Spatial verification is unavailable without the local surface evidence. Fault rows remain in the archive and make the signed work report incomplete.
+The [A04 solved contact drive](audio_events.md#a04-solved-contact-drive) uses solver-local motion for preview, collection and verified replay. The Bench archive retains the simulation-step observer independently of the rendered solver drive. Spatial verification requires local surface evidence. Fault rows make the signed work report incomplete. The [new recording contract](#recording-and-independent-replay) requires fresh capture.
 
 See the [A04 penetration diagnostic](penetration.md) for the opt-in blade contact check.
 
