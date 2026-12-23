@@ -14,6 +14,25 @@ flowchart LR
 
 Record each channel's trajectory, orientation, directivity, frequency response, sample clock, noise settings and independent seed. Test adding, removing and moving microphones with unchanged channels and physics held fixed. Compare overlapping pressure after observation resumes against uninterrupted output. If a higher requested rate needs more field accuracy, solve again from the same drive and revalidate. Changing room geometry, blockage or materials changes the physical scene.
 
+### Rigid impact receiver
+
+Both the prepared pulse bank and the two-body impact job retain every positive mechanical frequency. The receiver integrates continuous damped motion between consecutive pulse kicks, holding the complex listener gain at the opening of each interval. Seating and drive change the next opening state. Each interval contributes to future pressure samples only.
+
+```mermaid
+flowchart LR
+    P[Pulse and seating] --> M[Full modal state]
+    M --> I[Continuous pressure over one interval]
+    G[Listener gain at interval opening] --> I
+    I --> F[Causal Blackman low-pass integral]
+    F --> O[Sampled pressure]
+    D[Sampled direct radiation] --> L[Matched delay]
+    L --> O
+```
+
+The receiver uses a Blackman-windowed periodic sinc spanning 96 sample periods. The 85 Fourier terms of the sinc center the transition at 85/96 of Nyquist. The linear-phase delay is 48 samples, or 1 ms at 48 kHz. Sampled direct and held-receiver contributions mixed with a modal bank retain their existing bandwidth and receive the same delay. Direct-only renders keep their original timing.
+
+Pressure starts from zero history. To resume an observation, replay its driving events and discard the prefix. Filtering leaves mechanical state, force and pulse timing unchanged. The gain hold assumes listener motion is resolved on the output clock.
+
 ## Existing gain evaluation
 
 One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs within each channel while preserving public listener behavior.

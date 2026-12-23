@@ -24,27 +24,38 @@ def hc_reference(v0, mass, k, hc, rate):
         max(8.0, 2.5 + 1.2 * (max(0.0, hc * v0) ** 0.65)) * tau * rate
     ) + 128
     for _ in range(steps):
-        mean_force = 0.0
-        for _ in range(sub):
-            x += dt * v
-            if x <= 0:
-                trace.append(mean_force / sub)
-                return np.array(trace), v, peak_energy
-            force = k * x ** 1.5 * max(0.0, 1.0 + hc * v)
-            v -= dt * force / mass
-            peak_energy = max(
-                peak_energy, 0.5 * mass * v * v + 0.4 * k * x ** 2.5
-            )
-            mean_force += force
-        trace.append(mean_force / sub)
+        x, v, peak_energy, mean = _advance(
+            x, v, peak_energy, k, hc, mass, dt, sub)
+        trace.append(mean)
+        if x <= 0:
+            return np.array(trace), v, peak_energy
     raise AssertionError("Unreleased contact")
+
+
+def _advance(x, v, peak_energy, k, hc, mass, dt, sub):
+    mean_force = 0.0
+    for _ in range(sub):
+        x += dt * v
+        if x <= 0:
+            break
+        force = k * x ** 1.5 * max(0.0, 1.0 + hc * v)
+        v -= dt * force / mass
+        peak_energy = max(
+            peak_energy, 0.5 * mass * v * v + 0.4 * k * x ** 2.5
+        )
+        mean_force += force
+    return x, v, peak_energy, mean_force / sub
+
+
+def _oversampling(tau):
+    return 16 if tau < 8.0e-5 else 8
 
 
 def _pulse_reference(events, sr, force, df, pulses, derivatives, stride, n):
     """Independent decimation of the contact pulses with scipy."""
     starts = np.floor(events[:, 0] * sr).astype(int)
     for e, (time, v, mass, k, hc, tau) in enumerate(events):
-        os = 16 if tau < 8.0e-5 else 8
+        os = _oversampling(tau)
         fine, _, _ = hc_reference(v, mass, k, hc, sr * os)
         phase = math.floor((time * sr - starts[e]) * os + 0.5)
         fine = np.pad(fine, (phase, 1))
@@ -72,7 +83,7 @@ def _drive(pulses, pickup, mass, sr, starts, stride, n):
 
 def _modal_reference(modes, count, pickup, audio, pulses, starts, stride, n,
                       sr, envelope, quad=None, listener=None,
-                      listener_stride=0):
+                      listener_stride=0, *, sampled=False):
     """Damped complex pole bank with legacy or listener radiation gains."""
     for j, (hz, rt, mass, gain) in enumerate(modes):
         drive = _drive(pulses, pickup[:, j], mass, sr, starts, stride, n)
@@ -86,7 +97,12 @@ def _modal_reference(modes, count, pickup, audio, pulses, starts, stride, n,
         accel = -2.0 * q * state.real - (1.0 - q * q) * state.imag
         real_gain, imag_gain = _radiation_gain(gain, quad, j, listener, n,
                                                 listener_stride)
-        audio += real_gain * velocity + imag_gain * accel
+        if sampled:
+            from receiver_reference import observe
+
+            audio += observe(state, hz, gamma, sr, real_gain, imag_gain)
+        else:
+            audio += real_gain * velocity + imag_gain * accel
     return audio
 
 
@@ -138,7 +154,7 @@ class ReferenceSymbol:
             assert modes.shape == (count, 4)
             assert pickup.shape == (ne, count)
             _modal_reference(modes, count, pickup, audio, pulses, starts,
-                             stride, n, sr, envelope)
+                             stride, n, sr, envelope, sampled=True)
         return 0
 
     def _reference_impacts_quad(
@@ -161,7 +177,7 @@ class ReferenceSymbol:
             if quad is not None and bool(quad):
                 gains = np.ctypeslib.as_array(quad, shape=(count,)).copy()
             _modal_reference(modes, count, pickup, audio, pulses, starts,
-                             stride, n, sr, envelope, gains)
+                             stride, n, sr, envelope, gains, sampled=True)
         return 0
 
     def _reference_bank_from_pulses(
@@ -179,7 +195,7 @@ class ReferenceSymbol:
         listener = _listener_arrays(real, imag, count, n, listener_stride)
         _modal_reference(modes, count, pickup, audio, pulses, starts,
                          stride, n, sr, envelope, gains, listener,
-                         listener_stride)
+                         listener_stride, sampled=True)
         return 0
 
     def _reference_bank_from_tracks(
@@ -243,7 +259,7 @@ class ReferenceSymbol:
             listener = _listener_arrays(real, imag, count, n, listener_stride)
             _modal_reference(modes, count, pickup, audio, pulses, starts,
                              stride, n, sr, envelope, gains, listener,
-                             listener_stride)
+                             listener_stride, sampled=True)
         return 0
 
 
@@ -265,5 +281,10 @@ def _listener_arrays(real, imag, count, n, listener_stride):
     size = count if listener_stride == 0 else count * n
     if size == 0:
         return None, None
-    return tuple(None if not ptr else np.ctypeslib.as_array(
-        ptr, shape=(size,)).copy().reshape(-1) for ptr in (real, imag))
+    return _copy(real, size), _copy(imag, size)
+
+
+def _copy(ptr, size):
+    if not ptr:
+        return None
+    return np.ctypeslib.as_array(ptr, shape=(size,)).copy().reshape(-1)

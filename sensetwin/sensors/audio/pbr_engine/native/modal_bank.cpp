@@ -1,5 +1,6 @@
 // Complex modal bank: bounded block partials with ordered additive merges.
 #include "modal_bank.h"
+#include "modal_receiver.h"
 
 #include "bounded_audio.h"
 
@@ -57,7 +58,7 @@ bool mode_rows_are_valid(const BankContext &bank) {
         const double quad_gain = optional_gain(bank.quad, j);
         const bool ok = all_true({
             finite_values({row[0], row[1], row[2], row[3], quad_gain}),
-            row[0] > 0.0, row[0] < 0.5 * bank.sample_rate,
+            row[0] > 0.0,
             row[1] > 0.0, row[2] > 0.0,
         });
         if (!ok) return false;
@@ -145,20 +146,21 @@ void run_poles(const ModeRow &mode, int mode_index,
     const double radius = std::exp(-gamma / bank.sample_rate);
     const std::complex<double> pole(
         radius * std::cos(angle), radius * std::sin(angle));
-    const double damp_ratio = gamma / (2.0 * pi * mode.hz);
+    const double ratio = gamma / (2.0 * pi * mode.hz);
+    const std::complex<double> velocity(1.0, ratio);
+    const auto accel = velocity * std::complex<double>(-ratio, 1.0);
+    ModalReceiver receiver({-gamma / bank.sample_rate, angle});
     std::complex<double> state{0.0, 0.0};
     for (int i = 0; i < bank.n_samples; ++i) {
         const double decay = seating_at(bank.seating, i);
         state = pole * state * decay + drive[static_cast<size_t>(i)];
-        const double velocity = state.real() - damp_ratio * state.imag();
-        const double accel = -2.0 * damp_ratio * state.real()
-            - (1.0 - damp_ratio * damp_ratio) * state.imag();
         const double real_gain = readout_gain(
             bank.listener_real, mode.gain.real(), mode_index, i, bank);
         const double imag_gain = readout_gain(
             bank.listener_imag, mode.gain.imag(), mode_index, i, bank);
-        partial[static_cast<size_t>(i)] +=
-            real_gain * velocity + imag_gain * accel;
+        const auto pressure = (real_gain * velocity + imag_gain * accel)
+            * state;
+        partial[static_cast<size_t>(i)] += receiver.sample(pressure);
     }
 }
 

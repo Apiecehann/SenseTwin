@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ...core.filters import fftconvolve
+from .receiver import DELAY, latency, pressure
 
 from ...core.constants import AIR_IMPEDANCE, SR
 from ...core.contact_law import hertz_duration, reduced_modulus
@@ -36,6 +36,7 @@ def render_modal_impacts(bank, events, n_samples, moving_mass, material,
         pickups=np.asarray(bank.per_event_pickup_gains, dtype=np.float64),
         track=_modal_gain_track(bank, n_samples), out=out,
         include_direct=include_direct,
+        latency=latency(bank),
         seating=_seating_values(seating, n_samples),
     )
     for index, event in enumerate(events):
@@ -146,42 +147,21 @@ def _accumulate_modes(bank, row, impulse, at, pulse, params):
     pulse_norm = pulse / pulse.sum()
     for index, mode in _active_modes(bank, row, track):
         hz, rt, mass, gain, pickup = mode
-        size = min(len(out) - at, math.ceil(rt * SR) + len(pulse))
-        velocity, accel = _mode_response(hz, rt, size)
-        response = _readout_response(
-            gain, track, index, at, size, velocity, accel, pulse_norm)
+        tail = math.ceil(rt * SR) + len(pulse) + 2 * DELAY
+        size = min(len(out) - at, tail)
+        view = slice(at, at + size)
+        gain = _gain(track, index, view, gain, params["seating"])
+        response = pressure(hz, rt, pulse_norm, gain, size)
         contribution = impulse * pickup / mass * response
-        _add_mode(out[at:at + size], contribution, params["seating"], at)
+        out[view] += contribution
 
 
-def _add_mode(target, contribution, seating, at):
+def _gain(track, index, view, gain, seating):
+    if track is not None:
+        gain = track[index, view]
     if seating is not None:
-        contribution *= seating[at:at + len(target)]
-    target += contribution
-
-
-def _readout_response(gain, track, index, at, size, velocity, accel,
-                      pulse_norm):
-    if track is None:
-        response = gain.real * velocity + gain.imag * accel
-        return fftconvolve(response, pulse_norm)[:size]
-    velocity = fftconvolve(velocity, pulse_norm)[:size]
-    accel = fftconvolve(accel, pulse_norm)[:size]
-    gains = track[index, at:at + size]
-    return gains.real * velocity + gains.imag * accel
-
-
-def _mode_response(hz, rt, size):
-    t = np.arange(size) / SR
-    gamma = math.log(1000.0) / rt
-    omega = 2.0 * math.pi * hz
-    ratio = gamma / omega
-    envelope = np.exp(-gamma * t)
-    velocity = envelope * (np.cos(omega * t) - ratio * np.sin(omega * t))
-    accel = envelope * (
-        -2.0 * ratio * np.cos(omega * t)
-        - (1.0 - ratio * ratio) * np.sin(omega * t))
-    return velocity, accel
+        gain = gain * seating[view]
+    return gain
 
 
 def _modal_gain_track(bank, n: int):
@@ -207,12 +187,16 @@ def _accumulate_direct(event, pulse, impulse, at, params):
     size = min(len(edge), len(out) - at)
     strength = (edge[:size] / np.linalg.norm(edge)
                 * math.sqrt(SR * transmitted * air / (4 * math.pi)))
+    latency = params["latency"]
     if active_listener.get() is None:
-        out[at:at + size] += strength
+        dest = out[at + latency:at + latency + size]
+        dest += strength[:len(dest)]
         return
     source = np.zeros(len(out))
     source[at:at + size] = strength
-    out += _event_listener_source(source, event)
+    received = _event_listener_source(source, event)
+    dest = out[latency:]
+    dest += received[:len(dest)]
 
 
 def _event_listener_source(source, event):

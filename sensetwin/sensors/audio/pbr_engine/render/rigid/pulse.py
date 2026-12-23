@@ -35,7 +35,7 @@ class RigidPulseMixin:
         return stride
 
     def _principled_native(self, plan: CompiledImpactPlan, n, seating):
-        from ...physics.loaded.receiver import held_receiver
+        from .receiver import add_held
         from .batch import impact_job, run
 
         if not all(_generate_pulse(c) for c in plan.contacts):
@@ -49,11 +49,11 @@ class RigidPulseMixin:
             plan, rows, seating, audio, force, df, pulses, derivatives,
             stride, n)], "Principled native impact solver failed")
         if plan.punch_mass_kg > 0.0:
-            held_receiver(audio, plan, pulses, SR)
+            add_held(audio, plan, pulses, SR)
         return audio, force, df, pulses, derivatives
 
     def _prescribed(self, plan, n, seating):
-        from ...physics.loaded.receiver import held_receiver
+        from .receiver import add_held
         from .prepared import _banks
 
         rows, pulses, df = self._prepare_principled_pulses(plan, n, seating)
@@ -62,7 +62,7 @@ class RigidPulseMixin:
             audio += self._render_principled_bank_from_pulses(
                 bank, rows, pulses, n, seating)
         if plan.punch_mass_kg > 0.0:
-            held_receiver(audio, plan, pulses, SR)
+            add_held(audio, plan, pulses, SR)
         return self._tracks(rows, pulses, df, audio, n)
 
     @staticmethod

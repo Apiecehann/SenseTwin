@@ -14,6 +14,7 @@ from .contact import _stage_contact_inputs, _stage_impact_plan
 from .slide import _stage_slide_fields, _stage_slide_render
 from .finalize import _stage_contact_finalize
 from .pulse import RigidPulseMixin
+from .receiver import latency
 from ..listener import active_listener, register_source_position
 from ..listener_geometry import retarded_geometry
 from .radiation import dipole_directivity
@@ -45,7 +46,7 @@ class RigidMixin(RigidPulseMixin):
     def _add_radiation(audio, source, contact, start: int, normal=None):
         """Add source strength at listener geometry, not scaled 1 m audio."""
         if active_listener.get() is None:
-            size = min(len(source), len(audio) - start)
+            size = max(0, min(len(source), len(audio) - start))
             audio[start:start + size] += source[:size]
             return
         span = _radiation_span(source, contact, start, len(audio))
@@ -60,6 +61,9 @@ class RigidMixin(RigidPulseMixin):
 
 def _apply_radiation_events(renderer, audio, plan, events) -> None:
     """Add prepared sources in their original contact and radiation order."""
+    delay = latency(getattr(plan, "body_a", None),
+                    getattr(plan, "body_b", None))
+    audio = audio[delay:]
     token = _radiation_bounds.set(_listener_bounds(active_listener.get()))
     try:
         for event in events:

@@ -34,12 +34,12 @@ class PreparedImpact:
             raise ValueError(
                 "Held receiver and rail-punch microphone geometry "
                 "is unsupported")
-        from ...physics.loaded.receiver import held_receiver
+        from .receiver import add_held
         from .mixin import _apply_radiation_events
 
         _render_banks(renderer, self, audio)
         if self.plan.punch_mass_kg > 0.0:
-            held_receiver(audio, self.plan, self.pulses, SR)
+            add_held(audio, self.plan, self.pulses, SR)
         _apply_radiation_events(renderer, audio, self.plan, self.radiation)
 
 
