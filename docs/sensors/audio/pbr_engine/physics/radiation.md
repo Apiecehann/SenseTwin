@@ -878,3 +878,56 @@ Instead split the contact into $K=16$ equal groups with first replacement distan
 At 1,024 sites the envelopes exactly matched direct group states. On the nested path with $N=1024$, input work of 238.876 mJ went to sliding (189.151), replacement (49.219) and increased storage (0.506), with peak panel imbalance below $2\times10^{-10}$ nJ. Without replacement, work was 66.175 mJ. Counting any strict slide before or after a reset in any group added 522,683 site-panel events and missed none of the original 526,917. Separately, at 256 sites and $N=128$, peak force differences from 512 groups fell from 26.70 to 1.52 mN as group count rose from 16 to 256.
 
 Move to $x=0.4$ then repeat $0.45,0.4$ for 100 cycles. At 1,024 sites neither law slid. Replacement dissipated 0.14072 mJ and reversed final force from +0.33197 to -0.04169 N. The 0.5 spacing synchronized all 16 groups with the same phase. Integrating uniformly over travel ages gives mean birth position 0.425 and hence final force $-0.025(0.833796)=-0.020845$ N. The sign change survives exact age integration.
+
+#### 24. Retaining Hertz–Mindlin pressure differences
+
+**Core Idea.** One slope per interval of a reduced elastic foundation determines the shear traction across the disc. Cached integrals make total force and energy cheaper to update than a single local traction is to reconstruct for long histories.
+
+Follow [Willert, equations 1–12 and 19](https://arxiv.org/pdf/2104.02436) for fixed indentation, one tangential direction and no elastic coupling or lateral displacement. Normalize radius, displacement, traction and force by contact radius, displacement to gross sliding from rest, peak friction limit and gross sliding force respectively. Energy uses the force times displacement scales. At foundation coordinate $0\le x\le1$ set $h=1-x^2$. Start at $u=y=0$ and for each monotone move set $y'=\operatorname{clip}(y+\Delta u,-h,h)$. On each interval $[a,b]$ in $x$, store $z=y-u$ linear in $h$ with slope $d$. At physical radius $r$ the traction is $\tau(r)=\sum d[p_b(r)-p_a(r)]$ with $p_b(r)=\sqrt{\max(b^2-r^2,0)}$.
+
+Write $\langle g\rangle=1.5\int_0^1g\,dx$. Force $F=\langle y'\rangle$, storage $E=\langle (y')^2/2\rangle$, panel heat $H=\langle h|y+\Delta u-y'|\rangle$ and work $W=\Delta E+H$ follow from prefix integrals of $z,z^2,hz$. Binary search locates the suffix replaced by saturation. With $B$ preallocated pieces this costs $O(\log B)$ per update and $48B$ array bytes. A traction query sums up to $B$ terms.
+
+For $N=1024$ alternate targets $+0.91,-0.91$ or draw $N$ uniform targets in $[-1.1,1.1]$ with NumPy default generator seed 43. For nested reversals first reach 1 then add $2(-1)^i(1-i/(N+1))$ for $i=1,\ldots,N$. Also test a ramp from 0 to 1 in 16 equal moves and targets $0.75,0.125,0.375,-0.875,0.5,1.5,-1.5,0.25$. Gross sliding on the ramp gave $(F,E,W_{\rm total},H_{\rm total})=(1,0.4,0.6,0.2)$.
+
+Compare direct clipping at midpoints of 4,096 then 65,536 uniform $x$ intervals. Across all paths the largest absolute panel error among $F,E,W,H$ fell from $2.55\times10^{-7}$ to $9.35\times10^{-10}$. Reconstructing final traction from endpoint secants at 513 equally spaced $r^2$ values gave peak differences of 0.01045 and 0.002261. Independently, integrating the nested stack's traction back to $y$ via Willert's forward Abel transform at 33 strip midpoints agreed with direct clipping within $2.1\times10^{-16}$ using 12 Gauss points per strip after a quadratic endpoint substitution.
+
+At $B=64$, 131,072 cyclic and random moves used at most 2 and 12 pieces respectively. Nested move 65 exceeded capacity before mutation. Each nested reversal adds a distinct slope interval. For $B=N+1$ at $N=1024$ and 16,384, update / traction query / reset to $u=-3$ took 12.56 / 11.06 / 22.6 and 14.67 / 46.12 / 25.2 µs respectively (nine-run medians, last 64 updates and 1,024 uniformly spaced radii).
+
+#### 25. Keeping one slip front per cell
+
+**Core Idea.** Bounding the number of slope changes preserves the elastic state at grid nodes. Erasing one reversal between nodes can move a later slip front across a query point.
+
+Use trial 24's law and set $q=1-r^2$. The strict sliding region is $q<f$, where $f$ ends the prefix in $h$ satisfying $\operatorname{sign}(\Delta u)(y+\Delta u)>h$. Keep $M+1$ uniform nodes in $h$ and the latest surviving front in each cell. Remove overwritten fronts and interpolate linearly. Two double arrays need at most $16(2M+1)$ bytes. Both update and traction query cost $O(M)$.
+
+Split at all knots and the new front. Apply three-point Gauss integration in $x$ per interval, exact for these quartics. Before compression integrate $y\Delta u+((\Delta u)^2-s^2)/2$ for work and $h|s|$ for heat with $s=y+\Delta u-y'$. Measure force and storage after compression. With all fronts retained, peak panel imbalance was below $5\times10^{-16}$ and strict flags matched direct clipping at 1,024 uniform $q$ samples (NumPy seed 2814) on trial 24's cyclic, random and nested paths.
+
+At $M=64$ (2,064 bytes), cyclic results agreed to roundoff. Errors below are relative to retaining all fronts, in absolute normalized units with signed cumulative differences.
+
+| Path | Peak traction / force error | Peak storage error | Total work / heat difference | Peak panel imbalance |
+|---|---:|---:|---:|---:|
+| Random | 0.08563 / 0.00006010 | 0.00003192 | −0.00022076 / +0.00004737 | 0.00003192 |
+| Nested | 0.03222 / 0.00048501 | 0.00024917 | −0.00371277 / below $10^{-14}$ | 0.00006094 |
+
+At $M=16,64,256$ peak nested traction errors were 0.03185, 0.03222 and 0.03173. The random path had 31, 0 and 0 sampled strict mismatches. Bounding $y$ from each enclosing node by its value plus or minus distance in $h$ and intersecting the bounds left 2,983, 204 and 11 ambiguous random decisions, including all 31 mismatches. Nested update / query times were 61.69 / 5.13, 73.43 / 5.38 and 123.05 / 6.50 µs (seven-run medians, last 64 updates and 1,024 queries at $q=0.946$).
+
+For any even $M$, let $\delta=1/M$ and $(A,B,C)=(0.5,0.5,0.5)+\delta(0.625,0.25,0.375)$. Apply increments $1,-2A,2B,-2C$. The third move discards $A$. The fourth front shifts from $0.5+0.75\delta$ to $0.5+0.5\delta$. At $q=A$ the lower-limit margin $y-2C+q$ changes from $-\delta/4$ to $+\delta/8$, missing a strict slide. This held at $M=16,64,256,1024$.
+
+#### 26. Projecting a Hertz patch onto modes
+
+**Core Idea.** A centered radial load acts through its resultant on affine mode shapes because its first moment vanishes. Curved shapes can resolve the pressure distribution even when the resultant is unchanged.
+
+Use the [A04 reference assembly](../../../../../sensetwin/envs/sim2real_bench/aud04_graph.py) with parallel identity frames. Fit $1,x,y$ to each [face's modal traces](../../../../../sensetwin/envs/sim2real_bench/aud04_continuous_geometry.py) at 25 gauges across 729 modes. Relative Frobenius residuals were below $2.58\times10^{-16}$ in both tangential components and 0.9055 / 0.9037 in the disc / source normal components. The interpolation reproduces affine fields, so the tangential reduction also applies to signed sums of concentric pressure differences in this frame.
+
+Center a synthetic unit Hertz load at $(4,-2)$ and $(37,-19)$ mm respectively. Compare disc minus source modal loads at the centers against integration with $n=48$ Gauss–Jacobi points in squared fractional radius $t$, weight $\sqrt{1-t}$ and $4n$ uniform angles. At radii 1, 5 and 16 mm, relative vector errors stayed below $4.27\times10^{-16}$ tangentially but reached 0.003604, 0.10214 and 0.95155 normally. At 16 mm, $n=2,4,8,16$ reduced normal error to 0.02032, 0.000711, $3.43\times10^{-7}$ and $3.72\times10^{-13}$. Assembly and traces took 12.10 s excluding imports. All three components took 45.29 µs at the centers and 78.55, 188.75, 637.80 and 2,436 µs with cached quadrature respectively.
+
+For a separate synthetic Fourier basis, trial 24's $p_1-p_c$ is half the projected thickness of a spherical shell. Normalize its area integral by $2\pi/3$. For center $X$, wave vector $k$, $K=|k|$, $c=\sqrt{1-u}$, $m=(1+c)/2$ and half-width $h=u/[2(1+c)]$, direct integration gives
+
+$$
+P(u)=6h e^{i k\cdot X}\left[m^2\operatorname{sinc}(Km)\operatorname{sinc}(Kh)+h^2\cos(Km)\frac{j_1(Kh)}{Kh}\right].
+$$
+
+Use $\operatorname{sinc}(z)=\sin(z)/z$ and spherical Bessel $j_1$ with $j_1(z)/z\to1/3$. At $X=(0.41,-0.73)$, direction $(0.6,0.8)$, $K=0,10^{-10},10^{-4},0.1,1,6,20,100,250,500$ and $u=10^{-18},10^{-12},10^{-6},0.2,0.91,1$, compare against the transverse chord density $0.75\min(u,1-x^2)$ integrated by 384-point Gauss quadrature on each side of $c$ on the positive half-axis and mirrored. Peak complex error divided by zero-frequency force was below $2.69\times10^{-14}$. Reversing from 0.91 to −0.37 gives $P(0.91)-2P(0.64)$ with resultant −0.595. Virtual work for standard normal cosine and sine increments (NumPy seed 2814) was 0.161854462607898 analytically and 0.161854462607882 by quadrature.
+
+For 256 equally spaced magnitudes starting at zero and angles $2.4i$ radians starting at $i=0$, setup took 11.12 µs. At $u=0.64$ up to $K=20$, the formula took 51.72 µs versus 35.37 / 58.96 µs for cached 8 / 16-point rules with normalized errors $1.33\times10^{-6}$ / $2.06\times10^{-15}$. Up to $K=500$, it took 46.21 µs versus 224.05 / 361.10 µs for 64 / 128 points with errors 0.281 / $2.60\times10^{-14}$. Rule setup added 86.72 / 261.38 µs for the latter pair. Times are seven-run Python medians with one OpenBLAS thread.
+
+Translation by phase prescribes the moving load. Rotation can mix normal and tangential traces. These tests establish neither a Hertz law for the flat contact nor a fixed memory bound for arbitrary reversals or coupled motion.
