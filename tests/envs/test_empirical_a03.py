@@ -63,8 +63,10 @@ def test_empirical_replay():
     gain = model.paths[0].taps[-1]
     assert report.radiated_j >= np.sum(actual**2) * (
         4 * np.pi / (SR * AIR_IMPEDANCE * gain**2))
+    assert {e.sample for e in drive.mixer.events} == {WIDTH // 2}
     delay = len(model.paths[0].taps) - 1
-    assert np.flatnonzero(actual)[0] == WIDTH // 2 + delay
+    # Both the tin sine modes and the sand envelope start at zero.
+    assert np.flatnonzero(actual)[0] == WIDTH // 2 + delay + 1
 
 
 def test_shell_loading_and_size():
