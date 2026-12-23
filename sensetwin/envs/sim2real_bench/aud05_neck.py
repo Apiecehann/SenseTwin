@@ -5,9 +5,15 @@ from .aud01_props import convex, lettering, surface
 from .sim26_common import add_vis_cylinder
 
 
+BRIDGE = ((0, -0.178, 0.0595), (0.071, 0.021, 0.005))
+SADDLE = ((0, -0.176, 0.063), (0.052, 0.0027, 0.004))
+
+
 def neck(a, wood, rose, ivory):
     def plank(name, outline, zlo, zhi, material):
-        a.add_extruded_polygon(name, outline, zlo, zhi, material, bevel=0.0006)
+        a.add_extruded_polygon(
+            name, outline, zlo, zhi, material, bevel=0.0006,
+        )
         convex(
             a, "col_" + name, [(*p, z) for p in outline for z in (zlo, zhi)]
         )
@@ -85,8 +91,8 @@ def frets(a, steel, rose, ivory):
 
 def bridge(a, rose, ivory):
     for name, pos, size, mat in [
-        ("bridge", (0, -0.178, 0.0595), (0.071, 0.021, 0.005), rose),
-        ("saddle", (0, -0.176, 0.063), (0.052, 0.0027, 0.004), ivory),
+        ("bridge", *BRIDGE, rose),
+        ("saddle", *SADDLE, ivory),
         ("nut", (0, 0.161, 0.063), (0.034, 0.003, 0.004), ivory),
     ]:
         a.add_beveled_box(name, pos, size, mat, bevel=0.0005)

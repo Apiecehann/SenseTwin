@@ -53,7 +53,8 @@ def test_midpoint_conditioning(ringing):
     session, _, _ = ringing
     b = session._state.bridge
     matrix, rhs = midpoint(b)
-    scale = np.repeat([100., 1.], [4, 36])
+    scale = np.ones(b.mesh.ndof)
+    scale[:b.mesh.modes] = 100.
     balanced = matrix / scale[:, None] / scale
     assert np.linalg.cond(matrix) > 1e5
     assert np.linalg.cond(balanced) < 11
@@ -98,8 +99,13 @@ def quantized_steps(travel, origin, unit):
     return np.diff(position.astype(float), prepend=origin / unit) * unit
 
 
+# Hold the original experiment's physical stroke fixed across gear changes.
+STROKE_M = .05 * .644716589169079 * .337 / 889.510543937414
+
+
 def test_fp32_origin_sensitivity(ringing):
-    session, nuts, tips = ringing
+    session, _, tips = ringing
+    nuts = np.linspace(0., STROKE_M, len(tips) + 1)[1:, None]
     block = session.replay(session.position, nuts, tips)
     effort = forces(block)
     work = block.audit().actuator_j
@@ -110,3 +116,19 @@ def test_fp32_origin_sensitivity(ringing):
     local = quantized_steps(nuts[:, 0], 0., 1e-6)
     assert np.all(local > 0)
     assert abs(effort @ local - work) < 1e-11
+
+
+def test_fp32_geared_endpoint(ringing):
+    session, nuts, tips = ringing
+    block = session.replay(session.position, nuts, tips)
+    effort = forces(block)
+    local = quantized_steps(nuts[:, 0], 0., 1e-6)
+    assert np.all(local > 0)
+    rounded = float(np.float32(nuts[-1, 0] / 1e-6)) * 1e-6
+    endpoint = rounded - nuts[-1, 0]
+    expected = effort[-1] * endpoint
+    total = effort @ local - block.audit().actuator_j
+    assert abs(total) == pytest.approx(1.407e-11, rel=.001, abs=0)
+    assert abs(total - expected) < 1e-13
+    local[-1] -= endpoint
+    assert abs(effort @ local - block.audit().actuator_j) < 1e-11

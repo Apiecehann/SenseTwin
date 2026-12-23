@@ -8,6 +8,9 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
+from sensetwin.envs.sim2real_bench import empirical_a05 as empirical
+from sensetwin.envs.sim2real_bench.aud05_graph import geometry, soundbox
+from sensetwin.envs.sim2real_bench.aud05_sensing import node_frame
 from sensetwin.envs.sim2real_bench.empirical_a05 import (
     instrument, shared_bridge,
 )
@@ -45,6 +48,8 @@ def _pluck(model):
     recorder = model.recorder(start, retain=True)
     block = recorder.render(0, nuts, tips)
     assert block.audit().balanced
+    assert block.closing.radiated_j > 0
+    assert block.pressure_pa.any()
     assert block.audit().actuator_j == 0
     shaft = Shaft(model.reference, model.tension_n_rad, np.zeros(5), 200)
     payload, digest = recorder.finish(len(tips), shaft=shaft)
@@ -107,7 +112,8 @@ def test_graph_evidence(evidence):
     assert [s.name for s in graph.strings] == ["A", "B"]
     assert graph.pick.string == "A"
     assert [edge.port for edge in graph.saddles] == ["bridge", "bridge"]
-    np.testing.assert_array_equal(graph.saddles[1].frame, np.eye(3))
+    _, frame = node_frame(1.)
+    np.testing.assert_array_equal(graph.saddles[1].frame, frame)
     assert graph.ports[0].name == "bridge"
 
 
@@ -127,3 +133,59 @@ def test_reject_graph_corruption(evidence, key, value):
     payload = stream.getvalue()
     with pytest.raises(ValueError):
         restore(payload, sha256(payload).hexdigest(), 1)
+
+
+def test_solo_pluck():
+    _pluck(instrument(_context()))
+
+
+@pytest.mark.parametrize("shared", [False, True])
+@pytest.mark.parametrize("cutoff", [1100, 1800])
+def test_physical_balance(monkeypatch, shared, cutoff):
+    box = soundbox(cutoff_hz=cutoff)
+    monkeypatch.setattr(empirical, "soundbox", lambda: box)
+    model = empirical.settled(35., sympathetic=shared)
+    state = model.equilibrium
+    wire = model.driven()
+    n = len(model.strings)
+    assert len(model.body.omega) > 4
+    assert len(model.body.omega) == len(box.modal.body.omega)
+    assert model.body.omega[-1] == 0
+    assert np.linalg.matrix_rank(wire.bridge) == 3
+    assert np.linalg.norm(state.saddle_m) > 0
+    stiffness = model.body.omega**2
+    np.testing.assert_allclose(
+        stiffness * state.displacement, -n * 35 * wire.bridge[0],
+        rtol=1e-12, atol=1e-14,
+    )
+    axis = node_frame(1.)[1][0]
+    stretch = state.take_up_m + axis @ state.saddle_m
+    tension = stretch * wire.axial_rigidity_n / wire.length_m
+    np.testing.assert_allclose(tension, 35., rtol=1e-14)
+    cavity, = model.cavities
+    modes = cavity.state.modes
+    assert modes.area_m2[1] == pytest.approx(np.pi * geometry().radius**2)
+    inward = modes.area_m2 @ cavity.trace
+    outward = model.exterior.area_m2 @ model.outward_trace
+    np.testing.assert_allclose(inward, -outward, rtol=1e-14)
+    assert abs(inward @ state.displacement) < 1e-18
+
+
+def test_geometry_and_resolution():
+    from sensetwin.sensors.audio.pbr_engine.physics.graph.soundbox import (
+        reduce_box,
+    )
+
+    box = geometry()
+    baseline = soundbox()
+    lighter = reduce_box(
+        replace(box, masses=()), degree=7, cutoff_hz=1800,
+        vent_length=box.top + 1.7 * box.radius, vent_decay=35.,
+    )
+    assert lighter.modal.body.omega[0] > baseline.modal.body.omega[0]
+    assert baseline.volume == pytest.approx(.00182, rel=.01)
+    refined = soundbox(degree=9)
+    np.testing.assert_allclose(
+        baseline.modal.body.omega[:3], refined.modal.body.omega[:3],
+        rtol=.04,
+    )

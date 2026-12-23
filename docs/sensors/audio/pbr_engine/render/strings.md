@@ -23,17 +23,17 @@ $$
 K_{h/6}[F]\ \to R_{h/2}\ \to K_{2h/3}[F_*]\ \to R_{h/2}\ \to K_{h/6}[F].
 $$
 
-Test fourth-order convergence and symplectic structure only on smooth conservative segments. Coarse steps can still destabilize coupled modes. Compare with a refined joint implicit solution, including motion of a second undriven string. Account separately for tuning, damping, changing constraints and pick transitions. The sample policy and v4 archive below describe the pre-migration solver only. Graph replay requires new evidence.
+Test fourth-order convergence and symplectic structure only on smooth conservative segments. Coarse steps can still destabilize coupled modes. Compare with a refined joint implicit solution, including motion of a second undriven string. Account separately for tuning, damping, changing constraints and pick transitions. Graph replay requires new evidence.
 
 ## Production sample policy
 
-Strategy A selects the FP64 integration from committed contact at the start of each sample. Each branch covers one audio interval. First entry retains the free step even if contact begins inside that interval. Release from contact uses two substeps.
+Strategy A selects the FP64 integration from committed contact at the start of each sample. Each branch covers one audio interval. First entry retains the free step even if contact begins inside that interval. Release from contact uses two substeps. Use the same force-gradient correction for free steps and contact substeps. A moving bridge still couples the strings after the blade separates, including when the geometric strain is too small to trigger further subdivision.
 
 ```mermaid
 flowchart TD
     S[Save sample start] --> A{Already in contact?}
     A -->|Yes| C[Two force-gradient substeps]
-    A -->|No| F[One symmetric impulse step]
+    A -->|No| F[One force-gradient step]
     F & C --> L{Large tension perturbation?}
     L -->|Yes| M[Planned full solve with refined mechanics] --> V{Valid?}
     V -->|Yes| T[Check valid trajectory]

@@ -24,7 +24,7 @@ Use the [same empirical law](aud05_pitch.md#shared-tuning-law) for control, obse
 
 ## Drive selection
 
-The remaining sections describe the pre-migration implementation and diagnostics. Use the [current recording revisions](README.md#recording-and-independent-replay) for replay. Recapture after changing the graph, geometry or empirical model. Offline replay requires the original calibration provider and forbids model substitution.
+Use the [current recording revisions](README.md#recording-and-independent-replay) for replay. Recapture after changing the graph, geometry or empirical model. Offline replay requires the original calibration provider and forbids model substitution.
 
 Capture shaft angles and pick poses at physical step boundaries before acoustic interpolation. The [render session](../../sensors/audio/pbr_engine/render/README.md#assembly-session) owns the recording and replay contract. Online delivery follows simulation time with no wall-clock guarantee. Drive persistence defaults off and is independent of strict audio archiving and diagnostics. Disabling strict audio archiving still suppresses that archive. Offline results cannot replace observations already due to a controller.
 
@@ -50,17 +50,17 @@ flowchart LR
 
 The palm weld carries the pick throughout the episode. The left jaws leave room for the pads and transient motion around the solid handle. Only the tuner requires bilateral pad load.
 
-The modeled soprano has four posts and one installed A string. The fixture starts the button angled to leave wrist travel in the required direction. The encoder references this opening pose for the sampled preload. The motion controller uses the existing nominal tension law for feedback and scoring. A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
+The modeled soprano has four posts and one installed A string. The fixture starts the button angled to leave wrist travel in the required direction. The encoder references this opening pose for the sampled preload. The motion controller and scorer use the [shared tuning law](aud05_pitch.md#shared-tuning-law). A crossing identifies a stroke for the expert. Its tolerance cannot establish blade compression, contact work or radiated pressure. The task records no fixed-energy pluck.
 
 Between four alternating pick strokes, the right hand makes three short turns. The controller corrects lateral tracking error along the jaw axis and anticipates wrist motion. The jaws open with the brake engaged and close again at the parked angle for the next turn. The flat button keeps the wrist aligned with the previous stop. Each turn requires current load on both pads. The expert divides the remaining correction across the remaining turns and parks the shaft at each stop. See [integrated validation](aud05_validation.md) for the contact and motion evidence.
 
 The model spaces the upper pair of idle tuners and the lower row of posts 34 mm apart to clear the rotating fingers. The active post, string path and 14:1 worm ratio stay fixed. The A and E buttons share a slim profile to clear the rotating fingers. The active button fits its rectangular grip proxy. Contact depth measures overlap against that box, including the space at its rounded corners. The idle buttons use convex hulls of their own shells.
 
-The string drive samples the mounted blade and shaft after each scene update. It projects the blade into a right-handed frame at the material node of the tapered A string, with the first axis running from nut to saddle. The measured tension change per radian and the speaking length compliance determine the effective take-up relative to the settled shaft. The shaft is a prescribed boundary. The robot receives no reaction from the string solver.
+The string drive samples the mounted blade and shaft after each scene update. It projects the blade into a right-handed frame at the material node of the tapered A string, with the first axis running from nut to saddle. The configured tension change per radian and speaking length compliance determine the effective take-up relative to the settled shaft. The shaft is a prescribed boundary. The robot receives no reaction from the string solver.
 
 ## Instrument graph
 
-The empirical provider `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` keeps one compensated A string. Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:shared_bridge` to add B with the same opening preload and 3% higher linear density. B labels a passive element, with no prescribed musical pitch. Both use the same bridge trace. Neither provider supplies measured calibration.
+The empirical provider `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:instrument` keeps one installed A string. Select `--strict-audio sensetwin.envs.sim2real_bench.empirical_a05:shared_bridge` to add B with the same opening preload and 3% higher linear density. B labels a passive element, with no prescribed musical pitch. Both use the same bridge trace. Neither provider supplies measured calibration.
 
 A custom provider can add sympathetic strings through the same [element and junction declarations](../../sensors/audio/pbr_engine/physics/assembly_graph.md#connected-time-domain-elements). Their nuts remain fixed and the pick never drives them directly. The mechanical task and its scoring still track A. The single installed string in the robot scene alone provides no calibration for extra acoustic elements.
 
@@ -105,22 +105,27 @@ The provider supplies the actual installed strings at settled preload, measured 
 
 ## Empirical preview
 
-Both [empirical configurations](#instrument-graph) use the same preview model. The nylon substitute preserves the episode's nominal pitch curve by scaling tension and shaft sensitivity with linear density. The scorer still uses the installed string law. The compliant blade drives a dissipative string and a damped wooden top. Soundhole air inertia and the top share cavity pressure. A single equivalent disk radiates their combined volume flow toward the Bench microphone. This approximation omits room reflections and off-axis directivity. Replace the provider with installed measurements before interpreting absolute pressure or pitch accuracy.
+Both [empirical configurations](#instrument-graph) use the [vented soundbox reduction](../../sensors/audio/pbr_engine/physics/assembly_graph.md#vented-soundbox-reduction). Use the asset's radial outline, round opening, plate and rib thicknesses, bridge and saddle dimensions and installed speaking segment. The installed shape is the loaded reference. The dry basis uses total polynomial degree seven on each plate and retains elastic modes through 1.8 kHz, plus the free air plug. Reconstruct its static offset and required wind from the actual installed string tensions for each compilation. Preserve the original blade frame and settle the vent at ambient pressure.
+
+The following unmeasured estimates define this preview. Approximate mahogany as isotropic with effective bending modulus 6 GPa, Poisson ratio 0.3, density 560 kg/m³ and loss factor 0.035. Use effective densities of 850 and 1400 kg/m³ for the bridge and saddle. Model side wall compression including glue flexibility with 100 MPa effective modulus and support the back rim with 1 MN/m² distributed stiffness. The vent uses top thickness plus 1.7 radii for effective length and 35/s amplitude decay. A single equivalent disk of projected body area radiates net flow toward the Bench microphone. Uniform cavity pressure, the compact source and prescribed support omit internal standing waves, directivity and fixture vibration. Replace these estimates with measurements before interpreting absolute pressure.
 
 ```mermaid
 flowchart LR
-    Episode[Nominal string and settled shaft] --> Estimate[Empirical instrument]
-    Geometry[Body and listener geometry] --> Estimate
-    Estimate --> Drive[Existing substep string drive]
-    Drive <--> Flex[Progressive blade flexure with normal damping]
-    Drive <--> Top[Damped top modes]
-    Top <--> Air[Cavity] <--> Hole[Soundhole air]
-    Top --> Disk[Equivalent radiator]
-    Hole --> Disk
-    Drive --> Archive[Evidence marked empirical]
+    Assets[Asset geometry and estimates] --> Basis[Dry soundbox and saddle]
+    Episode[Settled string law] --> Balance[Static bridge and wind]
+    Basis --> Balance
+    Balance --> Graph[Physical instrument]
+    Drive[Measured blade and shaft] --> Graph
+    Graph <--> Air[Single vented cavity]
+    Graph <--> Disk[Equivalent radiator]
+    Disk --> Microphone[Bench receiver]
 ```
 
-The v4 preview corrects opening prestress for the discrete string and compliant bridge while retaining v3 blade flexure and shaft sensitivity. See the [empirical pitch check](aud05_pitch.md). The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
+See the [empirical pitch check](aud05_pitch.md). The empirical label travels with the archived model. Replay verifies numerical consistency alone. A geometric crossing can still miss the modeled node and contribute no pick work.
+
+### Shaft precision diagnostic
+
+The joint solver accepts FP64 travel in metres. For a 0.05 rad turn, a diagnostic conversion to absolute FP32 micrometre positions relative to the opening rounds the last position. Separate the corresponding terminal effort times endpoint discrepancy from the error inside the interval. Compare the original mechanical work with work on the changed inputs and verify the total discrepancy explicitly. Also retain a fixed physical travel comparison across changes to the gearing.
 
 ### Partial-turn diagnostic
 

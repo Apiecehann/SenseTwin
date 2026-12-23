@@ -8,6 +8,10 @@ from .aud01_props import convex, lettering, surface
 
 HOLE_Y = -0.072
 TOP = 0.057
+HOLE_RADIUS = 0.026
+SOUNDBOARD = 0.0022
+BACK = 0.0025
+WALL = 0.002
 
 
 def polar_body():
@@ -76,7 +80,8 @@ def body(a, wood, etch):
     outline = polar_body()
     theta = np.linspace(0, 2 * np.pi, len(outline), endpoint=False)
     hole = np.stack(
-        (0.026 * np.cos(theta), HOLE_Y + 0.026 * np.sin(theta)), axis=1
+        (HOLE_RADIUS * np.cos(theta), HOLE_Y + HOLE_RADIUS * np.sin(theta)),
+        axis=1,
     )
     n = len(outline)
 
@@ -124,12 +129,12 @@ def body(a, wood, etch):
             ring(outline, TOP - 0.0015),
             ring(outline, TOP),
             ring(hole, TOP),
-            ring(hole, TOP - 0.0022),
+            ring(hole, TOP - SOUNDBOARD),
         ],
         wood,
     )
-    a.add_extruded_polygon("back", outline, 0, 0.0025, wood, bevel=0.0005)
-    a.add_col_cylinder("internal_back", (0, HOLE_Y, 0.00125), 0.029, 0.0025)
+    a.add_extruded_polygon("back", outline, 0, BACK, wood, bevel=0.0005)
+    a.add_col_cylinder("internal_back", (0, HOLE_Y, BACK / 2), 0.029, BACK)
 
     label(a, etch)
     walls(a, n, outline, hole, theta)
@@ -143,7 +148,8 @@ def label(a, etch):
     theta_label = np.linspace(0, 2 * math.pi, 80, endpoint=False)
     center_x = 0.031
     disc = [(center_x, label_y, 0.0028)] + [
-        (center_x + 0.019 * math.cos(t), label_y + 0.026 * math.sin(t), 0.0028)
+        (center_x + 0.019 * math.cos(t),
+         label_y + 0.026 * math.sin(t), 0.0028)
         for t in theta_label
     ]
     surface(
@@ -172,8 +178,8 @@ def walls(a, n, outline, hole, theta):
     for i in range(0, n, 4):
         inds = np.arange(i, i + 5) % n
         for name, lo, hi in (
-            ("soundboard", TOP - 0.0022, TOP),
-            ("back", 0, 0.0025),
+            ("soundboard", TOP - SOUNDBOARD, TOP),
+            ("back", 0, BACK),
         ):
             convex(
                 a,
@@ -198,7 +204,7 @@ def walls(a, n, outline, hole, theta):
                     z,
                 )
                 for j in inds
-                for d in (-0.002, 0)
+                for d in (-WALL, 0)
                 for z in (0.002, TOP - 0.002)
             ],
         )
@@ -227,7 +233,8 @@ def rosette(a, etch):
         )
 
     # Five-lobed flowers between two dark engraved rings.
-    for i, angle in enumerate(np.linspace(0, 2 * math.pi, 14, endpoint=False)):
+    angles = np.linspace(0, 2 * math.pi, 14, endpoint=False)
+    for i, angle in enumerate(angles):
         t = np.linspace(0, 2 * math.pi, 65, endpoint=False)
         petals = 0.00135 + 0.00053 * np.cos(5 * t)
         xy = np.column_stack(

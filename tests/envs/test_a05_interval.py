@@ -1,8 +1,9 @@
-"""Check the prescribed input and matching listening edit without a capture."""
+"""Check prescribed input and listening edits without a capture."""
 
 import numpy as np
 import pytest
 
+from sensetwin.envs.sim2real_bench.aud05_law import K
 from tests.envs.a05_interval import TARGET, drive, empirical
 from tests.envs.a05_interval_mix import (
     DELAY, LEAD, LENGTH, SR, excerpts, plucks,
@@ -10,12 +11,12 @@ from tests.envs.a05_interval_mix import (
 
 
 def test_semitone():
-    model = empirical.nylon(90, progressive=True)
+    model = empirical.settled(90)
     angles = np.array([0., 0., -0.5, -0.5, -1., -1., -1.5])
     exits = np.array([200, 600, 1000, 1200])
     nuts, info = drive(model, angles, 200, exits)
     wire = model.driven()
-    target_n = (2 * wire.length_m * TARGET)**2 * wire.kg_per_m
+    target_n = (2 * np.pi * TARGET / K)**2 * wire.kg_per_m
     expected = target_n * (1 - 2 ** (-1 / 6))
     change = nuts[-1, 0] * wire.axial_rigidity_n / wire.length_m
     assert change == pytest.approx(expected)

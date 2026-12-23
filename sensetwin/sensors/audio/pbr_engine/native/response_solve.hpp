@@ -9,17 +9,12 @@ struct Solve : Ports {
 
     bool stiff{};
 
-    void central_kick() {
-        if (parts == 2 || stiff) middle();
-        else kick(2*dt/3);
-    }
-
     void substep() {
         if (stats) ++stats[0];
         kick(dt/6);
         harmonic(external);
         evaluate(travel.data());
-        central_kick();
+        middle();
         harmonic(external);
         evaluate(travel.data());
         kick(dt/6);
@@ -64,7 +59,7 @@ struct Solve : Ports {
         v = checkpoint;
         harmonic(external);
         evaluate(travel.data());
-        kick(2*dt/3);
+        middle();
         harmonic(external);
         for (int i = 0; i < n; ++i) position[i] = q[i]/scale[i];
     }

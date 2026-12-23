@@ -39,6 +39,27 @@ The physical compiler binds all saddles to one dry body, either supplied with it
 
 Map `StringElement` to a prestressed string, `BridgePort` to a three-axis trace, `Saddle` to a connection and `PickContact` to a compliant pick and its interaction. A bridge may itself carry mass and compliance. Replace the separate `InstrumentGraph` topology and state with these graph identities while retaining joint native solves where required. Check the selected solver's capacity at compile time. The current response session handles one pick, one exterior port and at most one cavity. Reject unverified combinations. Migrate callers after checking units, work and equivalent responses. The [current instrument path](#connected-time-domain-elements) and [linear junction compiler](#junctions-are-constraints-or-energy-blocks) below describe existing behavior.
 
+### Vented soundbox reduction
+
+For a star-shaped outline around a round opening, use Kirchhoff displacement polynomials on each plate. Integrate mass and curvature energy over the actual footprint, excluding the opening on the top. The bonded bridge shares top displacement and slopes. Its effective inertia and the saddle's lever arm enter the same basis. Interpolate axial motion through the side walls between the two edges and support the back perimeter elastically. Apply the assembled eigenproblem to these dry matrices before projecting the saddle and volume traces.
+
+```mermaid
+flowchart LR
+    Top[Perforated top] <--> Sides[Side walls]
+    Sides <--> Back[Back with elastic support]
+    Top <--> Bridge[Bonded bridge and raised saddle]
+    Bridge --> Modes[Dry mass-normalized modes]
+    Back --> Modes
+    Modes <--> Strings[Strings at settled preload]
+    Modes <--> Gas[Uniform cavity pressure]
+    Gas <--> Plug[Air plug with free inertia]
+    Plug --> Flow[Signed outward volume flow]
+    Modes --> Flow
+    Flow <--> Disk[One exterior impedance]
+```
+
+Given the installed string positions and tensions, recover the free reference by solving static modal balance with the summed saddle forces. The vent is open at rest, so its free displacement cancels the plates' static volume change. Include bridge travel when recovering the required axial take-up. The joint solver evolves increments around that balanced state. Adding the steady saddle force to the incremental drive would apply preload twice. Keep the air plug's dry frequency zero. Only the explicit load supplies cavity stiffness and only the exterior supplies radiation loss.
+
 ## Equilibrium and response
 
 Freeze separable static forcing at the interval midpoint. Recenter the perturbation while preserving physical position and velocity. Include a given constant load once, either through the equilibrium shift or the forced solution. Keep cavity compliance, free inertia and nonzero initial storage. Evaluate geometric forces in physical coordinates and differentiate the residual actually used in the split.
@@ -267,7 +288,7 @@ A rigid circular plate can opt into vector traction on its two planar faces. The
 
 Simply supported and clamped disks retain their two axisymmetric shapes relative to the moving rigid frame. Tangential loads drive rigid motion only. Side walls, prescribed rim lifts and independent mass overrides are outside the vector reduction.
 
-For a homogeneous thin disk with vector traction and a free edge, the regular Kirchhoff solution combines ordinary and modified Bessel functions. Both radial moment and effective transverse shear vanish at the rim. Only positive elastic roots enter the bending bank. Heave and both tilts are already present in the six rigid coordinates, so uniform pressure excites heave alone. Unit area-mean square makes each elastic inertia equal to the disk mass. The same shapes supply point traction and polar radiation.
+For a homogeneous thin disk with vector traction and a free edge, the regular Kirchhoff solution combines ordinary and modified Bessel functions. Both radial moment and effective transverse shear vanish at the rim. Only positive elastic roots enter the bending bank. Heave and both tilts are already present in the six rigid coordinates, so uniform pressure excites heave alone. Unit area-mean square makes each elastic inertia equal to the disk mass. An explicit free-disk modal mass therefore specifies the total distributed mass for both rigid and elastic motion. Holding bending stiffness fixed scales frequencies by the square root of the density-derived mass divided by the specified mass. The same shapes supply point traction and polar radiation.
 
 The numerical search covers nonnegative Poisson ratios through 0.5 and budgets from 2 through 256 elastic modes. Truncation preserves complete sine and cosine pairs. The upper bound keeps the oscillations within the fixed radial quadrature. Compare [Leissa, NASA SP-160, Table 2.5](https://ntrs.nasa.gov/api/citations/19700009156/downloads/19700009156.pdf#page=19) and the thin limit in [Senjanović et al., Table 3](https://am.ippt.pan.pl/index.php/am/article/download/v66p389/pdf/4009#page=13).
 

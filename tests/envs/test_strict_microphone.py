@@ -117,9 +117,9 @@ def test_measured(tmp_path):
 
 def test_empirical_direction():
     from sensetwin.envs.sim2real_bench.collector_audio_scene import MIC
-    from sensetwin.envs.sim2real_bench.empirical_a05 import nylon
+    from sensetwin.envs.sim2real_bench.empirical_a05 import settled
 
-    model = nylon(37.)
+    model = settled(37.)
     cfg = environment(context()).scene["audio_mic"].cfg
     mic = strict_audio.microphone(overrides={"polar_pressure": 0})
     bound = mic.bind(model, cfg, None)

@@ -15,6 +15,9 @@ from sensetwin.sensors.audio.pbr_engine.physics.exterior_fit import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph.instrument import (
     InstrumentGraph,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.graph.soundbox import (
+    Reference,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.string_bridge import Load
 from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import (
     Body,
@@ -58,11 +61,13 @@ class Instrument:
     direct_source_m: tuple[float, float, float] | None = None
 
     graph: InstrumentGraph | None = None
+    equilibrium: Reference | None = None
 
     def driven(self):
         required = vars(self).copy()
         required.pop("direct_source_m")
         required.pop("graph")
+        required.pop("equilibrium")
         require(all(v is not None for v in required.values()), MISSING)
         require(self.reference.strip(), MISSING)
         require(0 < self.tension_n_rad < math.inf, MISSING)
@@ -131,7 +136,8 @@ class Drive:
 
     def complete(self, samples):
         require(samples > 0, "invalid episode size")
-        require(self.recorder.position == samples, "incomplete string episode")
+        require(self.recorder.position == samples,
+                "incomplete string episode")
 
     def finish(self, expected_samples):
         require(self.angles is not None, "recording disabled")

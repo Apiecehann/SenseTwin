@@ -16,7 +16,7 @@ from . import graph_bench as g
 
 def build(count, mm=1.0, spans=13):
     opening = 31.160377223130723  # tests.envs.a05_interval.prepare()
-    model = empirical.nylon(opening / empirical.RATIO, progressive=True)
+    model = empirical.settled(opening)
     wire = replace(model.driven(), spans=spans)
     strings = tuple(
         replace(wire, preload_n=opening * (1 + i / 20))
