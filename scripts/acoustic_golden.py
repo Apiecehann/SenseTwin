@@ -38,12 +38,15 @@ from v11_movement import MOVED as V11_MOVED  # noqa: E402
 from v11_movement import assert_record as assert_v11_record  # noqa: E402
 from v12_movement import MOVED as V12_MOVED  # noqa: E402
 from v12_movement import assert_record as assert_v12_record  # noqa: E402
+from v13_movement import MOVED as V13_MOVED  # noqa: E402
+from v13_movement import assert_record as assert_v13_record  # noqa: E402
 
 MOVEMENT_RECORDS = {
     "5": (MOVED, assert_record),
     "9": (V10_MOVED, assert_v10_record),
     "10": (V11_MOVED, assert_v11_record),
     "11": (V12_MOVED, assert_v12_record),
+    "12": (V13_MOVED, assert_v13_record),
 }
 
 

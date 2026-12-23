@@ -63,6 +63,8 @@ The box, vessel and guide strikes exercise [point recoil](physics/physics.md#sur
 
 ## Verification layers
 
+The [spectrum contact checks](../../../../tests/sensors/pbr_engine/test_spectrum_contact.py) integrate the sealed panel pickup over the contact cell with Gauss quadrature and compare generated modal pressure against a frequency-domain response driven by an independent fine-scale contact pulse. The guide uses the analytical step response of the slab to held loads. These checks reuse the compiled structural bank and material parameters. They test numerical consistency and work accounting. Absolute sound levels still require measurements.
+
 ```mermaid
 flowchart TD
     GOLDEN["current pinned golden<br/>version authority: golden.py"] --> EXACT["ordinary canaries<br/>exact float32 + headroom"]

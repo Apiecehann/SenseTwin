@@ -8,7 +8,7 @@ from fixtures import golden_observations
 from golden import (
     GOLDEN_PATH, GOLDEN_V3_PATH, GOLDEN_V5_PATH, GOLDEN_V6_PATH,
     GOLDEN_V7_PATH, GOLDEN_V8_PATH, GOLDEN_V9_PATH, GOLDEN_V10_PATH,
-    GOLDEN_V11_PATH, load_golden,
+    GOLDEN_V11_PATH, GOLDEN_V12_PATH, load_golden,
 )
 from golden_ledger import DEBT
 from stage3_movement import MOVED, assert_record
@@ -18,6 +18,8 @@ from v11_movement import MOVED as V11_MOVED
 from v11_movement import assert_record as assert_v11_record
 from v12_movement import MOVED as V12_MOVED
 from v12_movement import assert_record as assert_v12_record
+from v13_movement import MOVED as V13_MOVED
+from v13_movement import assert_record as assert_v13_record
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +39,7 @@ def test_no_canary_moves_from_the_recorded_baseline(
 
 
 def test_the_previous_baseline_is_kept():
-    for version in range(3, 12):
+    for version in range(3, 13):
         path = GOLDEN_PATH.parent / f"golden_v{version}.npz"
         assert path.is_file(), path
     assert GOLDEN_V3_PATH == GOLDEN_PATH.parent / "golden_v3.npz"
@@ -100,8 +102,9 @@ def test_v10_inertia_moved_only_the_recorded_canaries():
 
 @pytest.mark.parametrize("source,target,record,verify", [
     (GOLDEN_V10_PATH, GOLDEN_V11_PATH, V11_MOVED, assert_v11_record),
-    (GOLDEN_V11_PATH, GOLDEN_PATH, V12_MOVED, assert_v12_record),
-], ids=["radiation", "recoil"])
+    (GOLDEN_V11_PATH, GOLDEN_V12_PATH, V12_MOVED, assert_v12_record),
+    (GOLDEN_V12_PATH, GOLDEN_PATH, V13_MOVED, assert_v13_record),
+], ids=["radiation", "recoil", "spectrum"])
 def test_movement_matches_both_baselines(source, target, record, verify):
     old, old_meta = load_golden(source)
     new, new_meta = load_golden(target)
