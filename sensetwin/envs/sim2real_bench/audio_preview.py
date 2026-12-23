@@ -86,22 +86,40 @@ class BenchSession:
     def __init__(self, bins, frames):
         self.mel = CausalMel(bins, frames)
         self.sessions = {}
+        self.graph = None
         self.position = 0
 
     def trial(self):
         trial = copy(self)
         trial.sessions = {k: v.trial_core() for k, v in self.sessions.items()}
+        if self.graph is not None:
+            trial.graph = self.graph.trial()
         trial.mel = copy(self.mel)
         trial.mel.history = self.mel.history.copy()
         trial.mel.patch = self.mel.patch.copy()
         return trial
 
     def render(self, meta, start, duration, impacts, work):
+        if self.graph is not None or any(map(measured, (*impacts, *work))):
+            return self._graph(start, duration, impacts, work)
         voices = _voices(
             list(_local(impacts, start, duration)),
             list(_local(work, start, duration)),
         )
         pressure = self._mix(meta, voices, round(duration * SR))
+        return pressure, self.mel.push(pressure)
+
+    def _graph(self, start, duration, impacts, work):
+        from .aud04_graph_render import GraphSession
+
+        if round(start * SR) != self.position:
+            raise ValueError("nonconsecutive A04 clock")
+        if self.graph is None:
+            self.graph = GraphSession()
+        stop = self.position + round(duration * SR)
+        hit, slip = self.graph.render(self.position, stop, impacts, work)
+        self.position = stop
+        pressure = hit + slip
         return pressure, self.mel.push(pressure)
 
     def _mix(self, meta, voices, count):

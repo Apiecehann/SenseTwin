@@ -56,7 +56,7 @@ flowchart LR
   S --> M[Linear sum] --> T[Training and preview]
 ```
 
-Each pair and mechanism derives a reproducible seed from the archived realization, pair identity and mechanism. Each voice spans the episode so that gaps preserve decay. Strikes use measured positions. Continuous voices use the first active contact as a fixed radiation anchor, preserving causal placement without reconstructing an unobserved body trajectory. Rolling uses surface travel and spin uses equivalent tangential travel. Work remains measured in each case. The ceramic sweep models an open cup on a fixed hardwood support or the table. Where detailed geometry is unavailable the adapter estimates an equivalent solid from mass and material density and uses a representative wooden tabletop. Render metadata records these approximations.
+Outside the [A04 graph](#a04-graph-binding), each pair and mechanism derives a reproducible seed from the archived realization, pair identity and mechanism. Each voice spans the episode so that gaps preserve decay. Strikes use measured positions. Continuous voices use the first active contact as a fixed radiation anchor, preserving causal placement without reconstructing an unobserved body trajectory. Rolling uses surface travel and spin uses equivalent tangential travel. Work remains measured in each case. The ceramic sweep models an open cup on a fixed hardwood support or the table. Where detailed geometry is unavailable the adapter estimates an equivalent solid from mass and material density and uses a representative wooden tabletop. Render metadata records these approximations.
 
 On the simulation-step cadence, with sample time `context.time_s + sub * dt`, the boundary returns contact impact events with time, energy, source, pair identity, closing speed and slip, plus pair-relative tangential slip activity. Collection uses them in its existing driver and audio-synthesis path; preview uses them in its existing contact-driver and report path. The optional `impact_events_json` sidecar carries the same impact records for inspection and downstream analysis.
 
@@ -92,25 +92,29 @@ The latch suppresses duplicate impacts while friction may continue through the s
 
 ## A04 graph binding
 
-For the [approved migration](README.md#a04-and-a05-graph-migration), assemble the two steel tines, bent neck and wooden handle under one spatula mass budget. Bind the beech disc and both ceramic plates to their own asset geometry and masses. Record the sources of estimates for grip, joints, pads, support stiffness and loss. Pad elevation alone cannot determine stiffness. Kinematic plates retain internal elastic motion.
+A04 binds read-only solver samples to the [physical graph](../../sensors/audio/pbr_engine/physics/assembly_graph.md). The two sides of each point retain their local positions and orientations. A single pair latch covers the steel heel and both tines on the source plate. The disc and target have an independent latch.
 
 ```mermaid
 flowchart LR
-    N[Read-only Newton points and poses] --> S[Spatula against source plate]
-    N --> T[Beech disc against target plate]
-    S --> P[Timed contact ports on both surfaces]
-    T --> P
-    P --> L[Graph onset latch and impact]
-    P --> F[Graph friction and two surface textures]
-    L --> B[Elastic bodies and supports]
-    F --> B
-    B -->|One propagation delay from each actual contact| M[Receiver]
-    N --> O[Independent observer audit]
+    A[Asset dimensions and mass] --> B[Plate elements and mounts]
+    B --> C[Compiled vector contact traces]
+    N[Newton substeps including gaps] --> L[Pair onset detector]
+    N --> F[Local texture paths and signed loads]
+    N --> W[Independent signed work audit]
+    L --> D[Accepted normal impulse]
+    F --> R[Sliding fluctuations]
+    C --> M[Prescribed modal response]
+    D --> M
+    R --> M
+    M --> P[Receiver and causal Mel]
+    O[Simulation observer] --> V[Independent event verification]
 ```
 
-Preserve every substep including empty intervals. Additional pairs require measured evidence first. The graph owns strike latching and simultaneous friction. The Bench observer remains an independent check without adding a second excitation. Preserve texture history across chunks and follow moving contacts instead of freezing the first radiation point.
+The spatula uses the authored rectangular dimensions of the wooden handle, upper tang, descending neck, heel and tines. Its 62 g mass is distributed by volume and material density, lumping rivets and lips into those parts. The neck is a folded section approximated by its developed length with common vertical motion at the joints. The beech disc uses the outer diameter and depth, authored 26 g mass and foot contact radius. The circular stoneware model flattens the rim into a uniform plate of outer radius and floor thickness. Density supplies its estimated mass. Kinematic plates can vibrate.
 
-Extend `tests/envs/test_benchmark_audio_ports.py` to check loaded points, body ownership and power under frame changes. With fixed motion and identical friction excitation, compare pressure and final state with a [converged reference](aud05_validation.md#replacement-gates). Check recorded opening, closure, stick and slip events exactly by identity, count and order. Test roots between samples with synthetic trajectories of known crossing times. Compare port impulse (N·s) and signed work (J) to input precision. Report band energies across texture seeds separately. Keep [physical quarantine](penetration.md) independent of replay.
+Joint springs, the assumed continuous grip and the four bearings per dish are empirical linearizations. The grip represents finger compliance, the joints a stiff bonded interface, the source bearings a compliant silicone foundation across the pad footprint, and the target bearings a harder tabletop. Their stiffness and dashpot values are uncalibrated engineering estimates, independent of sampled pad elevation. Steel, hardwood and ceramic loss and surface parameters come from the material catalogue. Keep [physical quarantine](penetration.md) independent of replay.
+
+`tests/envs/test_benchmark_audio_ports.py` checks loaded points, body ownership, normal impulse and power under frame changes. The following additional checks remain acceptance gates. With fixed motion and identical friction excitation, compare pressure and final state with a [converged reference](aud05_validation.md#replacement-gates). Check recorded opening, closure, stick and slip events exactly by identity, count and order. Test roots between samples with synthetic trajectories of known crossing times. Compare port impulse (N·s) and signed work (J) to input precision. Report band energies across texture seeds separately. Keep [physical quarantine](penetration.md) independent of replay.
 
 For the rigid evidence check, use one world frame. Let $F$ and $M$ be force and free couple on body A from B at the contact, and take relative point velocity and angular velocity as A minus B. For step duration $h$ (s), constant substep loads and midpoint velocities give
 
@@ -122,29 +126,11 @@ Use m/s and rad/s with N and N·m. Positive work adds rigid energy. Use measured
 
 ## A04 solved contact drive
 
-The following describes the pre-migration solver evidence and preview.
+The graph adapter advances each pair detector through every solver substep, including silence. Only an accepted strike admits the compressing points' measured normal impulses. Each impulse is distributed uniformly over the remaining substep, rounded up to a whole number of audio samples with its integral preserved. A valid positive gap delays the drive by its traversal time and a gap that cannot close in the interval suppresses it. The estimated compression work integrates positive closing motion against the measured impulse and can include recoverable energy. The simulation observer never adds a second drive.
 
-```mermaid
-flowchart LR
-  S[Completed solver substep] --> M[Local anchors and boundary velocities]
-  S --> I[Normal impulse and closing trajectory]
-  I --> L[Shared latch at solver cadence]
-  L --> H[One Hertz strike per accepted onset]
-  M --> F[Seeded roughness of each contacting shape]
-  S --> W[Signed point work]
-  W --> F
-  F --> R[Equivalent two-body response]
-  H --> R
-  R --> P[Pressure and causal Mel]
-  W --> A[Independent work report]
-  S --> A
-```
+Sliding uses both collider-local paths with the archived seed, world and shape. A dissipating point excites a zero-mean fluctuation of the measured load from the unit-mean texture profile. This can overlap the normal strike without adding its impulse twice. Stationary paths have no variation. Pure spin texture and the acoustic effect of free couples remain unresolved. Signed work still includes the couple.
 
-When A04 has version 3 solver evidence, the solver clock replaces the coarser drive for both configured pairs. The original observer remains available for independent verification. Each completed substep supplies a single pair sample. The latch admits the first compressing load and estimates its incident compression work by integrating the positive closing portion of the linear pre-to-post velocity against the measured impulse. A valid positive gap delays onset by its traversal time. A gap that cannot close within the step contributes no impact. Compression work includes recoverable strain energy and cannot establish the dissipated loss.
-
-Each loaded point traces opposing tangential motion on the two local surfaces. The varying part of its unit-mean contact profile drives the response in proportion to the square root of dissipated power. A stationary path has no texture variation. Spatial phase depends on the seed, world, collider and local position across control frames and contact gaps. The blade uses stainless steel and the patty uses a hardwood proxy for beech. Both plates use ceramic. The effective contact curvature uses the blade bevel or patty foot radius. The radiation geometry remains an equivalent solid with a fixed support and a fixed voice anchor. The model cannot resolve pure spin texture without translational slip, detailed blade modes or the actual plate mounting.
-
-Each solved strike combines its direct and modal responses at the reference distance. Bench then applies one compact free-field path from that strike's measured position. Sliding uses one cached response from the first active contact of each pair to the fixed receiver. Both paths account for travel time before microphone features are computed.
+The adapter selects the heel or tine from the local blade footprint and interpolates planar surface traces with inverse fourth-power distance weights. It rotates opposite loads into the respective frames. A contact on a lip or rim uses the same planar approximation. Each point uses one compact path from its measured world position to the microphone. The [render session](../../sensors/audio/pbr_engine/render/README.md#prescribed-moving-point-loads) retains modal decay and pending arrivals through silence and publication retries. This is a one-way acoustic estimate. It does not solve the contact again or certify passivity.
 
 Verified replay independently resolves the signed work of the observed task pairs from raw forces, couples and midpoint velocities in world zero. The report separates this work from the strike estimates and time-integrated squared microphone pressure. A fault marks the evidence incomplete. These measurements do not establish acoustic energy over all directions.
 

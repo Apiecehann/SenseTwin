@@ -17,10 +17,15 @@ from .collector_audio_pbr import (
 
 
 def _impact(row):
-    return ContactImpact(
+    from .audio_solver import SolvedStrike
+
+    impact = ContactImpact(
         row["time"], row["energy"], row["pair"], row["closing"],
         row["slip"], row["kind"], row["source"], row["position_m"],
     )
+    if "surfaces" in row:
+        return SolvedStrike(**vars(impact), surfaces=row["surfaces"])
+    return impact
 
 
 def _events(impulses, impacts):

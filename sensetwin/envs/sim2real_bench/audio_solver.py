@@ -13,8 +13,13 @@ from sensetwin.sensors.audio.pbr_engine.render.point_reconstruction import (
 
 from .audio_activity import pair_sample
 from .audio_contact_geometry import _contact_endpoints
-from .audio_impact import ContactImpactDetector
+from .audio_impact import ContactImpact, ContactImpactDetector
 from .audio_work import ContactWork, append_work
+
+
+@dataclass(frozen=True)
+class SolvedStrike(ContactImpact):
+    surfaces: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -114,7 +119,26 @@ def _loaded(groups, name, data, work, i, step, matched, load):
         load=load, world=world, energy=float(energy), delay=float(delay),
         speed=float(axial[0]), slip=float(np.linalg.norm(tangent[0])),
         position=data["point_world_m"][i].astype(float),
-        work=np.maximum(0., -work[1:]), paths=tuple(map(_face, paths))))
+        work=np.maximum(0., -work[1:]), paths=tuple(map(_face, paths)),
+        traction=_traction(data, i, matched[2], dt)))
+
+
+def _traction(data, i, reverse, dt):
+    n = data["normal_a_to_b"][i].astype(float)
+    n /= np.linalg.norm(n)
+    return dict(
+        reverse=bool(reverse), dt_s=dt,
+        bodies=[int(data[key][i]) for key in ("body0", "body1")],
+        normal=n.tolist(),
+        force=data["force_on_body0_world_n"][i].tolist(),
+        rotations=[data[key][i, 3:].tolist() for key in ("pose0", "pose1")],
+    )
+
+
+def _surface(p):
+    return dict(load=p.load, world=p.world, work=p.work.tolist(),
+                faces=p.paths, delay_s=p.delay,
+                position=p.position.tolist(), **p.traction)
 
 
 def _face(path):
@@ -156,19 +180,17 @@ def _observe(detector, points, name, time, first):
     event = detector.observe(sample)
     if event is None:
         return None
-    return replace(event, time_s=time + min(p.delay for p in loaded),
-                   energy_j=sum(p.energy for p in loaded),
-                   position_m=_center(loaded), source="solver")
+    strike = replace(event, time_s=time + min(p.delay for p in loaded),
+                     energy_j=sum(p.energy for p in loaded),
+                     position_m=_center(loaded), source="solver")
+    return SolvedStrike(**vars(strike), surfaces=tuple(map(_surface, loaded)))
 
 
 def _friction(records, points, time, dt, name):
     active = [p for p in points if p.work.any()]
     if not active:
         return
-    surfaces = tuple(dict(
-        load=p.load, world=p.world, work=p.work.tolist(), faces=p.paths,
-        delay_s=float(p.delay))
-        for p in active)
+    surfaces = tuple(map(_surface, active))
     work = np.sum([p.work for p in active], axis=0)
     slip = np.average([p.slip for p in active], weights=[
         p.load for p in active])

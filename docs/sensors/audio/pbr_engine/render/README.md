@@ -903,3 +903,18 @@ flowchart LR
 ```
 
 The [sphere point basis](../physics/assembly_graph.md#sphere-point-traction) uses the measured surface position for elastic work. The reference port lever arm plus the measured offset gives the centre moment once. Only a separately measured contact couple adds angular work. No spin resistance, patch pressure distribution or slip power is inferred from motion.
+
+## Prescribed moving point loads
+
+```mermaid
+flowchart LR
+    C[Compiled vector traces] --> G[Generalized load per point]
+    L[Measured bilateral loads] --> G
+    G --> R[Distance gain and fractional flight]
+    R --> Q[Pending arrivals per stem]
+    Q --> W[Modal observation window]
+    W --> P[Receiver pressure]
+    W --> S[Receiver checkpoint]
+```
+
+For a fixed linear bank and stationary microphone, propagation of each point contribution commutes with the modal response. Apply distance gain and delay once to that point's generalized drive before summation. Linear interpolation on the sample grid can move the first nonzero sample earlier by less than one sample. The resulting oscillator state belongs to the receiver and cannot supply source mechanical work. Keep each stem's checkpoint and unconsumed arrivals together. A trial can share immutable history and commit only after publication. The model assumes compact radiation at each excitation location during its decay.

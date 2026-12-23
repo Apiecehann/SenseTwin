@@ -210,6 +210,14 @@ def _populate(obs, batch, kind, rows):
 
 def render_contacts(meta, duration, seed, impacts, friction):
     """Return listener PCM and isolated contributions on one sample clock."""
+    if any(map(measured, (*impacts, *friction))):
+        from .aud04_graph_render import render_graph
+
+        return render_graph(duration, seed, impacts, friction)
+    return _render_voices(meta, duration, seed, impacts, friction)
+
+
+def _render_voices(meta, duration, seed, impacts, friction):
     renderer = _BenchRenderer(_BenchLibrary(), _library_path())
     impact = np.zeros(round(duration * SR), dtype=np.float32)
     texture = np.zeros_like(impact)

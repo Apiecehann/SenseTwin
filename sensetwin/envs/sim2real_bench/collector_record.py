@@ -161,6 +161,12 @@ def impulse_payload(custom_events: Iterable, impacts: Iterable) -> list:
     return sorted(events, key=lambda event: event[0])
 
 
+def _strike_faces(event):
+    if hasattr(event, "surfaces"):
+        return {"surfaces": event.surfaces}
+    return {}
+
+
 def impact_export(impacts: Iterable) -> dict[str, str]:
     """Build the optional NPZ sidecar without adding an empty export key."""
     records = [
@@ -170,6 +176,7 @@ def impact_export(impacts: Iterable) -> dict[str, str]:
             "kind": str(event.kind),
             "source": str(event.source),
             "pair": str(event.pair_id),
+            **_strike_faces(event),
             "position_m": event.position_m,
             "closing": float(event.closing_speed_m_s),
             "slip": float(event.slip_speed_m_s),
