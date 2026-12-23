@@ -88,12 +88,18 @@ def test_the_bending_rows_keep_the_footprint_average():
             if row.label == "table"]
     assert rows
     for row in rows:
-        assert 0.0 < row.pickup[0] <= 0.5
+        m, n = row.face.order[:2]
+        x = np.sinc(m * state.x / (2 * _BENCH[0]))
+        y = np.sinc(n * state.y / (2 * _BENCH[1]))
+        assert row.pickup[0] == pytest.approx(.5 * x * y)
 
 
-def test_a_bench_without_an_audio_band_mode_has_no_rows():
+def test_a_bench_above_the_audio_band_keeps_its_structural_modes():
     state = _state(dims=(0.002, 0.002, 0.0005))
-    assert bench_rows(state, _COUPLING) == ()
+    rows = bench_rows(state, _COUPLING)
+    assert min(row.hz for row in rows) > 20_000
+    bank = _compiled(state.support_table.dims_m).bank
+    np.testing.assert_allclose([row.hz for row in rows], bank.frequency_hz)
 
 
 def test_every_row_reaches_every_strike_point():

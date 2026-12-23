@@ -229,12 +229,12 @@ def _plate_rows(spec: ElementSpec, mat, geom, body_mass: float):
     def traces(entries):
         rows = physical(entries)
         maps = [_port_map(port, geom, rows) for port in spec.ports]
-        return np.hstack(maps) if maps else np.ones(len(rows))
+        return np.hstack(maps)
 
-    projection = traces
+    projection = traces if spec.ports else None
     if spec.profile and not spec.profile.physical_ports:
         # The calibrated pickup varies with event history. Refine the
-        # unit trace envelope so the basis is stable across strikes.
+        # family envelope so the basis is stable across strikes.
         projection = None
     return physical(table(mat, geom, spec.max_modes, projection))
 

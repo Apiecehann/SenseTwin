@@ -6,16 +6,40 @@ import pytest
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.bodies import BodyGeometrySpec
 from sensetwin.sensors.audio.pbr_engine.physics.graph import PortSpec
 from sensetwin.sensors.audio.pbr_engine.physics.modal import (
     convergence as cv,
     free_disk,
     free_panel,
+    panel,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
     PlateAperture,
     SurfaceAperture,
 )
+
+
+def test_wood_patch_converges_but_prescribed_unit_trace_still_fails():
+    mat = resolve_si_material("wood_medium")
+    dims = (.28, .28, .02)
+    mass = mat.density_kg_m3 * np.prod(dims)
+    geom = BodyGeometrySpec(mat.name, "flat_plate", mass, dims, .02, "free")
+    rows = panel.table(mat, geom)
+    high = panel.table(mat, geom, 2 * len(rows))
+    rate = 2 * np.pi * rows[0][2]
+
+    def probe(entries):
+        m, n, hz = np.asarray(entries).T
+        q, w = np.polynomial.legendre.leggauss(24)
+        phase = np.pi * q * dims[2] / 2
+        x = np.cos(np.outer(m / dims[0], phase)) @ w / 2
+        y = np.cos(np.outer(n / dims[1], phase)) @ w / 2
+        return cv.response(hz, x * y, rate)
+
+    assert np.max(cv.errors(probe(rows), probe(high))) <= .02
+    with pytest.raises(ArithmeticError, match="unresolved"):
+        panel.table(mat, geom, projection=lambda r: np.ones(len(r)))
 
 
 def test_unresolved_positive_tail_fails():

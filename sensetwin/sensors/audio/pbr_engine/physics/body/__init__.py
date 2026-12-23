@@ -22,13 +22,6 @@ from ..modal.plate import (
 )
 from ..modal.rail import _wall_resonator
 from ..modal.shell import _shell_modes, _shear_patch
-from .pipeline import _stage_body_modes
-from .stages import _stage_geometry
-from .radiators import (
-    _stage_mode_radiation,
-    _stage_radiation_terms,
-    _stage_resistance,
-)
 
 from dataclasses import dataclass
 from typing import Any
@@ -51,18 +44,28 @@ class BodyResonatorState:
     contact_radius_m: Any
 
 
-def compile_body_resonator(mat: SIMaterialPrior, geom: BodyGeometrySpec,
-                           support_table: BodyGeometrySpec | None = None,
-                           strike_points: Sequence[tuple[float, float, float]] | None = None,
-                           *, contact_load: tuple[BodyGeometrySpec, SIMaterialPrior] | None = None,
-                           resolved_contact=False, strike_radii=None,
-                           structural_damping_scale: float = 1.0,
-                           contact_radius_m: float | None = None):
+def compile_body_resonator(
+        mat: SIMaterialPrior, geom: BodyGeometrySpec,
+        support_table: BodyGeometrySpec | None = None,
+        strike_points: Sequence[tuple[float, float, float]] | None = None,
+        *,
+        contact_load: tuple[BodyGeometrySpec, SIMaterialPrior] | None = None,
+        resolved_contact=False, strike_radii=None,
+        structural_damping_scale: float = 1.0,
+        contact_radius_m: float | None = None):
     """Compile modal pressure readout and force pickups at each strike.
 
     Vessels measure z from their floor. Upright walls use centre-relative
     world (dx, dy, dz), with their foot at dz = -height/2.
     """
+    from .pipeline import _stage_body_modes
+    from .stages import _stage_geometry
+    from .radiators import (
+        _stage_mode_radiation,
+        _stage_radiation_terms,
+        _stage_resistance,
+    )
+
     state = BodyResonatorState(
         mat=mat, geom=geom, support_table=support_table,
         strike_points=strike_points, contact_load=contact_load,
