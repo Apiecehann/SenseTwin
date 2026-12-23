@@ -27,14 +27,37 @@ struct Run {
     Air air;
     double *nut;
     Rest rest;
+    Data impedance;
 
     Run(Reader a, Reader b, Dimensions dims, double *st, const double *p)
         : d(dims), in{p}, copy{p}, storage{st+d.count+3},
           coarse(a, d, 1, in), fine(b, d, 2, copy),
           air(d.modes, d.cavity, d.poles, in, storage), nut(st) {
         require(coarse.scale == fine.scale);
+        compliance();
         coarse.evaluate(nut);
         if (d.policy == 0) rest.begin(coarse, air, nut);
+    }
+
+    bool single_static_mode() const {
+        return air.count == 1 && air.cosine[0] == 1. && air.sine[0] == 0.;
+    }
+
+    void compliance() {
+        if (!single_static_mode()) return;
+        const auto c = air.coupling;
+        if (dt*std::sqrt(strings::dot(c, c, d.modes)) > .25) return;
+        coarse.spring = fine.spring = c;
+        exterior_only();
+    }
+
+    void exterior_only() {
+        impedance.resize(d.modes*d.modes);
+        for (int i = 0; i < d.modes; ++i)
+            for (int j = 0; j < d.modes; ++j)
+                impedance[i*d.modes+j] =
+                    air.impedance*air.trace[i]*air.trace[j];
+        coarse.z = fine.z = impedance.data();
     }
 
     void refine(const double *input, double *out) {

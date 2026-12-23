@@ -62,6 +62,9 @@ struct Motion {
     Data position, force, gradient, offset, travel, g;
     std::vector<Wire> wires;
     double heat{};
+    const double *spring{};
+    double reference{};
+    Data axial = Data(n);
 
     static int size(Reader& r, Dimensions d) {
         require(r.value() == d.dof && r.value() == d.modes);
@@ -98,12 +101,16 @@ struct Motion {
     }
 
     void center(const double *nut, const double *input) {
+        if (spring) reference = dot(spring, position.data(), m);
         int j = 0;
         for (const auto& w : wires) {
             double x = (*nut++ + *input++)*0.5;
             travel[j++] = x;
-            for (int i = 0; i < w.n-1; ++i)
-                offset[w.offset+i] = -w.ea*x*w.back[i]/w.h;
+            for (int i = 0; i < w.n-1; ++i) {
+                int k = w.offset+i;
+                axial[k] = force[k];
+                offset[k] = axial[k]-w.ea*x*w.back[i]/w.h;
+            }
         }
     }
 
@@ -143,10 +150,24 @@ struct Motion {
 
     void kick(double duration) {
         add(v.data(), duration, force.data(), n);
+        add(v.data(), -duration, axial.data(), n);
+        if (spring) compress(v, duration);
+    }
+
+    // Opening pressure is already included in the held external load.
+    void compress(Data& dst, double duration) const {
+        double delta = reference - dot(spring, position.data(), m);
+        add(dst.data(), duration*delta, spring, m);
     }
 
     void middle() {
+        add(force.data(), -1., axial.data(), n);
         std::fill_n(gradient.data(), m, 0.);
+        if (spring) {
+            compress(force, 1.);
+            double change = -dot(spring, force.data(), m);
+            add(gradient.data(), change, spring, m);
+        }
         for (auto& w : wires) {
             w.gradients(force.data(), w.direction.data());
             w.tangent();

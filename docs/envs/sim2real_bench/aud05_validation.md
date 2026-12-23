@@ -19,6 +19,10 @@ Fix the graph, physical initial conditions, drive and random realization. Compar
 
 For pressure $p$ in Pa and converged reference $p_r$, report $\Vert p-p_r\Vert_2/\Vert p_r\Vert_2$. For each stroke compare signed input work using $|W-W_r|/|W_r|$. Near zero reference energy or signal, report absolute error and flag undefined relative checks. Compare wrapped phase differences only for the same physical quantity with meaningful amplitude.
 
+Run `python -m tests.envs.graph_time_accuracy` for the shared seed 42 fixture. Dilate time and mass-normalized coordinates by the refinement factor, preserving physical displacement, force and energy. Interpolate each drive interval linearly and sum the slowed exterior speeds over that interval to recover its physical mean. Apply the original 48 kHz receiver once at the same sample indices. This isolates time resolution of the integrated model on the frozen drive.
+
+The diagnostic recomputes both input works from forces and imposed displacements. A second run on the unscaled model checks identical pressure and cumulative balance at each observation frame.
+
 | Measurement | Required result |
 | --- | --- |
 | 22 seconds at 48 kHz | All 220 independent 4,800-sample balances pass unchanged tolerances |

@@ -54,11 +54,15 @@ Before port elimination, estimate relative tension change from the larger of nut
 
 Tension refinement preserves the opening contact decision. Recovery restores the sample and uses the same integration rule. Exhausting the iteration budget fails the solve. External block size, elapsed time and audit results never select a step.
 
+For a cavity represented by a single static compliance, include its spring in the combined force gradient. With opening pressure coordinate $p_0$ and coupling row $c$, its potential is $[p_0+c(q-q_0)]^2/2$. Evaluate this pressure at mechanical stages to avoid the resonance phase error of a constant interval reaction. The endpoint port still records the same displacement and stored energy. Retain the implicit port for rotating modes and stiff cavities outside the mechanical step bound.
+
 The v4 drive archive binds the model, receivers, solver identity, CPU backend, FP64 precision, drive endpoints and strategy A. Keep the native library digest with the experiment to identify the build used for replay. Reject incomplete results, inner v1 through v3 and old checkpoints without importing or modifying them. Check outer recording compatibility independently of the native ABI and inner format.
 
 The archive preserves transverse strain rate loss, pick flexure law and normal dissipation alongside the mechanical model.
 
 ## Work during tuning
+
+Hold each opening axial force in the exact harmonic flow and apply only its variation in residual kicks. This avoids exciting high modes when a loaded string switches mechanical subdivisions. Recompute the split at every sample from its opening state.
 
 The [energy audit](intervals.md#independent-energy-audit) uses the force on the string times the unloaded tip displacement and the axial actuator effort times nut travel. Either motion can return energy. The mesh evolves tension from strain with fixed material properties and preload. Nut motion already accounts for this change, so adding a stiffness correction would charge tuning twice. A change of settled preload requires a new model.
 
