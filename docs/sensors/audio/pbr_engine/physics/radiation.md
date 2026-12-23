@@ -493,3 +493,84 @@ With only the disc moved, eight cross pairs took 1.227 s versus 8.131 s for full
 Concurrent self and cross assembly with two and three workers took 7.098 s versus 7.902 s sequentially with five workers per phase. A preliminary run reversed the result at 9.319 versus 9.137 s. Preparing a hypothetical disc return in the background took 1.376 s overall. Replay covered only 0.034 s, leaving 1.342 s waiting.
 
 Reuse blocks for repeated frozen configurations and receiver changes. The source mesh follows the opening disc footprint. A moving solve would need to resolve the changing gap and evaluate interactions between emission and reception poses even on the same body. These timings establish neither moving-history accuracy nor real-time scheduling.
+
+#### 5. Fourier integration over panels
+
+**Core Idea.** Integrate each linear triangle basis exactly against plane waves. Sum squared amplitudes with positive weights to preserve passivity without choosing a shell radius.
+
+**Reject this quadrature for propagation.** Isolate the disc and target on the level 1 mesh. Apply a unit jump on all free disc vertices and sum the target response of $W/k$ over 120 BDF2 steps at 96 kHz. The minimum flight time is 28.54 steps. With 480 radial samples and seed 17, the early response can dominate even though the energy balance closes.
+
+| Angular directions | Norm of first 16 samples divided by full norm | Peak index from zero |
+|---|---:|---:|
+| Original spatial kernel | $5.22\times10^{-8}$ | 59 |
+| 4,096 | 60.76% | 0 |
+| 8,192 | 25.60% | 0 |
+| 32,768 | 2.326% | 58 |
+
+Use the extrapolated static matrix $S$ from trial 2 across all components, before shell corrections. For unit direction $d$ and radial wavenumber $q$, integrate $(n\cdot d)e^{iqd\cdot x}$ against each basis. Form $G_q$ from the angular mean of the real and imaginary Gram matrices summed together, weighted by $q^2\,dq/(2\pi^2)$. Set $W=S+\sum_q G_q k^2/(q^2+k^2)$.
+
+Use midpoint spacing 2 per metre up to 640 per metre, then 160 midpoint samples of $q=640/u$ on $0<u<1$ with Jacobian $640/u^2$. Split Fibonacci hemisphere samples equally between uniform directions and caps shared across distinct normals. For $b=(0.004\,\mathrm m\,q)^2$, map a uniform midpoint $z$ to $1-\cos\theta=z/(1+b(1-z))$. Weight by reciprocal mixture density and randomize azimuth per radius and cap with the seed incremented by each eight-radius batch's starting index. The 4 mm scale controls sampling only.
+
+| BDF2 comparison from 207 unknowns, 4,096 directions, seed 7 | Endpoint pressure | Endpoint velocity | Face impulses | Gauge impulses |
+|---|---:|---:|---:|---:|
+| 8,192 directions, seed 17 | 0.406% | 0.321% | 0.117% | 0.198% |
+| 640 tail samples | 0.446% | 0.318% | 0.061% | 0.186% |
+| 387 unknowns | 8.758% | 10.523% | 4.713% | 11.921% |
+| 96 to 192 kHz | 72.145% | 64.707% | 0.740% | 0.971% |
+
+For the last two rows, trial 1's receiver averages with a 16 by 16 rule differed by 8.753% and 6.306% in pressure, 9.666% and 6.843% in velocity. Agreement on the driven record can hide errors between isolated screens.
+
+| Unknowns and directions | CPU static | RTX 5070 Grams including transfer | CPU contour, probes and LU | Compile | Median of 15 replays |
+|---|---:|---:|---:|---:|---:|
+| 207 and 4,096 | 0.379 s | 4.327 s | 0.563 s | 0.206 s | 22.52 ms |
+| 207 and 8,192 | 0.363 s | 8.202 s | 0.565 s | 0.208 s | 23.63 ms |
+| 387 and 4,096 | 1.156 s | 15.567 s | 2.261 s | 0.522 s | 38.87 ms |
+
+For 207 unknowns and 8,192 directions, switch to trapezoidal convolution quadrature at 96 kHz and append 284 silent steps. Of 197.966766 pJ input, slip consumed 196.168883 pJ, static storage held 0.002381 pJ and 1.795502 pJ remained. From zero, update each mode by $X'=((1+i c q\Delta t/2)X+\Delta t\,j)/(1-i c q\Delta t/2)$. Its summed energy $\sum_q X^*G_q X/(2\rho)$ matched the remainder to $2.04\times10^{-9}$ relative error. These modes can return energy. An independent far-field integral with new directions and $q=2\tan(\theta/2)/(c\Delta t)$ at midpoint angles on $(0,\pi)$ gave 1.806859, 1.806183 and 1.806233 pJ at 256 by 512, 1,024 by 2,048 and 2,048 by 4,096 directions by angles. The last exceeds the remainder by 0.598%.
+
+#### 6. Contact events and adaptive refinement
+
+**Core Idea.** Split each affine contact trajectory at touch, release and each axis's friction limit. Batch two Gauss evaluations per compressed segment on the CPU. Retain host refinement and retry the chart with the original solver for missing history, inconsistent opening pressure or unresolved event spacing.
+
+Use 15 panels of $2^{-16}$ s on a square of side $1/64$ m with 64 accepted cells per panel. Set both stiffnesses to $2^{20}$ Pa/m and friction to $(0.5,0.25)$. Assign one quarter of displacement to modes and the rest to imposed motion. In units of $2^{-16}$ m, use these successive positions.
+
+```text
+(0,0,1) (0,0,1) (0,0,-1) (1,1,-1) (2,2,-1) (1.75,1.875,-1)
+(.75,.875,-1) (.75,.875,1) (2,2,1) (2,2,0) (4,3,-1) (4,3,0)
+(4,3,-1) (5,3.5,-1) (5,3.5,1) (7,5,-1)
+```
+
+The path tests interior and endpoint touches, sliding on recontact, separate and simultaneous yield, reversal and sticking. Both solvers matched all 384 touches, 2,176 nodes including 1,408 sliding, times, weights, forces, impulses and final stresses. Integrated work differed by at most $3.31\times10^{-24}$ J. Modal and imposed work, heat and storage change were -53.085387, -159.256160, +173.225999 and +39.115548 nJ with zero residual. The batch took 27.792 ms including 6.866 ms for fallback on the first open panel. The original took 806.034 ms.
+
+On the unchanged A04 interval, contact took 2.904 s of 4.849 s coupled time excluding setup and probes. The 900 native calls took 0.1385 s with no fallback. Trial 3's energy totals and failed impulse check persisted.
+
+For a stress test, hold settled modal displacement fixed on A04 chart (69, 27). Add translations at successive 96 kHz boundaries in units of (1.734296, 1.734296, 0.222346) mm, using peak opening compression for the normal unit and its first-axis yield displacement for both tangential units.
+
+```text
+(0,0,0) (2,0,0) (3,2,0) (2,1,0) (-2,-2,0)
+(-2,-2,2) (-2,-2,3) (-2,-2,-1) (0,1,-1)
+```
+
+Both runs matched exactly across 25,952 accepted cell intervals, 123,546 nodes including 82,210 sliding, and 3,392 touches. With zero modal work, imposed work was -21.15696 mJ, heat +15.72007 mJ and storage change +5.43688849 mJ. The largest absolute panel residual was 0.556 nJ against a 1 nJ per-panel tolerance. The signed sum was -1.001 nJ. Refinement requested uncached material coordinates, forcing seven of eight panels back to the original solver. The hybrid took 74.796 s versus 73.130 s originally. Efficient adaptive contact still needs batched history reconstruction at new coordinates.
+
+#### 7. Geometry at emission and reception
+
+**Core Idea.** Cache interactions between fixed screens by lag. Recompute every pair involving the moving disc, including its own earlier poses.
+
+Fit trial 4's rigid transforms from the opening gauges to each of 100 samples. Use 86 level 0 unknowns, triangle centroids without subdivision and the original near correction. For all 5,050 causal pairs, evaluate the stationary BDF2 kernel with source geometry at emission and test geometry at reception. For $a= r/(c\Delta t)$ generate the exponential coefficients from $b_{-1}=0$, $b_0=e^{-1.5a}$ and $l b_l=a(2b_{l-1}-b_{l-2})$. Subtract past jump contributions before solving each current block. Use the emission pose for fixed probes with a 200-point contour of radius 0.93.
+
+| Five CPU workers | Boundary assembly | Probe transfer | Merges | Median march over three runs | Sum |
+|---|---:|---:|---:|---:|---:|
+| All screens moving | 10.697 s | 4.201 s | 0.007 s | 29.94 ms | 14.935 s |
+| Only disc moving, including cache construction | 2.899 s | 0.535 s | 0.299 s | 32.57 ms | 3.765 s |
+
+These component sums exclude mesh and pose preparation. Expanded boundary and probe histories occupied 298.8 and 125.1 MB. Work and slip were 140.112792 and 82.290917 pJ for full assembly, 140.112773 and 82.290911 pJ with reuse. Minimum cumulative work less slip was 1.411 pJ in both.
+
+| Relative history differences | Pressure | Velocity | Gauge impulses |
+|---|---:|---:|---:|
+| Disc only versus all moving | $1.15\times10^{-8}$ | $3.04\times10^{-8}$ | $1.44\times10^{-7}$ |
+| Opening geometry versus all moving | 0.00757% | 0.02668% | 0.10969% |
+| Frozen disc self interaction versus disc only | 0.00100% | 0.00088% | 0.00055% |
+| Fixed level 0 versus fixed level 1 | 203.73% | 151.19% | 35.32% |
+
+Four disc self blocks at reception and emission indices (88,87), (99,93), (62,49) and (99,70) agreed with independent 400-point contour extraction within $8.19\times10^{-12}$ relative error. Mesh sensitivity dwarfs the motion effect. This tests geometry reuse in a stationary operator. Moving-boundary transport, energy exchange and accuracy over larger excursions remain unverified.
