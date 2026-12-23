@@ -29,11 +29,19 @@ if silent:
     modes[0, 3] = np.nan
 else:
     modes[0, 0] = 0.0
+if sys.argv[1] == 'unresolved':
+    modes[0, 0] = 1.e20
+if sys.argv[1] == 'overflow':
+    modes[0, 0] = 300.0
+
 arrays = [torch.as_tensor(value, dtype=torch.float64, device='cuda')
           for value in (np.full(8, 0.2), np.full(8, 2.0), modes)]
 params = dict(k_static=0.8, k_dynamic=0.4, stribeck_vel=0.1,
               break_away=0.2, bristle_stiffness=1000.0,
               bristle_dissipation=10.0, viscosity=1.0, noisiness=0.0)
+if sys.argv[1] == 'overflow':
+    arrays[0].fill_(1.e308)
+    arrays[1].fill_(1.e308)
 if silent:
     params.update(k_static=0.0, k_dynamic=0.0)
 sync = torch.cuda.synchronize
@@ -91,7 +99,8 @@ def test_state_outputs_retain_launch_buffers(cuda_runtime, monkeypatch):
     assert torch.isfinite(state.scalars).all()
 
 
-@pytest.mark.parametrize("voice", ["active", "silent"])
+@pytest.mark.parametrize(
+    "voice", ["active", "silent", "overflow", "unresolved"])
 def test_tensor_validation_fails_at_synchronization(cuda_runtime, voice):
     result = subprocess.run(
         [sys.executable, "-c", _ASYNC_CHECK, voice], capture_output=True,

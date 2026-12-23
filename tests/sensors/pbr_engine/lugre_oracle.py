@@ -83,7 +83,7 @@ def _compile(root, build):
         str(Path(__file__).with_name("lugre_oracle.c")), f"/Fe{library}",
         f"/Fd{build / 'oracle.pdb'}", "/link", "/MACHINE:X64",
     ]
-    result = _run(command)
+    result = _run(command, cwd=build)
     if result.stderr:
         print(result.stderr)
     return library
@@ -106,15 +106,15 @@ class SdtOracle:
         _ctypes.FreeLibrary(self.library._handle)
 
     def __call__(self, slip, normal, modes, params, sample_rate,
-                 initial_state=None, initial_scalars=None):
+                 initial_state=None, initial_scalars=None, *, work=False):
         arrays = [np.ascontiguousarray(value, dtype=np.float64) for value in
                   (slip, normal, modes, params)]
         state = np.zeros((len(modes) + 1, 4), dtype=np.float64)
-        scalars = np.zeros(5, dtype=np.float64)
+        scalars = np.zeros(6, dtype=np.float64)
         has_initial = initial_state is not None
         if has_initial:
             state[:] = initial_state
-            scalars[:] = initial_scalars
+            scalars[:5] = initial_scalars
         audio = np.empty(len(slip), dtype=np.float64)
         pointers = [value.ctypes.data_as(_DOUBLE) for value in arrays]
         initial_pointers = [value.ctypes.data_as(_DOUBLE)
@@ -126,7 +126,13 @@ class SdtOracle:
             *initial_pointers, int(has_initial), *outputs)
         if status != 0:
             raise RuntimeError(f"SDT oracle failed with status {status}")
-        return audio, state, scalars
+        return _results(audio, state, scalars, work)
+
+
+def _results(audio, state, scalars, work):
+    if work:
+        return audio, state, scalars[:5], scalars[5]
+    return audio, state, scalars[:5]
 
 
 def _temp_root():

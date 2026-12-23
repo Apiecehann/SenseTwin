@@ -39,7 +39,7 @@ inline double sdt_decay_from_rt60(double rt60_s, double floor_s) {
     return 2.0 * std::max(rt60_s, floor_s) / ln1000();
 }
 
-// RAII owner for one SDT heap type; each type is released through its own hook.
+// Own one SDT heap object and use its matching release hook.
 template <typename T, void (*Free)(T *)>
 class SdtOwner {
 public:
@@ -71,7 +71,7 @@ private:
 // gain into pickup 0.
 void configure_modes(SDTResonator *resonator, const double *frequency_hz,
                      const double *rt60_s, const double *modal_mass_kg,
-                     const double *gain, int n_modes, double sample_rate);
+                     const double *gain, int n_modes);
 
 // Turns a single-mode resonator into a pure velocity source, which is how the
 // friction voice injects the guide's slip velocity.

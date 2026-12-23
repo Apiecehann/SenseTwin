@@ -2,12 +2,13 @@
 // guide and a modal body, band-limited into radiated pressure.
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <cstdint>
 
 #include "pbr_common.h"
 #include "pbr_dsp.h"
 #include "sdt_friction_internal.h"
-#include "sdt_runtime.h"
+#include "sdt_friction_rate.h"
 
 extern "C" {
 #include "SDT/SDTInteractors.h"
@@ -79,7 +80,7 @@ bool friction_is_silent(const FrictionParams &params) {
 
 class FrictionVoice {
 public:
-    FrictionVoice(const FrictionParams &params, double sample_rate);
+    FrictionVoice(const FrictionParams &params, int steps);
 
     // Allocates, configures and renders; returns the C ABI status of the clip.
     int run(const FrictionInputs &inputs);
@@ -94,6 +95,9 @@ private:
     double radiated_velocity();
 
     FrictionParams params_;
+    int steps_;
+    FrictionReceiver receiver_;
+    double release_;
     SdtOwner<SDTResonator, SDTResonator_free> guide_;
     SdtOwner<SDTResonator, SDTResonator_free> body_;
     SdtOwner<SDTInteractor, SDTFriction_free> contact_;
@@ -104,10 +108,12 @@ private:
     FrictionInputs inputs_;
 };
 
-FrictionVoice::FrictionVoice(const FrictionParams &params, double sample_rate)
-    : params_(params),
-      alpha_dc_(1.0 - std::exp(-1.0 / (kQuasiStaticSeconds * sample_rate))) {
-    radiation_high_.configure(kRadiationCutoffHz, 0.707, sample_rate);
+FrictionVoice::FrictionVoice(const FrictionParams &params, int steps)
+    : params_(params), steps_(steps), receiver_(params.sample_rate, steps),
+      release_(std::pow(0.98, 48000.0 / (params.sample_rate * steps))) {
+    const double rate = params.sample_rate * steps;
+    alpha_dc_ = 1.0 - std::exp(-1.0 / (kQuasiStaticSeconds * rate));
+    radiation_high_.configure(kRadiationCutoffHz, 0.707, rate);
 }
 
 int FrictionVoice::run(const FrictionInputs &inputs) {
@@ -121,7 +127,11 @@ int FrictionVoice::run(const FrictionInputs &inputs) {
 void FrictionVoice::render(const FrictionInputs &inputs) {
     inputs_ = inputs;
     for (int i = 0; i < inputs.n_samples; ++i) {
-        inputs.out_audio[i] = render_frame(i);
+        double value = 0.0;
+        for (int j = 0; j < steps_; ++j) {
+            value = receiver_.process(render_frame(i));
+        }
+        inputs.out_audio[i] = value;
     }
 }
 
@@ -136,8 +146,7 @@ bool FrictionVoice::allocate() {
 void FrictionVoice::configure() {
     configure_velocity_source(guide_.get());
     configure_modes(body_.get(), params_.frequency_hz, params_.rt60_s,
-                    params_.modal_mass_kg, params_.gain, params_.n_modes,
-                    params_.sample_rate);
+                    params_.modal_mass_kg, params_.gain, params_.n_modes);
     SDTInteractor *friction = contact_.get();
     const double ks = std::clamp(params_.k_static, 0.0, 1.2);
     const double kd = std::clamp(params_.k_dynamic, 0.0, ks);
@@ -175,7 +184,7 @@ double FrictionVoice::render_frame(int i) {
 // True separation. The contact is still evaluated at zero normal force so SDT
 // resets the bristle displacement instead of keeping it frozen.
 void FrictionVoice::separate() {
-    quasi_static_ *= 0.98;
+    quasi_static_ *= release_;
     SDTResonator_setVelocity(guide_.get(), 0, 0.0);
     SDTFriction_setNormalForce(contact_.get(), 0.0);
     (void)SDTInteractor_computeForce(contact_.get());
@@ -187,9 +196,9 @@ void FrictionVoice::load(double slip_vel, double normal_force) {
     SDTResonator_setVelocity(guide_.get(), 0, slip_vel);
     SDTFriction_setNormalForce(contact_.get(), normal_force);
     const double raw = SDTInteractor_computeForce(contact_.get());
-    const double bounded = std::isfinite(raw) ? raw : 0.0;
+    if (!std::isfinite(raw)) throw std::domain_error("LuGre force");
     const double cap = cap_slope_ * normal_force + 0.5;
-    const double force = std::clamp(bounded, -cap, cap);
+    const double force = std::clamp(raw, -cap, cap);
     quasi_static_ += alpha_dc_ * (force - quasi_static_);
     const double dynamic = force - quasi_static_;
     SDTResonator_applyForce(body_.get(), 0, -dynamic);
@@ -197,9 +206,8 @@ void FrictionVoice::load(double slip_vel, double normal_force) {
 
 double FrictionVoice::radiated_velocity() {
     const double velocity = SDTResonator_getVelocity(body_.get(), 0);
-    const double bounded = std::isfinite(velocity) ? velocity : 0.0;
-    radiation_high_.process(bounded);
-    return radiation_high_.highpass(bounded);
+    radiation_high_.process(velocity);
+    return radiation_high_.highpass(velocity);
 }
 
 }  // namespace
@@ -220,7 +228,10 @@ int render_friction_clip_session_free(const FrictionParams &params,
         return 0;
     }
     sdt_bench_seed(seed ^ kBenchSalt);
-    FrictionVoice voice(params, params.sample_rate);
+    const int steps = friction_steps(params);
+    if (!steps) return -4;
+    FrictionRate rate(params.sample_rate, steps);
+    FrictionVoice voice(params, steps);
     return voice.run(inputs);
 }
 

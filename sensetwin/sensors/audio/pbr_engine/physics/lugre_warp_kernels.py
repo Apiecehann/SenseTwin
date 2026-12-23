@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import warp as wp
 
-from .lugre_warp_force import initial_energy, solve_force
-from .lugre_warp_resonators import clip, dsp_body, isnormal_value
+from .lugre_warp_force import _friction_frame, initial_energy, solve_force
+from .lugre_warp_resonators import clip, dsp_body
 from .lugre_warp_setup import initialize_coefficients
-
-_PI = wp.constant(wp.float64(3.141592653589793))
+from .lugre_warp_rate import prepare_rate, prepare_receiver, receive
 
 
 @wp.struct
@@ -20,75 +19,10 @@ class ContactState:
 
 
 @wp.struct
-class FrictionFrame:
-    force: wp.float64
-    z: wp.float64
-
-
-@wp.struct
 class RadiatedFrame:
     audio: wp.float64
     hp_ic1: wp.float64
     hp_ic2: wp.float64
-
-
-@wp.func
-def _signum(value: wp.float64) -> wp.int32:
-    if value < wp.float64(0.0):
-        return -1
-    if value == wp.float64(0.0):
-        return 0
-    return 1
-
-
-@wp.func
-def _transition_alpha(z: wp.float64, zba: wp.float64,
-                      zss: wp.float64) -> wp.float64:
-    if wp.abs(z) < wp.abs(zss):
-        phase = _PI * (z - wp.float64(0.5) * (zss + zba)) / (zss - zba)
-        return wp.float64(0.5) + wp.float64(0.5) * wp.sin(phase)
-    return wp.float64(1.0)
-
-
-@wp.func
-def _friction_alpha(v_sign: wp.int32, z_sign: wp.int32, z: wp.float64,
-                    zba: wp.float64, zss: wp.float64) -> wp.float64:
-    if v_sign != z_sign:
-        return wp.float64(0.0)
-    if wp.abs(z) < wp.abs(zba):
-        return wp.float64(0.0)
-    return _transition_alpha(z, zba, zss)
-
-
-@wp.func
-def _noise_term(v: wp.float64, normal: wp.float64) -> wp.float64:
-    scale = wp.sqrt(wp.abs(v) * normal)
-    if wp.isfinite(scale):
-        return wp.float64(0.0)
-    return wp.float64(wp.nan)
-
-
-@wp.func
-def _friction_frame(v: wp.float64, normal: wp.float64, z: wp.float64,
-                    dt: wp.float64, vs: wp.float64, fs: wp.float64,
-                    fc: wp.float64, kba: wp.float64, s0: wp.float64,
-                    s1: wp.float64, s2: wp.float64) -> FrictionFrame:
-    result = FrictionFrame()
-    result.force = wp.float64(0.0)
-    result.z = wp.float64(0.0)
-    if normal <= wp.float64(0.0):
-        return result
-    ratio = v / vs
-    sign = _signum(v)
-    zss = wp.float64(sign) * (fc + (fs - fc) * wp.exp(-ratio * ratio)) / s0
-    zba = wp.float64(sign) * kba * fc / s0
-    alpha = _friction_alpha(sign, _signum(z), z, zba, zss)
-    dz = v * (wp.float64(1.0) - alpha * z / zss)
-    if not isnormal_value(dz):
-        dz = wp.float64(0.0)
-    result.force = s0 * z + s1 * dz + s2 * v + _noise_term(v, normal)
-    result.z = z + dz * dt
-    return result
 
 
 @wp.func
@@ -101,9 +35,9 @@ def _set_guide_velocity(state: wp.array(dtype=wp.float64, ndim=2),
 @wp.func
 def _separate(state: wp.array(dtype=wp.float64, ndim=2),
               contact: ContactState, dt: wp.float64,
-              coefficients: wp.array(dtype=wp.float64, ndim=2)
-              ) -> ContactState:
-    contact.quasi_static *= wp.float64(0.98)
+              coefficients: wp.array(dtype=wp.float64, ndim=2),
+              release: wp.float64) -> ContactState:
+    contact.quasi_static *= release
     _set_guide_velocity(state, wp.float64(0.0), dt)
     normal = wp.float64(0.0)
     frame = _friction_frame(
@@ -154,9 +88,11 @@ def _loaded(state: wp.array(dtype=wp.float64, ndim=2),
     h = initial_energy(state, coefficients)
     result = solve_force(frame.force, h, state, coefficients, dt)
     raw = result.force
-    bounded = raw if wp.isfinite(raw) else wp.float64(0.0)
+    if not wp.isfinite(raw):
+        contact.z = wp.float64(wp.nan)
+        return contact
     cap = wp.float64(2.5) * params[2] * normal + wp.float64(0.5)
-    force = clip(bounded, -cap, cap)
+    force = clip(raw, -cap, cap)
     alpha = params[1]
     contact.quasi_static += alpha * (force - contact.quasi_static)
     dynamic = force - contact.quasi_static
@@ -171,17 +107,14 @@ def _radiated(state: wp.array(dtype=wp.float64, ndim=2),
               coefficients: wp.array(dtype=wp.float64, ndim=2),
               contact: ContactState) -> RadiatedFrame:
     result = RadiatedFrame()
-    velocity = wp.float64(0.0)
-    for mode in range(coefficients.shape[0] - 1):
-        velocity += state[mode + 1, 2] * coefficients[mode + 1, 7]
-    bounded = velocity if wp.isfinite(velocity) else wp.float64(0.0)
-    v3 = bounded - contact.hp_ic2
+    velocity = _body_velocity(state, coefficients)
+    v3 = velocity - contact.hp_ic2
     v1 = coefficients[0, 8] * contact.hp_ic1 + coefficients[0, 9] * v3
     v2 = (contact.hp_ic2 + coefficients[0, 9] * contact.hp_ic1
           + coefficients[0, 10] * v3)
     result.hp_ic1 = wp.float64(2.0) * v1 - contact.hp_ic1
     result.hp_ic2 = wp.float64(2.0) * v2 - contact.hp_ic2
-    result.audio = bounded - v2
+    result.audio = velocity - v2
     return result
 
 
@@ -232,8 +165,37 @@ def _advance_frame(state: wp.array(dtype=wp.float64, ndim=2),
                    params: wp.array(dtype=wp.float64, ndim=1)) -> ContactState:
     normal = wp.max(normal, wp.float64(0.0))
     if normal <= wp.float64(1.0e-7):
-        return _separate(state, contact, dt, coefficients)
+        return _separate(state, contact, dt, coefficients, params[10])
     return _loaded(state, contact, dt, coefficients, slip, normal, params)
+
+
+@wp.func
+def _finite(contact: ContactState, audio: wp.float64) -> bool:
+    return (wp.isfinite(contact.z) and wp.isfinite(contact.energy)
+            and wp.isfinite(audio))
+
+
+@wp.func
+def _interval(state: wp.array2d(dtype=wp.float64),
+              contact: ContactState, dt: wp.float64,
+              coefficients: wp.array2d(dtype=wp.float64),
+              slip: wp.float64, normal: wp.float64,
+              params: wp.array(dtype=wp.float64),
+              receiver: wp.array2d(dtype=wp.float64),
+              steps: wp.int32, audio: wp.array(dtype=wp.float64),
+              sample: wp.int32, valid: wp.array(dtype=wp.bool)):
+    for substep in range(steps):
+        contact = _advance_frame(
+            state, contact, dt, coefficients, slip, normal, params)
+        dsp_body(state, coefficients)
+        radiated = _radiated(state, coefficients, contact)
+        audio[sample] = receive(radiated.audio, receiver, steps)
+        contact.hp_ic1 = radiated.hp_ic1
+        contact.hp_ic2 = radiated.hp_ic2
+        if not _finite(contact, audio[sample]):
+            valid[0] = False
+            return contact
+    return contact
 
 
 @wp.kernel(enable_backward=False, module="unique",
@@ -249,24 +211,24 @@ def lugre_voice(
     state: wp.array(dtype=wp.float64, ndim=2),
     scalars: wp.array(dtype=wp.float64, ndim=1),
     coefficients: wp.array(dtype=wp.float64, ndim=2),
+    receiver: wp.array2d(dtype=wp.float64),
     has_initial: wp.bool,
     valid: wp.array(dtype=wp.bool, ndim=1),
 ):
-    if not valid[0]:
+    steps = prepare_rate(modes, params, valid)
+    if steps == 0:
+        valid[0] = False
         return
+    prepare_receiver(receiver, steps)
     initialize_coefficients(modes, coefficients, params)
     contact = _initial_contact(initial_scalars, has_initial)
     _restore_state(initial_state, state, has_initial)
     dt = wp.float64(1.0) / params[0]
     for sample in range(slip_vel.shape[0]):
-        contact = _advance_frame(
+        contact = _interval(
             state, contact, dt, coefficients, slip_vel[sample],
-            normal_force[sample], params)
-        dsp_body(state, coefficients)
-        radiated = _radiated(state, coefficients, contact)
-        audio[sample] = radiated.audio
-        contact.hp_ic1 = radiated.hp_ic1
-        contact.hp_ic2 = radiated.hp_ic2
+            normal_force[sample], params, receiver, steps, audio, sample,
+            valid)
     scalars[0] = contact.z
     scalars[1] = contact.energy
     scalars[2] = contact.quasi_static

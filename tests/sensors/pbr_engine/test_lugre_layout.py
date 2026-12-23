@@ -1,4 +1,4 @@
-"""Coefficient-layout and multi-mode regressions for the SDT LuGre recurrence."""
+"""Layout and modal regressions for the SDT LuGre recurrence."""
 from __future__ import annotations
 
 import numpy as np
@@ -66,7 +66,6 @@ def _expected_coefficients(modes, rate):
     a1 = 1.0 / (1.0 + g * (g + 1.0 / 0.707))
     rows[0, 8:] = a1, g * a1, g * g * a1
     for index, (hz, rt60, mass, gain) in enumerate(modes, start=1):
-        hz = np.clip(hz, 30.0, 0.44 * rate)
         mass = max(mass, 5.0e-4)
         rt60 = max(rt60, 2.0e-4)
         gain = max(gain, 1.0e-9)

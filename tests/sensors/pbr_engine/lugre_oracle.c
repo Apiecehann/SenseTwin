@@ -68,6 +68,8 @@ typedef struct {
   double filter_a3;
   double cap_slope;
   double alpha;
+  double release;
+  double work;
 } OracleVoice;
 
 static double clip(double x, double lo, double hi) {
@@ -79,7 +81,7 @@ static void configure_modes(SDTResonator *body, const double *modes, int count,
   int k;
   for (k = 0; k < count; k++) {
     const double *row = modes + 4 * k;
-    const double hz = clip(row[0], 30.0, 0.44 * sample_rate);
+    const double hz = row[0];
     const double mass = fmax(row[2], 5.0e-4);
     const double rt60 = fmax(row[1], 2.0e-4);
     const double decay = 2.0 * rt60 / log(1000.0);
@@ -137,6 +139,7 @@ static OracleVoice *voice_new(const double *modes, int count,
   voice->cap_slope = 2.5 * fmax(clip(p[0], 0.0, 1.2),
                                 clip(p[1], 0.0, clip(p[0], 0.0, 1.2)));
   voice->alpha = 1.0 - exp(-1.0 / (0.004 * sample_rate));
+  voice->release = pow(0.98, 48000.0 / sample_rate);
   filter_configure(voice, sample_rate);
   return voice;
 }
@@ -149,7 +152,7 @@ static void voice_free(OracleVoice *voice) {
 }
 
 static void separate(OracleVoice *voice) {
-  voice->quasi_static *= 0.98;
+  voice->quasi_static *= voice->release;
   SDTResonator_setVelocity(voice->guide, 0, 0.0);
   SDTFriction_setNormalForce(voice->contact, 0.0);
   (void)SDTInteractor_computeForce(voice->contact);
@@ -165,6 +168,7 @@ static void load(OracleVoice *voice, double velocity, double normal) {
   cap = voice->cap_slope * normal + 0.5;
   force = clip(bounded, -cap, cap);
   voice->quasi_static += voice->alpha * (force - voice->quasi_static);
+  voice->work -= velocity * force * SDT_timeStep;
   dynamic = force - voice->quasi_static;
   SDTResonator_applyForce(voice->body, 0, -dynamic);
 }
@@ -264,6 +268,7 @@ int lugre_oracle_render(const double *slip, const double *normal,
   final_aux[2] = voice->quasi_static;
   final_aux[3] = voice->hp_ic1;
   final_aux[4] = voice->hp_ic2;
+  final_aux[5] = voice->work;
   voice_free(voice);
   return 0;
 }

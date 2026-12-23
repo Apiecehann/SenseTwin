@@ -12,10 +12,9 @@ _TWO_PI = wp.constant(wp.float64(6.283185307179586))
 @wp.func
 def mode_coefficients(modes: wp.array(dtype=wp.float64, ndim=2),
                       coefficients: wp.array(dtype=wp.float64, ndim=2),
-                      mode: wp.int32, sample_rate: wp.float64,
+                      mode: wp.int32,
                       dt: wp.float64):
-    hz = clip(modes[mode, 0], wp.float64(30.0),
-              wp.float64(0.44) * sample_rate)
+    hz = modes[mode, 0]
     mass = wp.max(modes[mode, 2], wp.float64(5.0e-4))
     rt60 = wp.max(modes[mode, 1], wp.float64(2.0e-4))
     decay = wp.float64(2.0) * rt60 / wp.log(wp.float64(1000.0))
@@ -64,4 +63,4 @@ def initialize_coefficients(
     coefficients[0, 9] = a2
     coefficients[0, 10] = g * a2
     for mode in range(modes.shape[0]):
-        mode_coefficients(modes, coefficients, mode, params[0], dt)
+        mode_coefficients(modes, coefficients, mode, dt)

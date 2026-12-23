@@ -25,13 +25,15 @@ class LugreState(NamedTuple):
     are previous position, current position, velocity and accumulated force.
     Scalars are bristle displacement, contact energy, quasi-static force and
     the radiation highpass's two integrator states. A checkpoint must be used
-    with the same modal rows, friction parameters and sample rate. Native SDT
+    with the same modal rows, friction parameters and sample rate.
+    Preserve the receiver when continuing an oversampled voice. Native SDT
     frictionless voices have no checkpoint semantics; this GPU primitive keeps
     a supplied checkpoint unchanged as its explicit silent-path behavior.
     """
 
     resonators: object
     scalars: object
+    receiver: object = None
 
 
 class LugreResult(NamedTuple):
@@ -97,6 +99,11 @@ def _validate_initial(torch, initial, mode_count, device):
              "initial resonators must have shape (M+1, 4)")
     _require(initial.scalars.shape == (5,),
              "initial scalars must have shape 5")
+    if initial.receiver is not None:
+        _require_tensor(torch, initial.receiver, "receiver", 2)
+        _require(initial.receiver.shape == (24, 5),
+                 "receiver must have shape (24, 5)")
+        _require(initial.receiver.device == device, "receiver device differs")
     _require(initial.resonators.device == initial.scalars.device == device,
              "initial state must share the input CUDA device")
 
@@ -122,15 +129,18 @@ def _configured_params(values):
     """Apply native clamps, including SDT's secondary coefficient clips."""
     from ..core.numeric import numeric
 
-    return numeric(701, values, [], 10).tolist()
+    return [*numeric(701, values, [], 10).tolist(), 0.0]
+
+
+def _checkpoint_tensors(initial):
+    if initial is None:
+        return ()
+    return tuple(value for value in initial if value is not None)
 
 
 def _valid_values(torch, slip, normal, modes, initial):
     valid = (modes[:, :3] > 0.0).all()
-    tensors = (slip, normal, modes)
-    if initial is not None:
-        tensors += (initial.resonators, initial.scalars)
-    for value in tensors:
+    for value in (slip, normal, modes, *_checkpoint_tensors(initial)):
         valid &= torch.isfinite(value).all()
     return valid
 
@@ -147,7 +157,9 @@ def _frictionless_result(torch, modes, slip, initial):
                     device=modes.device),
         torch.zeros(5, dtype=torch.float64, device=modes.device))
     if initial is not None:
-        state = LugreState(initial.resonators.clone(), initial.scalars.clone())
+        state = LugreState(*(
+            value.clone() if value is not None else None for value in initial
+        ))
     return LugreResult(torch.zeros_like(slip), state)
 
 
@@ -183,9 +195,15 @@ def lugre_voice_device(slip_vel_m_s, normal_force_n, modes, params,
                          modes, _configured_params(values), initial_state,
                          valid)
     # Any subsequent CUDA call can surface a failed device assertion.
-    torch._assert_async(valid, "LuGre tensors must be finite and frequency, "
-                        "RT60 and modal mass must be positive")
+    torch._assert_async(valid, "Invalid LuGre input, unresolved rate or "
+                        "nonfinite evolution")
     return result
+
+
+def _receiver(torch, initial, device):
+    if initial is not None and initial.receiver is not None:
+        return initial.receiver.contiguous().clone()
+    return torch.zeros((24, 5), dtype=torch.float64, device=device)
 
 
 def _launch(torch, wp, kernels, slip, normal, modes, params, initial, valid):
@@ -206,8 +224,10 @@ def _launch(torch, wp, kernels, slip, normal, modes, params, initial, valid):
         initial_values = (initial.resonators.contiguous(),
                           initial.scalars.contiguous())
         has_initial = True
+    receiver = _receiver(torch, initial, device)
     arrays = [wp.from_torch(value, dtype=wp.float64) for value in (
-        *values, *initial_values, audio, resonators, scalars, coefficients)]
+        *values, *initial_values, audio, resonators, scalars, coefficients,
+        receiver)]
     host_parameters = torch.tensor(params, dtype=torch.float64,
                                    pin_memory=True)
     parameter_tensor = host_parameters.to(device=device, non_blocking=True)
@@ -220,7 +240,7 @@ def _launch(torch, wp, kernels, slip, normal, modes, params, initial, valid):
         wp.launch(kernels.lugre_voice, dim=1, device=f"cuda:{device.index}",
                   inputs=inputs)
     keepalive = (host_parameters, parameter_tensor, coefficients, *values,
-                 *initial_values, valid)
+                 *initial_values, valid, receiver)
     for output in (audio, resonators, scalars):
         output._lugre_keepalive = keepalive
-    return LugreResult(audio, LugreState(resonators, scalars))
+    return LugreResult(audio, LugreState(resonators, scalars, receiver))

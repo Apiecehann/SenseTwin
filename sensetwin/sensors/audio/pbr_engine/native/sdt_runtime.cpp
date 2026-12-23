@@ -18,9 +18,9 @@ SdtSession::~SdtSession() = default;
 
 void configure_modes(SDTResonator *resonator, const double *frequency_hz,
                      const double *rt60_s, const double *modal_mass_kg,
-                     const double *gain, int n_modes, double sample_rate) {
+                     const double *gain, int n_modes) {
     for (int k = 0; k < n_modes; ++k) {
-        const double hz = std::clamp(frequency_hz[k], 30.0, 0.44 * sample_rate);
+        const double hz = frequency_hz[k];
         const double mass = std::max(modal_mass_kg[k], 5.0e-4);
         const double decay = sdt_decay_from_rt60(rt60_s[k], 2.0e-4);
         SDTResonator_setFrequency(resonator, k, hz);

@@ -388,7 +388,23 @@ The lid-bearing rotation is converted to tangential speed \(v_t=r_b\dot\theta\) 
 
 ## LuGre friction
 
-The joint LuGre kernel carries a bristle state \(z\) per mode. Its friction force is
+The joint LuGre kernel carries one bristle state \(z\) for the entire body. Slip and preload are interval values held constant through each sample. Refinement preserves both imposed guide travel and normal impulse, including the time of a separation. The guide and body advance together at the same internal rate.
+
+```mermaid
+flowchart LR
+    D[Held guide and preload] --> C[SDT LuGre contact]
+    C -->|Dynamic force| M[Full modal bank]
+    M -->|Velocity and energy| C
+    M --> H[Radiation highpass]
+    H --> A[Lowpass before decimation]
+    A --> O[Mount velocity at output rate]
+```
+
+The ordinary SDT step applies when the fastest mode has at least twelve samples per cycle. Otherwise the voice uses the smallest integer subdivision giving at least 96 steps per fastest cycle. At that resolution the SDT force coefficient's sinc factor differs from unity by at most \((2\pi/96)^2/6 < 0.001\). The body retains its actual frequencies. The bridge rejects rates that overflow the step count or make the slowest modal angle too small for the double-precision cosine recurrence. This bound controls modal sampling only. It cannot certify nonlinear stick-slip convergence or energy balance.
+
+The refined voice filters only the measured velocity before downsampling. Its causal 48th-order Butterworth response has a corner at 42% of the output rate, at least 72 dB attenuation from output Nyquist and frequency-dependent group delay. It emits one value at each interval end. Each batch job restores the shared SDT rate before the next voice.
+
+The sliding branch of the friction law is
 
 \[
 F=\sigma_0z+\sigma_1\dot z+\sigma_2v,
