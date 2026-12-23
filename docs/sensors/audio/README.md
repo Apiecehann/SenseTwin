@@ -275,7 +275,7 @@ flowchart LR
     S -->|Failure| D[Discard trial]
 ```
 
-Each live or replay session can receive its own renderer from `online_pbr.contact_renderer`. An explicit [modal resolution](pbr_engine/render/README.md#contact-resolution) affects that solve alone. Both sessions default to the full authored basis. A replay can therefore use full resolution after a reduced live solve without recapture.
+Live and replay sessions construct independent renderers through `online_pbr.contact_renderer`. Both pass the complete measured scene to [contact assembly](pbr_engine/render/README.md#contact-resolution) so pressure and the work audit use the same basis.
 
 Online sensing and automatic replay share the interval clock and application state in `online_pbr.py`. They translate the capture clock into episode time without modifying the evidence, use the two observed boundary poses and advance one control interval per render. Sample boundaries round the sum of accepted simulation durations at 48 kHz, including unequal intervals. Wall time and processing delays have no role in that clock. A repeated live read returns the last pressure block without advancing either the renderer or the causal Log-Mel overlap. A new episode requires a fresh session.
 

@@ -94,6 +94,30 @@ def _pluck_mount(obs, bank, material, length, width, gauge):
     return mount + base, root_loss + base_loss
 
 
+def _lugre_columns(rows, name):
+    columns = tuple(np.ascontiguousarray(v, dtype=float) for v in rows)
+    if columns[0].ndim != 1:
+        raise ValueError(f"LuGre {name} arrays must be 1D")
+    for column in columns:
+        _check_column(column, columns[0].shape, name)
+    return columns
+
+
+def _check_column(column, shape, name):
+    if column.shape != shape:
+        raise ValueError(f"Mismatched LuGre {name} arrays")
+    if not np.isfinite(column).all():
+        raise ValueError(f"Non-finite LuGre {name} input")
+
+
+def _modal_columns(freqs, rt60s, masses, gains):
+    rows = _lugre_columns((freqs, rt60s, masses, gains), "modal")
+    for row in rows[:3]:
+        if np.any(row <= 0):
+            raise ValueError("Non-positive LuGre modal parameter")
+    return rows
+
+
 class JointPartsMixin:
     def _call_lugre_c(
         self,
@@ -108,40 +132,16 @@ class JointPartsMixin:
         contact_mu: float,
     ) -> np.ndarray:
         preset = self.lib.get_material(mat_key)
-        f_arr = np.ascontiguousarray(freqs, dtype=np.float64)
-        rt_arr = np.ascontiguousarray(rt60s, dtype=np.float64)
-        m_arr = np.ascontiguousarray(masses, dtype=np.float64)
-        g_arr = np.ascontiguousarray(gains, dtype=np.float64)
-        vs_arr = np.ascontiguousarray(slip_48k, dtype=np.float64)
-        fn_arr = np.ascontiguousarray(load_48k, dtype=np.float64)
-        if f_arr.ndim != 1 or rt_arr.ndim != 1 or m_arr.ndim != 1 or g_arr.ndim != 1:
-            raise ValueError("LuGre modal arrays must be 1D")
-        n_m = len(f_arr)
-        if not (len(rt_arr) == len(m_arr) == len(g_arr) == n_m):
-            raise ValueError(f"Mismatched LuGre modal lengths: {n_m}, {len(rt_arr)}, {len(m_arr)}, {len(g_arr)}")
-        if n_m == 0:
-            return np.zeros(len(vs_arr), dtype=np.float64)
-        if n_m > 128:
-            raise ValueError(f"LuGre modal count {n_m} exceeds native limit 128")
-        if vs_arr.ndim != 1 or fn_arr.ndim != 1 or len(vs_arr) != len(fn_arr):
-            raise ValueError(f"Mismatched LuGre control arrays: slip={vs_arr.shape}, load={fn_arr.shape}")
-        if not (np.all(np.isfinite(f_arr)) and np.all(f_arr > 0.0)
-                and np.all(np.isfinite(rt_arr)) and np.all(rt_arr > 0.0)
-                and np.all(np.isfinite(m_arr)) and np.all(m_arr > 0.0)
-                and np.all(np.isfinite(g_arr))
-                and np.all(np.isfinite(vs_arr)) and np.all(np.isfinite(fn_arr))):
-            raise ValueError("Non-finite or non-positive values in LuGre native inputs")
-        if not math.isfinite(contact_mu) or contact_mu < 0.0:
+        f_arr, rt_arr, m_arr, g_arr = _modal_columns(
+            freqs, rt60s, masses, gains)
+        vs_arr, fn_arr = _lugre_columns((slip_48k, load_48k), "control")
+        if not 0.0 <= contact_mu < math.inf:
             raise ValueError(f"Invalid LuGre contact_mu: {contact_mu!r}")
-        n = len(vs_arr)
-        if n == 0:
-            return np.zeros(0, dtype=np.float64)
-        # Preserve exact zero friction when contact_mu == 0.
-        if contact_mu == 0.0:
-            return np.zeros(n, dtype=np.float64)
-        out = np.zeros(n, dtype=np.float64)
-        mu_static = float(contact_mu * preset.mu_static / preset.mu_dynamic) if contact_mu > 0.0 else 0.0
-
+        n_m = len(f_arr)
+        out = np.zeros_like(vs_arr)
+        if 0 in (n_m, len(out), contact_mu):
+            return out
+        mu_static = float(contact_mu * preset.mu_static / preset.mu_dynamic)
         fields = dict(
             frequency_hz=f_arr, rt60_s=rt_arr, modal_mass_kg=m_arr,
             gains=g_arr, n_modes=n_m, k_static=mu_static,

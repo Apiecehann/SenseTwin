@@ -246,8 +246,10 @@ bool fluid_layout(LayoutBuilder &b, const PbrFluidJob &d) {
 }
 
 bool lugre_layout(LayoutBuilder &b, const PbrLugreJob &d) {
-    if (!all_true({b.samples(d.n_samples), d.n_modes >= 1,
-                   d.n_modes <= 128})) return false;
+    if (!b.samples(d.n_samples) || d.n_modes < 1) return false;
+    // Fifteen resonator doubles plus SDT's force distribution workspace
+    // per mode. The fixed reserve covers the guide and contact.
+    constexpr size_t mode_bytes = 16 * sizeof(double);
     return all_true({
         b.required_input(d.frequency_hz, d.n_modes, sizeof(double)),
         b.required_input(d.rt60_s, d.n_modes, sizeof(double)),
@@ -257,6 +259,7 @@ bool lugre_layout(LayoutBuilder &b, const PbrLugreJob &d) {
         b.required_input(d.normal_force_n, d.n_samples, sizeof(double)),
         b.output(d.out_audio, d.n_samples, false),
         b.scratch_bytes(kSdtReserveBytes),
+        b.scratch_product(d.n_modes, mode_bytes),
     });
 }
 

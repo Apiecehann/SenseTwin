@@ -111,31 +111,17 @@ def _render_loaded_joint(self, state):
 
 def _render_joint_lugre(self, state, key, journal, radius, spacing, preload):
     """Render the LuGre bristle response and its normal-work fraction."""
-    # Cap modes passed to SDT LuGre at its native 128-mode ceiling using strongest modes.
-    if len(state.bank.frequency_hz) > 128:
-        idx128 = np.argsort(
-            np.abs(state.bank.per_event_pickup_gains[0])
-            * state.bank.radiation_magnitude
-        )[::-1][:128]
-        idx128 = np.sort(idx128)
-        lg_f, lg_rt, lg_m, lg_g = (
-            state.bank.frequency_hz[idx128], state.bank.rt60_s[idx128],
-            state.bank.mass_kg[idx128], np.abs(state.bank.per_event_pickup_gains[0, idx128]),
-        )
-    else:
-        lg_f, lg_rt, lg_m, lg_g = (
-            state.bank.frequency_hz, state.bank.rt60_s, state.bank.mass_kg, np.abs(state.bank.per_event_pickup_gains[0])
-        )
+    bank = state.bank
+    mass = bank.mass_kg
     if state.sub == "hinge" and state.obs.specimen_dims_m:
-        # LuGre uses journal displacement r*theta. Refer each
-        # rotational inertia I=M*L?/3 to that coordinate as I/r?.
-        # The tangential force then does exactly (F*r)*dtheta work.
-        gyration = max(state.obs.specimen_dims_m)/math.sqrt(3)
-        lg_m = lg_m*(gyration/radius)**2
-    vel = self._call_lugre_c(freqs=lg_f, rt60s=lg_rt, masses=lg_m,
-                             gains=lg_g, mat_key=key,
-                             slip_48k=state.obs.slip_speed_48k, load_48k=preload,
-                             contact_mu=state.obs.contact_mu, seed=state.obs.seed)
+        # Refer rotational inertia to the tangential slip coordinate.
+        gyration = max(state.obs.specimen_dims_m) / math.sqrt(3)
+        mass = mass * (gyration / radius)**2
+    vel = self._call_lugre_c(
+        freqs=bank.frequency_hz, rt60s=bank.rt60_s, masses=mass,
+        gains=np.abs(bank.per_event_pickup_gains[0]), mat_key=key,
+        slip_48k=state.obs.slip_speed_48k, load_48k=preload,
+        contact_mu=state.obs.contact_mu, seed=state.obs.seed)
     _add_joint_statistical(state, project_source(
         self._mount_pressure(vel,state.obs,radius),
         state.obs, "specimen", "support"))

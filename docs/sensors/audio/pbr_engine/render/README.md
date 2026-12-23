@@ -300,17 +300,19 @@ flowchart LR
 
 ## Contact resolution
 
-`contact_resolution.py` applies an optional per-element modal limit to a private copy of the measured contact scene before assembly. Each element keeps at most its authored modal allowance. Rigid coordinates, physical loads, contact timing and the audio clock stay unchanged. The selected basis determines both pressure and the modal energy audit. Reducing the basis can change resonances, coupling and energy partition, and may have no effect when few modes are available. Resolution stays fixed for the session and never changes in response to load.
+Live and replay renderers pass every participating mode to the solve. A loaded joint uses one LuGre contact for the entire bank. Ranking by radiated amplitude would discard motion that changes the slip at the contact. The native batch accounts for resonator storage per mode during preflight.
 
 ```mermaid
 flowchart LR
-    S[Measured scene and pose frames] --> C[Private scene]
-    L[Explicit mode limit] --> C
-    S -->|Default| G[Group assembly]
-    C --> G
+    S[Measured scene and pose frames] --> G[Group assembly]
     G --> B[Modal solve]
     B --> P[Listener pressure]
     B --> A[Energy audit]
+    J[Joint slip and preload] --> C[One LuGre contact]
+    C -->|Common force| M[All joint modes]
+    M -->|Contact velocity and energy| C
+    M --> R[Mount radiation]
+    R --> P
 ```
 
 ## Contact drive

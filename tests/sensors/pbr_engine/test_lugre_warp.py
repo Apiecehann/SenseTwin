@@ -239,13 +239,11 @@ def test_reject_invalid_sample_rate(cuda_runtime, rate):
         _gpu(torch, slip, normal, rate=rate)
 
 
-@pytest.mark.parametrize("count", [0, 129])
-def test_reject_invalid_mode_count(cuda_runtime, count):
+def test_reject_empty_bank(cuda_runtime):
     torch, _ = cuda_runtime
     slip, normal = _tracks("stick_slip", 8)
-    modes = np.repeat(MODES[:1], count, axis=0)
     with pytest.raises(ValueError):
-        _gpu(torch, slip, normal, modes=modes)
+        _gpu(torch, slip, normal, modes=MODES[:0])
 
 
 def test_reject_mismatched_lengths(cuda_runtime):

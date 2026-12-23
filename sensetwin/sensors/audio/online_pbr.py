@@ -27,20 +27,16 @@ def _renderer(level='off'):
     return StrictRenderer(contact_renderer().native_batch, level)
 
 
-def contact_renderer(*, mode_limit=None):
-    """Create an independent live or replay solver at fixed resolution."""
+def contact_renderer():
+    """Create an independent live or replay solver for the full scene."""
     from .pbr_engine import PBRAcousticLibrary, PBRPhysicalRenderer
-    from .pbr_engine.render.contact_resolution import LimitedContactRenderer
     from pathlib import Path
     path = os.environ.get("SENSETWIN_PBR_SDT_LIBRARY")
     if not path:
         from scripts.build_native import library_path
         from sensetwin.paths import REPO_ROOT
         path = library_path(REPO_ROOT / "build" / "native", "pbr_principled")
-    if mode_limit is None:
-        return PBRPhysicalRenderer(PBRAcousticLibrary(), Path(path))
-    return LimitedContactRenderer(
-        PBRAcousticLibrary(), Path(path), mode_limit=mode_limit)
+    return PBRPhysicalRenderer(PBRAcousticLibrary(), Path(path))
 
 
 class CausalMel:

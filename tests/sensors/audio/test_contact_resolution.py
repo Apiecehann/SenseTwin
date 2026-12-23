@@ -1,9 +1,8 @@
-"""Exercise real CPU modal truncation and full-resolution replay."""
+"""Verify contact work and pressure on the complete live and replay scene."""
 
 from dataclasses import replace
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 from sensetwin.learning.visualization.replay_intervals import replay_features
@@ -41,8 +40,8 @@ def _block(obj):
     return replace(obj, spec=replace(obj.spec, elements=(block,)))
 
 
-def _serial(limit=None):
-    renderer = contact_renderer(mode_limit=limit)
+def _serial():
+    renderer = contact_renderer()
     renderer.channel_dispatch = "serial"
     return renderer
 
@@ -60,20 +59,15 @@ def _live(rows, renderer):
     return results
 
 
-def test_replay_full_basis_after_reduced_live_solve(tmp_path):
+def test_replay_matches_live_on_full_basis(tmp_path):
     rows = [_control(row) for row in _captures(2)]
-    low = _live(rows, _serial(1))
     archive = _archive(tmp_path, rows, Blocks())
     direct = _live(rows, _serial())
     replay = list(replay_features(*archive, SHAPES, renderer=_serial()))
     assert len(replay) == len(rows)
     _equal(direct, replay)
-    _equal(low, replay_features(*archive, SHAPES, renderer=_serial(1)))
-    assert np.max(np.abs(low[0][0] - direct[0][0])) > 1e-4
-    assert not np.array_equal(low[-1][1], direct[-1][1])
 
 
-@pytest.mark.parametrize("limit", (True, 0, -1, 1.5, "1"))
-def test_invalid_mode_limit(limit):
-    with pytest.raises(ValueError, match="mode_limit"):
-        contact_renderer(mode_limit=limit)
+def test_contact_renderer_rejects_truncation():
+    with pytest.raises(TypeError, match="mode_limit"):
+        contact_renderer(mode_limit=1)

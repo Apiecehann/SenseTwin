@@ -156,7 +156,7 @@ def lugre_voice_device(slip_vel_m_s, normal_force_n, modes, params,
     """Render one deterministic SDT LuGre voice without host tensor reads.
 
     Inputs are CUDA FP64 ``[T]`` slip/normal tracks and ``[M,4]`` modal rows
-    ``[frequency_hz, rt60_s, mass_kg, gain]`` with ``1 <= M <= 128``.
+    ``[frequency_hz, rt60_s, mass_kg, gain]`` with ``M >= 1``.
     ``params`` uses the native friction names and ``noisiness`` must be zero.
     The checkpoint can be passed to the next chunk. Metadata and scalar
     validation fail immediately; tensor-value validation queues CUDA
@@ -169,7 +169,7 @@ def lugre_voice_device(slip_vel_m_s, normal_force_n, modes, params,
     values = _scalar_params(params, sample_rate)
     torch, wp, kernels = _load_runtime()
     mode_count = _mode_count(torch, modes)
-    _require(1 <= mode_count <= 128, "mode count must be in [1, 128]")
+    _require(mode_count >= 1, "mode count must be positive")
     _validate_metadata(torch, slip_vel_m_s, normal_force_n, modes,
                        initial_state, mode_count)
     valid = _valid_values(torch, slip_vel_m_s, normal_force_n, modes,
