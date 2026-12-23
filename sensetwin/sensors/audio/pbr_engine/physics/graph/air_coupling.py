@@ -69,22 +69,34 @@ def _normals(sheets, sample):
                  for n in sheets.normals.T)
 
 
+def _velocity(field, ids):
+    if isinstance(field, np.ndarray):
+        return field.reshape(-1, 4)[ids, 1:]
+    return field.gather(ids)[:, 1:]
+
+
+def _add(field, ids, delta):
+    if not isinstance(field, np.ndarray):
+        return field.add_velocity(ids, delta)
+    updated = field.copy()
+    updated.reshape(-1, 4)[ids, 1:] += delta
+    updated.setflags(write=False)
+    return updated
+
+
 class _Fluid:
     def __init__(self, air, sheets):
         self.air = air
         self.ids, sample, self.inverse = _sampling(air.axes, sheets)
         self.rows = _normals(sheets, sample)
-        block = air.field.reshape(-1, 4)[self.ids, 1:]
+        block = _velocity(air.field, self.ids)
         self.speed = sum(r @ u for r, u in zip(self.rows, block.T)) / Z
         inverse = diags(self.inverse)
         self.mobility = sum(r @ inverse @ r.T for r in self.rows).toarray()
 
     def push(self, impulse):
-        field = self.air.field.copy()
-        block = field.reshape(-1, 4)
-        for axis, row in enumerate(self.rows, 1):
-            block[self.ids, axis] += Z * self.inverse * (row.T @ impulse)
-        field.setflags(write=False)
+        change = [Z * self.inverse * (row.T @ impulse) for row in self.rows]
+        field = _add(self.air.field, self.ids, np.column_stack(change))
         return replace(self.air, field=field)
 
 

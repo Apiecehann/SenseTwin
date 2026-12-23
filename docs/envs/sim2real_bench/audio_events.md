@@ -289,7 +289,7 @@ flowchart LR
     P -->|Initial stress and storage| C
     P -->|Balanced elastic displacement| G
     B -->|Relative material paths| C[Distributed contact]
-    B -->|Moving apertures| A[Shared air]
+    B -->|Moving apertures| A[Shared air on CPU or CUDA]
     C <-->|Impulse and displacement| G[Full structural graph]
     G <-->|Normal speed and reaction| A
     N -->|Signed pair impulses| T{Interval checks}
@@ -308,11 +308,17 @@ At the settled origin each pair's measured mean force and world moment constrain
 
 The offline solver compares independent time and space refinements before exposing pressure. Each physical partition retains its own impulse target, including when the acoustic time grid subdivides it. Receiver timing is relative to the first accepted opening. A failed physics trial cannot advance the stored continuation.
 
+The default replay uses CPU air propagation. Select `sensetwin.envs.sim2real_bench.aud04_continuous:build_cuda` for CUDA air propagation across all independent trials, retries and delivery. The CPU retains adaptive contact integration and the structural solve. The [immersed sheets](../../sensors/audio/pbr_engine/physics/radiation.md#immersed-structural-sheets) exchange only the sampled nodes and reciprocal updates with the device. Both paths require the same work, impulse and convergence checks.
+
 For each refinement direction, retain separate peak normalized differences for structural displacement, structural velocity, cumulative work and the shared air field. The largest of these determines convergence. The spatial comparison samples both solutions at the same interior quadrature points of the finer cells, including all three velocity components scaled by air impedance. This tests the whole field independently of microphone placement.
 
 In a seed 42 capture, the three level-zero trials completed the first 1/960 s. Maximum linear and angular impulse residuals were about 6.92 × 10⁻⁸ N s and 3.49 × 10⁻⁸ N m s on the disc and 3.60 × 10⁻¹² N s and 1.73 × 10⁻¹² N m s on the front cradle. The normalized time error was 0.49 and the spatial error was about 1,101 against a limit of one. The finer trial reported 1.73 × 10⁻¹⁰ J of interface slip and a signed balance residual of 5.03 × 10⁻¹⁸ J. Spatial convergence and a compatible full episode remain unverified. This comparison alone cannot authorize microphone publication.
 
 ### Spatial diagnostic
+
+Run `python -m tests.envs.benchmark_aud04_air DRIVE` on a current one-frame seed 42 scrape capture. The benchmark warms both backends, then replays the first partition with the increasing penalty on three grids. It compares structural motion, final fields, energy, work, impulse residuals and spatial decisions. Wall time includes model setup, preload, transfers, spatial checks and final field readback. Per-grid step times include the coupled solve. For first-use and repeated timings over one acoustic tick, run separate processes with `--startup cpu` and `--startup cuda:0`. The fixed time step isolates spatial refinement and cannot establish temporal convergence.
+
+On one fresh seed 42 drive with Warp 1.20.0, an RTX 5070, single-threaded BLAS and concurrent verification work, the warm three-grid diagnostic took 345 s on CPU and 180 s with CUDA. The 25 mm grid accounted for most of the gain, with 194 s and 60 s spent integrating its 100 coupled steps. Both backends rejected the two refinements at normalized air errors of 1,101 and 1,410. Use the same archive to compare devices because separate captures can differ.
 
 A second seed 42 capture used the same settled drive and 129 gauges for five trials over the first 1/960 s. Each trial took 100 equal steps and comparisons used all 50 acoustic ticks. Holding the step fixed isolates spatial differences from the production retry's additional time refinement. The [immersed sheet model](../../sensors/audio/pbr_engine/physics/radiation.md#immersed-structural-sheets) increases its slip penalty with refinement. The controls held it at twice the characteristic air impedance Z. All entries after the penalty are peak error ratios with a limit of one.
 

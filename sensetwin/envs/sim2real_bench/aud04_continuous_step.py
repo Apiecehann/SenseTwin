@@ -17,14 +17,14 @@ from .aud04_continuous_preload import settle
 from .audio_publication import require
 
 
-def domain(level):
+def domain(level, *, device="cpu"):
     extent = ((0., 1.), (-.5, .5), (-.2, .6))
     cells = (10, 10, 8)
     counts = tuple(n * 2**level for n in cells)
     axes = tuple(np.linspace(*span, n+1) for span, n in zip(extent, counts))
     walls = tuple(Wall(k, 0, 1) for k in range(3))
     walls += tuple(Wall(k, n, -1) for k, n in enumerate(counts))
-    return SharedAir(AirGrid(axes, openings=walls))
+    return SharedAir(AirGrid(axes, openings=walls), device=device)
 
 
 @dataclass(frozen=True)
@@ -86,10 +86,10 @@ def _solve(mid, fields, motion, span, times):
 class Trial:
     """Immutable openings, with one independently disposable successor."""
 
-    def __init__(self, model, level, state=None):
+    def __init__(self, model, level, state=None, *, device="cpu"):
         self.model = model
         self.level = level
-        self.air = domain(level)
+        self.air = domain(level, device=device)
         self.state = state or State(model.solid.initial(self.air), {}, 0.)
 
     def open(self, part):

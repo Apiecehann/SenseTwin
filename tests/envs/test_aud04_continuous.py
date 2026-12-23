@@ -13,13 +13,24 @@ from sensetwin.envs.sim2real_bench.physical_scene import SCRAPE
 
 
 @pytest.fixture(scope="module")
-def opening(tmp_path_factory):
+def archive(tmp_path_factory):
     if not wp.is_cuda_available():
         pytest.skip("MJWarp requires CUDA")
     path = tmp_path_factory.mktemp("real_a04") / "drive"
     capture(SCRAPE, path, frames=1)
-    with replay(path) as drive:
+    return path
+
+
+@pytest.fixture(scope="module")
+def opening(archive):
+    with replay(archive) as drive:
         return solver.build(drive), next(iter(drive))
+
+
+@pytest.fixture(scope="module")
+def cuda(archive):
+    with replay(archive) as drive:
+        return solver.build_cuda(drive)
 
 
 def test_material_trial(opening):
@@ -51,8 +62,32 @@ def _check_replay(trial, part, result):
     assert after.q.size == trial.model.solid.mass.shape[0]
 
 
-def test_unsupported_couple_rolls_back(opening):
+def test_cuda_sheet_exchange_matches_cpu(opening, cuda):
     session, frame = opening
+    part = frame.candidates[0].motion[0]
+    cpu = session._trials(0)[0]
+    gpu = cuda._trials(0)[0]
+    initial = gpu.state.solid.air.field
+    assert hasattr(initial, "gather")
+    for trial in (cpu, gpu):
+        trial.open(part)
+        solver._integrate(trial, 0., 1 / (session.rate * part.dt), 2)
+    assert not np.asarray(initial).any()
+    ref = cpu.state.solid.air
+    actual = gpu.state.solid.air
+    assert actual.energy_j > 0
+    np.testing.assert_allclose(actual.energy_j, ref.energy_j, rtol=1e-10)
+    np.testing.assert_allclose(np.asarray(actual.field), ref.field,
+                               rtol=1e-10, atol=1e-14)
+    np.testing.assert_allclose(gpu.work, cpu.work, atol=1e-16)
+    peaks = solver._peaks(solver.Peaks(), cpu, gpu, session.limits)
+    assert max(peaks) < 1e-7
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_unsupported_couple_rolls_back(opening, device):
+    original, frame = opening
+    session = solver.Advance(original.model, original.origin, device=device)
     first = frame.candidates[0]
     part, = first.motion
     impulses = replace(part.impulses, couple=np.ones_like(

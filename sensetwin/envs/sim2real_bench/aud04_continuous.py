@@ -176,8 +176,9 @@ class Advance:
 
     rate = 48000
 
-    def __init__(self, model, origin, limits=Limits()):
+    def __init__(self, model, origin, limits=Limits(), *, device="cpu"):
         self.model = model
+        self.device = device
         self.origin = origin
         self.limits = limits
         self.level = 0
@@ -187,7 +188,7 @@ class Advance:
 
     def _trials(self, level):
         states = self.openings if self.level == level else (None,)*3
-        return tuple(Trial(self.model, grid, state)
+        return tuple(Trial(self.model, grid, state, device=self.device)
                      for grid, state in zip((level, level, level+1), states))
 
     def _attempt(self, level, frame, evidence):
@@ -223,7 +224,7 @@ class Advance:
         history = []
         level, trials, opening = self._accepted(frame, history)
         # Replay only after the whole frame passes, with bounded field RAM.
-        delivery = Trial(self.model, level+1, opening)
+        delivery = Trial(self.model, level+1, opening, device=self.device)
         _publish(delivery, frame, self, emit)
         self.level = level
         self.openings = tuple(t.state for t in trials)
@@ -236,10 +237,16 @@ def _record_failure(history, level, exc):
         history[-1].failure = str(exc)
 
 
-def build(drive):
+def build(drive, *, device="cpu"):
     scene = drive.scene
     require(scene["task"] == SCRAPE, "expected A04 drive")
     require(scene["initial"] == "settled, no acoustic history",
             "missing settled acoustic opening")
     assembly = compile_scene().assembly
-    return Advance(Model(scene, assembly), float(scene["origin"]))
+    origin = float(scene["origin"])
+    return Advance(Model(scene, assembly), origin, device=device)
+
+
+def build_cuda(drive):
+    """Offline generator entry point for CUDA air propagation."""
+    return build(drive, device="cuda:0")
