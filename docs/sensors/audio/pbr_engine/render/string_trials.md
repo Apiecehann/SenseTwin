@@ -15,6 +15,43 @@ Fix geometry, material positions, preload, initial state, constitutive propertie
 
 Trials 13 and 14 cover ideal propagation and discrete coupling separately. Recheck the complete instrument against an independently refined solution of the same model after migrating body and air. The 13-span string and 1.8 kHz body record changes only. Apply [full-spectrum acceptance](intervals.md#full-spectrum-acceptance) independently of calibration and task success.
 
+### Pinned string experiment
+
+The isolated physics experiment uses a sine expansion plus affine extensions of nut and bridge travel. Both ends have zero bending moment. Testing the bending energy against admissible motions retains the end shear through the coupled inertia and interior curvature equations. The reaction conjugate to nut travel includes the inertia of its extension. Its limit is the tensile force at the nut. The pick spring acts on a weighted displacement through the transpose of the same footprint. This benchmark tests a single compliant drive with distributed loading.
+
+```mermaid
+flowchart LR
+    S[Material state] --> A[Freeze reference tension]
+    A --> G[Modal Green functions with bridge inertia]
+    G --> C[Trial history at quadrature nodes]
+    C --> R[Local stress correction and pick load]
+    R --> G
+    C --> W[Physical storage and independent port work]
+    W --> D{Refinement and balance}
+    D -->|Reject| S
+    D -->|Accept| E[Material state and observations]
+```
+
+Compare the original pretension with a uniform tension per string from its last committed mean strain. Each reference change retains material coefficients and velocities, including both boundary motions. Integrate the residual with polynomial history on Gauss nodes and exact damped oscillator responses. Use mass proportional drag for the free loss test and zero loss in the driven comparison. Resolve contact changes within a time step. Refine the entire record from rest so that added modes see the complete drive.
+
+Use the [matched inputs](../../../../../tests/sensors/pbr_engine/string_reference_case.py) and the [interval gates](intervals.md#full-spectrum-acceptance) on the 12 ms record. Use bridge speed as a pressure proxy with gain 1 Pa s/m. Also require relative bridge travel L2 error at most 0.1%, relative peak strain and final second string energy errors at most 1%, and relative nut work error at most 0.001% when driven. Check phase at the reference pressure's strongest Fourier bin. Require matching receiver bins for all transitions. Apply the block energy bound to the whole record and the cumulative bound at every receiver sample. These limits govern this experiment only.
+
+At each observation, bound the RMS error over the material length using sine orthogonality and the triangle inequality for the bridge extension. Require at most 1 µm for displacement, 1 mm/s for velocity and 1 mN for pick force between refinements. Check the maximum coefficient errors and physical energy jump through each change of basis against 0.1 pm, 0.1 nm/s and 0.1 pJ respectively.
+
+### Pinned string results
+
+With BLAS threads set to one, run `python -m tests.sensors.pbr_engine.test_continuous_string_comparison` from the project root to regenerate the [paired observations](../../../../../tests/sensors/pbr_engine/test_continuous_string_results.json). The [reference refinement](../../../../../tests/sensors/pbr_engine/string_reference_observations.json) uses a lumped chain with 1,280 spans and 1,536 steps per receiver sample for the final comparison. The table takes the larger error across the two policies.
+
+| Drive | Relative pressure L2 | Phase (rad) | Relative pick work | Maximum absolute balance (J) |
+| --- | ---: | ---: | ---: | ---: |
+| Pluck | 1.00 × 10⁻⁵ | 2.69 × 10⁻⁶ | 2.32 × 10⁻⁶ | 5.27 × 10⁻¹⁵ |
+| Tune | 8.25 × 10⁻⁶ | 4.07 × 10⁻⁶ | 2.31 × 10⁻⁶ | 6.52 × 10⁻¹⁵ |
+| Pair | 1.04 × 10⁻⁵ | 3.02 × 10⁻⁶ | 2.32 × 10⁻⁶ | 5.58 × 10⁻¹⁵ |
+
+Each run passed at 64 modes per field, two substeps per sample, six history nodes and a 10⁻¹⁵ m iteration tolerance. Independent probes halved the basis and substep counts separately, reduced the history to four nodes or relaxed the iteration tolerance to 10⁻¹¹ m. Starting the dynamic tuning trial at 16 modes instead exhausted two attempts on work and field errors. A third attempt at 64 modes passed. Neighbor differences underestimated some errors against the chain. For example, the fixed pair's spatial pressure estimate was 4.35 × 10⁻⁶ relative. No estimate missed a failed reference gate.
+
+All four transitions matched receiver bins on every drive. Relative errors reached 1.28 × 10⁻⁸ in nut work and 1.23 × 10⁻⁵ in transferred energy on the second string. Refreshing every millisecond changed physical storage by at most 2.78 × 10⁻¹⁷ J through the basis round trip. These observations leave the two policies indistinguishable. Retain both for review. The benchmark has one averaged contact constraint, a passive bridge and a velocity proxy. It cannot qualify local stick and slip, an acoustic receiver or the complete A05 instrument.
+
 ## Replacement experiment
 
 Freeze source, binaries, build flags, calibration and input provenance before comparison. Extract seed42 motion there without transferring old solver state or pressure. Verify the initial state and all 1,056,000 samples against the same source with at most 1e-18 m absolute active-string travel error. Recollect only if source motion cannot be verified. Reuse a reference only after checking the model, integration method, clock, alignment and receiver. Recompute missing events from verified starts or generate one shared full reference.
