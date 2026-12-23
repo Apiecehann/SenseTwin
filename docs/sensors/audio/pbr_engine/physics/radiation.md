@@ -369,3 +369,21 @@ flowchart LR
 ```
 
 The immersed sheet approximation represents the pressure jump across a moving thin surface. Normal speed is interpolated from the acoustic grid at world surface gauges. The transpose spreads the reciprocal impulse into that same grid. A finite positive interface impedance penalizes slip. Mesh refinement increases impedance and checks the residual slip work, field and mechanical response. The sheet work equals the change of air kinetic energy during exchange plus slip loss. The structural solver uses dry stiffness and damping, with no second radiation loss. Propagation, dissipation and radiation use the shared grid once per step.
+
+### A04 prescribed replay experiment
+
+Neither solver demonstrated pressure convergence. The first A04 interval (seed 42) failed contact verification with a linear impulse discrepancy of $1.867\times10^{-7}$ N s. The experiment replayed its 129 prescribed normal speeds for 100 steps at 96 kHz with slip impedance fixed at $8\rho c$. The experimental boundary element method (BEM) used fixed synthetic thin screens and BDF2 convolution quadrature. This tests neither closed bodies nor a moving scrape with feedback.
+
+Each entry gives the norm of the difference divided by the finer result's norm over matching times. Fields cover nine probes. Reactions sum impulses by face over each original step.
+
+| Refinement | Pressure | Particle velocity | Reaction |
+|---|---:|---:|---:|
+| Grid, 100 to 50 mm | 106% | 79.79% | 168.87% |
+| Grid, 50 to 25 mm | 91.01% | 90.63% | 108.55% |
+| BEM, 86 to 207 pressure jump unknowns | 26.06% | 28.19% | 12.43% |
+| BEM, 207 to 387 unknowns | 10.25% | 15.66% | 4.74% |
+| BEM, 387 unknowns, halved step with held speeds | 72.897% | 66.47% | 0.866% |
+
+At 100 steps the 25 mm grid received 341.830 pJ of work, with 174.377 pJ of slip loss, 60.502 pJ of numerical dissipation, 0.128 pJ exported and 106.824 pJ stored. Extending the 207-unknown BEM run to 384 steps with zero drive after step 100 gave 198.0312 pJ of work and 195.6762 pJ of slip loss. Independent retarded dipole integration over 512 directions estimated 1.3232 pJ radiated. The remaining 1.0318 pJ is unresolved.
+
+For 100 steps the warm RTX 5070 grid replay at 25 mm took 0.995 s plus 0.047 s for probes. The 387-unknown CPU BEM needed 32.435 s for setup and 0.468 s to cache the response. Its median causal replay took 25.91 ms including probes but excluding the energy ledger. These timings omit contact, which consumed about 95% of five separately profiled coupled steps.
