@@ -17,7 +17,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     ElementSpec,
     PortSpec,
-    flat_plate_scene,
+    JunctionSpec,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
     GroupObject,
@@ -122,18 +122,22 @@ def preload(hold, force_n=1.0, position=(0.0, 0.0, 0.0)):
     )
 
 
+def _held_pairs(objects, holds, validate_geometry):
+    for hold in holds:
+        for part in components(objects, (hold,)):
+            yield from contacts(part, validate_geometry=validate_geometry)
+
+
 def measured_preloads(objects, holds=(), load_n=1.0, *,
                       validate_geometry=True, start_s=0.0):
     """Complete measured evidence for every authored contact in every part."""
     found = {}
-    for hold in holds:
-        for part in components(objects, (hold,)):
-            for pair in contacts(part, validate_geometry=validate_geometry):
-                found[(pair.port_a, pair.port_b)] = MeasuredContactPreload(
-                    pair.port_a, pair.port_b, pair.position_m,
-                    (0.0, 0.0, -1.0),
-                    (0.0, 0.0, -load_n * 0.001), (0.0, 0.0, 0.0),
-                    0.001, start_s, start_s + 0.001)
+    for pair in _held_pairs(objects, holds, validate_geometry):
+        found[(pair.port_a, pair.port_b)] = MeasuredContactPreload(
+            pair.port_a, pair.port_b, pair.position_m,
+            (0.0, 0.0, -1.0),
+            (0.0, 0.0, -load_n * 0.001), (0.0, 0.0, 0.0),
+            0.001, start_s, start_s + 0.001)
     return tuple(found.values())
 
 
@@ -183,7 +187,15 @@ def split_holds():
 
 
 def silent_member(object_id="silent"):
-    scene = flat_plate_scene(
-        material="steel", dims_m=(0.05, 0.05, 0.03), thickness_m=0.03,
+    """A single axial coordinate held at its point of contact."""
+    beam = ElementSpec(
+        "beam", "beam", "steel", (.05, .01, .01), boundary="clamped",
+        beam_basis="axial", max_modes=1,
+        ports=(PortSpec("p0", "point", radius_m=RADIUS_M),),
+    )
+    hold = JunctionSpec("hold", "glue", ("beam.p0", "Fixed.hold"))
+    scene = AssemblySpec(
+        (beam,), (hold,), contact_ports=("beam.p0",),
+        support_ports=("beam.p0",),
     )
     return GroupObject(object_id, scene, mass_kg=0.05)

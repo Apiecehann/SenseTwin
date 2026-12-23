@@ -4,7 +4,6 @@ from __future__ import annotations
 import math
 
 import numpy as np
-import pytest
 
 from sensetwin.sensors.audio.pbr_engine.material.si.catalog import (
     resolve_si_material,
@@ -62,13 +61,23 @@ def test_the_legacy_and_graph_plate_state_the_same_wavenumbers():
 
 
 def test_the_table_object_separates_its_rigid_rows_from_its_bending_rows():
-    bank = compile_assembly(table_scene(dims_m=(0.6, 0.4, 0.005))).bank
-    assert bank.plate_wavenumbers is not None
-    rigid = ~bank.bending_modes
+    from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
+        build_component,
+    )
+
+    spec = table_scene(dims_m=(0.6, 0.4, 0.005))
+    coordinates = np.array(build_component(spec.elements[0]).wavenumbers)
+    rigid = np.all(coordinates == 0., axis=1)
     assert rigid.sum() == 3
-    np.testing.assert_allclose(
-        bank.plate_wavenumbers[rigid], np.zeros((3, 2)), atol=0.0)
-    assert bank.bending_modes.sum() == len(bank.frequency_hz) - 3
+    # Springs mix the three rigid coordinates into many normal modes.
+    compiled = compile_assembly(spec)
+    vectors = compiled.reference.modes
+    assert np.linalg.matrix_rank(vectors[rigid]) == 3
+    dominant = np.argmax(np.abs(vectors), axis=0)
+    bank = compiled.bank
+    np.testing.assert_array_equal(bank.bending_modes, ~rigid[dominant])
+    np.testing.assert_array_equal(
+        bank.plate_wavenumbers, coordinates[dominant])
 
 
 def test_a_bank_with_no_stated_surface_reports_no_bending_mode():

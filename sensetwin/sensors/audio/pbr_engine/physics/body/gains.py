@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ...core.constants import C_AIR, PI
+from ...core.constants import AIR_IMPEDANCE, C_AIR, PI
 from ..faces import aperture
 from ..sided_kernel import FULL_DIRECTIONS, FULL_WEIGHTS, power_spec
 
@@ -24,16 +24,25 @@ class Radiation(NamedTuple):
     power: np.ndarray
 
 
+def _plate_radiation(state):
+    """Undo scene mass normalization before applying body inertia."""
+    from .graph_source import scene_assembly
+
+    compiled = scene_assembly(state)
+    bank = compiled.bank
+    inertia = np.array([item.value for item in compiled.mode_inertia])
+    gain = bank.radiation_gain * np.sqrt(inertia)
+    power = bank.radiation_resistance * inertia * AIR_IMPEDANCE / (4 * PI)
+    return Radiation(gain, power)
+
+
 def aperture_radiation(state) -> Radiation:
     """Complex one-metre gain and radiated power of every mode."""
+    if state.rule_name == "flat_plate":
+        return _plate_radiation(state)
     gain = np.zeros(len(state.modes), dtype=complex)
     power = np.zeros(len(state.modes))
-    groups: dict[tuple, list[int]] = {}
-    for index, row in enumerate(state.modes):
-        if row.face is None:
-            continue
-        groups.setdefault(row.face.surface, []).append(index)
-    for indices in groups.values():
+    for indices in face_indices(state):
         face = state.modes[indices[0]].face
         rows = [(state.modes[index].face.order,
                  float(state.f[index]), float(state.mass[index]))
@@ -43,6 +52,15 @@ def aperture_radiation(state) -> Radiation:
         gain[indices] = gained
         power[indices] = _mode_power(face, rows, state.mass[indices])
     return Radiation(gain, power)
+
+
+def face_indices(state):
+    """Group mode indices by their radiating surface."""
+    groups = {}
+    for index, row in enumerate(state.modes):
+        if row.face is not None:
+            groups.setdefault(row.face.surface, []).append(index)
+    return groups.values()
 
 
 def _mode_power(face, rows, mass) -> np.ndarray:

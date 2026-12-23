@@ -20,11 +20,15 @@ from sensetwin.sensors.audio.pbr_engine.physics.radiation import (
 )
 
 
-def test_wood_patch_converges_but_prescribed_unit_trace_still_fails():
-    mat = resolve_si_material("wood_medium")
-    dims = (.28, .28, .02)
+@pytest.mark.parametrize("material, dims", [
+    ("wood_medium", (.28, .28, .02)),
+    ("steel", (.38, .018, .012)),
+])
+def test_patch_converges_but_prescribed_unit_trace_still_fails(material, dims):
+    mat = resolve_si_material(material)
     mass = mat.density_kg_m3 * np.prod(dims)
-    geom = BodyGeometrySpec(mat.name, "flat_plate", mass, dims, .02, "free")
+    geom = BodyGeometrySpec(mat.name, "flat_plate", mass, dims, dims[2],
+                            "free")
     rows = panel.table(mat, geom)
     high = panel.table(mat, geom, 2 * len(rows))
     rate = 2 * np.pi * rows[0][2]

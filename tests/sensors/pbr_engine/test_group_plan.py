@@ -5,9 +5,7 @@ import numpy as np
 import pytest
 
 import group_cases as cases
-from sensetwin.sensors.audio.pbr_engine.core.contact_force import (
-    MeasuredContactPreload,
-)
+from group_cases import measured_preloads
 from sensetwin.sensors.audio.pbr_engine.core.contact_record import (
     ContactRecord,
 )
@@ -25,24 +23,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.group import (
     BoundaryLoad,
     GroupObjectError,
     compile_group_plan,
-    components,
-    contacts,
 )
-
-
-def measured_preloads(objects, holds=(), load_n=1.0, *,
-                      validate_geometry=True, start_s=0.0):
-    """Complete measured evidence for every authored contact in every part."""
-    found = {}
-    for hold in holds:
-        for part in components(objects, (hold,)):
-            for pair in contacts(part, validate_geometry=validate_geometry):
-                found[(pair.port_a, pair.port_b)] = MeasuredContactPreload(
-                    pair.port_a, pair.port_b, pair.position_m,
-                    (0.0, 0.0, -1.0),
-                    (0.0, 0.0, -load_n * 0.001), (0.0, 0.0, 0.0),
-                    0.001, start_s, start_s + 0.001)
-    return tuple(found.values())
 
 
 def _plan(objects, holds=(), events=(), **kwargs):
@@ -85,7 +66,9 @@ def test_two_different_blocks_on_one_bench_are_one_group():
     assert sum(member.id == "bench" for member in group.group.members) == 1
     assert len(group.group.contacts) == 2
     frequencies = group.compiled.bank.frequency_hz
-    assert frequencies.size == 24
+    expected = sum(compile_assembly(obj.spec).diagnostics.n_coordinates
+                   for obj in objects)
+    assert frequencies.size == expected
     assert np.all(np.isfinite(frequencies))
     assert plan.diagnostics.shared_members == ()
 
@@ -129,7 +112,7 @@ def test_a_silent_group_is_legal():
 
 
 def test_a_silent_group_keeps_its_event_shape():
-    event = cases.strike("silent.plate.p0", "A.block.p0")
+    event = cases.strike("silent.beam.p0", "A.block.p0")
     plan = compile_group_plan(
         (cases.silent_member(), cases.member("A")), (), (event,),
     )

@@ -23,9 +23,6 @@ from sensetwin.sensors.audio.pbr_engine.physics.bodies import (
     BodyGeometrySpec,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
-    AssemblySpec,
-    ElementSpec,
-    PortSpec,
     sealed_box_lid,
 )
 from sensetwin.sensors.audio.pbr_engine.physics.group import (
@@ -40,7 +37,8 @@ from sensetwin.sensors.audio.pbr_engine.render.group import (
     driven_pickups,
     render_group_plan,
 )
-from test_group_plan import measured_preloads
+from group_cases import measured_preloads
+
 ENERGY_J = 0.005
 SPEED_M_S = 0.6
 
@@ -62,6 +60,8 @@ def _impact(times):
     return compile_two_body_impact_plan(
         wood, wood, striker, plate, events, resolved_geometry=True,
     )
+
+
 def _split_groups():
     """Two disconnected bench-and-block pairs with distinct modes."""
     objects = (
@@ -84,17 +84,6 @@ def _split_groups():
     return objects, holds, events
 
 
-def _silent_scene():
-    """A thick steel plate: every bending mode sits above the audio band."""
-    port = PortSpec("p0", "point", radius_m=0.01)
-    element = ElementSpec(
-        "plate", "plate", "steel", (0.05, 0.05, 0.03), boundary="free",
-        thickness_m=0.03, ports=(port,),
-    )
-    return AssemblySpec(
-        (element,), (), contact_ports=("plate.p0",),
-        support_ports=("plate.p0",),
-    )
 def _plan(objects, holds, events):
     return compile_group_plan(
         objects, holds, events,
@@ -116,13 +105,10 @@ def test_group_pressure_is_finite_deterministic_and_clip_aligned(renderer):
     np.testing.assert_array_equal(first, second)
 
 
-def test_a_group_with_no_audio_band_mode_still_radiates_directly(renderer):
-    objects = (
-        cases.member("A", _silent_scene()),
-        cases.member("B", _silent_scene()),
-    )
-    holds = (cases.hold("A.plate.p0", "B.plate.p0"),)
-    event = cases.strike("A.plate.p0", "B.plate.p0", 0.01)
+def test_a_fully_constrained_group_still_radiates_directly(renderer):
+    objects = (cases.silent_member("A"), cases.silent_member("B"))
+    holds = (cases.hold("A.beam.p0", "B.beam.p0"),)
+    event = cases.strike("A.beam.p0", "B.beam.p0", 0.01)
     plan = _plan(objects, holds, (event,))
     assert plan.diagnostics.n_events == 1
     assert plan.groups[0].compiled.bank.frequency_hz.size == 0
@@ -135,12 +121,9 @@ def test_a_group_with_no_audio_band_mode_still_radiates_directly(renderer):
 
 def test_zero_direct_radiation_leaves_a_modeless_group_silent(
         renderer, monkeypatch):
-    objects = (
-        cases.member("A", _silent_scene()),
-        cases.member("B", _silent_scene()),
-    )
-    holds = (cases.hold("A.plate.p0", "B.plate.p0"),)
-    event = cases.strike("A.plate.p0", "B.plate.p0", 0.01)
+    objects = (cases.silent_member("A"), cases.silent_member("B"))
+    holds = (cases.hold("A.beam.p0", "B.beam.p0"),)
+    event = cases.strike("A.beam.p0", "B.beam.p0", 0.01)
     plan = _plan(objects, holds, (event,))
     monkeypatch.setattr(renderer, "_radiate_contacts", lambda *args: None)
     pcm, meta = render_group_plan(

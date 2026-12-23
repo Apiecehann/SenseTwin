@@ -14,10 +14,7 @@ from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     compile_assembly,
     vessel_scene,
 )
-from sensetwin.sensors.audio.pbr_engine.physics.graph.circular_boundary import (
-    _radial_derivatives,
-    radial_lift,
-)
+from sensetwin.sensors.audio.pbr_engine.physics.graph import circular_boundary
 from sensetwin.sensors.audio.pbr_engine.physics.graph.elements import (
     build_component,
 )
@@ -39,10 +36,10 @@ def test_radial_lift_satisfies_its_rim_condition(boundary):
     mat = resolve_si_material("aluminum")
     radius = 0.036
     for order in range(2, 7):
-        assert radial_lift(order, boundary, mat.poisson, 1.0) == pytest.approx(
-            1.0
-        )
-        first, second = _radial_derivatives(
+        value = circular_boundary.radial_lift(
+            order, boundary, mat.poisson, 1.0)
+        assert value == pytest.approx(1.)
+        first, second = circular_boundary._radial_derivatives(
             order, boundary, mat.poisson, radius, 1.0
         )
         if boundary == "clamped":
@@ -77,9 +74,15 @@ def test_vessel_rings_use_enough_samples_to_avoid_aliasing():
     spec = vessel_scene()
     wall = spec.elements[0]
     floor = spec.elements[1]
-    assert wall.ports[0].samples == 16
-    assert floor.ports[0].samples == 16
-    assert floor.rim_orders == (2, 3, 4, 5, 6)
+    orders = floor.rim_orders
+    assert orders == tuple(range(2, max(orders) + 1))
+    samples = wall.ports[0].samples
+    assert samples == floor.ports[0].samples
+    assert samples > 2 * max(orders)
+    theta = np.arange(samples) * (2 * np.pi / samples)
+    basis = np.cos(np.outer(orders, theta))
+    np.testing.assert_allclose(
+        2 * basis @ basis.T / samples, np.eye(len(orders)), atol=1.e-12)
     joint = spec.junctions[0]
     assert joint.kind == "glue"
     assert joint.ports == ("floor.ring", "wall.bottom")

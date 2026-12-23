@@ -9,7 +9,7 @@ from ..faces import aperture
 from ..listener import BodyRadiationGroup, BodyRadiationSource
 from ..modal.plate import _participating_mass, _wood_axes
 from ...core.flow import StageFinished
-from .gains import aperture_radiation
+from .gains import aperture_radiation, face_indices
 from .families import TABLE_LABELS
 from .loss import _nested_shell, _structural_loss
 
@@ -151,15 +151,6 @@ def _stage_radiation_terms(state):
         state.rt = np.minimum(state.rt, .26)
 
 
-def _body_face_groups(state):
-    """Group mode indices by the live face surface they share."""
-    groups = {}
-    for index, row in enumerate(state.modes):
-        if row.face is not None:
-            groups.setdefault(row.face.surface, []).append(index)
-    return groups
-
-
 def _body_radiation_group(state, indices) -> BodyRadiationGroup:
     """One face aperture with the compiler's row and mass scaling."""
     face = state.modes[indices[0]].face
@@ -177,7 +168,7 @@ def _body_radiation_group(state, indices) -> BodyRadiationGroup:
 def _body_radiation_source(state) -> BodyRadiationSource:
     """Group modes by the same live face, retaining their mass scaling."""
     records = [_body_radiation_group(state, indices)
-               for indices in _body_face_groups(state).values()]
+               for indices in face_indices(state)]
     return BodyRadiationSource(tuple(records), len(state.modes))
 
 

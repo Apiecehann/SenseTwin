@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from .convergence import family_order, spectral
-from .plate import _orthotropic, _plate_f, _plate_is_clamped
+from .plate import _plate_f, _plate_is_clamped
 from .shapes import plate_shape
 
 
@@ -29,10 +29,9 @@ def _rectangle(mat, geom, x, y):
                   for m in range(1, x + 1) for n in range(1, y + 1))
 
 
-def _envelope(mat, geom, rows):
+def _envelope(geom, rows):
     """Location-independent loading for a scalar family."""
-    if any((not _orthotropic(geom, mat), _plate_is_clamped(geom),
-            geom.shape == "closed_hollow_box")):
+    if _plate_is_clamped(geom) or geom.shape == "closed_hollow_box":
         return np.ones(len(rows))
     span = np.asarray(geom.dims_m[:2])
     gauge = geom.wall_thickness_m or geom.dims_m[2]
@@ -47,7 +46,7 @@ def table(mat, geom, count=None, projection=None):
         hz = np.array([item[0] for item in candidates])
         order = family_order(hz, size)
         rows = [(m, n, f) for f, _, _, m, n in candidates[:len(order)]]
-        traces = projection(rows) if projection else _envelope(mat, geom, rows)
+        traces = projection(rows) if projection else _envelope(geom, rows)
         return rows, hz[order], traces
 
     if count is not None:

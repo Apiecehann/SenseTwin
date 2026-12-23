@@ -119,14 +119,25 @@ def tap_contact():
 
 
 def test_tap_prediction_uses_coherent_window_modes(tap_contact):
-    from rail_tap_reference import dominant_tap_modes
+    from rail_tap_reference import _tap_state, dominant_tap_modes
 
     narrow = dominant_tap_modes(.17, tap_contact)
     wide = dominant_tap_modes(.20, tap_contact)
-    for modes in (narrow, wide):
-        assert mode_relative(modes["tail"], modes["body"])
+
+    for spacing, modes in ((.17, narrow), (.20, wide)):
+        hz, drive, gamma, _ = _tap_state(spacing)
+        body = np.argmin(np.abs(hz - modes["body"]))
+        tail = np.argmin(np.abs(hz - modes["tail"]))
+        assert mode_relative(modes["body"], hz[body])
+        assert mode_relative(modes["tail"], hz[tail])
+        assert abs(drive[body]) >= abs(drive[tail]) > 0.
+        assert gamma[tail] <= gamma[body]
         assert 200. <= modes["attack"] <= 24000.
-    assert narrow["body"] < wide["body"]
+    # The narrow fixture changes from a strong slab attack to a
+    # slower-decaying fixture resonance. The wide one retains the latter.
+    assert narrow["body"] > narrow["tail"]
+    assert mode_relative(wide["body"], wide["tail"])
+    assert narrow["tail"] < wide["tail"]
 
 
 def test_uncoupled_plate_is_not_accepted_as_the_coupled_mode():

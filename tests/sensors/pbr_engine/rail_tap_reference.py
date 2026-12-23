@@ -16,11 +16,11 @@ import numpy as np
 from scipy.linalg import eigh
 from scipy.signal import lfilter
 
-from sensetwin.sensors.audio.pbr_engine.core.constants import AUDIO_BAND_HZ
+from receiver_reference import observe
 
 WINDOWS = {"attack": (0., .008), "body": (.008, .04),
            "tail": (.04, .12)}
-TAP_POINT = np.array([[-.0002, 0., 0.]])
+TAP_POINT = np.zeros((1, 3))
 SAMPLE_RATE = 48000.
 SAMPLE_COUNT = 24000
 
@@ -33,49 +33,29 @@ class TapContact(NamedTuple):
     peak_force_n: float
 
 
-def _boundary_area(plate):
-    nodes, weights = np.polynomial.legendre.leggauss(32)
-    axis = .5*(nodes+1.)
-    u, v = np.meshgrid(axis, axis, indexing="ij")
-    dims = plate.dims
-    points = np.column_stack((((u-.5)*dims[0]).ravel(),
-                              ((v-.5)*dims[1]).ravel(),
-                              np.zeros(u.size)))
-    area_weights = np.outer(weights/2, weights/2).ravel()
-    return np.average(plate.boundary.maps(points), axis=0,
-                      weights=area_weights)
+def _weights(plate, hz, receiver, back):
+    from rail_aperture_reference import _kernel
 
-
-def _area_coordinates(plate):
-    rigid = [1/math.sqrt(plate.mass), 0., 0.] if plate.rigid else []
-    bending = [4/(math.pi**2*m*n)/math.sqrt(plate.mass/4)
-               for m, n in plate.rows()]
-    edge = _boundary_area(plate) if plate.boundary is not None else []
-    return np.r_[rigid, bending, edge]
-
-
-def _tap_projections(built, vectors):
-    area = sum(_area_coordinates(plate) @ vectors[built.block(index), :]
-               for index, plate in enumerate(built.plates))
-    center = built.plates[0].coordinate_map(TAP_POINT)[0]
-    pickup = center @ vectors[built.block(0), :]
-    return area, pickup
+    _, weights = _kernel(plate, hz, receiver)
+    if back:
+        _, opposite = _kernel(plate, hz, receiver, -plate.dims[2])
+        weights -= opposite
+    return weights
 
 
 def _coherent_gain(built, vectors, frequencies):
     """Project the aperture with the fixture's actual receiver pose."""
-    from rail_aperture_reference import TABLE_RECEIVER, plate_gain
+    from rail_aperture_reference import RHO_AIR, TABLE_RECEIVER, _kernel
 
     gain = np.zeros(len(frequencies), dtype=complex)
-    for index, frequency in enumerate(frequencies):
-        parts = (
-            plate_gain(built.plates[0], frequency, (0., -.1, 1.)),
-            plate_gain(built.plates[1], frequency, (0., -.1, 1.)),
-            plate_gain(built.plates[2], frequency, TABLE_RECEIVER, True),
-        )
-        gain[index] = sum(
-            part @ vectors[built.block(owner), index]
-            for owner, part in enumerate(parts))
+    for i, receiver in enumerate(((0., -.1, 1.), (0., -.1, 1.),
+                                  TABLE_RECEIVER)):
+        plate = built.plates[i]
+        points, _ = _kernel(plate, 0., receiver)
+        field = plate.coordinate_map(points) @ vectors[built.block(i)]
+        for j, hz in enumerate(frequencies):
+            weights = _weights(plate, hz, receiver, i == 2)
+            gain[j] += .5 * RHO_AIR * hz * (weights @ field[:, j])
     return gain
 
 
@@ -89,11 +69,12 @@ def _tap_state(spacing):
     built, stiffness, mass = rail_assembly(spacing)
     values, vectors = eigh(stiffness, mass)
     hz = np.sqrt(values)/(2*math.pi)
-    area, pickup = _tap_projections(built, vectors)
+    center = built.plates[0].bearing_map(TAP_POINT)[0]
+    pickup = center @ vectors[built.block(0), :]
     gain = _coherent_gain(built, vectors, hz)
     gamma = structural_gamma(built, vectors)
     gamma += 4*math.pi*abs(gain)**2/(2*RHO_AIR*C_AIR)
-    audible = np.abs(pickup*area) > 1.e-12
+    audible = pickup * gain != 0.
     return hz, pickup*gain, gamma, audible
 
 
@@ -102,7 +83,10 @@ def _tukey_area(position, taper):
     u = min(1., max(0., float(position)))
     if taper <= 0.:
         return u
-    half = taper/2
+    return _tapered_area(u, taper / 2)
+
+
+def _tapered_area(u, half):
     if u < half:
         return .5*(u-half/math.pi*math.sin(math.pi*u/half))
     if u <= 1-half:
@@ -130,7 +114,7 @@ def audio_band_window(segment, *, taper=False, sr=SAMPLE_RATE, low_hz=20.):
     """Measure a window with its spectral peak restricted to an audio band.
 
     Rectangular attack spectra can put their largest bin in non-modal DC or
-    low-frequency leakage. The rail's lowest assembled mode is about 316 Hz,
+    low-frequency leakage. The rail's lowest assembled mode is about 300 Hz,
     so attack windows use a 200 Hz--24 kHz modal band in both measurements.
     Power retention always keeps the canonical full-band definition.
     """
@@ -150,6 +134,7 @@ def audio_band_window(segment, *, taper=False, sr=SAMPLE_RATE, low_hz=20.):
     return measured
 
 
+@lru_cache(maxsize=2)
 def _mode_pressures(spacing, contact):
     hz, drive, gamma, audible = _tap_state(spacing)
     pulse = _contact_pulse(contact)
@@ -163,21 +148,16 @@ def _mode_pressures(spacing, contact):
         radius = math.exp(-decay/SAMPLE_RATE)
         pole = radius*np.exp(1j*omega/SAMPLE_RATE)
         state = lfilter([1.0], [1.0, -pole], source)
-        ratio = decay/omega
-        velocity = state.real-ratio*state.imag
-        acceleration = (-2.0*ratio*state.real
-                        - (1.0-ratio**2)*state.imag)
-        pressures[index] = gain.real*velocity+gain.imag*acceleration
+        pressures[index] = observe(
+            state, frequency, decay, SAMPLE_RATE, gain.real, gain.imag)
     return hz, pressures, audible
 
 
 def _window_prediction(hz, pressures, audible, start, stop, *, low_hz=20.):
     first, last = round(start*SAMPLE_RATE), round(stop*SAMPLE_RATE)
-    outside = (hz < 20.0) | (hz > AUDIO_BAND_HZ)
-    band = ~outside & audible
-    if not np.any(band):
+    if not np.any(audible):
         return {"frequency_hz": None, "max_240hz_pct": None}
-    pressure = pressures[band].sum(axis=0)
+    pressure = pressures[audible].sum(axis=0)
     measured = audio_band_window(
         pressure[first:last], sr=SAMPLE_RATE, low_hz=low_hz)
     return {"frequency_hz": measured["spectral_peak_hz"],
@@ -208,8 +188,7 @@ def dominant_tap_windows(spacing, contact: TapContact):
 def dominant_tap_hann_windows(spacing, contact: TapContact):
     """Predict peak-relative Hann metrics from the same coherent pressure."""
     hz, pressures, audible = _mode_pressures(spacing, contact)
-    outside = (hz < 20.0) | (hz > AUDIO_BAND_HZ)
-    pressure = pressures[~outside & audible].sum(axis=0)
+    pressure = pressures[audible].sum(axis=0)
     peak = int(np.argmax(abs(pressure[:round(.008*SAMPLE_RATE)])))
     return {
         name: _hann_prediction(pressure, peak, name, start, stop)
@@ -223,8 +202,7 @@ def dominant_tap_settling_ms(spacing, contact: TapContact):
     from scripts.measure_single_tap import measure
 
     hz, pressures, audible = _mode_pressures(spacing, contact)
-    band = (hz >= 20.0) & (hz <= AUDIO_BAND_HZ) & audible
-    pressure = pressures[band].sum(axis=0)
+    pressure = pressures[audible].sum(axis=0)
     return measure(pressure.astype(np.float32), SAMPLE_RATE, 0.)["t30_ms"]
 
 

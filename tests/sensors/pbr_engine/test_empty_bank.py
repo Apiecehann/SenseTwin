@@ -15,7 +15,6 @@ from sensetwin.sensors.audio.pbr_engine.core.observation import (
 from sensetwin.sensors.audio.pbr_engine.physics.graph import (
     AssemblySpec,
     ElementSpec,
-    JunctionSpec,
     PortSpec,
     compile_assembly,
 )
@@ -66,13 +65,9 @@ def test_ultrasonic_plate_retains_its_full_oscillatory_bank():
 
 
 def test_fully_constrained_beam_renders_exact_silence():
-    beam = ElementSpec(
-        "beam", "beam", "steel", (0.3, 0.01, 0.01),
-        boundary="free", beam_basis="axial",
-        ports=(PortSpec("p0", "point", position=(0.15, 0., 0.)),),
-    )
-    hold = JunctionSpec("hold", "glue", ("beam.p0", "Fixed.hold"))
-    spec = AssemblySpec((beam,), (hold,), contact_ports=("beam.p0",))
+    from group_cases import silent_member
+
+    spec = silent_member().spec
     compiled = compile_assembly(spec)
     assert compiled.bank.per_event_pickup_gains.shape == (1, 0)
     assert compiled.free_motion.vectors.shape == (1, 0)
@@ -90,9 +85,9 @@ def test_beam_retains_all_ultrasonic_modes():
     )
     compiled = compile_assembly(
         AssemblySpec((beam,), (), contact_ports=("beam.p0",)))
-    assert compiled.bank.frequency_hz.size == 3
+    assert compiled.bank.frequency_hz.size == beam.max_modes
     assert np.all(compiled.bank.frequency_hz > 20_000)
-    assert compiled.diagnostics.n_coordinates == 3
+    assert compiled.diagnostics.n_coordinates == beam.max_modes
 
 
 def test_free_air_plug_retains_inertial_motion_without_oscillations():
@@ -112,9 +107,8 @@ def test_free_air_plug_retains_inertial_motion_without_oscillations():
     np.testing.assert_array_equal(compiled.reference.rigid, free.vectors)
 
 
-def test_an_audible_plate_keeps_its_in_band_table():
+def test_an_audible_plate_keeps_its_entire_bending_basis():
     compiled = compile_assembly(flat_plate_scene())
     frequencies = compiled.bank.frequency_hz
-    assert frequencies.size == 12
-    assert np.all(frequencies > 0.0)
-    assert np.all(frequencies <= 8000.0)
+    assert frequencies.size == compiled.diagnostics.n_coordinates
+    assert np.all((0 < frequencies) & (frequencies <= 8000))
