@@ -112,6 +112,24 @@ $$
 
 Audit independent couples separately if present. Check opposing slip with zero resultant and positive heat, partial sticking, edge release, grazing and multiple closures within one step. Track residual storage through separation and verify history transfer under remeshing, retry and chunk changes. Capture without reference pressure or Mel must support [independent replay](../../learning/visualization/README.md#offline-datasets).
 
+## Committed drive baseline
+
+Run `python -m sensetwin.envs.sim2real_bench.physical_capture aud_04_spatula_scrape episode.zip --seed 42` or substitute `aud_05_bimanual_ukulele_tuning`. Choose a fresh path. Use `--frames 2` for a short prefix and `--debug` for optional progress reports. A prefix carries no task success verdict.
+
+```mermaid
+flowchart LR
+    S[Settled Newton scene] --> B[Opening and material estimates]
+    S --> C[Scripted control]
+    C --> N[Committed intervals]
+    N --> D[Drive v1]
+    B --> D
+    C -->|State, command and outcome| D
+    D --> R[Validated frame stream]
+    R --> V[Offline dataset]
+```
+
+The headless baseline covers one independent world with a silent acoustic opening and empty contact history after settling. Complete runs report the native Bench task verdict. Dataset certification, including the collector's separate inter-arm mesh audit, remains with the collector. Preserve body geometry, mass centres, solver materials and scene estimates separately. Body poses use metres and xyzw quaternions. Contact impulses act on the first shape and moments refer to the world origin. Each accepted partition includes both endpoint poses and twists. For A05 retain the independent post-brake blade and shaft measurements as well. Model declarations and solver revision bind the archive to compatible software. No microphone, pressure, feature, or diagnostic stream is required. Coupled runs need additional acoustic initial conditions and joint publication before they can use independent replay.
+
 ## A04 graph binding
 
 Use the [structural refinement check](../../sensors/audio/pbr_engine/physics/assembly_graph.md#basis-refinement) for the rectangular pieces and circular faces. The sensor sampling rate does not set the number of elastic coordinates. Hold the inferred contact extent fixed during structural refinement. Treat the surface sampling cells as estimates of the distributed loads they represent. Actual impact pressure distributions require separate contact evidence.

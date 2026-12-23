@@ -4,7 +4,7 @@ One-sentence responsibility: turn recorded or same-run causal observations and a
 
 ## Offline datasets
 
-The approved extension adds independent A04 and A05 audio generation to the existing video workflow. Current A05 supports drive-only capture. Current strict A04 replay requires recorded pressure and features. Neither online reference audio nor optional debug logs may be required for the new path.
+The [committed drive baseline](../../envs/sim2real_bench/audio_events.md#committed-drive-baseline) supports independent A04 and A05 capture. Run `python -m sensetwin.envs.sim2real_bench.physical_replay episode.zip` in a fresh process to verify the archive. The frame stream exposes the state and commanded action after each control advance alongside the physical intervals that produced that state. Join by episode and zero-based control index. For sample rate R, frame i owns samples from round(i R / 30) up to but excluding round((i + 1) R / 30). Use the same absolute boundaries for adjacent windows to prevent drift. Solver timestamps retain the simulation offset from settling. The headless stream supplies the drive and timing basis for future rendering. Existing video export and strict reference comparisons remain separate.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,8 @@ flowchart LR
     B -.-> T[Optional diagnostics]
     G -.-> T
 ```
+
+Open the drive with `physical_archive.replay`. Pass a single stateful renderer to `physical_replay.observe` for the whole sequence. It receives each verified frame and its sample window, including silence. Keep the drive open until the stream is exhausted. Publish only after all frames and output lengths pass validation.
 
 Validate the [Bench archive](../../envs/sim2real_bench/README.md#interval-ownership) before rendering. Identify missing evidence explicitly. Use the same [audio](../../sensors/audio/README.md) solve and accuracy checks on recorded partitions without invoking Newton, repeating online budget decisions or changing the policy trajectory. Frame poses alone omit substep contacts. Preserve original timestamps and sensor settings and label generated variants separately from policy observations.
 
