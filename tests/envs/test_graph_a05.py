@@ -14,9 +14,12 @@ from sensetwin.envs.sim2real_bench.aud05_sensing import node_frame
 from sensetwin.envs.sim2real_bench.empirical_a05 import (
     instrument, shared_bridge,
 )
+from sensetwin.sensors.audio.pbr_engine.physics.string_mesh import Mesh
 from sensetwin.sensors.audio.pbr_engine.render.string_archive import (
     Shaft, restore, shaft_rate,
 )
+
+from tests.envs.graph_reference_grid import passive_j
 
 
 def _context():
@@ -58,7 +61,7 @@ def _pluck(model):
     last = session.render(301, travel[301:], blade[301:])
     replay = np.vstack([first.pressure_pa, last.pressure_pa])
     np.testing.assert_array_equal(replay, block.pressure_pa)
-    return last.tension_n
+    return block, session._state.bridge
 
 
 def _isolated(shared):
@@ -80,15 +83,42 @@ def _isolated(shared):
     )
 
 
+def _passive_storage(model, block, bridge):
+    active, passive = model.strings
+    dry = replace(model.body, omega=np.zeros_like(model.body.omega))
+    energy = passive_j(Mesh(dry, (passive,)), bridge)
+    driven = Mesh(model.body, (active,))
+    end = driven.ndof
+    np.testing.assert_array_equal(bridge.q[-2:], 0.)
+    q = np.r_[bridge.q[:end], bridge.q[-2]]
+    mechanical = driven.stored_j(q, bridge.v[:end]) + energy
+    mechanical += model.pick.stored_j(bridge.node @ bridge.q - bridge.tip)
+    cavity, exterior = bridge.loads
+    closing = mechanical + cavity.state.energy_j + exterior.state.stored_j
+    audit = block.audit()
+    assert audit.opening_j == 0
+    assert audit.contact_j > 0
+    np.testing.assert_allclose(closing, audit.closing_j, rtol=1e-12, atol=0)
+    audit = replace(audit, closing_j=closing,
+                    radiated_j=exterior.state.radiated_j)
+    assert audit.balanced
+    return energy
+
+
 def test_passive_response_requires_bridge():
     shared = shared_bridge(_context())
     control = _isolated(shared)
     active, passive = shared.strings
     end = slice(active.spans, None)
-    assert np.any(_pluck(shared).ravel()[end] != passive.preload_n)
+    connected, bridge = _pluck(shared)
+    isolated, separate = _pluck(control)
+    assert np.any(connected.tension_n.ravel()[end] != passive.preload_n)
     np.testing.assert_array_equal(
-        _pluck(control).ravel()[end], passive.preload_n,
+        isolated.tension_n.ravel()[end], passive.preload_n,
     )
+    energy = _passive_storage(shared, connected, bridge)
+    np.testing.assert_allclose(energy, 2.5045902783e-10, rtol=1e-8, atol=0)
+    assert _passive_storage(control, isolated, separate) == 0
 
 
 @pytest.fixture(scope="module")

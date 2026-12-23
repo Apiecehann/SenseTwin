@@ -31,7 +31,7 @@ The diagnostic recomputes both input works from forces and imposed displacements
 | Per-pluck input work | Relative error at most 0.001% |
 | Native and end-to-end elapsed times with diagnostics off | Each median at most 105% of its paired baseline |
 
-The [16 final pitch cases](aud05_pitch.md#final-pitch-gate) measure rendered fundamentals. The [passive string test](../../../tests/envs/test_graph_a05.py) checks for a change in passive tension only with the bridge connected. Audit the transferred energy separately and count shared body storage, cavity and radiation once.
+The [16 final pitch cases](aud05_pitch.md#final-pitch-gate) measure rendered fundamentals. The [passive string test](../../../tests/envs/test_graph_a05.py) plucks A with both nuts fixed. After 800 samples, B must gain energy relative to settled preload through the shared saddle and remain at zero energy with an isolated saddle. Include saddle strain in B and count body storage, contact, cavity, exterior storage and outward radiation once in the full balance.
 
 For applicable double-precision audits, independently integrate external work positive into the graph, including pick and shaft work. Cancel ideal internal port work, retain connection storage and losses and count radiated energy outward. With all terms in joules require
 
