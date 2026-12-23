@@ -2,6 +2,32 @@
 
 Simulation owns process-level simulation configuration, backend adapters, dependency installation, probing, and boot.
 
+## Acoustic step coordination target
+
+The existing [capture path](#interval-capture) remains read-only. Bench selects the mode and injects the [render trial boundary](../sensors/audio/pbr_engine/render/README.md#graph-session-target). The first bidirectional test is confined to a separate CPU Newton `SolverSemiImplicit` scene with a free dynamic pick, one string and fixed tuning. Exclude that pair from Newton collisions before stepping. Keep task solvers, CUDA capture and [diagnostic telemetry](audio/README.md) outside this experiment.
+
+```mermaid
+sequenceDiagram
+    participant S as Simulation coordinator
+    participant N as Isolated Newton state
+    participant A as Acoustic trial
+    loop Until joint acceptance or failure
+        S->>A: trial with candidate boundary motion
+        A-->>S: Reaction and work
+        S->>N: Apply candidate load and advance privately
+        N-->>S: Actual motion
+        alt Unresolved event, motion or work
+            S->>A: discard
+            S->>N: Discard candidate and restore opening
+        else Joint acceptance
+            S->>N: Adopt accepted state once
+            S->>A: commit once at the same boundary
+        end
+    end
+```
+
+Only the simulation backend may apply the [reaction](physics.md#acoustic-reaction-target). Stage both successors before irreversible joint commit. Never reapply a load to an adopted state. Verify isolation of body state, solver history, controls, force accumulators, contact buffers and clocks before enabling trials. Reject the mode if isolation or joint adoption cannot be guaranteed. On exhausted refinement report the unresolved interval and leave both openings intact. Retry failed delivery from committed data alone.
+
 ## Interval capture
 
 Interval capture keeps Newton's 6 kHz solve unchanged. Warp batches raw solved observations, contact geometry in stable body coordinates on each side, validity flags and lifecycle evidence for [audio](../sensors/audio/README.md#approved-interval-boundary). Preserve the physical order of substeps even when a batch includes empty steps.

@@ -2,6 +2,8 @@
 
 One-sentence responsibility: simulate optional per-environment vibration/audio source excitation on the caller's Torch device without producing a sensor observation.
 
+[Physical step coordination](../README.md#acoustic-step-coordination-target) belongs to the simulation backend. This diagnostic stage has no authority to apply reactions, commit a physics step or supply a missing boundary history.
+
 This optional force and speed model supplies legacy telemetry to [audio](../../sensors/audio/README.md#contact-audio). It cannot establish friction work or replace missing solved substeps.
 
 The stage is an on-demand pre-step. A caller that needs source telemetry invokes it after obtaining solved force/speed and the current pose, and before any downstream sensor processing. It is not an implicit physics hook and does not change environment, policy or recording behavior unless a task explicitly opts into the bounded step coordinator. CPU is available as a NumPy-oracle/reference execution device; CUDA is the default online device.

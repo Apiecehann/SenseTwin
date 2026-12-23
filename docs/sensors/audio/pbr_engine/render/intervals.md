@@ -1,5 +1,17 @@
 # Contact interval synthesis
 
+## Graph energy target
+
+Use joules and positive work into the graph. Independently integrate the original physical terms over each accepted interval.
+
+$$
+r_g=\Delta H+D+E_{\rm out}-W_{\rm ext}.
+$$
+
+Include kinetic, elastic, cavity and recoverable contact storage in $H$, internal heat in $D$, exported energy in $E_{\rm out}$ and signed boundary and parameter work in $W_{\rm ext}$. This sign is opposite to the [existing diagnostic](#independent-energy-audit) for matching terms. Sum internal transfers once per side so they cancel. Charge radiation once irrespective of listener count. Compare one-way mechanical evidence and acoustic allocation separately and report unresolved work.
+
+Within the existing assembly domain retain $|r_g|\le 10^{-13}\,\mathrm J+10^{-10}\sum_i |a_i|$ per block for the physical balance terms $a_i$, and cumulative frame residual magnitude below $10^{-10}\,\mathrm J$. Require nonnegative heat and nondecreasing cumulative outward radiation. Never clip values to close a balance. Check [cross-clock work](../../../../sim/physics.md#acoustic-reaction-target) separately. Graph acceptance may reject a private trial before commit. The existing read-only diagnostic cannot change a realized trajectory.
+
 ## Assembly audit
 
 For [assembly sessions](README.md#assembly-session), accumulate signed tuning and pick work, original changes in storage, frictional heat, damping and radiation independently of perturbation coordinates. Discard rejected trials in full. Keep the original tolerances and never repair energy after the solve. The 4,800-sample acceptance window only groups measurements.

@@ -2,6 +2,18 @@
 
 One-sentence responsibility: turn authored telemetry, scene evidence and material hints into a prefix-causal observation, including granular event scheduling.
 
+## Graph input target
+
+```mermaid
+flowchart LR
+    S[Solved substeps] --> T[Validate chronology and surface binding]
+    B[Prescribed boundaries] --> T
+    T --> C[Core drive records]
+    C --> R[Render session]
+```
+
+Use [audio](../../README.md#graph-observation-target) evidence through the current deadline only. Preserve actual contact positions, signed motion of both surfaces, simultaneous impact and friction evidence, identities and measurement gaps. Distinguish solved loads from prescribed motion so one interaction cannot drive the graph twice. Reject missing required evidence before submitting [timed inputs](../render/README.md#graph-session-target). Leave event isolation, onset memory and texture evolution to the graph. Synthesized pressure is a readout and cannot supply a force.
+
 Under the [native execution contract](../README.md#native-migration-contract), Python retains evidence lookup and event scheduling. Native computation owns kinematics, causal filtering, contact metering, resampling and excitation budgets. Preserve the time order and funding of measured events.
 
 ## Recorded contact evidence

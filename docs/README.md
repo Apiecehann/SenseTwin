@@ -11,6 +11,40 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Unified acoustic graph target
+
+Both A04 and A05 entry points retain [one-way capture](sim/README.md#interval-capture) by default. The dashed loop is reserved for an isolated [free-pick experiment](sim/README.md#acoustic-step-coordination-target). Bench binds the ports. Arrows show runtime exchange.
+
+```mermaid
+flowchart LR
+    B[Bench] -->|Geometry, materials, supports and ports| G[Physics graph]
+    B -->|Bind step mode| S[Simulation]
+    N[Newton] -->|Solved substeps| S
+    S -->|Read-only evidence| A[Audio]
+    A --> X[Extraction] -->|Timed inputs| C[Core records]
+    C --> R[Render]
+    G -->|Equilibrium and execution plan| R
+    S -.->|Trial motion and decision| R
+    R -.->|Trial load| S
+    S -.->|Exclusive load application| N
+    R -->|Committed pressure| A
+    A -->|Observations| B
+    B -->|Accepted inputs and scene| D[Bench archive]
+    D -->|Rebuild offline| G
+    D -->|Replay history| A
+    click B href "envs/sim2real_bench/"
+    click S href "sim/"
+    click N href "sim/"
+    click A href "sensors/audio/"
+    click X href "sensors/audio/pbr_engine/extraction/"
+    click C href "sensors/audio/pbr_engine/core/"
+    click G href "sensors/audio/pbr_engine/physics/"
+    click R href "sensors/audio/pbr_engine/render/"
+    click D href "envs/sim2real_bench/"
+```
+
+The following instrument path describes the baseline before migration.
+
 ## Time-domain instrument assemblies
 
 ```mermaid

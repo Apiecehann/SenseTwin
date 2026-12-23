@@ -1,5 +1,17 @@
 # Physics Presets
 
+## Acoustic reaction target
+
+For the [isolated feedback test](README.md#acoustic-step-coordination-target), let $F$ be the world force on the string at $x$. The free pick receives $-F$ and moment $(x-x_{\rm COM})\times(-F)$ about its centre of mass. Use either a point load or the equivalent wrench once. Check opposite impulses, angular impulse and support reactions separately. Separation gives zero contact load.
+
+For a common interval let $B$ map mechanical force samples $f$ to acoustic nodes. With positive quadrature weights $W,W_a$ in seconds, return the conjugate velocities by
+
+$$
+R=W^{-1}B^\top W_a,\qquad f^\top W Rv=(Bf)^\top W_a v.
+$$
+
+This identity preserves discrete transfer work at an ideal port. The reaction contributes the opposite sign. Account separately for contact storage and loss. Compare actual rigid displacement and velocity against the integrated wrench, then halve the step to check interpolation and feedback convergence. Require recoil to change the next input relative to a prescribed trajectory. Inject a rejected trial and verify one accepted impulse and one clock advance.
+
 ## Process Configuration
 
 `InstanceCfg` owns the resolution, width, seed, device, capture mode, and viewer for a process. A task declares sampling requirements; `InstanceCfg.verify` refuses a preset that cannot satisfy them.

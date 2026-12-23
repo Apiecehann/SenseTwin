@@ -1,5 +1,25 @@
 # Principled Physical Acoustic Engine
 
+## Unified graph target
+
+The engine turns physical scene descriptions and timed drives into listener pressure and work evidence. The approved A04 and A05 target replaces separate structural and instrument identities with one graph. Existing native strategy A and point sessions below describe the baseline.
+
+```mermaid
+flowchart LR
+    C[Core identities and ports] --> P[Physics graph]
+    M[Material] --> P
+    P -->|Equilibrium and port maps| J[Prepared operators]
+    E[Observed geometry and motion] --> X[Extraction]
+    X -->|Core records| R[Render session]
+    J --> R
+    R -->|Pressure and evidence| A[Audio]
+    R -.->|Candidate wrench| B[Injected coupling port]
+```
+
+[Physics](physics/README.md#unified-graph-design) receives geometry, materials, connections and loads. Ground anchors use ordinary glue. The compiled plan may fuse elements while preserving a single owner for each state, shared bridge and radiation load. Reuse prepared operators only under identical geometry, basis, material, support and load conditions. Wait for pending preparation before use and rebuild invalid dependencies. Preserve instance motion, contacts, delays and random streams in [render](render/README.md#graph-session-target).
+
+Keep preparation independent of live scheduling. Physics depends only on core and material within the engine. Render consumes records without importing extraction. No engine module imports simulation or dispatches on task identity. Return pressure to [audio](../README.md#graph-observation-target) and provisional loads through the [injected port](../../../sim/README.md#acoustic-step-coordination-target). Reject unsupported combinations before advancement.
+
 ## Native migration contract
 
 The [string session](render/strings.md#production-sample-policy) uses FP64 strategy A. The [paired trial](render/string_trials.md#paired-results) identifies the measured build and the frozen baseline by library digest. Rebuild the native library with the matching bindings. A missing or incompatible native job fails before publication. Historical solvers and Python numerical backends are unavailable.

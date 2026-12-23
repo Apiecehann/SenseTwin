@@ -2,6 +2,40 @@
 
 Render advances timed acoustic inputs and publishes pressure, state and audit evidence together.
 
+## Graph session target
+
+The approved graph path takes a compiled equilibrium and ordered core records. Evaluate [forced and free segments](physics.md#continuous-propagation-target), [contact events](point-patch.md#event-isolation-target) and [shared string forces](strings.md#conservative-graph-candidate) on their physical intervals. Use FP64 for initial comparisons. Numerical proposals require independent refinement before selection.
+
+```mermaid
+flowchart TD
+    O[Committed checkpoint] --> T[Private coupled trial]
+    T --> V{Events, work and motion resolved?}
+    V -->|No| D[Discard private state]
+    D -->|Refine from opening| T
+    D -->|Limit reached| F[Report unresolved interval]
+    V -->|Yes| G{Feedback enabled?}
+    G -->|Yes| S[Simulation decision]
+    S -->|Reject| D
+    S -->|Joint acceptance| K[Commit once]
+    G -->|No| K
+    K --> O
+    K --> P[Deliver indexed output]
+    P -->|Delivery failure only| P
+```
+
+A checkpoint binds model and input versions, input position and clocks to mechanical and air states, contact memory, events, random cursors, active sources, filters, pending arrivals, work accounts and staged output. Include [audio history](../../README.md#graph-observation-target) at the same boundary. Discard changes none of these. Return trial loads only to the [simulation coordinator](../../../../sim/README.md#acoustic-step-coordination-target). Replay consumes accepted inputs without a force callback.
+
+### Required graph checks
+
+These are migration gates. Existing suites provide baseline cases only.
+
+| Contract | Evidence required |
+|---|---|
+| State and publication | Extend the string session and archive tests under `tests/sensors/pbr_engine/` with delayed arrivals, arbitrary splits, restore and injected rejection. Compare random cursors, events and work. |
+| Dynamics | Compare a forced oscillator and long decay to analytic propagation. Refine time, basis and nonlinear solves separately for contact and sympathetic motion. Check the [energy balance](intervals.md#graph-energy-target) independently. |
+| Feedback | Run the [free-pick checks](../../../../sim/physics.md#acoustic-reaction-target) after a known analytic load. |
+| Offline delivery | Extend `tests/envs/test_benchmark_audio_archive.py` and `tests/envs/test_benchmark_audio_retry.py` to reject old inputs and compare fresh cross-process replay against live PCM samples and Mel frames. Report the first mismatch on the same build and platform. |
+
 ## Assembly session
 
 Render submits prepared jobs to the [shared core binding](../core/README.md#shared-native-binding). Existing renderer imports expose the same descriptors and numerical submission interface.

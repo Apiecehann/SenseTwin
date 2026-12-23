@@ -1,5 +1,30 @@
 # String sessions
 
+## Conservative graph candidate
+
+Use one preloaded body and a single bridge state shared by all saddles. In mass-normalized coordinates split the smooth conservative Hamiltonian into linear oscillators and a shared residual potential $W$. For each oscillator the exact action follows by integrating $\frac12\,d(q\dot q)/dt$ along its free trajectory from $q$ to $Q$.
+
+$$
+S_0(q,Q;h)=\frac{\omega[(q^2+Q^2)\cos(\omega h)-2qQ]}{2\sin(\omega h)}.
+$$
+
+Use $(Q-q)^2/(2h)$ for a zero mode and direct phase-space rotation at singular endpoint times. Summing actions and subtracting $h[W(q)+W(Q)]/2$ gives a discrete action $L_d$. The endpoint momenta $p=-D_1 L_d$ and $P=D_2 L_d$ give half impulses of $F=-\nabla W$ around exact rotation.
+
+For the symmetric Simpson weights, an initial $hF/6$ impulse followed by half rotation moves the midpoint by $h^2F/12$ relative to free motion to leading order. The exact shift is $h^2F/8$, leaving $h^2F/24$. Linearizing the force at this midpoint gives the following candidate for constant positive mass matrix $M$ in physical coordinates.
+
+$$
+F_*=F+\frac{h^2}{24}J_F M^{-1}F,\qquad
+W_*=W-\frac{h^2}{48}F^\top M^{-1}F.
+$$
+
+Since $J_F$ is symmetric, $F_*=-\nabla W_*$. Differentiate the combined potential so the shared bridge retains all cross terms. Each kick $K_a[G]$ adds $aG$ to momentum at the current configuration. With exact linear evolution $R$, apply in order
+
+$$
+K_{h/6}[F]\ \to R_{h/2}\ \to K_{2h/3}[F_*]\ \to R_{h/2}\ \to K_{h/6}[F].
+$$
+
+Test fourth-order convergence and symplectic structure only on smooth conservative segments. Coarse steps can still destabilize coupled modes. Compare with a refined joint implicit solution, including motion of a second undriven string. Account separately for tuning, damping, changing constraints and pick transitions. The sample policy and v4 archive below describe the pre-migration solver only. Graph replay requires new evidence.
+
 ## Production sample policy
 
 Strategy A selects the FP64 integration from committed contact at the start of each sample. Each branch covers one audio interval. First entry retains the free step even if contact begins inside that interval. Release from contact uses two substeps.

@@ -1,5 +1,21 @@
 # Rendering physics
 
+## Continuous propagation target
+
+For a fixed linear segment $\dot x=Ax+Bu$, differentiate $e^{-As}x(t+s)$ and integrate over $0\le s\le h$ to obtain
+
+$$
+x(t+h)=e^{Ah}x(t)+\int_0^h e^{A(h-s)}Bu(t+s)\,ds.
+$$
+
+Only zero input permits unconditional free advancement. For a held input the integral is $h\varphi_1(Ah)Bu$, where $\varphi_1(z)=\sum_{k\ge0}z^k/(k+1)!$ also covers singular generators. For piecewise smooth known loads split at changes and refine Gauss quadrature within segments. For feedback solve unknown port forces together with the response at the same nodes. Subdivide or use a joint implicit solve if coupling prevents convergence.
+
+$$
+(\Phi_2,d_2)\circ(\Phi_1,d_1)=(\Phi_2\Phi_1,\Phi_2d_1+d_2).
+$$
+
+Compose the state transition $\Phi$ and forced increment $d$ in time order when skipping unrequested windows. At a nonlinear event restore the last valid state and resolve the transition. Expand requested pressure from saved modal and filter states, preserving moving emission positions, in-flight arrivals, texture history and the Mel overlap. A fixed tail duration cannot establish silence. Compare delayed and moving-source windows against complete chronological rendering, including an intervening input and long quiet decay.
+
 ## Regression units
 
 ```mermaid

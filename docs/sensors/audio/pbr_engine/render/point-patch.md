@@ -1,5 +1,23 @@
 # Explicit contact mechanisms
 
+## Event isolation target
+
+For penetration $e$ positive in compression, a verified bound $|e''|\le A$ limits deviation from the endpoint chord by $At(h-t)/2\le Ah^2/8$ over a smooth interval of duration $h$. Thus two strictly same-sign endpoints exclude an interior root only under this test when both magnitudes exceed the bound. Otherwise isolate roots with bounds or subdivide. Equal endpoint signs alone can hide grazing or two crossings.
+
+```mermaid
+flowchart LR
+    O[Opening state] --> B{All switches excluded?}
+    B -->|Yes| T[Integrate smooth segment]
+    B -->|No| I[Isolate earliest event or refine]
+    I -->|Located| E[Advance to event and update memory]
+    E -->|Remaining interval| O
+    I -->|Unresolved at limit| F[Discard trial and report interval]
+```
+
+Check stick and slip thresholds and load switches alongside opening. Retain continuous compression without prescribing a release time. Compare known grazing and repeated roots against a refined independent trajectory. Treat unobserved motion between measured substeps as an evidence gap. The operating-load method below remains a one-way baseline.
+
+## Existing operating load
+
 The renderer uses a nonlinear law only for a calibrated special contact. A changing load alone stays on the ordinary [linear path](README.md#interval-execution).
 
 ```mermaid

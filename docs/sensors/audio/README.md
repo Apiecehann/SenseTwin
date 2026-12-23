@@ -2,6 +2,22 @@
 
 The audio tier turns contact evidence into listener pressure and causal Log-Mel observations.
 
+## Graph observation target
+
+For A04 and A05 the approved [graph migration](pbr_engine/README.md#unified-graph-target) preserves distinct physical, audio and observation clocks. Bind timestamped substeps and boundary motion to the declared scene. One-way collection can batch the known prefix through the requested deadline. Feedback requires each [physical step](../../sim/README.md#acoustic-step-coordination-target) to settle first.
+
+```mermaid
+flowchart LR
+    L[Accepted live history] --> V[Validate identity and time coverage]
+    D[New Bench archive] --> V
+    V --> X[Causal extraction] --> R[Graph session]
+    R -->|Committed arrivals| M[Microphone and Mel history]
+    M --> O[Indexed observation]
+    O -->|Delivery retry| O
+```
+
+Supply physical evidence to [extraction](pbr_engine/extraction/README.md#graph-input-target) and accepted input history to [Bench](../../envs/sim2real_bench/README.md#a04-and-a05-graph-migration). Keep the microphone, noise cursor and overlapping feature windows aligned with the [session checkpoint](pbr_engine/render/README.md#graph-session-target). Offline reconstruction starts without a live session or Newton callbacks. Require a fresh capture for incompatible or incomplete graph inputs. The existing summary and point formats below describe their own paths only.
+
 ## Approved interval boundary
 
 The strict point session consumes [ordered contact intervals](pbr_engine/README.md#interval-synthesis) in live and replay observations. Other adapters below retain their own evidence contracts.
