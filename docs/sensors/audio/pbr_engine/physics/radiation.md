@@ -931,3 +931,77 @@ Use $\operatorname{sinc}(z)=\sin(z)/z$ and spherical Bessel $j_1$ with $j_1(z)/z
 For 256 equally spaced magnitudes starting at zero and angles $2.4i$ radians starting at $i=0$, setup took 11.12 µs. At $u=0.64$ up to $K=20$, the formula took 51.72 µs versus 35.37 / 58.96 µs for cached 8 / 16-point rules with normalized errors $1.33\times10^{-6}$ / $2.06\times10^{-15}$. Up to $K=500$, it took 46.21 µs versus 224.05 / 361.10 µs for 64 / 128 points with errors 0.281 / $2.60\times10^{-14}$. Rule setup added 86.72 / 261.38 µs for the latter pair. Times are seven-run Python medians with one OpenBLAS thread.
 
 Translation by phase prescribes the moving load. Rotation can mix normal and tangential traces. These tests establish neither a Hertz law for the flat contact nor a fixed memory bound for arbitrary reversals or coupled motion.
+
+#### 27. Reusing radial moments across A04 patch sizes
+
+**Core Idea.** Average the interpolation weights around each circle once. Integrating their polynomial interpolant against the Hertz profile then gives a polynomial in squared patch radius. The same coefficients serve all concentric terms of a reversal.
+
+Use trial 26's A04 faces, centers and 48-point radial reference. Let $R=16$ mm and $A(t)$ be the 25 mean gauge weights on a circle of radius $R\sqrt t$ on one face. For $s=(r/R)^2$ the unit-load weights are
+
+$$
+B(s)=\tfrac32\int_0^1 A(st)\sqrt{1-t}\,dt.
+$$
+
+Sample $A$ at $t_j=(1+\cos(\pi(j+1/2)/n))/2$, $0\le j<n$, with $4n$ uniform angles starting at zero. Interpolate in shifted Chebyshev polynomials. For each sample $s=t_j$, interpolate the resulting polynomial $A(st)$ in $t$ on the same nodes and integrate each $T_k(2t-1)$ with moment $\tfrac38(-1)^k[0.5/(0.25-k^2)+1.5/(2.25-k^2)]$. Transform the samples of $B$ back to Chebyshev coefficients. This linear map sent each monomial $t^k$, $0\le k<n$, to $s^k\prod_{i=1}^k i/(i+1.5)$ within $1.29\times10^{-14}$ at the nodes.
+
+Multiply the two sets of weights by their respective traces. Rotate the disc result by $25^\circ$ about $y$ before subtracting the source, giving $G(r)$. This tests component mixing with unchanged sampling geometry. At 1, 5 and 16 mm, center sampling gave relative $x$ load errors of 0.002370, 0.06476 and 0.4740. The $y$ component stayed affine. Test the signed combination $-G(16)+2(0.36)^{3/2}G(9.6)-(0.09)^{3/2}G(4.8)$ with radii in mm. The reference $x$ vector dotted with 729 standard normal increments (NumPy default generator seed 2814) gave 0.8234127418831543.
+
+| $n$ | Peak relative $x$ error over five radii | Relative $x$ error on reversal | Fit / evaluate / reversal work (µs) | Direct quadrature at 16 mm (µs) |
+|---:|---:|---:|---:|---:|
+| 4 | 0.01857 | 0.003854 | 184 / 19.65 / 63.48 | 221 |
+| 8 | 0.000550 | 0.00001451 | 717 / 21.12 / 62.30 | 727 |
+| 16 | $2.05\times10^{-7}$ | $3.29\times10^{-9}$ | 2,682 / 20.10 / 62.29 | 2,717 |
+| 32 | $2.25\times10^{-13}$ | $1.74\times10^{-14}$ | 16,440 / 21.66 / 66.01 | 15,931 |
+
+Fit times exclude face assembly (12.95 s), the polynomial map and sampling offsets. Evaluation uses 5 mm. At $n=16$ direct quadrature gave relative $x$ error $1.85\times10^{-13}$ at 16 mm versus $2.09\times10^{-9}$ for the fit. Reuse saves repeated spatial integration at a fixed center. Translation changes the circular averages.
+
+#### 28. Moving a patch across linear triangles
+
+**Core Idea.** Each linear triangle needs only the mass and first moment of the load it intercepts. Integrating along its edges accounts for changes of slope inside the patch.
+
+Use NumPy's default generator with seed 2814. Jitter each coordinate of the integer grid $[-4,4]^2$ independently and uniformly by up to 0.21, with $x$ varying fastest. Triangulate by SciPy Delaunay. Draw 81 by 256 standard normal nodal traces then 256 standard normal modal speeds. Move a unit Hertz load of radius $R=0.83$ through 65 equally spaced centers $X$ from node 39 to 41 inclusive, counting from zero.
+
+For each triangle whose bounding box overlaps the patch box, use coordinates $p=(x-X)/R$, $z=\sqrt{\max(1-|p|^2,0)}$. On each counterclockwise edge let $n$ be the outward unit normal, $d=n\cdot p$ and $t$ the coordinate along the edge measured from the perpendicular foot. The divergence theorem gives mass and centered moment for density $3z/(2\pi)$ as
+
+$$
+M=\frac1{2\pi}\sum_e\int_e d\frac{1-z^3}{d^2+t^2}\,dt,\qquad
+J=-\frac1{2\pi}\sum_e n\int_e z^3\,dt.
+$$
+
+Use the continuous limit at the origin. Inside the circle the mass integrand is $d[z+1/(1+z)]$. Substitute $t=\sqrt{1-d^2}\sin\theta$ for the interior primitives and use the swept angle outside. Multiply the row $(XM+RJ,M)$ by the inverse matrix of triangle vertex rows $(x_i,y_i,1)$ and accumulate at the three nodes.
+
+Independently integrate vertical chords clipped to each triangle and the circle. Split at vertex and edge-circle intersection abscissae, map each interval by midpoint plus half-width times $\sin\theta$, and use 96 Gauss-Legendre points over $[-\pi/2,\pi/2]$. Integrate $z$ and $yz$ analytically along each chord. Peak relative modal load error was $2.43\times10^{-15}$. Modal power agreed with chord weights applied to nodal velocities within $1.51\times10^{-14}$. Total weight and center coordinates agreed within $4.45\times10^{-16}$. Center sampling and trial 26's polar rules with $n=16,32$ gave peak relative modal errors of 121%, 0.0432% and 0.00775% against 48-point chords. Seven-run median times per center including modal projection were 103 µs for edges and 13, 72 and 220 µs for these controls.
+
+For trial 26's shell subtract $c^3$ times the weights at radius $cR$ from those at $R$. At $u=10^{-6},10^{-12},10^{-18}$ peak relative resultant errors rose from $2.41\times10^{-10}$ to 0.000293 to 1. Instead compute $1-c^3$ as $-\operatorname{expm1}(1.5\operatorname{log1p}(-u))$ and multiply by the outer spherical surface weights. These use density $1/(2\pi z)$ inside the circle and replace $z^3$ by $z$ in both edge integrals. Peak absolute surface weight discrepancy against 192-point chords was $8.22\times10^{-13}$. Relative resultant error stayed below $4.45\times10^{-16}$.
+
+The surface approximation moves each projected shell point at most $Ru/(1+c)$. For a continuous nodal basis function with gradient norm bounded by $L$, the absolute weight error divided by shell force is therefore at most $LRu/(1+c)$, with $L=1.799$ rounded up over the local triangles. This bound assumes full coverage. At corner node 0 only 0.256951 of the unit Hertz load lay on the mesh. Extending boundary basis functions by zero can introduce a jump.
+
+#### 29. Feeding modal velocity back into friction
+
+**Core Idea.** Use the same moving patch weights to distribute force and read velocity. A scalar implicit solve then accounts for both bodies' response during the panel.
+
+Use two synthetic banks of 32 unit-mass oscillators at rest. For $i=0,\ldots,63$ let $b=\lfloor i/32\rfloor$, $K=12(i\bmod32)/31$, $\omega=3+1.4K+b$ and damping $D=0.04\omega$. Prescribe $X(t)=0.75\sin(4t)$ on $[0,2\pi]$. For a unit-radius Hertz patch use
+
+$$
+g_i=(2b-1)\frac{3j_1(K)}K\cos[0.73i+(1-b)K\cos(2.4i)X(t)]
+$$
+
+with the amplitude factor set to 1 at $K=0$. Use midpoint $g$, panel duration $2h$ and mean drive speed $U=\Delta X/(2h)$. With componentwise division set $A=1+hD+h^2\omega^2$, $a=(v-h\omega^2q)/A$ and $r=hg/A$. Solve
+
+$$
+F=\operatorname{clip}\left(\frac{U+g^Ta}{1/4+g^Tr},-1,1\right),\qquad
+\bar v=a-rF,\qquad S=U+g^T\bar v.
+$$
+
+Advance $q$ by $2h\bar v$ and set $v'=2\bar v-v$. At 4,096 panels, $F$ saturated on 85.64% of panels and agreed with $\operatorname{clip}(4S,-1,1)$ within $4.45\times10^{-15}$. Input work from $FU$ totaled 11.69125335, divided among heat from $FS$ (7.32467573), damping from $\sum D_i\bar v_i^2$ (1.93598776) and final oscillator energy (2.43058986). Peak cumulative imbalance was $5.33\times10^{-13}$.
+
+Compare at 513 equally spaced times including endpoints, recomputing force with instantaneous drive speed and state. Peak absolute velocity feedback was 2.418. Against the analytic amplitudes at 4,096 panels, trial 26's polar integration of the complex plane waves with $n=2,4,8,16$ gave peak absolute force errors 0.28015, 0.00033352, $6.84\times10^{-14}$ and $6.67\times10^{-15}$. At $n=16$ peak modal velocity error was $2.11\times10^{-15}$. Using unit amplitudes for center sampling gave force error 1.67315 and heat 2.19684406.
+
+| Panels | Peak absolute force error against 65,536 panels | Peak absolute modal velocity error |
+|---:|---:|---:|
+| 1,024 | 0.002682 | 0.001004 |
+| 2,048 | 0.000836 | 0.000247 |
+| 4,096 | 0.000197 | 0.0000609 |
+| 8,192 | 0.00004766 | 0.0000148 |
+
+With analytic amplitudes, time refinement still changed the trajectory despite the small energy imbalance. Analytic and $n=16$ quadrature setup took 32.1 and 1,995.6 µs respectively. With amplitudes cached, seven-run medians were 13.81 and 13.68 µs per panel. This test couples velocities through a memoryless friction law. The patch path and radius remain prescribed, and the test does not resolve local stick and slip histories.
