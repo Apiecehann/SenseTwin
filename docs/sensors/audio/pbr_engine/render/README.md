@@ -25,6 +25,25 @@ flowchart TD
 
 A checkpoint binds model and input versions, input position and clocks to mechanical and air states, contact memory, events, random cursors, active sources, filters, pending arrivals, work accounts and staged output. Include [audio history](../../README.md#graph-observation-target) at the same boundary. Discard changes none of these. Return trial loads only to the [simulation coordinator](../../../../sim/README.md#acoustic-step-coordination-target). Replay consumes accepted inputs without a force callback.
 
+### Known modal loads
+
+`modal_window.py` provides a standalone one-way receiver for a fixed bank and port map. Supply the complete ordered prefix of force changes since the last deadline, including changes during skipped observations. Each change replaces the held load at its physical time. Changes exactly at the new deadline belong to the next call. The producer retains future events and resolves simultaneous inputs into a single load. Unknown contact transitions require a separate event solve before submission.
+
+```mermaid
+flowchart LR
+    C[Checkpoint and accepted changes] --> S[Split at force changes]
+    S --> M[Timed modal response]
+    M --> B[Native readout at retarded times]
+    A[Waves in flight] --> J[Join in arrival order]
+    B --> J
+    J --> O[Requested pressure]
+    J --> P[Pending pressure]
+    M --> D[Motion at deadline and last force change]
+    P & D --> K[Publish together on success]
+```
+
+Return the bank's reference pressure on a half-open absolute audio window after a fixed nonnegative flight delay. Evaluate fractional flight directly on the shifted emission grid. Across a gap compute only the emissions needed by this window or still in flight. Preserve the last force change as the propagation origin so observation splits never introduce extra mechanical steps or truncate ringing. Restore within the same receiver to replay from its committed input position. Failed calls keep that position and every pending arrival. A successful call consumes the window once. Microphone processing, feedback and archive delivery remain separate.
+
 ### Required graph checks
 
 These are migration gates. Existing suites provide baseline cases only.
