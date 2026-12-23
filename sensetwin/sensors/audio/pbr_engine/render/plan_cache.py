@@ -1,4 +1,4 @@
-"""Bounded reuse of amplitude-independent rigid impact modal banks."""
+"""Bounded reuse of rigid impact modal banks with matching footprints."""
 from __future__ import annotations
 
 from dataclasses import fields, is_dataclass, replace
@@ -54,15 +54,18 @@ def _cacheable(geom_a, geom_b, kwargs):
 
 
 def _key(mat_a, mat_b, geom_a, geom_b, events, table, kwargs):
-    payload = (mat_a, mat_b, geom_a, geom_b, table,
-               tuple(_event_key(event) for event in events), kwargs)
+    panel = "box" in (geom_a.contact_model, geom_b.contact_model)
+    strikes = tuple(_event_key(event, panel) for event in events)
+    payload = (mat_a, mat_b, geom_a, geom_b, table, strikes, kwargs)
     return hashlib.sha256(repr(_freeze(payload)).encode()).digest()
 
 
-def _event_key(event):
-    """Exclude amplitude and acoustic anchor from the bank identity."""
+def _event_key(event, panel):
+    """Panel strike radii depend on incident work or approach speed."""
     names = ("time_s", "point_a", "point_b", "a_on_support", "contact_kd",
              "measured_load", "load_intervals")
+    if panel:
+        names += ("energy_j", "v_impact_m_s")
     return tuple(getattr(event, name) for name in names)
 
 

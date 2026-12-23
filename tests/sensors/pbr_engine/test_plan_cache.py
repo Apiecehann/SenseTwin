@@ -71,6 +71,22 @@ def test_amplitude_changes_reuse_banks_but_not_contacts(monkeypatch):
         second.body_a.per_event_pickup_gains)
 
 
+def test_box_cache_tracks_incident_work_and_speed(monkeypatch):
+    calls = _counted(monkeypatch)
+    _renderer, state = _state(observation("box"))
+    event = state.events[0]
+    _compile(state)
+    state.events = [replace(event, energy_j=event.energy_j * 0.5)]
+    _compile(state)
+    state.events = [replace(event, energy_j=None)]
+    _compile(state)
+    state.events = [replace(
+        state.events[0], v_impact_m_s=event.v_impact_m_s * 1.5)]
+    _compile(state)
+    _compile(state)
+    assert len(calls) == 4
+
+
 def test_material_geometry_and_topology_invalidate(monkeypatch):
     calls = _counted(monkeypatch)
     _renderer, state = _state(observation("wood"))
@@ -174,7 +190,10 @@ def test_prepared_cache_hit_matches_fresh_render(body):
         v_impact_m_s=obs.events[0].v_impact_m_s * 1.5)])
     cached = prepare_rigid_source(renderer, changed)
     actual, _meta = cached.render(renderer, changed)
+    repeated = prepare_rigid_source(renderer, changed)
+    hit, _meta = repeated.render(renderer, changed)
     plan_cache.clear_plan_cache()
     fresh = prepare_rigid_source(renderer, changed)
     expected, _meta = fresh.render(renderer, changed)
     np.testing.assert_allclose(actual, expected, rtol=1.0e-6, atol=1.0e-6)
+    np.testing.assert_allclose(hit, expected, rtol=1.0e-6, atol=1.0e-6)
