@@ -124,8 +124,6 @@ surface phase. Rigid impacts add the native Hertz/Hunt–Crossley pulse and the
 early panel-front terms from `physics/impact`; joint mechanisms add local
 rubbing and panel radiation.
 
-In the statistical joint panel model, equal and opposite traction launches waves into both stocks. Under the local plane-wave approximation the power delivered to each side varies with its specific admittance. The moving panel therefore receives \(Z_\mathrm{wall}/(Z_\mathrm{moving}+Z_\mathrm{wall})\) of the available interfacial work, with \(Z=\rho c\). The remainder leaves through the support. Only the moving panel share funds this panel's flexural emission. This split assumes equal contact area and neglects reflected waves.
-
 ## Native block execution
 
 The final native dispatcher partitions independent modal work into fixed \(K=8\) mode blocks; the final block contains the remainder. A block owns private double-precision state and readout partials; jobs within a wave do not share mutable audio or energy buffers. The compiled scheduler width is \(P=8\), and scratch admission limits a wave to
@@ -484,7 +482,9 @@ k_t=\left(6E^{*2}Rmg\right)^{1/3}
 
 and adds the mounting impedance \(Z/(1+(2\pi fZ/k_t)^2)\) to the modal damping, with \(Z=8\rho hc_f\). This is the single-load reference. Sustained-contact groups require complete Newton-derived measured pre-loads and report force/moment residuals; analytic statics and load redistribution are removed. The formal measurement of how removing a desktop load changes the 562 Hz decay remains pending.
 
-A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The panel efficiency is multiplied by the interface transmission \(4Z_1Z_2/(Z_1+Z_2)^2\), the plate work share \(\beta_p\), and the recoverable friction share \(1-(\mu_d/\mu_s)^2\).
+A metered joint radiates through its housing face. The face area is \(A=2(LW+d(L+W))\), its gauge is \(h=\min(d,m/(\rho A))\), and its fundamental is \(f_b=\pi c_f(L^{-2}+W^{-2})/2\). The housing and slide use the same tangential work partition between bristle release, sliding loss and material damping. A fraction of stored strain alone cannot specify the fraction of total sliding work available for vibration.
+
+Equal and opposite traction launches waves into both stocks. Under the local plane-wave approximation the power delivered to each side varies with its specific admittance. The moving panel therefore receives \(Z_\mathrm{wall}/(Z_\mathrm{moving}+Z_\mathrm{wall})\) of the available interfacial work, with \(Z=\rho c\). The remainder leaves through the support. The plate work share and aperture efficiency apply to the moving panel share. This split assumes equal contact area and neglects reflected waves.
 
 ## Sliding contact
 

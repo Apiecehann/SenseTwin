@@ -10,6 +10,9 @@ from fixtures import (
     SR, compile_obs, golden_observations, make_renderer, material, observation,
 )
 from reference_kernel import hc_reference
+from sensetwin.sensors.audio.pbr_engine.physics.slide.mode_lateral import (
+    elastic_work_share,
+)
 from sensetwin.sensors.audio.pbr_engine.physics.body import (
     compile_body_resonator,
 )
@@ -30,6 +33,16 @@ def test_panel_work_follows_equal_traction():
     assert first > other
     assert first * wood.density_kg_m3 * wood.wave_speed_m_s == pytest.approx(
         other * steel.density_kg_m3 * steel.wave_speed_m_s)
+
+
+def test_panel_release_accounts_for_sliding_work():
+    wood = material("hardwood")
+    # Unit stiffness and static extension, one extension of sliding.
+    dynamic = wood.mu_dynamic / wood.mu_static
+    release = .5 * (1 - dynamic**2)
+    work = release + dynamic
+    remaining = release * math.exp(-math.pi * wood.loss_factor_eta)
+    assert elastic_work_share(wood, wood) * work == pytest.approx(remaining)
 
 
 @pytest.mark.parametrize("x", [0., .0756])

@@ -237,19 +237,20 @@ def _free_block_moment(state):
             state.bank.radiation_source, factors))
 
 
+def elastic_work_share(first, second):
+    """Fraction of total tangential work available after bristle release."""
+    stick = first.mu_static * second.mu_static
+    slip = first.mu_dynamic * second.mu_dynamic
+    ratio = math.sqrt(slip / stick)
+    release = max(0.0, 1 - ratio ** 2)
+    losses = max(first.loss_factor_eta, second.loss_factor_eta)
+    return release / (release + 2 * ratio) * math.exp(-PI * losses)
+
+
 def _elastic_shares(state):
     """Split transmitted work between elastic release and friction loss."""
     state.transmission = state.local + state.flexural + state.slider_eff
-    stick = state.mat_a.mu_static * state.mat_b.mu_static
-    slip = state.mat_a.mu_dynamic * state.mat_b.mu_dynamic
-    ratio = math.sqrt(slip / stick)
-    release = max(0.0, 1 - ratio ** 2)
-    if release:
-        state.elastic_share = release / (release + 2 * ratio)
-    else:
-        state.elastic_share = 0.0
-    losses = max(state.mat_a.loss_factor_eta, state.mat_b.loss_factor_eta)
-    state.elastic_share *= math.exp(-PI * losses)
+    state.elastic_share = elastic_work_share(state.mat_a, state.mat_b)
     if state.rolling:
         state.elastic_share *= state.rolling_fraction
     elif state.guided:

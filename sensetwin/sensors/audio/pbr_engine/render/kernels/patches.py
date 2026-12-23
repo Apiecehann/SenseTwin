@@ -66,6 +66,7 @@ def joint_panel_pressure(obs, moving, wall, work, sr):
     from ...physics.bodies import BodyGeometrySpec
     from ...physics.body import compile_body_resonator
     from ...physics.slide.fields import aperture_radiation
+    from ...physics.slide.mode_lateral import elastic_work_share
 
     dims = obs.specimen_dims_m or obs.support_dims_m
     if dims is None:
@@ -90,6 +91,5 @@ def joint_panel_pressure(obs, moving, wall, work, sr):
     efficiency = aperture_radiation(housing, corner)
     efficiency *= panel_work_share(moving, wall)
     efficiency *= plate_work_fraction(moving,gauge,obs.contact_kd or 0.)
-    # Static bristle strain released on transition to dynamic friction.
-    recoverable = 1-(moving.mu_dynamic/moving.mu_static)**2
+    recoverable = elastic_work_share(moving, wall)
     return texture*math.sqrt(AIR_IMPEDANCE*efficiency*recoverable/(4*math.pi))
