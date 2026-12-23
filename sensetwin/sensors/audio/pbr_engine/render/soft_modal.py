@@ -10,6 +10,7 @@ from ..core.filters import lfilter
 from ..core.constants import AIR_IMPEDANCE, SR
 from ..core.contact_law import reduced_modulus
 from .rigid import modal
+from .rigid.receiver import latency
 
 
 def _decay_integral(amplitude, rate):
@@ -154,6 +155,7 @@ def capture_impacts(drives, direct, events, count, mass, moving, wall,
     """Use production pulse timing, including measured residual loads."""
     bank = drives.bank
     params = _parameters(count, mass, moving, wall)
+    params["latency"] = latency(bank)
     for i, event in enumerate(events):
         row = modal._pickup_row(bank.per_event_pickup_gains, i, bank)
         prepared = modal._event_pulse(event, params, ((bank, row),))

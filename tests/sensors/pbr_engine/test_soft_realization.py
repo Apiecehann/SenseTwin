@@ -201,7 +201,8 @@ def test_porcelain_rubbing_respects_work_before_and_during_strikes(renderer):
     free.check()
     alone = free.sources["rubbing"]
     assert 0 < alone.modal_work_j < alone.available_j
-    assert rub.modal_work_j < 0  # the fixture returns some impact work
+    # The strike reduces the net work drawn from rubbing.
+    assert 0 < rub.modal_work_j < alone.modal_work_j
     np.testing.assert_array_equal(
         report.reference_pa[:480], free.reference_pa[:480])
     assert np.any(report.reference_pa[:31])
