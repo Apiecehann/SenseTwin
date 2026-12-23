@@ -11,6 +11,32 @@ Welcome to the SenseTwin technical documentation:
 7. **[Sim-to-Real Deployment (`../real_world/README.md`)](../real_world/README.md)** — Hardware driver protocols, `SenseTwinObservationAligner`, and 30 Hz closed-loop execution on Franka, Flexiv, and bimanual ALOHA 2.
 8. **[Policy Models (`learning/policies/README.md`)](learning/policies/README.md)** - Local ACT, DP, DP3, ODE and VLA/WAM families, and the remotely served OpenPI Pi0.5 adapter.
 
+## Full-spectrum capture and replay
+
+This approved extension supersedes the isolated trial limit in the earlier graph design below. The existing paths remain baselines until the [migration checks](envs/sim2real_bench/aud05_validation.md#replacement-gates) pass.
+
+```mermaid
+flowchart TD
+    S[Simulation] -->|Newton motion and impulses| T[Bench interval coordinator]
+    T -.->|Online refinement or optional reaction| S
+    T -->|Scene and timed drive| A[Audio sensors]
+    A --> P[PBR engine]
+    P -->|Error, work and event checks| T
+    T -->|Accepted trajectory and scene| D[Bench archive]
+    D -->|Offline drive| A
+    D -->|Video, actions and outcomes on original clock| V[Dataset visualization]
+    A -->|Committed microphone channels| V
+    A -->|Committed policy observation| T
+    click S href="sim/"
+    click T href="envs/sim2real_bench/"
+    click A href="sensors/audio/"
+    click P href="sensors/audio/pbr_engine/"
+    click D href="envs/sim2real_bench/"
+    click V href="learning/visualization/"
+```
+
+[Bench](envs/sim2real_bench/README.md#interval-ownership) coordinates [simulation trials](sim/README.md#cooperative-refinement) and [audio](sensors/audio/README.md). When audio cannot affect the trajectory, capture may defer all acoustic checks to [offline generation](learning/visualization/README.md#offline-datasets). Simulation remains independent of task logic and the engine receives physical inputs without task identities.
+
 ## Unified acoustic graph target
 
 Both A04 and A05 entry points retain [one-way capture](sim/README.md#interval-capture) by default. The dashed loop is reserved for an isolated [free-pick experiment](sim/README.md#acoustic-step-coordination-target). Bench binds the ports. Arrows show runtime exchange.

@@ -1,5 +1,18 @@
 # A05 empirical pitch
 
+## Continuous calibration
+
+For the approved [continuous instrument](aud05.md#continuous-instrument), recompute equilibrium and the pitch map below with distributed strain and the coupled bridge, body and cavity. Keep the same material coordinates, geometry, preload, footprint and empirical parameters across numerical refinements. Resolve the equilibrium at each resolution without fitting the measured pitch again. Record parameter sources and report specimen calibration separately from numerical error.
+
+```mermaid
+flowchart LR
+    P[Fixed physical parameters] --> E[Coupled equilibrium]
+    E --> F[Pitch versus shaft travel]
+    F --> C[Inverse for control]
+    F --> S[Forward prediction for scoring]
+    E --> R[Rendered pitch check]
+```
+
 ## Shared tuning law
 
 The [graph design](aud05.md#geometry-and-task-binding) requires a single empirical string and equilibrium model. In SI units let the nut-to-saddle length be $L$, cross section $S$, material density $\rho$ and linear density $\mu=\rho S$ (kg/m). For target $f_*$ in Hz and signed opening error $c_0$ in cents, use

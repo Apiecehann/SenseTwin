@@ -2,6 +2,43 @@
 
 One-sentence responsibility: turn recorded or same-run causal observations and automatic-contact evidence into duration-bounded, atomically published PBR audio and additive replay reports without rerunning simulation.
 
+## Offline datasets
+
+The approved extension adds independent A04 and A05 audio generation to the existing video workflow. Current A05 supports drive-only capture. Current strict A04 replay requires recorded pressure and features. Neither online reference audio nor optional debug logs may be required for the new path.
+
+```mermaid
+flowchart LR
+    B[Bench capture] --> D[Committed scene and timeline]
+    D -->|Frame poses| V[Existing video renderer]
+    D -->|Physical drive and initial conditions| G[Offline acoustic evolution]
+    G --> M[Read-only microphone variants]
+    M --> O[Aligned dataset]
+    V --> O
+    D -->|Original actions, states and results| O
+    B -.-> T[Optional diagnostics]
+    G -.-> T
+```
+
+Validate the [Bench archive](../../envs/sim2real_bench/README.md#interval-ownership) before rendering. Identify missing evidence explicitly. Use the same [audio](../../sensors/audio/README.md) solve and accuracy checks on recorded partitions without invoking Newton, repeating online budget decisions or changing the policy trajectory. Frame poses alone omit substep contacts. Preserve original timestamps and sensor settings and label generated variants separately from policy observations.
+
+Query the directional field for stationary, moving or multichannel receivers. Allow independent placement, channel selection, directivity, response, sample rate and noise with saved per-channel seeds. A single pressure trace cannot recover directionality. Apply anti-aliasing and revalidate any higher-rate solve from the original drive. Changes to room, materials or physical occluders require a different physical experiment.
+
+With debugging disabled, generate each variant in a fresh process from drive alone for both tasks. Check video, action and audio alignment, unchanged channels and noise repeatability. Compare a separate same-configuration online run. Observation windows crop outputs only. Disable then restore receivers and compare physical state, energy and overlapping pressure with continuous observation, including late echoes, residual vibration and contact history.
+
+## Archive comparison
+
+No production format has been selected. Compare the same committed trajectory, model and accuracy target across three independently recoverable representations.
+
+| Representation | Recovery | Cost to include |
+| --- | --- | --- |
+| Drive | Integrate from the opening | Full prefix |
+| Drive and snapshots | Restart at the nearest preceding complete checkpoint | Sweep checkpoint spacing including contact and propagation history |
+| Continuous solution | Locate an event-bounded segment and evaluate its state | Coefficients, internal histories and any required drives or snapshots |
+
+Blind-test A04 scraping, A05 plucking, long decay and delayed reflections across processes. Never fit across discontinuities. Probe segment interiors and both sides of releases and arrivals. Compare historical queries and resumed evolution separately with uninterrupted execution. Check new receiver support, bitwise agreement, waveform errors, event order, energy residuals and first failure.
+
+Report total bytes on disk before and after compression, bytes per simulated second and increment over drive alone including metadata, index and required history. List shared static assets separately. For random queries record bytes read, actual recomputation span and restore latency. Distinguish direct evaluation from reintegration. Use recovery accuracy and storage evidence for selection and report conflicting outcomes for review. Timing has no pass threshold.
+
 ## Contact replay
 
 An explicit [measured point renderer](../../sensors/audio/README.md#shared-contact-evidence) selects the live transaction for archived feature replay. The archive supplies each interval's endpoints in microphone order. Replay initializes acquisition with the archived settings and microphone noise seed, so changes to the model library cannot alter recorded settings. Restarting replay creates independent history.

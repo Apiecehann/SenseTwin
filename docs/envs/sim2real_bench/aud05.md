@@ -1,5 +1,22 @@
 # A05 tuning
 
+## Continuous instrument
+
+The approved replacement uses a continuous dispersive string with distributed geometric nonlinearity and a moving blade footprint in material coordinates. The existing thirteen segments and 1.8 kHz body limit remain historical comparisons. Track local strain after release. Record the opening preload, equilibrium, mounting and surface estimates, physical pick footprint and timed shaft and blade motion with the [accepted trajectory](README.md#interval-ownership).
+
+```mermaid
+flowchart LR
+    N[Prescribed nut take-up] <--> S[Continuous string]
+    P[Blade contact patch] <--> S
+    S <--> B[Bridge, top, sides and independent back]
+    B <--> I[Interior air]
+    I <-->|Sound hole| A[Exterior and room]
+    B <--> A
+    A --> M[Read-only microphones]
+```
+
+Resolve the back independently of the top support approximation. Exchange loads and motion at both string ends and pressure and normal velocity on moving surfaces. Verify [calibration](aud05_pitch.md#continuous-calibration) and [independent convergence](aud05_validation.md#continuous-reference) before adopting the new model.
+
 ## Geometry and task binding
 
 The [approved migration](README.md#a04-and-a05-graph-migration) keeps one installed A string. Derive the elastic body and air loading from the outline, top and back thicknesses, side walls, round opening and bridge geometry. Record estimates for missing material and connection properties. Recompute static equilibrium for the selected basis and shaft preload, including bridge displacement. A fixed four-component correction cannot follow a change in mode count.
@@ -107,7 +124,7 @@ The provider supplies the actual installed strings at settled preload, measured 
 
 Both [empirical configurations](#instrument-graph) use the [vented soundbox reduction](../../sensors/audio/pbr_engine/physics/assembly_graph.md#vented-soundbox-reduction). Use the asset's radial outline, round opening, plate and rib thicknesses, bridge and saddle dimensions and installed speaking segment. The installed shape is the loaded reference. The dry basis uses square cubic spline cells with 48 intervals across the longer extent of the outline and retains elastic modes through 1.8 kHz, plus the free air plug. Reconstruct its static offset and required wind from the actual installed string tensions for each compilation. Preserve the original blade frame and settle the vent at ambient pressure.
 
-The following unmeasured estimates define this preview. Approximate mahogany as isotropic with effective bending modulus 6 GPa, Poisson ratio 0.3, density 560 kg/m³ and loss factor 0.035. Use effective densities of 850 and 1400 kg/m³ for the bridge and saddle. Model side wall compression including glue flexibility with 100 MPa effective modulus and support the back rim with 1 MN/m² distributed stiffness. The vent uses top thickness plus 1.7 radii for effective length and 35/s amplitude decay. A single equivalent disk of projected body area radiates net flow toward the Bench microphone. Uniform cavity pressure, the compact source and prescribed support omit internal standing waves, directivity and fixture vibration. Replace these estimates with measurements before interpreting absolute pressure.
+The following unmeasured estimates define this preview. Approximate mahogany as isotropic with effective bending modulus 6 GPa, Poisson ratio 0.3, density 560 kg/mÂ³ and loss factor 0.035. Use effective densities of 850 and 1400 kg/mÂ³ for the bridge and saddle. Model side wall compression including glue flexibility with 100 MPa effective modulus and support the back rim with 1 MN/mÂ² distributed stiffness. The vent uses top thickness plus 1.7 radii for effective length and 35/s amplitude decay. A single equivalent disk of projected body area radiates net flow toward the Bench microphone. Uniform cavity pressure, the compact source and prescribed support omit internal standing waves, directivity and fixture vibration. Replace these estimates with measurements before interpreting absolute pressure.
 
 ```mermaid
 flowchart LR

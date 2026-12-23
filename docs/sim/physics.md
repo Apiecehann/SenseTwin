@@ -1,5 +1,16 @@
 # Physics Presets
 
+## Contact impulse evidence
+
+For the approved [cooperative trials](README.md#cooperative-refinement), export signed linear and angular impulses for each pair over its actual Newton load interval $I$. Transform both sides to a common world frame and one fixed origin $O$. For traction $\mathbf t$ on A, position $\mathbf x$ and contact area $\Omega_c(t)$, the one-way reconstruction must satisfy
+
+$$
+\mathbf J_N=\int_I\int_{\Omega_c(t)}\mathbf t\,dA\,dt,\qquad
+\mathbf K_{N,O}=\int_I\int_{\Omega_c(t)}(\mathbf x-\mathbf O)\times\mathbf t\,dA\,dt+\mathbf K_{\mathrm{couple}}.
+$$
+
+Count an independent couple once. Sum child impulses in N·s and angular impulses in N·m·s over the parent interval when subdividing the same evidence. A fresh Newton trial supplies its own constraints. Check [local work](../envs/sim2real_bench/audio_events.md#distributed-contact) separately. In closed loop disable duplicate Newton resolution for the acoustically solved pair and apply its opposite loads once with the correct moments. Audit imposed motion work in one-way operation and exchanged work in feedback.
+
 ## Acoustic reaction target
 
 For the [isolated feedback test](README.md#acoustic-step-coordination-target), let $F$ be the world force on the string at $x$. The free pick receives $-F$ and moment $(x-x_{\rm COM})\times(-F)$ about its centre of mass. Use either a point load or the equivalent wrench once. Check opposite impulses, angular impulse and support reactions separately. Separation gives zero contact load.

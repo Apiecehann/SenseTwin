@@ -1,5 +1,21 @@
 # A05 integrated validation
 
+## Continuous reference
+
+Apply the gates below to the approved continuous model after separate tests of the lossless travelling wave, bending dispersion and independent Green function, nonlinear patch release, and two strings exchanging work through a known passive impedance. Use an independently refined discrete string at fixed material locations. Check the reference's own convergence before comparing integrated A05 with continuous body and air feedback.
+
+```mermaid
+flowchart LR
+    D[Same physical inputs] --> F[Fixed reference state]
+    D --> U[Update only at committed boundaries]
+    D --> R[Independent refined solution]
+    F --> V[Compare state, events, phase and work]
+    U --> V
+    R --> V
+```
+
+Force a reference change during free decay and check displacement, velocity and physical energy continuity. Repeat under strong plucking and large tuning motion with bridge feedback. Refine space, time, history quadrature and nonlinear iteration separately. Record missed errors, event order and unresolved cases for both choices. Preserve conflicting results for review. Reject both if neither qualifies. Runtime is descriptive. Recapture A04 and A05 and repeat [archive checks](../../learning/visualization/README.md#archive-comparison) independently of task success.
+
 ## Replacement gates
 
 These requirements apply to the [graph migration](README.md#a04-and-a05-graph-migration). Historical [paired trials](../../sensors/audio/pbr_engine/render/string_trials.md#paired-results) establish no result for the new model. Assess the engine on a fixed drive using numerical convergence, pressure, event timing, work, energy balance and replay. Missing required inputs, unresolved convergence or a failed numerical or replay check prevent qualification. Report task success, grip, penetration and robot tuning results separately as diagnostics. They do not determine engine quality.

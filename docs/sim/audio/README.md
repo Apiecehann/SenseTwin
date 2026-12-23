@@ -21,6 +21,19 @@ flowchart LR
     FRAME --> TEL["explicit telemetry consumer"]
 ```
 
+## Trial isolation
+
+Under the approved [simulation contract](../README.md#cooperative-refinement), the optional device source and cached sampler remain diagnostics. [Bench](../../envs/sim2real_bench/README.md#interval-ownership) obtains physical drive directly from the simulation boundary. A private trial must leave published diagnostic frames and reset history unchanged. Commit advances visible history once and replay must work with diagnostics disabled.
+
+```mermaid
+flowchart LR
+    N[Private Newton step] --> C{Accepted}
+    C -->|Yes| S[Committed simulation state]
+    C -->|No| R[Restore opening]
+    S --> B[Bench drive]
+    S -.-> D[Optional diagnostic source]
+```
+
 ## Boundary
 
 The source stage owns force/speed sanitization, the positive force-rise impulse, thresholded activity, exponentially decaying source energy, the material-weighted linear spectrum and pose passthrough. `sensetwin.sim.audio.excitation` owns the shared pure functions for effective configuration, duration normalization, excitation, energy and linear spectrum; both this stage and `AudioSensor.ingest` use those functions so material, threshold, impulse, activity, energy, spectrum and numerical-boundary semantics have one authority. The material spectrum and decay are computed once at construction rather than once per step. `sensetwin.sim.audio.materials` owns the shared material profiles and frequency coordinates, so simulation has no dependency on the sensor package; `audio_driver` re-exports those same objects for compatibility.

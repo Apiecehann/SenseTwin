@@ -90,6 +90,28 @@ The shared state machine owns activity diagnostics. Authored activity may amplif
 
 The latch suppresses duplicate impacts while friction may continue through the same substep. With only simulation-step data, the observer estimates compression work from current normal force, the elapsed sampling interval and a linear stop from the approach speed. A first sample with no measured interval has no work estimate and contributes zero drive. Archived driver events retain their supplied energy. Send both kinds of evidence to the [PBR engine](../../sensors/audio/pbr_engine/README.md#contact-synthesis).
 
+## Distributed contact
+
+Approved A04 migration beyond the point binding below. Preserve surface geometry, frames, material estimates, texture realization, contact pairing and gaps in the drive. The [Newton constraints](../../sim/physics.md#contact-impulse-evidence) alone cannot identify local traction. Reconstruct the patch from geometry, constitutive properties and material history, marking inferred inputs. Keep physical width fixed through refinement and test structural convergence beyond the five- and twelve-mode baselines.
+
+```mermaid
+flowchart LR
+    D[Pair history and surface motion] --> P[Moving patch]
+    P --> L[Local compression, stick, slip and separation]
+    L --> W[Impulse and work checks]
+    W -->|Accepted| H[Committed material history]
+    H --> P
+    W -->|Incompatible| R[Restore and report residuals]
+```
+
+For traction $\mathbf t$ on A, integrate the two material velocities over the moving patch. Passive contact with stored energy $U_c$ and dissipation $Q_c$ satisfies
+
+$$
+\int_I\int_{\Omega_c(t)}\mathbf t\cdot(\mathbf v_A-\mathbf v_B)\,dA\,dt+\Delta U_c+Q_c=0.
+$$
+
+Audit independent couples separately if present. Check opposing slip with zero resultant and positive heat, partial sticking, edge release, grazing and multiple closures within one step. Track residual storage through separation and verify history transfer under remeshing, retry and chunk changes. Capture without reference pressure or Mel must support [independent replay](../../learning/visualization/README.md#offline-datasets).
+
 ## A04 graph binding
 
 A04 binds read-only solver samples to the [physical graph](../../sensors/audio/pbr_engine/physics/assembly_graph.md). The two sides of each point retain their local positions and orientations. A single pair latch covers the steel heel and both tines on the source plate. The disc and target have an independent latch.

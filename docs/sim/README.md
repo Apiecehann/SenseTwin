@@ -2,6 +2,25 @@
 
 Simulation owns process-level simulation configuration, backend adapters, dependency installation, probing, and boot.
 
+## Cooperative refinement
+
+The approved task extension builds on the isolated experiment below. Currently A04 and A05 publish motion after Newton advances. Retrying audio cannot undo that step.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Opening
+    Opening --> Private: Bench supplies control and trial partition
+    Private --> Opening: discard and restore for retry
+    Private --> Adopted: joint acceptance
+    Private --> Failed: restore on unresolved error or timeout
+    Adopted --> [*]
+    Failed --> [*]
+```
+
+Before accepting a [Bench request](../envs/sim2real_bench/README.md#interval-ownership), verify reversible staging of the model, solver history, body state, controls, accumulated forces, contact caches, clocks and pending outputs. Reject unsupported backends before trial. Recompute each candidate from the last committed state with unchanged control sampling. Apply an optional [reaction](physics.md#contact-impulse-evidence) only to the private solve.
+
+Return candidate motion, timed contact events and impulses to [Bench](../envs/sim2real_bench/README.md#interval-ownership). On acceptance adopt the final fine state once, including its histories. Even one-way refinement can alter the next opening. Verify continuity and identical state against direct execution of the accepted substeps in both coupling modes. Force a late native return and a failed retry to check restoration and absence of duplicate controls, impulses and observations.
+
 ## Acoustic step coordination target
 
 The existing [capture path](#interval-capture) remains read-only. Bench selects the mode and injects the [render trial boundary](../sensors/audio/pbr_engine/render/README.md#graph-session-target). The first bidirectional test is confined to a separate CPU Newton `SolverSemiImplicit` scene with a free dynamic pick, one string and fixed tuning. Exclude that pair from Newton collisions before stepping. Keep task solvers, CUDA capture and [diagnostic telemetry](audio/README.md) outside this experiment.

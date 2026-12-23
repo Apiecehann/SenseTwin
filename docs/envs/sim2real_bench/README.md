@@ -1,5 +1,31 @@
 # Sim2Real Bench
 
+## Interval ownership
+
+The approved full-spectrum extension adds task trials and independent drive capture to the earlier migration below. It supersedes the post-step ordering when cooperative refinement or feedback is enabled.
+
+```mermaid
+flowchart TD
+    T[Bench control frame] --> N[Newton candidate]
+    N -->|Timed motion, events and impulses| B[Bind scene and physical ports]
+    B -->|Independent capture only| C[Commit]
+    B --> A[Acoustic trial]
+    A -->|Reaction or finer motion needed| R{Trial allowed and time left}
+    R -->|Yes, restore opening| N
+    R -->|No| F[Discard private state and report failure]
+    A -->|Validated and within budget| C
+    C --> D[Versioned drive]
+    C --> O[Publish due observations once]
+```
+
+Receive [simulation evidence](../../sim/README.md#cooperative-refinement) for each physical interval. Reconstruct smooth segments with poses and velocities. Impacts require timed contact history and impulses. Bind [A04 pairs](audio_events.md#distributed-contact) and [A05 ports](aud05.md#continuous-instrument) to [audio](../../sensors/audio/README.md). Default to one-way input. Run trajectory-affecting audio during capture whenever a policy listens, reactions feed back or audio can request Newton refinement.
+
+Send optional reactions or finer partitions to [simulation](../../sim/README.md#cooperative-refinement). Share one optional extra-time budget across all physical steps and retries in a control frame. Reset at the next frame. Charge actual extra elapsed time, excluding ordinary advancement. Check a monotonic clock before each extra trial, on return and before joint commit. Discard late results even if numerically valid. Rebuild the contact field from the accepted candidate motion and impulses before adoption. Commit simulation, acoustic history and archive together whenever coupled.
+
+If refinement is unavailable or exhausted and accuracy still fails, restore the last verified boundary and report the interval, unmet criteria and attempted refinements. Withhold pressure and success records. Preserve already committed external drives for one-way replay. Retry publication from committed data without advancing physics.
+
+Supply [offline generation](../../learning/visualization/README.md#offline-datasets) with solver and model versions, initial scene and histories, parameter provenance, actual accepted partitions and timed drives on the original action and outcome clock. Recapture both tasks under a new compatible revision, preserving older files. Identify incompatible versions or missing evidence explicitly. The existing revisions below describe the baseline only.
+
 ## A04 and A05 graph migration
 
 This approved design defines the migration gates. The preview, strict recording and instrument paths below describe the pre-migration implementation. Bench owns asset selection, episode parameters and task bindings. The [acoustic engine](../../sensors/audio/pbr_engine/README.md) owns the physical graph and its evolution.
