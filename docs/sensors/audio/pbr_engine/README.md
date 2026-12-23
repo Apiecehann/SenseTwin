@@ -16,9 +16,42 @@ flowchart LR
     R -.->|Candidate wrench| B[Injected coupling port]
 ```
 
-[Physics](physics/README.md#unified-graph-design) receives geometry, materials, connections and loads. Ground anchors use ordinary glue. The compiled plan may fuse elements while preserving a single owner for each state, shared bridge and radiation load. Reuse prepared operators only under identical geometry, basis, material, support and load conditions. Wait for pending preparation before use and rebuild invalid dependencies. Preserve instance motion, contacts, delays and random streams in [render](render/README.md#graph-session-target).
+[Physics](physics/README.md#unified-graph-design) receives geometry, materials, connections and loads. Stationary anchors use ordinary glue to `Fixed`. The compiled plan may fuse elements while preserving a single owner for each state, shared bridge and radiation load. Reuse prepared operators only under identical geometry, basis, material, support and load conditions. Wait for pending preparation before use and rebuild invalid dependencies. Preserve instance motion, contacts, delays and random streams in [render](render/README.md#graph-session-target).
 
 Keep preparation independent of live scheduling. Physics depends only on core and material within the engine. Render consumes records without importing extraction. No engine module imports simulation or dispatches on task identity. Return pressure to [audio](../README.md#graph-observation-target) and provisional loads through the [injected port](../../../sim/README.md#acoustic-step-coordination-target). Reject unsupported combinations before advancement.
+
+## Full spectrum contract
+
+This approved design governs migration. Existing implementations and historical regressions below document their own limits. A production claim requires independent convergence evidence for each coupled path.
+
+```mermaid
+flowchart TD
+    T[Task coordinator] -->|Physical trial or archived drive| X[Extraction]
+    X -->|Timed physical evidence| R[Render trial]
+    P[Physics compilation] -->|Equilibrium and port operators| R
+    R --> S[Continuous structure and local contact]
+    S <-->|Pressure and normal velocity| A[Shared air]
+    A --> V[State, event and work checks]
+    S --> V
+    V -->|Residuals and optional reaction| T
+    V -->|Accepted by all participants| C[Committed history]
+    V -->|Unresolved| D[Discard trial and refine or fail]
+    C --> M[Read-only observations]
+```
+
+The [task](../../../envs/sim2real_bench/README.md) owns joint decisions. [Extraction](extraction/README.md#graph-input-target) supplies [core evidence](core/README.md#physical-evidence-for-the-unified-graph). [Physics](physics/README.md#continuum-scope) returns a physical model to [render](render/README.md#graph-session-target). The same solver handles recorded drives without a simulator callback. Report the interval, failed checks and refinement history at exhaustion. Publish neither failed pressure nor a successful archive for that interval. Retain the last verified state and original one-way inputs.
+
+### Truncation inventory
+
+| Baseline limitation | Required replacement and discriminating test |
+| --- | --- |
+| Graph and legacy banks select frequencies before projection, including 20 kHz and the instrument body at 1.8 kHz | Preserve valid coordinates and degenerate groups. Test ultrasonic contributions to static compliance and low-frequency nonlinear response. |
+| Fixed root tables, candidate grids and orders, including 5 or 12 modes for scraping | Refine geometry, basis and quadrature independently at fixed physical contact width. Check port response and work. |
+| Thirteen string segments and nodal picking | Use material positions and [continuous evolution](render/strings.md#continuous-string-target). Recompute equilibrium and tuning, then freeze calibration during refinement. |
+| Strongest 128 friction modes, 16 texture waves and impact or sliding frequency caps | Compare native and Warp work above 128 modes. Resolve texture spatially with physical correlation length and footprint averaging. |
+| Cavity and radiation bands, fixed integration order, two reflections and timed decay | Refine wave and boundary integrals. Check passivity, later returns, tails across windows and output alias rejection. |
+
+Resource limits may terminate a trial with evidence. They cannot establish convergence or trigger a silent return to a truncated path.
 
 ## Graph migration coverage
 

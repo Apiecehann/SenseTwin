@@ -6,6 +6,8 @@ Under the [native execution contract](../README.md#native-migration-contract), c
 
 ## Physical evidence for the unified graph
 
+For full-spectrum trials retain a common physical clock, moving surface geometry and material correspondence across subdivisions. Distinguish [pair impulse constraints](contact_force.md#interval-loads) from static preload and independent imposed motion. A stationary `Fixed` boundary is a special case of `PrescribedMotion`. A disconnected optional port imposes no condition. Reject absent mandatory drives. The [compiler](../physics/assembly_graph.md#static-reference-and-support) resolves the selected mechanical directions.
+
 The target contract distinguishes two inputs at each physical time. Solved contact evidence identifies a pair, its oriented ports, the measured action and its interval. A boundary submitted for coupling identifies the motion or free state still awaiting a reaction. Preserve physical identity across a change of solver, sampling grid or compiled layout. Keep the measurement frame, units, reference configuration and provenance with the evidence. A missing reaction carries no claim of zero force.
 
 ```mermaid

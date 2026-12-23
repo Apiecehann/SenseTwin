@@ -1,5 +1,19 @@
 # Measured contact preload
 
+## Interval loads
+
+The full-spectrum contract separates equilibrium evidence from time-integrated loads. For each one-way pair and original physical interval $I$, resolve traction $\mathbf t$ on side A in one frame about a fixed point $O$. Match the measured linear impulse (N s) and angular impulse (N m s).
+
+$$
+\int_I\int_{\Omega_c(t)}\mathbf t\,dA\,dt=\mathbf J_N,\qquad
+\int_I\int_{\Omega_c(t)}(\mathbf x-O)\times\mathbf t\,dA\,dt+
+\mathbf K_{\rm couple}=\mathbf K_{N,O}.
+$$
+
+Count any independent couple once. Sum subdivisions before comparison. Preserve the application region, event times, coordinate transforms and provenance of estimated distributions. These constraints leave local traction and work underdetermined. The [local solve](../physics/coupled_evolution.md#distributed-contact) must also satisfy the constitutive law. Report both impulse residuals and reject incompatible trials while keeping the original one-way input. Standalone and two-way cases solve each reaction once without imposing a duplicate measured load.
+
+## Static evidence
+
 One-sentence responsibility: define the engine-independent evidence contract for static contact loads measured before an impact, without importing Newton, physics or render.
 
 ```mermaid

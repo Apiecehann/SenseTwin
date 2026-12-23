@@ -4,6 +4,8 @@ One-sentence responsibility: turn authored telemetry, scene evidence and materia
 
 ## Graph input target
 
+For the approved full-spectrum path, receive live trial segments or committed replay segments with their original physical times. Reconstruct smooth motion from poses and velocities. Preserve collision events, interval impulses and material pairing across subdivision. Endpoints alone cannot determine impact history. Report insufficient coverage to the coordinator for possible online refinement. Offline gaps fail with the missing evidence identified. Carry measured and estimated provenance into the [render trial](../render/README.md#graph-session-target) without selecting a frequency band.
+
 ```mermaid
 flowchart LR
     S[Solved substeps] --> T[Validate chronology and surface binding]

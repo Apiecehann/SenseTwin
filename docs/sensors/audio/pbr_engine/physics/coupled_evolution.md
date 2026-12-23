@@ -4,6 +4,21 @@ These equations specify candidate methods for the [unified graph](README.md#unif
 
 ## Port work
 
+### Distributed contact
+
+The full-spectrum model resolves a physical footprint from geometry, material and load. Record any empirical substitutes. Keep its dimensions independent of the grid. Accept a point idealization only after demonstrating convergence of the required response and work. For interpolation $J$ at quadrature points and area weights $W$, distribute traction by $Q=J^\mathsf T W\mathbf t$. Include imposed velocity work separately.
+
+$$
+P_{AB}=\int_{\Omega_c(t)}\mathbf t\cdot(\mathbf v_A-\mathbf v_B)\,dA,\qquad
+\int_I P_{AB}\,dt+\Delta H_c+D_c=0.
+$$
+
+Here traction acts on A and both velocities follow material points. The second equality applies to a passive undriven interface with recoverable storage $H_c$ and nonnegative heat $D_c$. Include independent couple power if present. Track where residual storage goes at separation. Opposing sliding regions may have zero net force and positive heat.
+
+Each patch may simultaneously contain compressed, sticking, slipping and detached regions. Adapt spatial and temporal quadrature to their moving boundaries. Preserve material pairings and history through refinement. Impose [one-way constraints](../core/contact_force.md#interval-loads) over their original intervals. Check reversal, partial slip, grazing, edge separation, repeated opening and closure, remapping, rollback and chunk independence.
+
+### Lumped power pairs
+
 Take power into an element as positive. In one frame the mechanical and acoustic powers (W) are
 
 \[

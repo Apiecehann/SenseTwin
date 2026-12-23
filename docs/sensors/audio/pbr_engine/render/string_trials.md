@@ -1,5 +1,20 @@
 # String integration and precision trials
 
+## Continuous operator comparison
+
+The production choice remains open. Compare a fixed initial reference with relinearization at committed boundaries only. Freeze each trial operator and recompute the [residual](strings.md#continuous-string-target) and boundary terms consistently. Preserve propagation and contact history. Compare material displacement, velocity and original physical energy immediately before and after each change.
+
+| Matched case | Independent checks |
+| --- | --- |
+| Free linear motion with forced reference updates | Ideal travelling waves, analytic dispersion, independent Green function, long-time phase and zero-work energy jumps |
+| Strong pluck and release | Independently refined discrete string and distributed contact, entry and separation times, peak strain and pick work |
+| Large tuning change with pluck and bridge feedback | Nut work, internal cancellation, bridge motion and pressure |
+| Two strings on a known passive impedance | Reflections, energy transfer and drift |
+
+Fix geometry, material positions, preload, initial state, constitutive properties, port footprints, drives and accuracy targets. Refine space, time, history integration and nonlinear iterations separately. Establish reference convergence first. Report measured errors, missed estimates and failures for both candidates. Retain both results for review if indistinguishable or conflicting. Stop migration if neither passes. Timing is descriptive.
+
+Trials 13 and 14 cover ideal propagation and discrete coupling separately. Recheck the complete instrument against an independently refined solution of the same model after migrating body and air. The 13-span string and 1.8 kHz body record changes only. Apply [full-spectrum acceptance](intervals.md#full-spectrum-acceptance) independently of calibration and task success.
+
 ## Replacement experiment
 
 Freeze source, binaries, build flags, calibration and input provenance before comparison. Extract seed42 motion there without transferring old solver state or pressure. Verify the initial state and all 1,056,000 samples against the same source with at most 1e-18 m absolute active-string travel error. Recollect only if source motion cannot be verified. Reuse a reference only after checking the model, integration method, clock, alignment and receiver. Recompute missing events from verified starts or generate one shared full reference.

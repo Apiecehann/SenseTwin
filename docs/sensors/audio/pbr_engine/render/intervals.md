@@ -12,6 +12,16 @@ Include kinetic, elastic, cavity and recoverable contact storage in $H$, interna
 
 Within the existing assembly domain retain $|r_g|\le 10^{-13}\,\mathrm J+10^{-10}\sum_i |a_i|$ per block for the physical balance terms $a_i$, and cumulative frame residual magnitude below $10^{-10}\,\mathrm J$. Require nonnegative heat and nondecreasing cumulative outward radiation. Never clip values to close a balance. Check [cross-clock work](../../../../sim/physics.md#acoustic-reaction-target) separately. Graph acceptance may reject a private trial before commit. The existing read-only diagnostic cannot change a realized trajectory.
 
+## Full spectrum acceptance
+
+Estimate local field and port errors, signed work, physical energy balance and completeness of the event sequence before accepting each interval. Compare refinements in common material coordinates and physical time. Agreement of neighbors estimates error. It cannot exclude a shared bias, and energy balance alone cannot constrain phase. Use analytic limits and independently converged solutions with a different discretization to check long-time phase, pressure, work, grazing and repeated transitions.
+
+Count in-flight energy in storage and only net escape through outgoing boundaries as exported energy. Reflections can return work to a surface. Keep local contact memory, residual vibration and delayed waves across observation gaps regardless of amplitude, elapsed time or reflection count. Check state, energy and overlapping pressure after restart, retry and alternative partitions.
+
+For the same-model instrument comparison use the [Bench gates](../../../../envs/sim2real_bench/aud05_validation.md#replacement-gates). Require relative pressure L2 error at most 0.1%, maximum meaningful phase difference at most 0.001 rad, per-pluck relative input work error at most 0.001%, matching event order and release samples, and independent block balances. Report absolute errors in Pa or J near zero and mark undefined ratios. Declare quantity-specific tolerances and units before other comparisons.
+
+If refinement cannot resolve a check, discard the whole private interval and report its bounds, residuals, unmet criteria and refinement attempts. Withhold pressure and success records. Preserve committed history for retry. Verify replay against uninterrupted evolution without reapplying control or impulses.
+
 ## Assembly audit
 
 For [assembly sessions](README.md#assembly-session), accumulate signed tuning and pick work, original changes in storage, frictional heat, damping and radiation independently of perturbation coordinates. Discard rejected trials in full. Keep the original tolerances and never repair energy after the solve. The 4,800-sample acceptance window only groups measurements.

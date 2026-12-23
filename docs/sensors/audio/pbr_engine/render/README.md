@@ -4,7 +4,9 @@ Render advances timed acoustic inputs and publishes pressure, state and audit ev
 
 ## Graph session target
 
-The approved graph path takes a compiled equilibrium and ordered core records. Evaluate [forced and free segments](physics.md#continuous-propagation-target), [contact events](point-patch.md#event-isolation-target) and [shared string forces](strings.md#conservative-graph-candidate) on their physical intervals. Use FP64 for initial comparisons. Numerical proposals require independent refinement before selection.
+For full-spectrum evolution, consume physical operators and timed drives under a single interval decision. Return provisional work, refinement needs and optional reactions to the task. Online refinement also requires joint acceptance in one-way mode. Replace the coarse candidate with the accepted fine history and continue from its terminal state. Replay follows committed subdivisions without wall-clock decisions. Supply [audio](../../README.md#graph-observation-target) only with committed observation history. Apply [interval checks](intervals.md#full-spectrum-acceptance) even when no microphone is active.
+
+The approved graph path takes a compiled equilibrium and ordered core records. Evaluate [forced and free segments](physics.md#continuous-propagation-target), [contact events](point-patch.md#event-isolation-target) and [shared string forces](strings.md#continuous-string-target) on their physical intervals. Use FP64 for initial comparisons. Numerical proposals require independent refinement before selection.
 
 ```mermaid
 flowchart TD
@@ -13,8 +15,8 @@ flowchart TD
     V -->|No| D[Discard private state]
     D -->|Refine from opening| T
     D -->|Limit reached| F[Report unresolved interval]
-    V -->|Yes| G{Feedback enabled?}
-    G -->|Yes| S[Simulation decision]
+    V -->|Yes| G{Joint decision needed?}
+    G -->|Yes| S[Task coordinator decision]
     S -->|Reject| D
     S -->|Joint acceptance| K[Commit once]
     G -->|No| K
@@ -23,7 +25,13 @@ flowchart TD
     P -->|Delivery failure only| P
 ```
 
-A checkpoint binds model and input versions, input position and clocks to mechanical and air states, contact memory, events, random cursors, active sources, filters, pending arrivals, work accounts and staged output. Include [audio history](../../README.md#graph-observation-target) at the same boundary. Discard changes none of these. Return trial loads only to the [simulation coordinator](../../../../sim/README.md#acoustic-step-coordination-target). Replay consumes accepted inputs without a force callback.
+A checkpoint binds model and input versions, input position and clocks to mechanical and air states, contact memory, events, random cursors, active sources, filters, pending arrivals, work accounts and staged output. Include [audio history](../../README.md#graph-observation-target) at the same boundary. Discard changes none of these. Return trial loads only to the [task coordinator](../../../../envs/sim2real_bench/README.md). Replay consumes accepted inputs without a force callback.
+
+### Recovery comparison
+
+The task owns durable archives. Render supplies versioned initial state, accepted subdivisions and the history needed to reconstruct new field observations. Compare replay from drives alone, replay from full checkpoints at several intervals and event-bounded continuous solution representations. Never fit across jumps. Include any supporting drives, contact histories and delayed arrivals required for recovery.
+
+Use identical committed inputs and accuracy targets for scraping, plucking, long decay and delayed reflections. In a fresh process test both random queries and continued evolution inside segments, around separation and around echo arrival. Compare against uninterrupted state, waveform, events and energy. Record bitwise agreement, errors and first failure. Distinguish evaluation from recomputation. Report total and compressed bytes including metadata and indexes, bytes per simulated second, increments over drives alone, shared assets separately, bytes read, recomputed duration and latency. Selection awaits these results.
 
 ### Known modal loads
 

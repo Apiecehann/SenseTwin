@@ -8,7 +8,7 @@ The target graph gives each physical element, oriented port and connection a uni
 flowchart LR
     A[Geometry and measured or estimated properties] --> M[Physical elements]
     M --> P[Oriented ports]
-    G[Ground anchors] --> J[Selected glue constraints]
+    G[PrescribedMotion or Fixed anchors] --> J[Selected glue constraints]
     P --> J
     P --> L[Relative deformation and fluid loads]
     J --> C[Constrained equilibrium]
@@ -21,15 +21,25 @@ Use SI geometry in the local reference configuration. Separate load-bearing geom
 
 Reuse modes and radiation only under equivalent geometry, materials, supports and loading. Rebuild affected dependencies on change or an incomplete key. Finish preparation before use. Contact locations, motion, random streams, histories and listener delays stay with the session. At a topology change project physical displacement and velocity into the new equilibrium coordinates and account for any change in stored energy against external work.
 
+### Continuum elements
+
+Select beams for slender regions, plates or shells for thin walls and three-dimensional elasticity for thick solids and complex joints. State where dimensional reduction applies. For small-strain solids solve $\rho\ddot u=\nabla\cdot\sigma+b$ with material stress, body force density and actual boundary tractions. Use the corresponding reduced balance and natural boundary terms for each lower-dimensional region. Verify disks, rods and porous layers against their constitutive models. Document assumed properties that a statistical spectrum cannot determine.
+
+Preserve every valid discrete coordinate before port projection, including complete degenerate subspaces. Separate rigid zero modes, constraints and instabilities by physical origin. Resolve instabilities explicitly. Refine spatial order, mesh and integration independently until static compliance, port response, work and mode subspaces converge. A fixed root list or candidate count provides no such test.
+
+Assemble the perforated top, independent back, sides and bridge through distributed ports. Validate individual components and joint forces, moments and work before comparing whole-body compliance, shapes and bridge response. Refining the old supported top cannot recover independent back motion.
+
 ### Static reference and support
 
-The physical compiler uses the assembly cache for structural data. Its key includes explicit anchors and restraints. Dynamic contacts add their endpoint pickups before reduction and retain their ordered identities for the session. The assembly keeps the constrained reference configuration, independent displacement basis, retained mode shapes and reaction maps in original component coordinates. The audio bank retains its existing band selection.
+Apply constraints direction by direction. An unwired optional support exerts no force or moment. Other loads still apply. An unloaded free beam end has zero shear and bending moment. Glue to a prescribed trajectory follows its selected motion and exchanges reaction work. Recover the moving constraint contributions to velocity and acceleration when eliminating coordinates. A missing required drive is an error. A floor is a physical vibrating surface with its own supports. Open air boundaries follow [wave conditions](radiation.md#shared-wave-domain).
 
-For each stationary mount the compiler resolves axes in the assembly frame. Reference positions set the lever arms for moments about anchors. Offsets describe displacement from that geometry. Rigid plates and blocks supply rigid angular traces. Reject rotations without an angular trace. For redundant but compatible constraints use minimum-norm reactions. Reject inconsistent displacements and unsatisfied static balance. Anchor wrenches report the load on Ground. Spring wrenches follow extension and velocity, while glue wrenches follow the unbalanced generalized force before constraint reactions.
+The physical compiler uses the assembly cache for structural data. Its key includes explicit anchors and restraints. Dynamic contacts add their endpoint pickups before reduction and retain their ordered identities for the session. The assembly keeps the constrained reference configuration, independent displacement basis, retained mode shapes and reaction maps in original component coordinates. Legacy audio bank selection does not apply to the full-spectrum compiler.
 
-In this design Ground is a stationary body with independent oriented anchors and no integrated coordinates. Normalize a legacy `ground` junction to ordinary `glue` between a port and an anchor. Constrain only the selected relative translations and rotations at their assembly offsets. For a linear constraint \(C_f q_f+C_g q_g=d\), substitute the known anchor configuration \(q_g\), solve \(C_f q_f=d-C_g q_g\), and retain the mapping from constraint reactions to each anchor wrench. Here \(d\) is the assembled offset in the selected channels (m or rad). Only the free part of \(q_f\) evolves.
+For each stationary mount the compiler resolves axes in the assembly frame. Reference positions set the lever arms for moments about anchors. Offsets describe displacement from that geometry. Rigid plates and blocks supply rigid angular traces. Reject rotations without an angular trace. For redundant but compatible constraints use minimum-norm reactions. Reject inconsistent displacements and unsatisfied static balance. Anchor wrenches report the load on the support. Spring wrenches follow extension and velocity, while glue wrenches follow the unbalanced generalized force before constraint reactions.
 
-An anchor may carry force and moment but has zero linear and angular velocity, hence zero [power](coupled_evolution.md#port-work). Sharing Ground transmits no vibration between objects and imposes no acoustic pressure condition. Assign elastic storage and damping to a finite support, external work to a prescribed moving base and dynamic coordinates to a transmitting baseplate.
+The approved design replaces mechanical `Ground` with `Fixed`, the stationary specialization of `PrescribedMotion`. Represent the former `ground` junction by ordinary `glue` to a `Fixed` anchor. Constrain only the selected relative translations and rotations at their assembly offsets. For a linear constraint \(C_f q_f+C_g q_g=d\), substitute the known anchor configuration \(q_g\), solve \(C_f q_f=d-C_g q_g\), and retain the mapping from constraint reactions to each anchor wrench. Here \(d\) is the assembled offset in the selected channels (m or rad). Only the free part of \(q_f\) evolves.
+
+A fixed anchor may carry force and moment but has zero linear and angular velocity, hence zero [power](coupled_evolution.md#port-work). Sharing a fixed anchor transmits no vibration between objects and imposes no acoustic pressure condition. Assign elastic storage and damping to a finite support, external work to a prescribed moving base and dynamic coordinates to a transmitting baseplate.
 
 For `spring`, `support`, `line_support`, `line_contact`, `ring_contact` and `contact` assemble stiffness and damping from relative motion. For translation use point stiffness (N/m) directly, integrate line density (N/m²) over length and area density (N/m³) over area. Apply the corresponding measures to damping. Preserve totals already integrated over a ring. Use bilateral tangent stiffness only while preload maintains contact. Treat `fluid` through signed volume change and acoustic load.
 

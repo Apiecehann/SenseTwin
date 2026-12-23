@@ -22,6 +22,22 @@ flowchart LR
 
 Physics receives bound physical inputs and [timed evidence](../core/README.md#physical-evidence-for-the-unified-graph). The [graph compiler](assembly_graph.md#unified-physical-identity) owns topology, equilibrium and state ownership. An execution plan may fuse elements or partition by connectivity and stiffness without changing physical identity. Task names select scenes outside the solver. [Coupled evolution](coupled_evolution.md) defines the port exchange, event and work checks for the [render session](../render/README.md#assembly-session). A failed trial leaves the last accepted state intact.
 
+## Continuum scope
+
+The approved compiler takes geometry, constitutive evidence, support conditions and physical drives. It supplies [render](../render/README.md#graph-session-target) with preloaded structural and air operators, power-conjugate port maps and their validity limits.
+
+```mermaid
+flowchart LR
+    B[Beams, plates, shells and solids] <-->|Distributed joints| S[String and bridge]
+    B <-->|Boundary motion and pressure| I[Interior air]
+    I <-->|Aperture flow and pressure| E[Exterior air]
+    B <--> E
+    E <--> W[Room and other moving surfaces]
+    E --> M[Receiver queries]
+```
+
+Use governing equations and boundary conditions for each distributed element. Prefer analytic solutions where available. Otherwise refine the [spatial representation](assembly_graph.md#continuum-elements), [local exchange](coupled_evolution.md#distributed-contact) and [wave propagation](radiation.md#shared-wave-domain) against error estimates. A receiver cannot change those operators. The following implementation descriptions apply to their respective models.
+
 ## Propagation
 
 Python supplies sampled motion and evaluates geometry callbacks at requested times. Native jobs compute motion bounds, distance, retarded-time updates and bisection steps. Python controls convergence and bracket checks. The native exterior model fits the load and advances its stored energy and radiation alongside robot motion.

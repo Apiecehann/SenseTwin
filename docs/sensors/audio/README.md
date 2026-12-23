@@ -4,6 +4,10 @@ The audio tier turns contact evidence into listener pressure and causal Log-Mel 
 
 ## Graph observation target
 
+The approved full-spectrum design routes the same physical input and read-only device options through live and offline observation. The entry point passes the complete physical scene to the [engine](pbr_engine/README.md#full-spectrum-contract). Mode selection, pressure thresholds and device bandwidth cannot limit internal dynamics. Window requests only select committed samples. Preserve physical history across disabled windows and reconstruct any required device history before resuming.
+
+The task coordinator supplies the original clock, accepted segments, initial state, material and scene versions. Driver-only capture suffices when hearing, acoustic refinement and reaction forces cannot influence motion. Otherwise solve the trajectory-dependent part online. Offline generation requires neither recorded audio nor debug traces. Report missing evidence and incompatible versions. Keep original policy observations separate from [alternative receiver configurations](pbr_engine/physics/listener.md#read-only-observation).
+
 For A04 and A05 the approved [graph migration](pbr_engine/README.md#unified-graph-target) preserves distinct physical, audio and observation clocks. Bind timestamped substeps and boundary motion to the declared scene. One-way collection can batch the known prefix through the requested deadline. Feedback requires each [physical step](../../sim/README.md#acoustic-step-coordination-target) to settle first.
 
 ```mermaid

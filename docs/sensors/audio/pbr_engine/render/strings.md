@@ -1,5 +1,29 @@
 # String sessions
 
+## Continuous string target
+
+Let $z$ contain axial and two transverse displacement and velocity fields in material coordinates. After lifting nonhomogeneous boundary conditions, freeze a reference operator $A_0$ over the trial interval. Include pretension, axial elasticity, bending and linear losses.
+
+$$
+S_0(s)=e^{sA_0},\qquad
+z(t+h)=S_0(h)z(t)+\int_0^h S_0(h-s)
+[R_0(z(t+s))+Bf(t+s)]\,ds.
+$$
+
+Subtract the internal evolution already in $A_0$ from the full law to obtain $R_0$. Retain local stretch and tension variation after release. The term $Bf$ carries port and boundary drives. Solve their histories jointly with distributed internal corrections. Pair imposed motion with unknown reactions and include bending moments and shear consistent with endpoint conditions.
+
+```mermaid
+flowchart LR
+    P[Distributed pick] <-->|Traction and motion| S[Continuous string]
+    N[Nut] <-->|Axial work| S
+    B[Shared bridge] <-->|Endpoint loads and motion| S
+    S -->|Strain and displacement| R[Distributed residual]
+    R -->|Internal and boundary corrections| S
+    S --> V[Interval acceptance]
+```
+
+For the simply supported uniform lossless transverse limit, $k_n=n\pi/L$ and $\mu\omega_n^2=T_0 k_n^2+EI k_n^4$ with mass per length $\mu$, tension $T_0$ and flexural rigidity $EI$. Check the ideal wave limit at zero bending. Infinite-order propagation still requires [independent quadrature and reference trials](string_trials.md#continuous-operator-comparison). The discrete candidate below remains comparison evidence.
+
 ## Conservative graph candidate
 
 Use one preloaded body and a single bridge state shared by all saddles. In mass-normalized coordinates split the smooth conservative Hamiltonian into linear oscillators and a shared residual potential $W$. For each oscillator the exact action follows by integrating $\frac12\,d(q\dot q)/dt$ along its free trajectory from $q$ to $Q$.

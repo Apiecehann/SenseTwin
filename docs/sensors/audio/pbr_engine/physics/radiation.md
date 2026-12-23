@@ -1,5 +1,31 @@
 # Complex radiation contract
 
+## Shared wave domain
+
+The approved feedback path advances each connected region of air once. For linear acoustics in quiescent air, pressure $p$ and particle velocity $u$ satisfy
+
+$$
+\partial_t p=-\rho c^2\nabla\cdot u,\qquad
+\rho\partial_t u=-\nabla p.
+$$
+
+Resolve spatially varying interior pressure and standing waves. Match pressure and normal flow across apertures. Apply outgoing radiation at open boundaries. For a solid normal $n$ pointing into air, impose $u\cdot n=v_s\cdot n$ at the current surface. Return traction $-pn$ to the solid. Project rigid and elastic material velocity together once. Charge the prescribed trajectory for reaction work in one-way runs and check opposite interface work in closed loops. Account for waves already in flight as boundaries move. Turbulence and vortex shedding require separate source models.
+
+```mermaid
+flowchart LR
+    S[Moving surfaces] <-->|Signed pressure and normal velocity| A[Shared wave solver]
+    A <-->|Aperture| I[Interior]
+    A <--> W[Reflecting surfaces]
+    A --> O[Energy leaving open boundary]
+    A --> M[Read-only field queries]
+```
+
+A causal multiport propagation operator must preserve phase, delay, loss, stored wave energy, self returns and cross-body transmission. Deduplicate by surface and contribution. Listener paths that reject coincident endpoints or add observation delay cannot close this loop. Future ray methods must recover coherent signed pressure. Only continuous wave propagation is in production scope.
+
+Check the first return to a stationary source at distance $d$ from a rigid infinite plane at $2d/c$, separately from direct self action. Check sign, amplitude, interference, higher returns and area-averaged feedback. Refine boundary integration and space-time propagation. Verify passivity, reciprocity where applicable, stationary and oscillating pistons, moving reflectors and receivers, Doppler shifts, replay and microphone independence. Compare known trajectories with sparse reconstructions separately from wave error.
+
+## Modal observation baseline
+
 One-sentence responsibility: define the retargetable complex radiation gain of a resolved modal surface, the apertures that produce it from a radiating surface, and how both compilers and the render kernels separate true listener pressure from the legacy one-metre reference.
 
 ```mermaid

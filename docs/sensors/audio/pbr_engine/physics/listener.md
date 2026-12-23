@@ -1,5 +1,21 @@
 # Listener evaluation
 
+## Read-only observation
+
+Query the [shared field](radiation.md#shared-wave-domain) at stationary or moving receiver poses. Preserve spatial or directional information for directional devices. A scalar pressure trace at one point cannot reconstruct arbitrary directivity.
+
+```mermaid
+flowchart LR
+    C[Committed field history] --> Q[Pose and directional query]
+    Q --> F[Device response and anti-alias filtering]
+    F --> S[Channel sampling and seeded device noise]
+    S --> O[Window on the original clock]
+```
+
+Record each channel's trajectory, orientation, directivity, frequency response, sample clock, noise settings and independent seed. Test adding, removing and moving microphones with unchanged channels and physics held fixed. Compare overlapping pressure after observation resumes against uninterrupted output. If a higher requested rate needs more field accuracy, solve again from the same drive and revalidate. Changing room geometry, blockage or materials changes the physical scene.
+
+## Existing gain evaluation
+
 One-sentence responsibility: evaluate resolved acoustic sources at true world poses and serially materialize listener/context/cache-dependent native inputs within each channel while preserving public listener behavior.
 
 Listener and bank work use the implemented `sdt_pbr_run_jobs` ABI. Python retains the listener `ContextVar` contract used by collaborating render kernels, but resolves all `ContextVar`, registered-source and `ComponentRadiationCache` dependencies before native submission. Static microphones supply one fixed complex gain per mode with internal stride `0`; moving microphones supply per-sample gain tracks with internal stride equal to the sample count. Prepared bilateral-friction banks may reuse component projections during this per-channel preparation. The synchronous native call returns listener pressure at the 48 kHz audio rate; oneTBB tasks consume prepared native data and never call Python. The render boundary may run up to two approved automatic pairwise channels concurrently, each with copied context and channel-local caches.
