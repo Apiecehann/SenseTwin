@@ -2564,3 +2564,93 @@ Take the largest bound over cells. Scan every loaded half endpoint to check the 
 At the same 808 bytes, 96 unphased cell sums gave peak errors $8.39\times10^{-6}$ and $3.02\times10^{-4}$ at 1024 sorted. Keeping phase with 48 cells and dropping the mixed moment gave $1.33\times10^{-6}$ and $1.57\times10^{-7}$. The location term helped most when neighboring heights were correlated.
 
 **Slip probes.** Compare surviving strip force components and heat at $+S$ after cuts $0,1.5a,L$ with full strips using trial 72's force primitives and 16-point heat quadrature. Across the table, largest absolute discrepancies were $4.47\times10^{-8}$ sorted and $3.66\times10^{-6}$ shuffled. Increasing the discrete order to ten changed results by less than $2.8\times10^{-17}$. Local Python times ranged from 529 to 578 ns per inserted pair and 361 to 604 µs per strip probe. The bounds cover elastic cuts only. These queries exploit known phase and a maximal last excursion. They neither update a general post-slip state nor recover the loading ledger for arbitrary paths.
+
+#### 76. Can six evaluations resolve a moving slip front?
+
+On a unit disk let $t=r^2$ so normalized area is $dt$. Use independent scalar springs of unit stiffness with Hertz cap $x=\sqrt{1-t}$. Reverse from $+x$ by $s=2(k+0.37)/257$ for $k=0,\ldots,256$. Then $T=\max(x-s,-x)$ slips for $x<s/2$. Changing variables reverses the limits and gives positive weight $2x\,dx$ on $[0,1]$. With $v=s^2/4$, the area averages are
+
+$$
+\begin{aligned}
+F&=\langle T\rangle=2/3-s+sv/3, &
+G&=\langle tT\rangle=4/15-s/2+sv/3-sv^2/10,\\
+E&=\langle T^2/2\rangle=1/4-2s/3+s^2/2-s^2v/6, &
+K&=-dF/ds=1-v,\\
+Q&=\langle x(s-2x)_+\rangle=s^4/48, &
+dQ/ds&=2v^{3/2}/3 .
+\end{aligned}
+$$
+
+Integrate with three Gauss points per panel. Split at either the coordinate midpoint or the front ($v$ in $1-t$, $s/2$ in $x$), with equal panel counts on each side. In $x$ each weighted integrand has degree at most four on either side of the front. Check $E-1/4+Q$ against work $-2s/3+s^2/2-s^4/48$. Separately interpolate nodal traction linearly in the chosen coordinate and test 2,049 equally spaced values of $1-t$ plus the front. Entries are maximum absolute errors.
+
+| Coordinate | Split | Evaluations | $F$ | $K$ | $dQ/ds$ | Balance | Local traction |
+|---|---|---:|---:|---:|---:|---:|---:|
+| $1-t$ | midpoint | 6 | 9.38e-3 | 0.111 | 0.0949 | 1.77e-3 | 0.373 |
+| $x$ | midpoint | 6 | 0.0126 | 0.172 | 0.140 | 6.86e-4 | 0.250 |
+| $1-t$ | front | 6 | 2.51e-3 | 1.11e-16 | 2.49e-3 | 4.98e-3 | 0.249 |
+| $x$ | front | 6 | 2.22e-16 | 2.22e-16 | 2.22e-16 | 1.67e-16 | 1.67e-16 |
+| $1-t$ | midpoint | 192 | 4.34e-5 | 3.45e-3 | 2.94e-3 | 9.80e-6 | 0.0660 |
+
+With the front in $x$, all six averages or derivatives, balance and interpolation errors stayed below $4\times10^{-16}$ for 2, 4, 8, 16, 32 and 64 panels. Local NumPy integration took 0.303 microseconds per reversal sample for six evaluations versus 12.7 for 192 uniform-area evaluations (median of five batches of 20 sweeps). This assumes a known front and excludes local reconstruction.
+
+**History transfer.** Start instead at $T_0=x^2$. Advance the front through $f=0.8731j/J$ for $j=1,\ldots,J$, reversing by total $d=f^2+f$. With half the panels uniform on each side, evaluating $\max(-x,x^2-d)$ directly at Gauss points matched integrated force and storage within $2\times10^{-15}$ for 16, 32 and 64 panels and $J=8,64,512$.
+
+At 32 panels, linearly transferring the previous nodal profile to each new grid, subtracting the increment in $d$ and clipping at $-x$ raised peak force error from 0.00128 at eight steps to 0.00566 at 512. At 512 steps peak storage and local Gauss-point errors were 0.00196 and 0.0152. Interpolating the original uniform grid once per query and applying total $d$ gave errors $(0.000776,0.000348,0.00119)$ in force, storage and local traction. Even sampling the exact solution at moving nodes and interpolating to Gauss points gave $(0.000649,0.000323,0.000973)$. Following the front resolves the integration break. Repeated interpolation still changes the stored curvature.
+
+#### 77. Where should the 32 spatial cells go?
+
+Keep trial 75's 808 bytes, phase, fit, exact last pair and cap check. Vary only the cell edges in insertion order. If final travel $D$ is known, round $Dg(u)/(2a)$ to the nearest pair for $u=0,1/32,\ldots,1$. Test uniform $g=u$, clustering at both ends $g=\sin^2(\pi u/2)$ and clustering at the newest end $g=1-(1-u)^2$. A fourth grid uses $u/(18a)$ rounded to pairs, spanning longitudinal travel $1/9$ at unit cap. Transverse loading can exhaust the cap earlier.
+
+For unknown final travel compare trial 75's doubling rule with a second online rule. Start with capacity $C=96$ pairs. Give eight equal cells to the first half and 24 to the second. On doubling $C$, the new first eight cells span the old grid exactly. Sum whole rows at their shared boundaries. Newer cells can remain unused when loading stops. Weight every occupied interval by its actual pair count.
+
+Use trial 73's sorted and shuffled inputs at $N=1024,1031,1536,4096,16384$. Scan all elastic cuts as in trial 75. The table reports absolute peaks at 1024. The near-edge column restricts sorted force errors to the first eight loaded endpoints. The slip column takes the maximum over sorted surviving force components and heat at $+S$ after cuts at every multiple of $a$ through $D$ and at $1.5a,2.5a,7.5a,L$.
+
+| Grid | Sorted $F_y$ | Sorted $X$ | Near-edge $F_y$ | Shuffled $F_y$ | Slip |
+|---|---:|---:|---:|---:|---:|
+| Doubling | 1.55e-7 | 1.47e-8 | 8.26e-8 | 1.14e-5 | 1.03e-7 |
+| Online 8/24 | 8.21e-7 | 7.01e-8 | 8.26e-8 | 1.41e-5 | 5.31e-7 |
+| Uniform over $D$ | 1.55e-7 | 1.47e-8 | 8.26e-8 | 1.14e-5 | 1.03e-7 |
+| Both ends | 3.79e-7 | 3.22e-8 | 4.56e-9 | 1.35e-5 | 2.45e-7 |
+| Newest end | 4.54e-7 | 3.47e-8 | 3.30e-9 | 1.19e-5 | 3.03e-7 |
+| Uniform over $1/9$ | 4.14e-7 | 4.86e-8 | 2.25e-7 | 1.59e-5 | 2.26e-7 |
+
+Clustering helped short cuts at the expense of the sorted global peak. At 1031 pairs doubling had just coarsened to 18 occupied intervals including the separate last pair. Uniform spacing over known $D$ gave 33 and reduced sorted peak force error from 3.99e-7 to 1.54e-7. All elastic peaks satisfied trial 75's bounds within 1e-15 and full exit matched within 1e-14. At other sizes the slip comparison sampled only $0,1.5a,L,2.5a,7.5a$. For sorted 1024, local Python insertion took 0.56 microseconds per pair for doubling, 16.44 for online 8/24 and 4.78 to 6.40 for fixed grids, including repeated edge construction. Probe means ranged from 596 to 746 microseconds.
+
+#### 78. Can the exit error bound guide online merges?
+
+Reserve the newest pair in a 40-byte header. On each insertion retire the previous pair into at most 24 rows of 32 bytes each, keeping 808 serialized bytes. Each row holds count $m$, mean $y$, slope $p$ in insertion order and residual sum of squares $E$ of the loaded transverse traction. A singleton has zero slope and residual. For adjacent rows $(m,y,p,E)$ and $(n,z,q,H)$ let $t=m+n$ and $I(m)=m(m^2-1)/12$. The joined mean is $(my+nz)/t$. Compute slope and residual by
+
+$$
+\begin{aligned}
+P&=\frac{I(m)p+I(n)q+mn(z-y)/2}{I(t)},\\
+E'&=E+H+\frac{mn}{t}(z-y-Pt/2)^2+I(m)(p-P)^2+I(n)(q-P)^2 .
+\end{aligned}
+$$
+
+The added terms measure disagreement between the two old lines and their common fit. Adding squares avoids cancellation from subtracting the fitted energy from the total. Reverse the slope for right-edge queries and use $r=E/m$ in trial 75. For $A=a(1-b)$ and $M=|y|+|p|(m-1)/2$, a cut through this row satisfies
+
+$$
+|\Delta F_y|\le A\sqrt{mE}/2,\qquad
+|\Delta X|\le A(M\sqrt{mE}+E)/9 .
+$$
+
+On overflow choose the smallest joined $tE'$, breaking ties by smaller count then earlier position. Compare all neighbors with a restricted search over equal lengths whose starting index is divisible by twice their length. The score targets the force bound alone. Neither release nor nonlinear slip is optimized.
+
+Repeat trial 75 at all four sizes. For a localized burst set $h_i=3/64$, replace indices $[\lfloor3N/8floor,\lfloor7N/16floor)$ with trial 73's shuffled sequence generated for that length and set $h_{N-1}=1/16$. At $N=4096$ the table compares absolute elastic peaks, bounds and the largest force or heat error over trial 75's three slip probes.
+
+| Order | Merge rule | $F_y$ | Bound | $X$ | Bound | Slip |
+|---|---|---:|---:|---:|---:|---:|
+| Sorted | Trial 75 | 8.89e-8 | 1.78e-7 | 8.16e-9 | 1.79e-8 | 8.78e-9 |
+| Sorted | All neighbors | 7.94e-8 | 2.07e-7 | 9.55e-9 | 2.53e-8 | 4.96e-9 |
+| Sorted | Aligned | 2.12e-7 | 4.62e-7 | 2.08e-8 | 5.07e-8 | 2.91e-8 |
+| Shuffled | Trial 75 | 6.27e-6 | 3.90e-5 | 6.05e-7 | 4.68e-6 | 1.42e-6 |
+| Shuffled | All neighbors | 7.75e-6 | 6.72e-5 | 7.49e-7 | 7.73e-6 | 1.19e-6 |
+| Shuffled | Aligned | 7.31e-6 | 7.61e-5 | 7.33e-7 | 8.75e-6 | 2.49e-6 |
+| Burst | Trial 75 | 3.25e-6 | 3.51e-5 | 3.46e-7 | 3.95e-6 | 1.42e-8 |
+| Burst | All neighbors | 1.52e-6 | 3.90e-6 | 1.52e-7 | 4.65e-7 | 5.53e-9 |
+| Burst | Aligned | 2.53e-6 | 8.72e-6 | 2.54e-7 | 1.01e-6 | 9.92e-9 |
+
+The unrestricted search could combine 2,280 pairs in one quiet region of the burst. Its force bound improved for every burst size but worsened for shuffled 4096. Across all runs the elastic peaks stayed within bounds plus 1e-15, full exit and the $1.5a$ prefix agreed within 1e-15, and changing discrete order from six to ten moved probes by less than 1e-14. At 4096 local Python insertions took 20.7 to 22.8 microseconds per pair for all neighbors, 10.2 to 11.8 for aligned merges and 0.58 to 0.68 for trial 75. Probes took 382 to 600 microseconds. Packed sizes exclude search scratch space and runtime objects.
+
+**Refusal and refinement.** Since $A\le a$, rejecting joins with $tE'>4(10^{-5}/a)^2$ conservatively limits the elastic force error. At 4096 the unrestricted search accepted all sorted pairs and refused shuffled pair 606 with prior bound 9.22e-6 and unchanged bytes. Aligned candidates can run out even without a tolerance. With two rows, $a=1/256$ and constant height $1/32$, insertion eight failed without changing state.
+
+A row with exactly zero residual can be split by evaluating its line at the child centers. Splitting and rejoining $(4,0.25,0.125,0)$ recovered it exactly. With one row and $a=1/128$, trial 73's two colliding histories produced byte-identical states, including residual 0.0296630859375 on the first three pairs. The split guard rejected that row unchanged. Recovering arbitrary child histories after such a merge requires additional information or replay.
