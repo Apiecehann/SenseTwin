@@ -3501,3 +3501,108 @@ $$
 Initial bias compares the model's starting energy to the reference. Drift measures peak absolute change relative to the model's own starting energy. The four independent waves began 1.216% low and drifted 4.364%. Dynamic runs with four, five and eight orders began 1.205%, 0.1081% and 0.01066% low despite drift below 2e-12%. Static runs drifted 0.0446–0.0465% under this full energy measure. Even retaining every transverse order left about 3% state error with static axial response.
 
 The reordered full dynamic control agreed within 2e-12% over eight periods. The original reference took 2842 ms, less than every reduced dynamic integration here. Coupling reduced the retained-mode error substantially on this release. These finite runs establish neither a uniform residual bound nor an end-to-end speedup.
+
+#### 109. How much does the frequency of axial forcing matter after release?
+
+Repeat Trial 108 at sample 468. Retain the first $m$ axial orders dynamically with their actual release values. For each other axial order $r$, approximate the particular solution by treating the current transverse displacements $y_i$ and velocities $v_i$ as points on linear oscillations. Their products drive the axial oscillator at both difference and sum frequencies. With $g_i=k_i\cos(k_ix)$ and $\alpha_r^2=Hk_r^2/\mu$, define
+
+$$
+P^\pm_{rij}=\frac{D_r[H g_i g_j/4]}{\alpha_r^2-(\omega_i\pm\omega_j)^2},
+\qquad B_r=P^-_r+P^+_r,\qquad
+(C_r)_{ij}=\frac{P^-_{rij}-P^+_{rij}}{\omega_i\omega_j}.
+$$
+
+Use all ordered pairs of retained transverse modes. At every force evaluation substitute $u_r=y^\top B_r y+v^\top C_r v$ into the common stress. The transverse motion still evolves nonlinearly. At output use $\dot u_r=2(v^\top B_r y+\dot v^\top C_r v)$ with the actual acceleration from that stress. The approximation discards the independent free oscillation of each reconstructed order and requires nonzero denominators.
+
+Keep all 12 transverse orders to isolate axial error. Use Trial 108's DOP853 settings, unsquared weighted norms and physical energy measures. Times are medians of three warmed eight-period forecasts including reconstruction.
+
+| Axial treatment | Release (%) | State through 1 / 8 periods (%) | Axial part through 8 (%) | Energy bias / drift (%) | ms |
+|---|---:|---:|---:|---:|---:|
+| Static | 0.350 | 0.540 / 3.075 | 0.715 | −0.00306 / 0.0460 | 409 |
+| $m=0$ | 0.01497 | 0.02916 / 0.1318 | 0.03837 | +0.0000487 / 0.00316 | 659 |
+| $m=1$ | 0.01007 | 0.01160 / 0.04589 | 0.01430 | +0.00000860 / 0.00497 | 655 |
+| $m=2$ | 0.001877 | 0.004639 / 0.03358 | 0.008030 | −0.00000204 / 0.00494 | 996 |
+| $m=3$ | 0.000405 | 0.002878 / 0.02205 | 0.005128 | −0.000000640 / 0.00132 | 1464 |
+
+Full integration took 2763 ms. Tightening both tolerances tenfold changed every forecast including the reference by less than $1.2\times10^{-9}$% in weighted norm. With only four, five or eight ranked transverse orders, $m=0$ gave 11.27%, 3.316% and 1.327% eight-period error. The corresponding distances to dynamic solutions with the same transverse truncation were only 0.163%, 0.179% and 0.134%. At those truncations the omitted transverse motion limits the benefit of improving the axial response.
+
+#### 110. Which axial orders need independent dynamics near resonance?
+
+Start from Trial 107's coupled turning points and retain all $N$ transverse orders. Compare Trial 109's particular solution with static reconstruction above the same dynamic cutoff $m$. Here the output derivative uses the linear acceleration $\dot v_i=-\omega_i^2 y_i$ for reconstructed orders. Evaluate products by cosine sums and differences, retaining strain through order $2N$. Use classical RK4 with 16 steps per output interval for orders 1, 2 and 32 for orders 7, 8. Use Trial 107's split reference, output grid and peak weighted norm. Each time covers one compiled integration including output for 100 fundamental periods.
+
+| Pair, $N$ | Reconstruction, $m$ | Initial (%) | Peak through 1 / 10 / 100 periods (%) | Energy drift (%) | ms |
+|---|---|---:|---:|---:|---:|
+| 1, 2, 16 | Static, 0 | 0.232 | 0.287 / 1.616 / 14.40 | 0.0172 | 407 |
+| | Particular, 0 | 0.00674 | 0.01598 / 0.07387 / 0.5532 | 0.00403 | 409 |
+| | Particular, 2 | 0.000767 | 0.00212 / 0.01295 / 0.07709 | 0.000655 | 410 |
+| | Particular, 3 | 0.000315 | 0.000754 / 0.00507 / 0.02555 | 0.000109 | 412 |
+| 7, 8, 24 | Static, 0 | 42.24 | 115.3 / 204.0 / 207.0 | 0.303 | 1972 |
+| | Particular, 0 | 7.192 | 12.08 / 82.89 / 195.6 | 3.146 | 1985 |
+| | Particular, 1 | 0.000442 | 1.123 / 1.414 / 3.195 | 0.0239 | 1962 |
+| | Particular, 2 | 0.000442 | 0.02415 / 0.05636 / 0.5592 | 0.000444 | 1965 |
+| | Particular, 3 | 0.000442 | 0.00896 / 0.05253 / 0.5272 | 0.000319 | 1964 |
+| | Static, 3 | 0.02624 | 0.118 / 0.857 / 8.820 | 0.00168 | 1972 |
+| 7, 8, 32 | Particular, 4 | 0.000442 | 0.01252 / 0.05286 / 0.5286 | 0.000317 | 3768 |
+
+For the high pair at $N=24$, static and particular reconstruction at $m=0$ began with physical energy biases of −14.85% and +5.49%. At $m=1$ the particular bias fell below $2\times10^{-7}$%, yet the peak state error still reached 3.195%. The other transverse orders reached 19.13% of the pair scale against 19.03% in the reference.
+
+A **post hoc** screen for small sum-frequency denominators is
+
+$$
+\delta_r=\min_{i+j=r\ \mathrm{or}\ |i-j|=r}
+\left|1-\frac{(\omega_i+\omega_j)^2}{\alpha_r^2}\right|,\qquad 1\le i,j\le N.
+$$
+
+Among the first five axial orders, $\delta_r<0.1$ selected orders 1 through 2, 3 and 4 at $N=16,24,32$ respectively. At $N=24$ the first three gaps were 0.09850, 0.03174 and 0.08652 for pairs (7, 8), (15, 17) and (21, 24). At $N=32$ the third gap fell to 0.00220 for (22, 25). The screen ignores amplitudes and nonlinear frequency shifts. It gives no error guarantee and misses the improvement from retaining order 3 for the low pair.
+
+Doubling the step changed the listed predictions by at most 0.00875% and the $N=16,24$ references by at most 0.00625%. With every axial order dynamic and 512 RK4 steps per output interval, first-period errors against those references were below 0.000004%. The three reference runs took 2.20, 10.02 and 18.51 s. They used finer steps and a different spatial evaluation, so the timings include more than the effect of axial elimination.
+
+#### 111. Can a step preserve the axial motion inherited at release?
+
+Keep all 12 modes of each field at both free starts of Trial 106. For a step of length $h$, write $s$ for the fraction of the step elapsed. Interpolate transverse displacement by the cubic Hermite polynomial with endpoint displacements and derivatives in $s$ equal to $h$ times endpoint velocities. The resulting axial drive $D_r[A(s)]=\sum_{k=0}^6 f_{rk}s^k$ is a polynomial of degree at most six. Recover its coefficients from values at $(1+\cos(j\pi/6))/2$ for $j=0,\ldots,6$.
+
+For $Z_r=\dot u_r+\mathrm i\alpha_r u_r$ the Green function gives
+
+$$
+Z_r(s)=e^{\mathrm i\alpha_r hs}Z_r(0)+\sum_{k=0}^6 f_{rk}M_{rk}(s),\qquad
+M_{rk}(s)=h\int_0^s e^{\mathrm i\alpha_r h(s-t)}t^k\,dt
+=\frac{h s^{k+1}}{k+1}\,{}_1F_1(1;k+2;\mathrm i\alpha_r hs).
+$$
+
+The first term carries the axial state across steps. The integral is exact for the interpolated drive and has no pair-frequency denominator. At quarter steps through the endpoint, $M/h$ agreed with 64-point Gauss integration within $2.74\times10^{-11}$ in absolute value for 32 through 512 steps per period in powers of two.
+
+**Prescribed replay** takes transverse endpoints from DOP853. **Coupled prediction** starts each step with the free rotation of $Y_j=\dot y_j+\mathrm i\omega_j y_j$ as its endpoint guess. Rebuild the cubic, evaluate $Z$ and update the endpoint by four-point Gauss–Legendre quadrature of
+
+$$
+Y_j(1)=e^{\mathrm i\omega_j h}Y_j(0)+h\int_0^1 e^{\mathrm i\omega_j h(1-s)}D_j[(Hu_x+A)y_x](s)\,ds .
+$$
+
+Perform four Picard updates and recompute the axial endpoint from the last cubic. Compare with Trial 108's reference and eight-period weighted norm. Replay uses step endpoints only. For prediction also evaluate the cubic, its derivative and the axial integral at 512 intervals per period. Each pair gives sample 468 / sample 116. Times are single Python runs for prediction plus separate dense evaluation.
+
+| Steps per period | Replay at endpoints (%) | Prediction at endpoints (%) | Dense prediction (%) | Dense energy drift (%) | Prediction + dense (ms) |
+|---:|---:|---:|---:|---:|---|
+| 64 | 0.001866 / 0.002236 | 0.02588 / 0.03387 | 0.03040 / 0.03885 | 0.01010 / 0.01241 | 39 + 5 / 37 + 4 |
+| 128 | 0.000520 / 0.000618 | 0.001766 / 0.002319 | 0.002610 / 0.003256 | 0.001147 / 0.001380 | 75 + 5 / 72 + 8 |
+| 256 | 7.58e-6 / 8.10e-6 | 0.0001061 / 0.0001401 | 0.0001069 / 0.0001413 | 1.04e-5 / 1.33e-5 | 151 + 8 / 146 + 7 |
+| 512 | 5.86e-7 / 5.79e-7 | 6.65e-6 / 8.78e-6 | 6.65e-6 / 8.78e-6 | 1.49e-8 / 2.92e-8 | 299 + 0 / 307 + 0 |
+
+At 512 steps the endpoints already cover the dense grid. DOP853 took 2803 / 2731 ms. At 64 steps the endpoint energy drift was only 0.0000621 / 0.0000871%. Increasing to eight quadrature points and six updates left dense prediction errors at 0.03074 / 0.03960%. The intermediate trajectory matters even when the endpoint iteration has nearly settled.
+
+Replace only the initial axial state at 512 steps per period. Zeroing it gave 0.9027 / 8.201% replay error and 0.9019 / 8.198% prediction error. Trial 108's static displacement and velocity gave 0.3490 / 0.09138% and 0.3485 / 0.09129% respectively. With zero initialization the physical energy began −0.00464 / +0.659% away from the reference, then drifted by less than 0.0000004% in prediction. Accurate integration can perpetuate an incorrect release.
+
+#### 112. How costly is comparable accuracy for the near-resonant pair?
+
+Apply Trial 111's coupled update with four quadrature points and four iterations to Trial 110's pair (7, 8) at $N=24$ for ten periods. Compare with a Python implementation of Trial 107's fourth-order split using the same spatial grid. For the reference use compiled split trajectories $R_b$ at $b$ substeps per output interval and extrapolate $R_{512}+(R_{512}-R_{256})/15$. Its peak weighted difference from DOP853 was $2.59\times10^{-8}$% or less over all ten periods.
+
+Sample 128 intervals per period. Match runs approximately by Trial 107's peak state error through ten periods. Phase error is the largest absolute difference in unwrapped $\arg(\dot y_j+\mathrm i\omega_j y_j)$ across both driven orders and all outputs. Times are medians of three Python runs with OpenBLAS set to one thread, including step setup and output conversion.
+
+| Method | Steps per period | Peak state through 1 / 10 periods (%) | Energy drift (%) | Phase error (rad) | ms |
+|---|---:|---:|---:|---:|---:|
+| Green | 128 | 0.005244 / 0.05942 | 0.0003624 | 0.000554 | 108 |
+| Split | 5376 | 0.005063 / 0.05567 | 0.0001433 | 0.000503 | 1016 |
+| Green | 256 | 0.001109 / 0.004592 | 0.00002362 | 0.0000337 | 216 |
+| Split | 10112 | 0.000405 / 0.004449 | 0.00001145 | 0.0000402 | 1904 |
+| Green | 512 | 0.00003945 / 0.0004168 | 1.46e-6 | 2.13e-6 | 431 |
+| Split | 18304 | 0.00003770 / 0.0004145 | 1.07e-6 | 3.75e-6 | 3452 |
+
+The split runs took 8.0–9.4 times as long and had smaller energy drift in all three comparisons. With only one Picard update at 128 steps per period, Green prediction reached 1.549% state error and 0.512% energy drift. Two updates gave 0.05992% and 0.000934%. On a common coarser grid of 32 outputs per period, four updates at 32, 64 and 128 steps per period gave 7.129%, 0.777% and 0.05839% state error. Analytic axial propagation still needs sufficient resolution of the coupled transverse path. These timings compare two Python implementations on one prepared release and do not establish a production speedup or long-term stability.
