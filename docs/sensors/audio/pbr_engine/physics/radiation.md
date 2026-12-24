@@ -2220,3 +2220,30 @@ Charge $(m^Tz)\Delta X$ as work, $\|p\|_1$ for $p=f-Lz$ as heat, $\delta\sum c_i
 At 64 rings increasing to 32768 driven steps reduced numerical loss from 0.021757 to 0.002724 while the sampled peak reached 0.08172. At 4096 steps doubling probe quadrature order from 12 to 24 preserved 0.07967, whereas 16 probes per ring found 0.08139. The ring residual certifies only the averaged solve. Samples give no bound between probes.
 
 **Missed return history.** Repeat trial 44's prescribed reversal on 512 rings from $\alpha=1$ with signed increments totaling $0.16702951,-0.08,0.08$, each in 4096 steps. Set $L=K$, $f=K\alpha-g\Delta s$. After the first return step count transitions from $|\alpha_j|=1$ to $|z_j|<1-10^{-10}$. By return distance 0.06 there were 15 such transitions back into stick. One solve from the turn missed a peak fraction difference of 0.00209825 and gave heat 0.0000970725 against accumulated 0.0000972247, although the modal load differed by only $1.39\times10^{-9}$. With 1024 steps per leg the count was 16 and the fraction difference 0.00209816. At 0.08 the 4096-step field agreed with the direct solve within $1.59\times10^{-9}$. The count depends on sampling, and final agreement hides intermediate resticking. These radial checks leave nonlocal coupling across changing contact partners untested.
+
+#### 65. Which cuts should carry traction history across a seam?
+
+Repeat trial 61 with the same slider grid, four owners, unit cap and live modes. Keep only physical board boundaries. At each step let $b$ be the prescribed footprint center at midstep. Insert $-b_x$ and $0.125-b_y$ into the respective slider edge lists when inside $(-0.5,0.5)$ and farther than $10^{-13}$ from an existing edge. Store one traction per resulting rectangle. Translate both edge lists by $b$ for the board average and continue to compute both overlap averages on every step. This keeps each rectangle within one owner while removing the intermediate board grid lines.
+
+**Cuts versus grouping.** At $(n,M)=(16,128)$ the peak Euclidean difference in total force from trial 61's full grid was 0.027738. Regrouping the same rectangles before summing each owner's load as in trial 61 changed total force by less than $10^{-15}$. To isolate subdivision, use a single board owner with stiffness 9 and the first board mode everywhere. Starting from uncut slider cells, insert the two seam lines as fictitious boundaries with identical properties and the same mode on both sides. Peak force difference was 0.004988 against less than $1.46\times10^{-15}$ for regrouping alone. A cut changes which tractions are averaged together on the next transfer.
+
+**Refinement.** For the four physical owners on trial 61's curved path, compare each run with its successor at matching step ends. Entries give peak total force difference followed by the largest individual owner force difference over all owners and times.
+
+| Refinement | First doubling | Second | Third | Fourth |
+|---|---:|---:|---:|---:|
+| $n=8$ to 64, $M=128$ | 0.03417 / 0.03068 | 0.02514 / 0.02108 | 0.01619 / 0.01280 | — |
+| $M=32$ to 512, $n=16$ | 0.01871 / 0.01859 | 0.00980 / 0.00971 | 0.00501 / 0.00497 | 0.00254 / 0.00252 |
+| $n=8$ to 64, $M=4n$ | 0.04044 / 0.03616 | 0.02894 / 0.02031 | 0.01746 / 0.01241 | — |
+
+At fixed $n=16$, doubling the rate four times reduced endpoint loss $L$ from 0.10139 to 0.00658 while mixing loss $V$ rose from 0.08340 to 0.14999. At fixed $M=128$, refining space reduced $V$ from 0.19670 to 0.03621.
+
+**Sustained sliding.** Prescribe $r(t)=(2t-1.25,0)$ for 24 time units at $(16,256)$. The square crosses the vertical seam and continues to straddle the horizontal seam between board stiffnesses 36 and 4.5. Use trial 63's longitudinal spectrum and mean over the last two time units, with trial 62's midpoint sampling for the varying cap. Report $V$ over all 24 units.
+
+| Board cuts | Cap | Amplitude at 32 | Amplitude at 3 | Mean force | $V$ |
+|---|---|---:|---:|---:|---:|
+| Full grid | Unit | 0.0008442 | 4.50e-9 | 0.962486 | 0.38715 |
+| Physical seams only | Unit | 3.07e-10 | 3.99e-9 | 0.969238 | 0.82243 |
+| Full grid | Varying | 0.0005941 | 0.016572 | 0.962221 | 0.40746 |
+| Physical seams only | Varying | 1.69e-8 | 0.017182 | 0.969235 | 0.87661 |
+
+The last two time units differed from the preceding two by at most $4.87\times10^{-7}$ pointwise. Removing the intermediate cuts suppressed the grid line while retaining the imposed cap response. With unit cap the mean rose by 0.006752 and mixing loss more than doubled. Peak cumulative energy defect stayed below $3.75\times10^{-14}$ across these runs with $V$ charged separately from slip heat. Balance accounts for discarded history variance but cannot establish which mean is more accurate. As in trial 61, modal motion changes slip while the prescribed path alone determines contact geometry.
