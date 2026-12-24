@@ -3254,3 +3254,142 @@ Store equally spaced signed orders using the greatest common divisor of the stre
 Across both sizes, peak acceleration discrepancy divided by peak grid acceleration on the same states stayed below 1.43e-14. Peak work differences stayed below 3.69e-18 J and convolution energy balance defects below 8.89e-17 J. Agreement at fixed size leaves much larger changes visible under refinement.
 
 Without the cap the largest transverse order triples each pass. For $j=3$ it grew from 3 to 243 after four passes, with 122 possible transverse orders and 244 stress orders. At 24 modes the odd seeds halved the double-precision state from 768 to 384 bytes but required 1,128 bytes for the three signed slope, stress and flux arrays alone. The mixed seed saved no state and used 2,328 bytes for those arrays. Convolution was slower in every tested case. Times at 24 modes are medians of three warmed runs, with 3,000 calls per acceleration batch at sample index 157 and one solve per history run.
+
+#### 101. When is one temporal elliptic function exact?
+
+Use Trial 94's string without forcing. Write $H=EA$, $T=80$ N, $B=10^{-4}$ N m$^2$ and $k=\pi/L$. Start at rest with $y=a\sin(kx)$, $a=4$ mm and $u=0$. If excess tension is prescribed by the spatial mean $H\langle y_x^2\rangle/2$ and axial inertia is omitted, the transverse force preserves this sine. Its amplitude satisfies
+
+$$
+\ddot Q+\omega_0^2Q+bQ^3=0,\qquad
+\omega_0^2=(T+Bk^2)k^2/\mu,\qquad b=Hk^4/(4\mu).
+$$
+
+Use elliptic parameter $m$ throughout, so the modulus in [DLMF 22.13.14](https://dlmf.nist.gov/22.13#E14) and [DLMF 22.11.2](https://dlmf.nist.gov/22.11#E2) is $\sqrt m$. The identity $\mathrm{cn}''=(2m-1)\mathrm{cn}-2m\,\mathrm{cn}^3$ gives
+
+$$
+Q=a\,\mathrm{cn}(\Omega t\mid m),\quad
+\Omega^2=\omega_0^2+ba^2,\quad m=\frac{ba^2}{2\Omega^2},\quad
+f=\frac{\Omega}{4K(m)}.
+$$
+
+With $K$ the complete first integral and nome $q=\exp[-\pi K(1-m)/K(m)]$, the coefficient of $\cos(2\pi jft)$ for each positive odd $j$ is
+
+$$
+C_j=\frac{2\pi a}{K(m)\sqrt m}\frac{q^{j/2}}{1+q^j}.
+$$
+
+Here $m=0.0114131$, $q=0.000717418$ and $f=98.150308$ Hz versus 97.302272 Hz in the linear limit. The first two coefficients are 3.997128 mm and 2.869668 micrometres. Over 65 periods at 128 intervals per period, DOP853 with relative and absolute tolerances $2\times10^{-12},2\times10^{-18}$ agreed within 2.89e-13 m and 1.69e-10 m/s. Downward zero crossings differed from quarter-period offsets by at most 6.62e-11 rad.
+
+| Odd terms retained | Peak displacement error against cn (m) | Peak velocity error (m/s) | Evaluation (µs) |
+|---:|---:|---:|---:|
+| 1 | 2.87e-6 | 0.00531 | 6.21 |
+| 2 | 2.06e-9 | 6.34e-6 | 8.31 |
+| 3 | 1.48e-12 | 6.37e-9 | 11.0 |
+| 4 | 1.37e-15 | 6.08e-12 | 13.8 |
+
+Local Python timings use 321 equally spaced outputs over 8 ms, with precomputed series coefficients. Direct elliptic evaluation took 38.4 µs and scalar integration 2.88 ms (medians of five warmed batches of 100 evaluations or one solve).
+
+Restoring Trial 94's full local stress immediately gives $\ddot u_2=-3612.93$ and $\ddot y_3=-52.3862$ m/s$^2$. Over the same 8 ms, 24 modes per field gave peak $|u_2|=19.08$ micrometres and $|y_3|=0.289$ micrometres. On the first 12 modes per field, the peak spatial RMS velocity difference from the uniform model was 0.13566 m/s including axial motion and 0.002193 m/s for transverse motion alone. Refinement from 12 to 24 changed the combined velocity by only 1.04e-13 m/s or less. Adding temporal terms to the scalar solution cannot supply these spatial modes.
+
+#### 102. Does local stress admit an exact traveling wave?
+
+Keep axial inertia and bending. On a periodic domain of length $P=1.3$ m, let both displacements depend on $\xi=x-ct$, with slopes $r=u_x$, $p=y_x$, excess tension $S=H(r+p^2/2)$ and $D=\mu c^2$. Integrate the two equations once in $\xi$.
+
+$$
+\begin{aligned}
+\mu u_{tt}=S_x &\quad\Rightarrow\quad S-Dr=H\langle p^2\rangle/2,\\
+\mu y_{tt}=[(T+S)p-By_{xxx}]_x
+&\quad\Rightarrow\quad Bp''=(T+S-D)p .
+\end{aligned}
+$$
+
+Periodicity sets $\langle r\rangle=0$. Choose $p$ antisymmetric under a half-period shift, so $S$ repeats after half a period and the transverse integration constant vanishes. Thus
+
+$$
+r=\frac{H(\langle p^2\rangle-p^2)}{2(H-D)},\qquad
+S=\frac{H^2\langle p^2\rangle-HD p^2}{2(H-D)}.
+$$
+
+Set $p=a\,\mathrm{cn}(\kappa\xi\mid m)$, $\kappa=4K(m)/P$, $b=B\kappa^2$. Here $a$ is a dimensionless slope. With $E$ the complete second integral, $M=\langle p^2\rangle/a^2=(E(m)/K(m)-1+m)/m$. Matching the cubic and linear coefficients in Trial 101's identity requires
+
+$$
+a^2=\frac{4mb(H-D)}{HD},\qquad
+D^2-[T+b(1-2m)]D-2mbHM=0 .
+$$
+
+At $m=0.95$ the positive root $D=81.23345$ N satisfies $0<D<H$. This fixes $a=0.0193153$ and $c=127.4625$ m/s. The sampled $S$ ranged from 1.22544 to 1.24066 N. Trial 101's coefficients through order 33 with phase $2\pi j\xi/P$ reproduced the slope within 4.53e-15. At $x=0$, $y_t=-cp$ reached 2.462 m/s in magnitude, excluding fixed ends.
+
+Initialize $(r,p,-cr,-cp)$ by Fourier projection from 1,024 uniform points. Retain orders $\pm1,\ldots,\pm N$, evaluate products on $4N+1$ points and integrate the slopes and velocities by DOP853 at tolerances $2\times10^{-12},2\times10^{-17}$. Compare with the translated profile on 256 points at Trial 101's 321 output times. Report peak spatial RMS velocity error across both fields and maximum absolute tension error. Times cover one integration and error check per row.
+
+| $N$ | Velocity (m/s) | Initial tension error (N) | Peak tension error (N) | Seconds |
+|---:|---:|---:|---:|---:|
+| 4 | 0.0539 | 0.128 | 0.168 | 0.384 |
+| 12 | 5.75e-5 | 3.22e-4 | 4.35e-4 | 0.944 |
+| 24 | 2.78e-9 | 2.12e-8 | 2.75e-8 | 0.703 |
+| 32 | 3.85e-12 | 3.01e-11 | 3.71e-11 | 0.872 |
+
+At 24 orders, loosening both tolerances by a factor of 100 left both peak errors unchanged to three significant figures. Much of the tension error was already present in the projected initial data.
+
+#### 103. Can a residual reveal frequencies outside a dictionary?
+
+Repeat Trial 92 with 96 steps of $h=0.5$, shared shifted Legendre degrees 0–6 and 96 Gauss nodes. Use a drive $\sum_j A_j\cos(\beta_j t/h)$ on the first oscillator. Supply the exact drive response to the solver but withhold its phases from the frequency search. Compute polynomial load responses by 12-point Gauss integration of the exponential convolution. For a harmonic acting through column $b$ of a free system with generator $F$, use
+
+$$
+(e^{i\beta s}I-e^{Fhs})(i\beta I/h-F)^{-1}b .
+$$
+
+For every step sample the first velocity at $s=l/M$, $0\le l\le M$. Remove its degree-six least-squares fit by QR. Apply seven forward differences to each residual column, then apply $(E-z_+)(E-z_-)$ with forward shift $E$ and $z_\pm=\exp(\lambda_\pm h/M)$ from the first free oscillator's eigenvalues. These operations annihilate polynomial and free responses in exact arithmetic.
+
+Stack all sliding windows of width $\lfloor(M-8)/2\rfloor$ as rows. Keep the right singular vectors $U$ with singular values above $\max(10^{-9},10^{-8}\sigma_1)$. Fit $U_{1:}=U_{:-1}R$ by least squares, dropping the first and last rows respectively. For each upper half-plane eigenvalue $z$ of $R$, add sine and cosine at phase $M\arg z$ to both load bases. Rebuild and replay all steps. This search uses the entire trajectory offline.
+
+Set $\beta=40\pi+1$, $M=64$ and amplitudes 1 for one tone or $(1,0.4,0.8)$ for three. Compare the second velocity to the coupled exponential by relative Euclidean error at boundaries and by relative weighted norm over 192 interior Gauss nodes per step.
+
+| Drive phases | Rank | Recovered phases | Interior before / after | Boundary after | Learn / build / replay (ms) |
+|---|---:|---|---:|---:|---:|
+| 1 | 0 | None | 4.94e-8 / 4.94e-8 | 6.19e-11 | 3.85 / 1.24 / 0.133 |
+| $\beta$ | 2 | $\beta$ | 0.992 / 1.01e-7 | 1.42e-10 | 4.05 / 1.13 / 0.134 |
+| $1,69.71,\beta$ | 4 | $69.71,\beta$ | 2.20e-4 / 4.90e-8 | 6.14e-11 | 3.96 / 1.52 / 0.137 |
+| 93.13, 93.97, 151.1 | 6 | All three | 0.941 / 1.45e-7 | 1.87e-10 | 3.94 / 1.65 / 0.137 |
+
+The close pair case reduced the phase error of the last tone's complex projection from −33.1 degrees to below 5e-12 degrees. Raising solve and audit quadrature to 160 and 256 reproduced the displayed interior errors. Times are medians of five warmed batches of five searches, five builds or 100 cached replays.
+
+Three failures limit interpretation.
+
+- At $M=32,16$ the high tone aliased to 74.3982 and 26.1327 radians per step. Interior errors remained 0.989 and 0.991 despite peak absolute internal work below 4e-21 per step. Increasing quadrature cannot restore missing search samples.
+- Add Gaussian noise from NumPy's default generator seeded with 103 to the high-tone residual before differencing, scaling one draw by relative Frobenius norm. At levels $10^{-11},10^{-9},10^{-7},10^{-5}$ the ranks were 2, 2, 14 and 22. The last case returned eleven candidates even though one was within 8.01e-7 radians per step of the target.
+- With one unit tone per step advancing continuously in phase and step increments equally spaced from 60 to 150, $M=64,96,128$ returned 14, 16 and 17 candidates. A shared small set of stationary frequencies did not emerge.
+
+#### 104. Can a fixed-end string sustain a periodic standing wave?
+
+Return to Trial 101's unforced local equations. Use sine modes through $N$ for fixed displacements and zero bending moment at the ends. Seek a time-reversible orbit with odd spatial and temporal orders for $y$ and even orders for $u$. With $\theta=\omega t$, expand
+
+$$
+y_j=\sum_{\ell=1,3,\ldots,h}Y_{j\ell}\cos(\ell\theta),\qquad
+u_j=\sum_{\ell=0,2,\ldots,2h}U_{j\ell}\cos(\ell\theta).
+$$
+
+Let $[\,]_\ell$ extract the temporal cosine coefficient, using the mean at zero. With $A=Hy_x^2/2$, Trial 94's projection $D_j$ and $\omega_j^2=(T+Bk_j^2)k_j^2/\mu$, eliminate axial coefficients wherever the denominator is nonzero and solve
+
+$$
+U_{j\ell}=\frac{[D_j[A]]_\ell}{Hk_j^2/\mu-(\ell\omega)^2},\qquad
+(\omega_j^2-(\ell\omega)^2)Y_{j\ell}=[D_j[(Hu_x+A)y_x]]_\ell,\qquad
+\sum_\ell Y_{1\ell}=a .
+$$
+
+Use $2N+1$ spatial and $2h+1$ phase midpoints over $[0,L]$ and $[0,\pi]$. Start SciPy's hybrid root solver at $\omega/\omega_1=1.0087$, $Y_{11}/a=1$ with all other transverse coefficients zero. Normalize the amplitude equation by $a$ and transverse residuals by $a\max(|\omega_j^2-(\ell\omega_1)^2|,0.01\omega_j^2)$. Use step tolerance $10^{-12}$ and finite-difference option $\mathrm{eps}=10^{-14}$.
+
+The largest retained transverse coefficient residual was below 1.85e-13 m/s$^2$ in every solve. To expose omitted harmonics, evaluate the full acceleration mismatch at 513 equally spaced times including both ends of a period. Project on $4N+1$ spatial midpoints through order $3N$. Take peak spatial RMS across both fields separately inside orders 1 through $N$ and outside through $3N$. Compare velocities with DOP853 at the same $N$ from the fitted turning point, using Trial 101's tolerances.
+
+| $N,h$ | Inside (m/s$^2$) | Outside (m/s$^2$) | Peak RMS velocity difference (m/s) | Solve / evaluate (ms) |
+|---|---:|---:|---:|---:|
+| 4, 3 | 0.0400 | 0.0329 | 3.05e-5 | 0.305 / 0.0424 |
+| 8, 3 | 0.0400 | 6.15e-9 | 3.05e-5 | 0.397 / 0.0460 |
+| 8, 7 | 6.87e-6 | 9.70e-6 | 4.89e-9 | 0.604 / 0.101 |
+| 12, 7 | 6.87e-6 | 3.77e-10 | 4.89e-9 | 0.737 / 0.109 |
+| 12, 11 | 3.11e-9 | 4.22e-9 | 2.19e-12 | 1.14 / 0.172 |
+| 16, 15 | 3.68e-11 | 2.71e-10 | 1.31e-14 | 1.93 / 0.240 |
+| 24, 23 | 1.13e-10 | 6.16e-10 | 1.41e-14 | 6.56 / 0.388 |
+
+At fixed $h=3$, doubling $N$ removed most of the exterior defect while leaving the interior defect unchanged. At $(12,11)$ the frequency was 98.14973918 Hz and energy varied by at most 1.74e-17 J from 0.004915797 J. Tightening integration tolerances tenfold left the displayed velocity difference unchanged. Integration took 658 ms. Times are medians of three warmed batches of five solves, 100 evaluations of displacement, velocity and acceleration, or one integration.
+
+The fitted release included $u_2=-9.64633$ and $y_3=-2.72829$ micrometres alongside $y_1=4$ mm, with zero velocities. Integrating a plain first-mode pluck instead changed peak RMS displacement and velocity relative to the prepared trajectory by 7.09 micrometres and 0.13244 m/s over one period. This is evidence for a carefully prepared numerical orbit. The finite projections and one-period checks establish neither an exact continuum solution nor long-term stability.
