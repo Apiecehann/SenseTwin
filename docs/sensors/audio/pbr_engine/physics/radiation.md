@@ -5505,3 +5505,160 @@ On 2744 panels compare unaugmented / augmented results. Estimate the condition n
 The original boundary residuals were below 7.34e-16. At 3340 Hz the correction changed $G$ by 0.683 relatively, so both responses require recomputation before refitting. Comparing 744 to 2744 panels relative to the finer result reduced the impedance difference from 0.760 to 0.0207 and the far Gram difference from 0.673 to 0.00565 there. At 3400 Hz the impedance difference rose from 0.0201 to 0.0212. Across both meshes swapping the interior sets changed corrected impedance by at most 0.00164. Comparing the full Gram matrices on 18 by 36 and 24 by 48 directions gave worst power differences below 3.23e-10.
 
 The sharp conditioning peaks and independent interior checks support the fictitious resonance interpretation. Mid-depth constraints miss even axial harmonics. Maximum edges of 42.9 and 26.0 mm both exceed one eighth wavelength across this band, so these comparisons leave spatial convergence open.
+
+#### 186. Can a restartable shell separate kinetic and compression energy?
+
+Take unit density, wave speed and source radius. For a unit-normalized spherical harmonic of degree $\ell=0$ or $1$, write the potential as $w/r$, with pressure $w_t/r$ and velocity minus the potential gradient. On $1\le r\le R=2.8125$ the physical energies are
+
+$$
+T=\tfrac12\int_1^R[(w_r-w/r)^2+\ell(\ell+1)(w/r)^2]\,dr,\qquad
+V=\tfrac12\int_1^R w_t^2\,dr.
+$$
+
+The potential formulation uses $V-T$ in the action. Add $u w(1)$ for prescribed radial speed $u$. Expand $w$ in $N$ shifted Legendre functions with coefficients $q$, endpoint vectors $a,b$ at $1,R$ and matrices $2T=q^TKq$, $2V=\dot q^TM\dot q$. Integrate $K$ with $2N$ Gauss points. For $W=b^Tq$ impose the outgoing load
+
+$$
+M\ddot q+Kq=au-b(\dot W+W/R+\ell z/R^2),\qquad
+\dot z=W-z/R.
+$$
+
+Omit $z$ at degree zero. The exterior storage $S$ and escaping amplitude $g$ close the balance,
+
+$$
+S=\frac{(1+\ell)W^2+\ell(W-z/R)^2}{2R},\quad
+g=\dot W-\ell(W-z/R)/R,\quad
+\frac{d}{dt}(T+V+S)=u w_t(1)-g^2.
+$$
+
+March from rest by implicit midpoint to time 12. Compare with the outgoing solution $w=A'+\ell A/r$ evaluated at $t+1-r$, where $A''+(1+\ell)A'+2\ell A=u$ with zero prehistory. Use DOP853 and 160 radial Gauss points. Halving the maximum step from 1/64 to 1/128 changed reference traces, energies and work by less than 1.1e-14 relatively. Use a slow drive $\sin^4(\pi t/8)\cos(2t)$ on $[0,8]$ and Trial 184's fast pulse at $\omega=14$. Save at times 4 and 1 respectively.
+
+At 512 steps per unit these are relative pressure trace errors and the maximum microphone magnitude before $R-1$ divided by the reference peak.
+
+| Drive | $\ell$ | $N$ | Surface | Microphone | Early peak |
+|---|---:|---:|---:|---:|---:|
+| Slow | 1 | 32 | 1.08e-6 | 9.74e-6 | 4.74e-8 |
+| Fast | 1 | 8 | 2.79 | 1.24 | 0.538 |
+| Fast | 1 | 32 | 1.89e-4 | 0.00249 | 2.46e-5 |
+| Fast | 1 | 48 | 4.74e-6 | 0.00249 | 6.20e-10 |
+| Fast | 0 | 32 | 1.91e-4 | 0.00249 | 2.47e-5 |
+
+At $N=32$ the slow dipole checkpoint held $(T,V,S)=(0.171126,0.099159,0.001506)$. Across both drives and degrees at this resolution the separate $T,V$ errors were below 1.17e-6 relatively. Saving 512 or 520 bytes of doubles recovered the suffix and final state bit for bit. Setup took 0.83–1.05 ms and 6144 steps took 12.9–13.3 ms without energy reads, medians of five after warmup. The step and observation matrices occupied 34816 or 35880 additional bytes.
+
+Across $N=8,16,32,48$ and rates 128 and 512 the peak cumulative balance defect stayed below 4.48e-13 of input work. Yet a single unit cell at rate 512 and $N=32$ produced microphone pressure −0.00305 immediately and reached 0.0197 before arrival for either degree. The energy identity alone cannot enforce travel time.
+
+#### 187. Can a passive two-port model enforce the first arrival?
+
+Center uniform volume ports of radius 0.5 at Trial 184's two axial points. The two radii together shorten the shortest exterior path by one, giving the same $t_*=4.58104252$. For $r_i\in\{d,r\}$, center separation $D_{ij}$ and angular separation $\gamma_{ij}$ use $F=3j_1(k/2)/(k/2)$ and the real spectral density
+
+$$
+B_{ij}(k)=(kF)^2\left[\operatorname{sinc}(kD_{ij})-
+\Re\sum_{n\le k+9\sqrt[3]k+6}(2n+1)
+(\cos\gamma_{ij})^n h_n(kr_i)h_n(kr_j)\frac{j'_n(k)}{h'_n(k)}\right].
+$$
+
+Here $\operatorname{sinc}(x)=\sin(x)/x$ and the angular factor applies only on the axis. For period parameter $P=32$, step $h$ and cutoff 512 use weights $4B(k)\operatorname{sinc}^2(kh/2)/P$ for held inputs and cell-averaged outputs. A direct oscillator sum on positive integer multiples of $2\pi/P$ preserved random input work within 2.47e-15 of peak storage at rate 64. Raising cutoff from 32 to 512 reduced the impulse precursor from 0.00159 to 5.87e-9 of peak.
+
+To force exact zeros, sample half-integer multiples instead and sum weights sharing $x=\cos(kh)$ into $N=P/(2h)$ bins. Write the two diagonal weight vectors as $a,c$ and the cross weights as $z$. Take the QR basis $Q$ of $\sqrt a\,T_j(x)$ for Chebyshev degrees $0$ through $N-1$. Multiplication by $x$ couples only neighbors. Use
+
+$$
+J=\operatorname{diag}(Q^T\operatorname{diag}(x)Q,\operatorname{diag}(x)),\qquad
+G=\begin{bmatrix}
+Q^T\sqrt a & Q^T(z/\sqrt a)\\
+0 & \sqrt{c-z^2/a}
+\end{bmatrix}.
+$$
+
+Keep only the first entry of column one and zero the first $m=\lfloor t_*/h\rfloor$ entries of column two. In the first block store only the three central diagonals. Thus a signal needs at least $m$ steps to cross. With consecutive states $v,w$ advance by
+
+$$
+s=2Jw-v+hGu,\qquad p=G^T(s-v)/2,\qquad
+E(v,w)=(\|v\|^2+\|w\|^2)/2-v^TJw.
+$$
+
+Since $\|J\|_2<1$, storage is positive and $E(w,s)-E(v,w)=h u^Tp$. Compare 12 units against cell averages of Trial 184's refined FFT with transfer $ikF^2e^{-ik}H_{96}(k)$. Average the pulse input with 16 Gauss points per cell.
+
+| Steps per unit | First nonzero cell from zero | Relative error at 4 | Relative error at 14 | Build (s) | March at 14 including energy (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 73 | 0.00471 | 0.0122 | 0.452 | 2.28 |
+| 32 | 146 | 0.00118 | 0.00312 | 0.457 | 5.21 |
+| 64 | 293 | 0.000296 | 0.000784 | 0.559 | 13.2 |
+| 128 | 586 | 7.40e-5 | 0.000196 | 1.24 | 39.7 |
+
+All preceding cells were exactly zero. Reverse impulse errors stayed below 7.83e-14 relatively and random work defects below 7.24e-13 of peak energy. At rate 64 the projection changed the first 16 units of cross response by 2.29e-9 relatively. The two state vectors occupied 32768 bytes and reproduced a random suffix exactly. The half-integer grid also forced a sign-reversed mirror around time 16 and a sign reversal after 32 units, both within 1.32e-12 relatively. This finite lossless construction returns the wave.
+
+#### 188. Which interior points detect even axial modes on A05?
+
+For the second axial harmonic replace $\pi$ by $2\pi$ in Trial 185's frequency estimate. Its sine vanishes at mid-depth. Pair the first 12 lateral positions at depths 14.25 and 42.75 mm, swap to positions 13–24 for a sensitivity check and reserve positions 25–48 at evenly spaced depths from 12 to 45 mm. Compare the original solve, 24 mid-depth constraints and 24 paired constraints with equal row weights. Split every triangle into four, preserving geometry, normals, port basis and interior points.
+
+| Hz | Panels | Worst power discrepancy, original / middle / paired | Reserved RMS, paired (Pa) | Relative boundary residual, paired |
+|---:|---:|---:|---:|---:|
+| 3340 | 2744 | 0.832 / 0.0227 / 0.0211 | 1.77 | 0.00311 |
+| 3340 | 10976 | 0.968 / 0.00816 / 0.00844 | 0.934 | 0.00128 |
+| 3781 | 2744 | 0.0344 / 0.0359 / 0.0399 | 4.45 | 0.00119 |
+| 3781 | 10976 | 0.0836 / 0.00674 / 0.00675 | 1.53 | 0.000411 |
+| 6190 | 2744 | 0.992 / 0.991 / 0.0685 | 13.3 | 0.0101 |
+| 6190 | 10976 | 1.024 / 1.024 / 0.0196 | 3.93 | 0.00287 |
+
+At 6190 Hz on the fine mesh the original symmetric resistance had eigenvalues −8.358 and 1.025 in force per speed, while $G$ had 0.9318 and 393.051. The worst discrepancy uses the same drive for both powers. The generalized eigenvalues of $(\operatorname{sym}\Re Z-G,G)$ were −1.02407 and −0.02784. Dividing the two separate minima compares different drives. Pairing restored positive resistance with minimum 0.9671 against 0.9499 for the recomputed $G$. Reserved RMS fell from 1091 Pa despite the original boundary residual of 1.51e-15.
+
+At 3340, 3781 and 6190 Hz the paired coarse-to-fine impedance differences relative to the fine result were 0.0112, 0.00842 and 0.0134. Worst relative far power differences were 0.0127, 0.0359 and 0.00489. Direct stacked least squares on 2744 panels agreed with the update within 2.07e-14 relatively at 3340 and 6190 Hz. Refining nearby nonself integrals within 1.5 maximum panel edges from four to six subdivision levels changed paired coarse impedance and Gram matrices by less than 1.58e-7 relatively, yet the six-level power discrepancy at 6190 Hz was 0.0755. The fine maximum edge of 13 mm still exceeds one eighth wavelength there, about 6.9 mm. Pairing also misses harmonics with axial index divisible by four.
+
+Across these three frequencies assembly and the initial solve took 2.44–2.53 s per frequency on 2744 panels and 50.6–52.4 s on 10976. The paired update added 27 ms and 0.43–0.47 s respectively, excluding diagnostics.
+
+#### 189. Can outgoing wave pieces carry the shell state?
+
+For Trial 186's purely outgoing solution retain the profile of $A$ over the last $L=R-1$ time units. Group identical held values into runs or prescribe polynomial pieces of degree $d$. Store a remaining cell count and the derivatives $A,\ldots,A^{(d+2)}$ at the start of each surviving piece. At a join preserve $A,A'$ and recover higher derivatives from
+
+$$
+A^{(i+2)}=u^{(i)}-(1+\ell)A^{(i+1)}-2\ell A^{(i)},\qquad 0\le i\le d.
+$$
+
+Within a piece $u^{(d+1)}=0$, so the differentiated equation closes the state. Use matrix exponentials for full steps and midpoint reads at both ends of the queue. Start with $L/h$ silent cells. For shell energies replay the pieces at $r=1+t-s$ for emission time $s$, using four Gauss points per cell and $z=A(t-L)$ at the outer edge. Six points changed the energy vector by less than 1e-11. Packed doubles for $p$ pieces and the current state take $8[(d+4)p+d+3]$ bytes, excluding container overhead.
+
+The table uses degree $\ell=1$, 512 steps per unit and 12 time units. Compare smooth inputs against Trial 186's continuous solution. For abrupt inputs compare with exact held-input evolution of $(A,A')$ and a ring of 928 delayed microphone samples. The sparse input is one for the first quarter unit and −1 for one cell at time 1, otherwise zero. Random cells use independent signs and uniform magnitudes from 0.5 to 1 with NumPy seeds 189 and 190.
+
+| Drive and representation | Peak packed bytes | Relative microphone error | March (ms) |
+|---|---:|---:|---:|
+| Slow, cubic at 8 pieces per unit | 944 | 1.68e-5 | 14.95 |
+| Fast, cubic at 16 pieces per unit | 1728 | 0.00205 | 15.02 |
+| Fast, cubic at 32 pieces per unit | 3352 | 0.000131 | 15.17 |
+| Fast, held midpoint samples | 29720 | 7.61e-6 | 16.59 |
+| Sparse, held runs | 184 | 8.59e-15 | 14.77 |
+| Random, held runs | 29720 | 4.14e-16 | 16.55 |
+
+All profile tests at rates 128 and 512 for both degrees had exact silence before the grid-aligned delay and bitwise replay from a piece boundary. For abrupt inputs at time 2 the total storage agreed within 8.61e-16 absolutely with $\int u\,d(A'+\ell A)$ minus the integral of $(A'')^2$ over emissions already past $R$. At rate 512 the 32-term dipole shell gave microphone errors 0.408 and 1.36 on sparse and random inputs. The pressure ring alone needed 7448 bytes including current state and took about 12.1 ms, but it retains only the delayed observation history.
+
+Times are medians of five after warmup. Profile marches exclude grouping, fitting, map construction and energy reads. A separate energy read at rate 512 took 0.76–0.87 ms. Cubic Hermite interpolation uses endpoint values and slopes, requiring one interval of preview. Compression depends on the drive. These tests cover outward propagation only.
+
+#### 190. Can a finite impulse response remove the chain's return passively?
+
+Keep the early cosine moments of Trial 187's folded weights $B_i$ at nodes $x_i$. For memory $D$ retain $0\le j<D/h$,
+
+$$
+H_j=h\sum_i B_i\cos(j\arccos x_i),\qquad
+H_0\gets H_0/2,\qquad p_n=\sum_j H_j u_{n-j}.
+$$
+
+Explicitly zero both cross entries for $j<\lfloor t_*/h\rfloor$ and discard all later taps beyond the memory. Truncation can make $C(\theta)=\sum_j H_j\cos(j\theta)$ indefinite. Let $\mu$ be its smallest sampled eigenvalue over a full circle of spacing $\Delta=2\pi h/16384$. Add $\delta I$ to $H_0$ with
+
+$$
+\delta=\max\left(0,\frac{\Delta^2}{8}\sum_j j^2\|H_j\|_\infty
++10^{-11}\sum_j\|H_j\|_\infty-\mu\right).
+$$
+
+The first term bounds linear interpolation error for every unit drive's quadratic form by bounding its second derivative. Thus in exact arithmetic the symmetric transfer has positive semidefinite real part between samples. Parseval applied to any zero-extended input prefix gives nonnegative cumulative work from rest. The numerical reserve is heuristic for floating-point error.
+
+At rate 64 and $P=32$ the shifts for 8, 12 and 16 units were 0.000388, 0.000219 and 8.16e-7. At 16 units the unshifted minimum was −3.35e-7 and an independent grid of $3\cdot2^{19}$ points gave a corrected minimum of 4.81e-7. The shift adds artificial damping even at DC, where the resulting diagonal entries were 4.87e-7 and 6.58e-6.
+
+Over 80 units the chain returned the entire impulse peak after the initial 16 units. The filter returned exactly zero. Its early cross and first self responses differed from the chain by 1.92e-9 and 6.65e-7 relatively. At rates 32, 64 and 128 the 16-unit filters reproduced the first nonzero cell and reciprocal responses exactly. A second impulse at time 40 repeated the first response. Random drives with seed 190 had positive cumulative work at every step and bitwise replay from time 32. At rate 64 moments took 0.424 s, the shift computation took 0.0445 s and direct convolution took 4.09 microseconds per step with 16368 history bytes and 32768 kernel bytes. The 12-unit relative cross errors against the continuous reference were 0.000296 and 0.000784 for carriers 4 and 14.
+
+To estimate what was discarded, regenerate moments at rate 64 with $P=2D$ and cutoff 512. Compare over 48 units with a longer numerical reference at $P=96$ and cutoff 768, using the same held inputs. The omitted peak is relative to the reference cross impulse peak.
+
+| Memory | Omitted peak | Relative pulse error at 4 | Relative pulse error at 14 |
+|---:|---:|---:|---:|
+| 12 | 5.07e-4 | 6.84e-4 | 3.41e-4 |
+| 16 | 2.03e-6 | 2.19e-6 | 1.02e-6 |
+| 24 | 1.02e-9 | 1.90e-9 | 1.16e-9 |
+| 32 | 6.88e-13 | 1.64e-10 | 9.49e-10 |
+
+The first self impulse still differed by about 1.39e-5 relatively at 24 and 32 units. Finite memory removes recurrence by construction and loses the physical tail beyond the window. These comparisons bound neither the infinite-time tail nor the error for other geometries.
