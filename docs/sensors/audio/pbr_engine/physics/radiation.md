@@ -397,6 +397,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do stage timing and delay projection affect work and onset? | [211](radiation.md#211-can-gauss-stages-improve-motion-without-losing-passivity), [213](radiation.md#213-can-three-permeable-shells-exchange-delayed-pressure), [215](radiation.md#215-what-happens-when-delays-fall-inside-a-cell) |
 | Can isolated outgoing fields resolve strong coupling? | [212](radiation.md#212-can-deformed-bodies-reuse-local-outgoing-fields), [214](radiation.md#214-can-an-isolated-solve-control-near-coupling) |
 | What does it cost to preserve arrival times? | [216](radiation.md#216-when-do-subcells-align-all-returns), [217](radiation.md#217-how-many-distinct-arrivals-must-be-scheduled), [218](radiation.md#218-can-rounding-keep-every-path-from-arriving-early), [219](radiation.md#219-can-local-time-grids-preserve-work-and-onset), [220](radiation.md#220-does-the-capped-march-stay-bounded-online) |
+| Can we control early pressure and preserve passive work? | [221](radiation.md#221-can-local-taylor-subtraction-replace-arrival-splits), [222](radiation.md#222-can-one-sided-delays-preserve-passive-work), [223](radiation.md#223-how-much-pressure-can-arrive-early-across-all-missed-paths), [224](radiation.md#224-can-mass-compensation-recover-accuracy-at-the-passive-port) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2745,3 +2746,158 @@ The first 192 cells matched the offline capped grids and all stage and state out
 | 4 | 2048–4095 | 5.429 | 320179 |
 
 Across 4096 cells, caps 2 and 4 peaked at 20 and 87 local steps per cell, 276 and 1323 overlaps per cell, 1011 and 5474 retained segments and 346 and 5250 pending splits. Prefix work stayed nonnegative with mechanical imbalance below 2.12e-15. The measured cost grew roughly linearly with duration. This bounded implementation inherits Trial 219's early returns beyond the scheduled fronts and assumes the current input event is known before advancing the cell.
+
+#### 221. Can local Taylor subtraction replace arrival splits?
+
+Repeat Trial 219's unit step at $\sqrt{17}$ ticks on shell one. Write $g_i=1/(8\pi a_i^2)$ and $b_{ij}=1/(16\pi a_i a_jD_{ij})$. At each arrival $\tau$ combine incoming delayed pressures $H$ and expand the new displacement $Q$ in $x=(t-\tau)/l$, $l=1/16$. Set $Q_0=Q_1=0$. For cap $m$ use $n=0,\ldots,m$ and step increment $f$.
+
+$$
+Q_{n+2}=\frac{l^2}{M(n+1)(n+2)}
+\left(f\delta_{n0}-H_n-(R+g_i)(n+1)Q_{n+1}/l-KQ_n\right).
+$$
+
+Send each nonzero polynomial along Trial 213's edges as $-g_i\dot Q$ for self and $\pm b_{ji}Q$ for mutual terms. Use zero before arrival and multiply displacement after arrival by
+
+$$
+W=126z^5-420z^6+540z^7-315z^8+70z^9,\qquad
+z=\min(1,\max(0,(3-x)/2)).
+$$
+
+Sum these displacements into $q_*$ and compute $p_*$ from their actual derivatives and primitives, including the delayed self term from $\dot WQ$. Project $F_{\rm drive}-M\ddot q_*-R\dot q_*-Kq_*-p_*$ onto a uniform three-stage grid by 18-point Gauss integration split at each $x=0,1,3$. Solve for the remainder with Trial 219's overlaps and add the fields back.
+
+At rate 64 keep only the shortest directed crossing from shell one to two plus instantaneous damping. Compare pressure on shell two at the Gauss nodes of five cells centered on the arrival cell against the two local oscillators advanced by matrix exponential in time since arrival. Exact pressure was zero before arrival and peaked at 0.00319 in the samples. Counts use all edges over 12 time units for one step. The last column counts arrivals in the busiest 13-cell window including terms with zero new displacement.
+
+| Cap | Maximum early magnitude | Maximum error | Arrivals | Nonzero displacements | Window count |
+|---:|---:|---:|---:|---:|---:|
+| 2 | 5.68e-10 | 1.83e-8 | 66 | 11 | 16 |
+| 4 | 1.03e-12 | 2.24e-9 | 327 | 73 | 50 |
+| 6 | 6.56e-16 | 7.29e-11 | 1253 | 360 | 150 |
+
+Even cap 6 leaked on the first isolated self return. The remainder pressure reached 8.96e-13 before arrival when sampled at 1025 equally spaced points from the first occupied cell boundary up to the front, excluding the front. The unsplit remainder can spread across that cell.
+
+For all edges compare the combined rate and pressure at uniform Gauss nodes over $[0,2)$ against a split solve at 4096 with weighted cap 8. The 2048 comparison differed by less than 1.88e-9 in the same weighted relative norm.
+
+| Rate | Split cap 8 | Subtract cap 2 | Subtract cap 6 | Maximum mechanical imbalance at cap 6 after subtraction and reconstruction |
+|---:|---:|---:|---:|---:|
+| 64 | 1.38e-5 | 8.52e-4 | 9.07e-4 | 1.91e-8 |
+| 256 | 2.19e-7 | 1.16e-5 | 1.19e-5 | 4.69e-12 |
+| 1024 | 7.87e-10 | 3.83e-8 | 3.95e-8 | 1.13e-15 |
+
+Radiation work stayed nonnegative at cell ends in these runs. Raising the degree reduced isolated leakage without restoring the split method's work identity or matching its overall accuracy.
+
+#### 222. Can one-sided delays preserve passive work?
+
+Use Trial 218's original generic geometry and three Gauss stages with $h=1/F$. For delay $r$ in cells let $N=\lceil r\rceil$, $\alpha=N-r$, $B_0=1$, $B_{j+1}=B_j(\alpha+j)/(j+1)$. Replace each expanded delay separately by the finite impulse response
+
+$$
+H_p(z)=z^N\sum_{j=0}^{p-1} B_j(1-z)^j,\qquad z=e^{-i\theta}.
+$$
+
+Use four taps for self and microphone rates and five for mutual primitives. A path from a cell boundary starts no earlier than the sum of the rounded lags. This allows less than one cell of rounding delay per edge and assumes all stage inputs of the current cell are available. At 64 and 1024 a unit first cell on shell one first reached shells two and three and the microphone in cells $(15,21,73)$ and $(238,324,1166)$.
+
+The filters alone can supply energy. Minimize the first shell's real self response on 4096 equally spaced angles from 0.01 to $\pi$ and impose the corresponding cosine from rest for 4096 cells on that shell alone. Work divided by squared rate norm was -27.84 at 64 and -31.89 at 1024. Add the following local pressure to each shell, using the four mutual delays $d$ of each pair.
+
+$$
+C_i(z)u_i=c_i(6-8z+2z^2)u_i,\qquad
+c_i=\frac83\left(g_i B_4(2a_i/h)+h\sum_{j\ne i}b_{ij}\sum_d B_5(d/h)\right).
+$$
+
+Here $B_p(r)$ uses the fractional offset of lag $r$. To check sufficiency, first use exact phases $e^{-ir\theta}$ for $0<\theta\le\pi$. With Gauss matrix $A$ and weights $w$, the stage primitive is $hQ$ times the rate, where
+
+$$
+Q=A+\frac{z}{1-z}{\bf1}w^T.
+$$
+
+In the Gauss weighted inner product this is the compression of integration on the unit interval with $y(0)=zy(1)$. Products of a quadratic test and a cubic primitive integrate exactly. The modes $e^{i(\theta+2\pi n)t}$ give eigenvalues $1/(\theta+2\pi n)$ for $i$ times integration. Hence $iQ$ is Hermitian in that metric with eigenvalues $-1/(2\pi-\theta)\le\lambda\le1/\theta$.
+
+Put $k=\theta/h$, $P_{ii}=\sqrt{2g_i}\sin(ka_i)$ with $P$ diagonal and $S_{ij}=\operatorname{sinc}(kD_{ij})$ using $\sin x/x$ and unit diagonal. Expanding Trial 213 gives the Hermitian part in each stage mode as
+
+$$
+P[I+\theta\lambda(S-I)]P.
+$$
+
+The directional plane-wave Gram matrix $S$ has spectrum in $[0,3]$. For nonnegative $\lambda$ the middle factor is a convex combination of $I$ and $S$. For negative $\lambda$ up to angle $2\pi/3$, $|\theta\lambda|\le1/2$. Above that angle $|\theta\lambda|\le1$ and the absolute off-diagonal row sum of $S$ is at most $2h/(\theta D_{\min})<1$ for these geometries and rates.
+
+Differentiating the truncated series after removing the exact phase bounds its error by
+
+$$
+p B_p\int_0^\theta (2\sin(t/2))^{p-1}\,dt.
+$$
+
+For $p=4$ substitute $x=\sin(t/2)/\sin(\theta/2)$ and bound the denominator below by $\sqrt{1-x^2}$ to obtain $(8/3)B_4|1-z|^4$. For $p=5$, $\sin(s\theta/2)/\sin(\theta/2)$ increases with $\theta$ for $0<s<1$. Its fourth power averages at most $3/8$ over $s\in[0,1]$, giving $(15/8)B_5\theta|1-z|^4$. Since $\|Q\|_w\le1/\theta$, $\Re C_i=c_i|1-z|^4$ dominates the absolute row sum of the Hermitian perturbation in each mode. The mutual signed sum cancels the primitive pole at zero. Conjugate symmetry and zero extension of each input prefix therefore give nonnegative port work by Parseval. This proof excludes the output-only microphone.
+
+Compare Trial 213's carrier 44 against the period-128 reference over $[0,12)$ at all Gauss nodes. Use relative weighted norms combining the six rate and pressure traces and separately for the microphone.
+
+| Rate | Bare combined | Corrected combined | Bare microphone | Corrected microphone |
+|---:|---:|---:|---:|---:|
+| 64 | 0.119 | 2.54 | 0.0260 | 0.484 |
+| 128 | 0.00582 | 1.24 | 0.00234 | 0.236 |
+| 256 | 1.78e-4 | 0.354 | 3.55e-4 | 0.0672 |
+| 512 | 4.06e-5 | 0.598 | 1.81e-5 | 0.113 |
+| 1024 | 2.50e-6 | 0.312 | 3.08e-6 | 0.0591 |
+
+For 16 blocks of 4096 independent standard normal stage forces (NumPy default generator, seed 222), corrected runs at 64 and 1024 used 9368 and 143384 state bytes and took 2.69 and 2.66 seconds including work checks. Last-block replay was exact, prefix work stayed nonnegative and block mechanical imbalance stayed below 1.85e-16. The correction varies with fractional offsets and can dominate the signal error.
+
+#### 223. How much pressure can arrive early across all missed paths?
+
+For Trial 219's weighted cap $m$, bound the sum of the contributions from paths costing more than $m$, each restricted to times before its own geometric arrival. Scheduled paths from an aligned split stay silent until arrival by induction over their edges. For an arrival at $\tau$ measure each full path in
+
+$$
+\|v\|_\tau=h^{-1/2}\|e^{-\sigma(t-\tau)}v(t)\|_2,\qquad x=\sigma h=0.8.
+$$
+
+This dominates the unweighted early norm divided by $\sqrt h$. Shifting the arrival with the delay preserves the norm. Integration from rest costs at most $1/\sigma$ by convolution with the decaying exponential. On intervals of length at most $h$ the unweighted orthogonal projection costs at most $c=\cosh x$ in this norm. Indeed for projection $y$ of $v$, $\int y^2=\int vy$. Apply weighted Cauchy-Schwarz and use $\|Wy\|_2\|y/W\|_2\le c\|y\|_2^2$ for the exponential weight $W$. This follows by averaging $(W^2-a)(b-W^2)\ge0$ against $y^2$ with $a,b$ the interval extremes of $W^2$ and $b/a\le e^{2x}$.
+
+With $\beta=c/\sigma$, each projected integration in the local Gauss equations costs at most $\beta$. Bound the acceleration using the forcing plus absolute damping and spring terms and absorb both feedback terms. The resulting rate gain and the self and mutual propagation matrices are
+
+$$
+G_i=\frac{\beta}{M-(R+g_i+K\beta)\beta},\qquad
+A_{ii}=g_i c G_i,\qquad B_{ij}=4 b_{ij}\beta G_j\quad(i\ne j).
+$$
+
+All other entries vanish. The mutual projection acts directly on the delayed continuous primitive. The factor four counts all signs separately. Require positive denominators and $\|A+B\|_1<1$. Starting with $v_{-1}=0$, $v_0=e_1/\sqrt{2x}$ for a unit step, bound the incoming load at cost $n$ by $v_n=Av_{n-1}+Bv_{n-2}$ for $n\ge1$. The first edges crossing the cap and all their descendants give
+
+$$
+T=(I-A-B)^{-1}[Av_m+B(v_{m-1}+v_m)],\qquad
+P_m=\sum_i(1+g_iG_i)T_i,\qquad U_m=\sum_i G_iT_i.
+$$
+
+For Trial 220's repeated changes, in any observation cell shift its right boundary back by each path's delay and group events by source cell. One source cell can straddle its right boundary and successive future cells contribute at most $1,e^{-x},e^{-2x},\ldots$ in the early norm. With jumps at most two the cell RMS bound is $2(1+1/(1-e^{-x}))P_m=5.632P_m$.
+
+| Rate | Cap | Column sum norm | Single pressure | Single rate | Repeated pressure |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 2 | 0.265 | 0.0284 | 0.00173 | 0.160 |
+| 64 | 4 | 0.265 | 0.00211 | 1.28e-4 | 0.0119 |
+| 64 | 6 | 0.265 | 1.55e-4 | 9.45e-6 | 8.75e-4 |
+| 64 | 12 | 0.265 | 6.25e-8 | 3.81e-9 | 3.52e-7 |
+| 256 | 4 | 0.0469 | 4.59e-7 | 6.06e-9 | 2.59e-6 |
+| 1024 | 4 | 0.0111 | 3.67e-10 | 1.20e-12 | 2.07e-9 |
+
+Computing the bound takes one three-vector recurrence per cap increment and a three-shell solve. At 64 explicit summation through cost 81 agreed within 1e-14 relative through cap 19. Eight isolated self and eight shortest alternating returns each satisfied their path bounds at caps 2, 4 and 6.
+
+For a direct check replay the first 64 cells of Trial 220 on each fixed split grid. Enumerate paths while total delay minus one cell per traversal can still reach the horizon. Propagate each jump separately along all 95 nonempty paths. The full pressure sum matched the coupled solve within 3.84e-15. For paths beyond the cap, cut each contribution at its own arrival, sum before squaring, integrate on the union of cuts with three Gauss points and sum energies over shells. At cap 2 the 85 missed paths peaked at cell 61 with RMS 2.07e-7. At cap 4 the 49 missed paths peaked at cell 51 with RMS 6.16e-16, below the replay discrepancy. The conservative bound discards cancellation and controls neither pointwise peaks nor total waveform error.
+
+#### 224. Can mass compensation recover accuracy at the passive port?
+
+Trial 222's added impedance starts with $4c_i i\theta+O(\theta^3)$. Compensate this inertial term by using $\Delta M_i=4hc_i$ and $M'_i=M-\Delta M_i$ in the mechanical solve. Check positivity before use. The minimum tested mass was 0.172 at 64. Separate three pressure readings, with stage acceleration $a_{\rm stage}$ from the same Gauss solve.
+
+| Pressure | Definition | Work interpretation |
+|---|---|---|
+| Port | $p_{\rm port}=p_{\rm geom}+C_i u_i$ | Passive by Trial 222, balances $M'_i$ |
+| Geometry | $p_{\rm geom}$ from the bare delayed terms on the compensated trajectory | Estimates the original pressure, omits correction work |
+| Reconstructed | $p_{\rm rec}=p_{\rm port}-\Delta M_i a_{\rm stage}$ | Balances $M$, subtracts kinetic energy from port work |
+
+Repeat Trial 222's reference comparison. Pressure columns now use the three pressures alone. Rate and microphone errors are shared by all readings.
+
+| Carrier | Rate | Port | Geometry | Reconstructed | Source rates | Microphone |
+|---:|---:|---:|---:|---:|---:|---:|
+| 44 | 64 | 4.18 | 0.151 | 0.658 | 0.119 | 0.123 |
+| 44 | 256 | 0.358 | 7.60e-4 | 0.00399 | 7.14e-4 | 9.73e-4 |
+| 44 | 512 | 0.634 | 3.15e-4 | 0.00176 | 3.14e-4 | 3.08e-4 |
+| 44 | 1024 | 0.313 | 3.74e-5 | 2.15e-4 | 3.85e-5 | 3.89e-5 |
+| 44 | 2048 | 0.151 | 4.43e-6 | 2.59e-5 | 4.63e-6 | 4.52e-6 |
+| 14 | 2048 | 0.0421 | 9.73e-7 | 9.64e-7 | 1.19e-6 | 9.62e-7 |
+
+All three pressure readings and the rates retained the ceiling arrival cells on the other shells at every doubling from 64 through 2048. The microphone also retained its ceiling arrival. Repeating the random audit at 64 and 1024 used the same state sizes and took 3.37 and 3.39 seconds with all readings. Replay was exact. Port and reconstructed block balances with their respective masses differed by less than 6.58e-16. Geometry pressure with original mass left maximum defects 0.578 and 1.29e-4.
+
+All three random prefix works stayed nonnegative, but a single cell disproves reconstructed passivity. From rest prescribe shell one's stage rates $u=(6,-3,6)^T$ with other shells silent. Set $a_{\rm stage}=(hA)^{-1}u$ using Trial 222's Gauss matrix and drive with $M'_1 a_{\rm stage}+(R+g_1+6c_1)u+KhAu$. The endpoint velocity is 24. At 64, 1024 and 2048 the port works were 12.75, 0.976 and 0.473. Subtracting $\Delta M_1\,24^2/2$ gave -81.71, -6.36 and -3.08. Compensation improved rate and microphone accuracy while leaving a substantial pressure error at the passive port. Neither alternative reading carries both its passivity guarantee and the original mechanical balance.
