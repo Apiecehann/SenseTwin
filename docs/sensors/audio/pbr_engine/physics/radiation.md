@@ -3742,3 +3742,117 @@ Move pulse end to 1.077 ms. At three stages, splitting only the crossing step at
 | 48 | 1.44e-7 | 1.59e-11 |
 
 This test uses production soundbox data in an isolated linear calculation. It checks the integration of that reduced model with a known force transition. It leaves string contact, exterior radiation, measured instrument accuracy and real-time performance untested.
+
+#### 117. Does a hybrid wave step need two different kernels?
+
+Use Trial 112's prepared pair, state and phase measures and 128 intervals per period. Start with free transverse stages. At each update compute the axial force from the current transverse slope, solve the axial stages with Trial 113's projected Green kernel, then use **those new stages** in the transverse force. Advance the transverse stages with interaction-picture Gauss. Refresh the axial force once more before applying the two endpoint formulas. As a control use projection in both directions with the same update order.
+
+The kernels satisfy Trial 113's skew identity separately. For 8, 12, 14 and 16 stages the maximum residual was below 2.01e-16. The finite iteration has its own defect. At release differentiate the 14-stage hybrid map in real and imaginary directions of $z/\sqrt{\Omega}$ with centered differences at $\epsilon$ and $2\epsilon$, extrapolated with weights $4/3,-1/3$. For $\epsilon=10^{-4}$ and two halvings, the largest absolute entry of $J^\top\mathcal J J-\mathcal J$ for map derivative $J$ and canonical form $\mathcal J$ was about 0.00173, 1.82e-7, 6.78e-10 and at most 1.70e-12 after one, three, four and five updates respectively. The coefficient test concerns the implicit equations. It cannot certify the truncated map.
+
+Compare 100 periods against simultaneous projection at 512 steps per period, eight stages and ten updates. Times are Python medians of three including setup and output conversion.
+
+| Kernels and update order | Stages / updates | Peak state (%) | Energy drift (%) | ms |
+|---|---:|---:|---:|---:|
+| Both projected, simultaneous | 12 / 10 | 1.0764e-7 | 1.00e-11 | 2604 |
+| Both projected, axial first | 12 / 4 | 1.6350e-7 | 2.59e-9 | 1252 |
+| Both projected, axial first | 12 / 5 | 1.0768e-7 | 1.10e-12 | 1420 |
+| Hybrid, axial first | 14 / 5 | 2.0109e-8 | 1.15e-12 | 1511 |
+
+Against DOP853 over ten periods the hybrid with five updates gave 1.61e-7% at 12 stages and 1.87e-9% at 14. Over 100 periods changing the projected reference from 256 to 512 steps changed the state by 5.38e-8%. The control recovered most of the time saving with one kernel family. The smallest differences depend on reference resolution.
+
+#### 118. What does a local refinement test control?
+
+Keep each output interval at $T_0/128$. For levels $i=1,\ldots,8$ take $2^{\lfloor(i-1)/2\rfloor}$ equal substeps with six stages for odd levels and eight for even levels. Use simultaneous projection with two more updates than stages. From the same input $z$ compare adjacent level maps $M_i$ using
+
+$$
+\delta_i=\|M_{i+1}(z)-M_i(z)\|_2/S,\qquad
+\lambda=\|M_6(z)-z^+\|_2/S .
+$$
+
+Use Trial 112's amplitude scale $S$ for the pair and the initial complex state norm for Trial 109's 12-order pluck. Start at level one. Accept the finer result when $\delta_i\le\tau/2$, otherwise reuse it as the next coarse candidate. Stop with failure if the last pair fails. A test at $\tau=10^{-18}$ rejected all seven pairs with final gap 2.58e-16. Resume at the accepted pair next interval, dropping one level after eight consecutive gaps below $0.05\tau$ and resetting the streak. Audit $\lambda$ separately at each accepted input. It estimates local error against a finer numerical solution.
+
+Use the extrapolated split reference for ten pair periods and every fourth reference sample for eight pluck periods. Python times are medians of three including construction of the operators used, excluding the audit.
+
+| Release | $\tau$ (fraction) | Accepted counts by level | Rejected pairs | Peak $\lambda/\tau$ | Peak state (%) | ms |
+|---|---:|---|---:|---:|---:|---:|
+| Pair | 1e-7 | 1280 at 2 | 0 | 0.0307 | 6.260e-5 | 409 |
+| Pair | 4e-8 | 124 at 2, 1156 at 3 | 135 | 0.0408 | 7.950e-6 | 566 |
+| Pair | 1e-9 | 75 at 3, 1205 at 4 | 94 | 0.0363 | 6.853e-8 | 905 |
+| Pluck | 8e-11 | 764 at 2, 260 at 3 | 33 | 0.00303 | 5.370e-9 | 273 |
+
+At $\tau=10^{-7}$ the pair accumulated 6.26 times the tolerance in state error despite peak energy drift of only 6.24e-12%. Fixed level two gave the identical trajectory in 203 ms. At $4\times10^{-8}$ fixed level three gave 2.22e-6% in 317 ms. On the tight pluck test $\lambda/\delta_i$ reached 1.26. The gap gave useful local guidance without bounding either local or accumulated error.
+
+#### 119. Can the nonlinear string exchange work with the A05 soundbox?
+
+Join Trial 116's dry modes, vent and pressure to a string with the A05 material constants, length 0.337009 m and tension 34.3007 N for 440 Hz. Use 12 mass-normalized sine modes per direction and 25 midpoint samples for strain. Manufacture a release from rest with transverse sine amplitudes 2 mm and 0.25 mm in orders one and three, all other displacements and pressure zero. Integrate 8 ms. This initial condition bypasses contact.
+
+Let $q$ collect string modes, $y$ the dry coordinates and $s=Ay$ the axial and vertical saddle displacements from the first port in the zero-angle node frame. Add the linear lift $xs/L$ to the string. With $m=\mu L$, the lift contributes both a cross term and its own kinetic energy. Use one copy of the column below in each diagonal block of $U$.
+
+$$
+U_j=\sqrt{2m}\frac{(-1)^{j+1}}{j\pi},\qquad
+K_s=\tfrac12\|\dot q\|^2+\dot q^\top U\dot s+\tfrac m6\|\dot s\|^2,\qquad
+D=\tfrac m3 I-U^\top U .
+$$
+
+For lifted slopes $a,b$ use axial strain $a+b^2/2$, tension energy $TL\langle b^2\rangle/2$ and the usual bending energy. Let $r,e$ be the negative gradients of string potential with respect to $q,s$ independently, and $f=-\Omega^2 y-d\dot y-c^\top p$ the dry acceleration before saddle loading. Eliminate acceleration from the saddle reaction $F$ at every stage.
+
+$$
+(I+DAA^\top)F=e-U^\top r-DAf,\qquad
+\ddot y=f+A^\top F,\quad
+\ddot q=r-UA\ddot y,\quad \dot p=c\dot y .
+$$
+
+Use projected complex waves for displacement and velocity with 32-point nested Gauss integration, subtracting the free oscillator acceleration from each full acceleration to obtain its forcing. At the last force evaluation integrate saddle power $F^\top A\dot y$, loss and both port powers as in Trial 116. Denote cumulative values by $W,Q,W_w,W_v$. Check the three balances $E_s+W=E_0$, $E_b+Q+W_w+W_v=W$ and $p^2/2=W_w+W_v$.
+
+Independently integrate the full mass matrix with off-diagonal block $UA$ and dry block $I+(m/3)A^\top A$ using DOP853 at relative and absolute tolerances 2e-13 and 2e-21. Relaxing both by 100 changed the sampled state by 1.06e-13 in relative norm. Initial energy was 1.14946 mJ. Final saddle work, loss, wall work and vent work were 48.7345, 14.9467, 0.68362 and -0.67553 microjoules. Peak vertical speed and pressure were 0.03036 m/s and 19.91 Pa.
+
+Compare matching endpoints of the 48 kHz reference with eight updates. Errors are relative Euclidean **fractions** over components and time. Balance is peak absolute total energy plus loss discrepancy divided by $E_0$. Python loop medians of three include work sampling and exclude preparation.
+
+| Rate (kHz) / stages | State | Saddle velocity | Pressure | Balance | ms |
+|---|---:|---:|---:|---:|---:|
+| 6 / 4 | 2.28e-4 | 2.90e-5 | 3.29e-7 | 7.95e-6 | 17.7 |
+| 6 / 8 | 5.58e-6 | 4.90e-7 | 1.25e-8 | 8.73e-9 | 21.0 |
+| 12 / 8 | 3.00e-9 | 1.58e-10 | 4.68e-11 | 7.00e-13 | 42.8 |
+| 24 / 8 | 2.90e-13 | 5.33e-14 | 1.81e-13 | 9.33e-15 | 81.8 |
+
+At 24 kHz and eight stages the three balance residuals divided by $E_0$ peaked at 9.43e-15, 1.24e-16 and 6.89e-17. Two updates left 0.00837 relative pressure error. Driving the saddle from a fixed-end string while suppressing return motion gave 0.0435 total imbalance. Keeping pressure evolution but removing pressure reaction gave 1.006 relative pressure error and 0.000917 total imbalance. These controls isolate numerical convergence and reciprocal work in a reduced model. Exterior radiation and measured instrument response remain untested.
+
+#### 120. How fast are the isolated string steps at comparable state error?
+
+Return to Trial 112's ten-period pair and extrapolated reference. Time double-precision C++ loops with the same 128 outputs per period, storing displacement and velocity. Use one step per output for Trial 114's sampled envelope with 16 extrema and Trial 113's simultaneous projection. For each select a fourth-order split substep count $b$ giving similar peak state error. Compare a split implementation sharing the new kernels' spatial products (49 samples padded to 52) and the earlier compiled split. Exclude coefficient preparation, warm each method once and report the median of seven runs per method in shuffled rounds (seed 120) for the shared implementation and separate consecutive runs for the earlier split.
+
+| Method, stages / updates | $b$ | Peak state, method / shared split (%) | Energy drift, method / shared split (%) | Loop ms, method / shared split / earlier split |
+|---|---:|---:|---:|---:|
+| Envelope 4 / 4 | 85 | 0.003357 / 0.003320 | 2.87e-5 / 8.55e-6 | 106.8 / 533.1 / 380.4 |
+| Envelope 8 / 4 | 161 | 0.0002540 / 0.0002580 | 9.63e-10 / 6.64e-7 | 137.5 / 999.3 / 712.4 |
+| Projected 8 / 6 | 200 | 0.0001089 / 0.0001083 | 9.55e-6 / 2.79e-7 | 96.7 / 1218.8 / 777.2 |
+| Projected 8 / 10 | 230 | 6.260e-5 / 6.194e-5 | 5.42e-12 / 1.62e-7 | 176.3 / 1436.1 / 905.5 |
+
+The earlier split was faster in all four groups. Relative to it the measured speedups ranged from 3.56 to 8.03. Matching state alone allows very different drift. For projected 8 / 10 the peak phase error was 3.66e-9 rad versus 5.60e-7 rad with the shared split. Packed coefficients occupied 57,984 bytes versus 23,440, with median preparation over nine builds of 1.73 versus 0.043 ms. All four wave kernels agreed with their Python counterparts within 8.73e-11% in state. These loops omit Trial 119's soundbox and work measurements.
+
+#### 121. Can refinement checks be skipped safely?
+
+Probe Trial 118's adjacent levels on the first interval and every 16 intervals thereafter. Accept at gap $\delta_i\le m\tau$, hold that finer level between probes and start the next probe at the same coarse level. Drop the starting level by one, down to one, if the gap is below $0.1m\tau$. After timing, repeat the comparison against the preceding level and level six at every actual input. Count a missed trigger when an unprobed interval exceeds the original half-tolerance gap, even for $m=0.25$.
+
+| Pair tolerance | Margin $m$ | Missed triggers | Peak $\lambda/\tau$ | Peak state (%) | Python ms |
+|---|---:|---:|---:|---:|---:|
+| 4e-8 | 0.50 | 260 | 0.0648 | 2.598e-5 | 223 |
+| 4e-8 | 0.25 | 37 | 0.0581 | 5.389e-6 | 259 |
+| 1e-9 | 0.50 | 260 | 0.1074 | 8.996e-7 | 309 |
+| 1e-9 | 0.25 | 68 | 0.1074 | 2.563e-7 | 326 |
+
+In this group checking every interval at $\tau=10^{-9}$ took 568 ms for 6.85e-8% state error. Fixed level four took 309 ms for 2.62e-8%. At half margin the sparse run's peak gap reached $2.63\tau$ despite only 1.15e-12% drift. The pluck at $8\times10^{-11}$ missed 64 triggers at half margin with peak $\lambda/\tau=0.00321$. Across 17 logarithmically spaced pair tolerances from 1e-7 to 1e-11 at half margin, peak $\lambda/\tau$ reached 0.340 for stride 16 and 0.175 for stride 128. Neither sweep exceeded one. The sampled checks still missed decisions and the accumulated error depended on where probes fell.
+
+#### 122. How much of the native speedup comes from updating axial motion first?
+
+Run Trial 117's fully projected control in C++ for 100 pair periods against the same 512 / 8 / 10 reference. Keep 128 steps per period and 12 stages. Compare the simultaneous implementation with a layout separating axial and transverse stage operators. In that layout first delay the axial force by one update in the transverse evaluation and omit the final refresh, reproducing simultaneous iteration. Then use the current force and restore the final refresh. Each variant used 94,848 coefficient bytes. In five shuffled rounds after warmup the median times were as follows.
+
+| Layout and order | Updates | Loop ms |
+|---|---:|---:|
+| Combined, simultaneous | 10 | 2391.4 |
+| Separate, delayed | 10 | 1800.8 |
+| Separate, axial first | 5 | 1020.8 |
+
+The delayed and combined runs had zero measured state difference. The layout change alone gave a factor of 1.33. Using five axial-first updates with the refresh gave a further factor of 1.76 against the delayed control.
+
+In a separate seven-round sweep the combined ten-update and axial-first five-update runs gave peak state errors of 1.0751e-7% and 1.0756e-7%, energy drifts of 2.29e-12% and 6.42e-12%, and phase errors of 1.74e-10 and 1.77e-10 rad respectively. Four axial-first updates raised state error to 1.639e-7% and drift to 2.57e-9%. At eight stages both ten simultaneous and five axial-first updates gave 0.0006192% state error. The four eight- and twelve-stage comparisons at those update counts agreed with Python within 9.18e-10%. These results concern one prepared string release and the tested loop layouts. They give no end-to-end audio timing guarantee.
