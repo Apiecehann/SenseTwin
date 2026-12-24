@@ -1294,3 +1294,109 @@ At time one, $w=0.14356382$, $ab=0.61407291$, $b=0.86626552$, $s=0.16702951$, $v
 Reconstruct the foundation state $Y(x)=(2/\pi)\int_{x^2}^1\tau(t)/\sqrt{t-x^2}\,dt$. Integrate the initial state analytically as $1-x^2$. For the decrease integrate history up to $\min(w,-\log x^2)$, splitting where $x^2e^u=a$. In the inner Abel integral use $t=e^{-u}z(\theta)$ and $\theta=\arccos(\operatorname{clip}(X(x^2e^u),-1,1))(1-p^2)$. Split the final $x$ integral at $\sqrt{ab},\sqrt a,\sqrt b$ and use 48 Gauss points per interval with fractional position $\sin^2(\pi p/2)$ for $x$, history and $p$. This gave $E=\langle Y^2\rangle/2=0.3153683088091276$ and $\langle2x^2Y\rangle$ within $1.12\times10^{-16}$ of $G$. With damping $D=0.001394026747707$, the absolute balance error $|E+H+D+(s^2+v^2)/2-0.4|$ was $2.67\times10^{-15}$ rounded up.
 
 Trial 33's independent 512-ring solve gave heat 0.03087422824174 and 0.03087290254394 at 2,048 and 4,096 panels. First-order time extrapolation gave 0.03087157684613, about $5.17\times10^{-8}$ above the moving-front result. These numerical checks support the assumed branch for this monotone release. They neither prove the inequalities everywhere nor establish that the fronts retain this form after a reversal.
+
+#### 37. When nested reversals restore the traction field
+
+**Core Idea.** A reversal can move an interior slip front as well as the rim. Test a formula that tracks only rim slip against two different initial fields.
+
+Prescribe $s$ in trial 33's ring problem. Use trial 34's 16-point quadrature and masses, $L=K$, $f=K\alpha-g\Delta s$, $F=m^T\alpha$, $G=g^T\alpha$ and midpoint heat $\bar\alpha^T(f-K\alpha')$. If the active set fails to settle in 100 iterations, use bounded least squares on the Cholesky factor with tolerance $10^{-14}$ and restart the active set.
+
+**Reversing trial 36.** Start at the positive limit and advance from zero to $s_*=0.16702951$, then to $s_*-0.08$ and back to $s_*$. With 512 rings and 1,024 equal steps per leg, two intervals reached the positive limit at the turn, $0.412109375<t<0.712890625$ and $0.92578125<t<1$. Relative to the first visit to $s_*$, the return gave
+
+$$
+\Delta F=-0.000888517109,\quad \Delta G=0.00005133661,\quad
+H_{\rm loop}=0.0011362747843,\quad \max|\Delta\alpha|=0.11590.
+$$
+
+Halving the step count changed each of the first three quantities by less than $3.1\times10^{-9}$. The ring edges approximate the fronts. At $t=0.60$ trial 36 still has $\alpha=1$, so adding the rim solution below for $d=0.08$ would give the impossible fraction 1.05023.
+
+**A field with room for the reversal.** Manufacture $\alpha_0(t)=\operatorname{clip}(4-8t,-1,1)$. Alternate decreases and increases of $s$ starting at zero, with successive widths $(0.08,0.06,0.04,0.02,0.02,0.04,0.06,0.08)$. For distance $d$ traveled on a leg set $b=1/(1+d)$ and add the following traction increment on a decrease, subtracting it on an increase.
+
+$$
+D(t,d)=2\left[\sqrt{1-t}-\frac{\sqrt{(b-t)_+}}{b}\right],\qquad
+\partial_d D=\begin{cases}(2t-b)/\sqrt{b-t}&t<b,\\0&t>b.\end{cases}
+$$
+
+Trial 36's Abel integral of this derivative gives $2x^2$ for $x^2<b$ and zero beyond. Thus the elastic displacement rate on a decrease is
+
+$$
+e(t)=\frac{4t}{\pi}\int_0^{\arcsin\sqrt{\min(1,b/t)}}\sin^2\theta\,d\theta.
+$$
+
+The slip rate $t-e(t)$ vanishes inside and is positive on the rim. Both rates reverse sign on an increase.
+
+To check the bound throughout each leg, cancel adjacent equal widths. The remaining widths decrease, so their alternating sum of $D$ integrates $\partial_dD$ over disjoint intervals in $[0,0.08]$. For $b_{\min}=1/1.08$ and $t\le0.625$ this gives
+
+$$
+|\alpha-\alpha_0|\le\frac{0.08}{\sqrt{(b_{\min}-0.625)(1-0.625)}}<0.239.
+$$
+
+The increment is nonpositive below $b_{\min}/2$ and nonnegative above $0.5$. Between those points the initial fraction lies between zero and 0.30. For $t>0.625$ the initial fraction is $-1$ and the derivative is nonnegative, with total available increment at most $2\sqrt{1-t}$. On the current slipping rim every preceding uncancelled width also saturates $D$, giving exactly the required alternating fraction $+1,-1$.
+
+Integrating $D$ against $3/2$ and $3t/2$ gives the two load increments. Weighting the slip magnitude by $3\sqrt{1-t}/2$ gives heat rate $0.4-b^{3/2}+0.6b^{5/2}$. Hence
+
+$$
+F_d=2(1-\sqrt b),\quad G_d=0.8(1-b^{3/2}),\quad H_d=0.4d-F_d+G_d/2.
+$$
+
+Cancel load increments in pairs but add heat on every leg. The exact cycle heat $2\sum_{d\in\{0.02,0.04,0.06,0.08\}}H_d$ is approximately 0.000354939060198. At 4,096 midpoints in $t$ and 32 equal advances per leg, 16-point Gauss integration gave peak fraction magnitude one and slip gap below $2.23\times10^{-16}$.
+
+With midpoint samples of $\alpha_0$, 512 rings and 128 steps per leg, peak turn errors in $F,G,H$ relative to the initial state were $5.74\times10^{-7},1.12\times10^{-6},1.27\times10^{-8}$ rounded up. Separately, loading from the positive limit to $s=0.75$ before the sequence with 512 steps per leg gave loop heat 0.000354967822 and both return load errors below $3.24\times10^{-14}$. This second preparation has only numerical support.
+
+A stack of four widths emptied after each of 10,000 cycles, accumulating heat 3.549390602. Attempting a fifth nested width of 0.01 after the first four left the stack and heat unchanged and raised overflow. This representation requires space for the deepest open nesting and covers only the tested class of nested strokes.
+
+#### 38. Refining rings where their averaged slip hides a violation
+
+**Core Idea.** Solve trial 34 on groups of rings and test the individual rings before accepting each panel. Compare accuracy at similar running time as well as similar numbers of unknowns.
+
+Start with $M$ uniform parents in squared radius, each covering four fine rings. Let $P$ repeat each group fraction on its constituent rings. With trial 34's fine matrices solve the box problem for $a$ using $P^TLP,P^Tf$ and form
+
+$$
+\alpha'=Pa,\quad p=f-L\alpha',\quad
+\eta_j=\frac{|p_j|-\alpha'_jp_j}{m_j\delta}.
+$$
+
+Split every unsplit parent with any $\eta_j>0.16/M$ and repeat the panel until no further split is requested. For the next panel merge only siblings all at the same signed limit. Both operations preserve the old fine fractions exactly. Rebuild the grouped matrix on changes and initialize active signs from those limits.
+
+Use 4,096 panels and a uniform 512-ring reference. Compare peak absolute component errors at 512 equally spaced endpoints and the final midpoint heat error. Sample trial 34's local gap at four midpoints per fine ring. Timings are seven-run Python medians without monitoring.
+
+| Mesh | Mean unknowns | Setup (ms) | Panel ($\mu$s) | Local gap | Force error | Velocity error | Heat error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Uniform 74 | 74 | 2.47 | 36.40 | 0.07426 | 0.00006471 | 0.00001229 | 0.00001639 |
+| 64 parents | 74.07 | 51.37 | 129.68 | 0.03938 | 0.00001877 | 0.00000652 | 0.00003032 |
+| Uniform 208 | 208 | 34.84 | 126.59 | 0.04384 | 0.00001079 | 0.00000161 | 0.00000106 |
+| Uniform 256 | 256 | 52.74 | 182.13 | 0.03956 | 0.00000484 | 0.00000072 | 0.00000229 |
+
+The 64-parent solve peaked at 82 unknowns with 773 assemblies. Transfer changed storage by at most $1.12\times10^{-16}$ and peak cumulative imbalance was below $3.08\times10^{-13}$. On accepted groups use $P^Tp$ and $P^Tm$ in the gap and sum $\|P^Tp\|_1$ for endpoint heat. The peak group gap was $4.88\times10^{-13}$ and endpoint heat exceeded midpoint heat 0.999389862 by $6.93\times10^{-6}$. Taking absolute values before grouping counts opposing residuals within one group separately.
+
+For 32 parents the peak fine-ring gap was 0.00499982. Changing the local probes to fractions $(j+0.37)/12$, $j=0,\ldots,11$, with 16-point quadrature raised the sampled local gap from 0.05570 to 0.05724. Tightening the split tolerance from 0.005 to 0.001 with the original probes gave 0.05600 at 61.43 mean unknowns. Refinement controls averages and leaves variation within the finest rings unresolved. Dense fine matrices still require quadratic storage. At similar panel cost the adaptive run improved the sampled local gap over 208 uniform rings while losing accuracy on all three integrated comparisons.
+
+#### 39. Carrying shear history across a moving disk
+
+**Core Idea.** Attach trial 35's springs to body A and move the contact disk across them. Test whether rotating the observer changes the load and how much energy interpolation removes from the springs.
+
+Label A's material points by their initial positions $q$. At panel midpoint time $u$ let $r=q-(0.75u,0)$ and retain $\|r\|<1$ with limit $1.5\sqrt{1-\|r\|^2}$. Let $R$ rotate through A's change of angle since the start. Evaluate trial 35's relative velocity at the common world point $z=x_A+R(q-x_A(0))$. Use midpoint centers and angles and apply the spring update in A's axes with $d=\delta R^TB_z\bar v$. Rotate the updated traction back by $R$ for both bodies' loads. Keep trial 35's iteration and initial conditions.
+
+**Two ways to carry the state.** On a fixed material lattice take square midpoints of spacing $1/n$ over the swept region $[-1,1.75]\times[-1,1]$ with weights $1/(\pi n^2)$. Start entrants unloaded, charge departing springs' stored energy to exit and clear them.
+
+Alternatively use $2n$ midpoint angles $\theta$ on $[-\pi/2,\pi/2]$. At $r_y=\sin\theta$ use $2n$ midpoint samples across the chord with spacing $a=\cos\theta/n$ and weight $a^2/2$. Read the previous row at index $j+0.75\delta/a$, extending by zero. For bracketing tractions $L,U$ and fractional index $\lambda$ set
+
+$$
+T_0=(1-\lambda)L+\lambda U,\qquad
+C=(1-\lambda)\|L\|^2+\lambda\|U\|^2.
+$$
+
+With $T$ the previous array, charge $\sum w(\|T\|^2-C)/12$ to exit and $\sum w(C-\|T_0\|^2)/12$ to interpolation loss. The latter is the weighted sum of $\lambda(1-\lambda)\|U-L\|^2/12$. Use $T_0$ as the old traction in trial 35's heat and endpoint loss.
+
+| Method at 256 panels | Heat | Endpoint loss | Exit | Interpolation loss |
+|---|---:|---:|---:|---:|
+| Material 96 | 0.436088 | 0.003914 | 0.000201 | 0 |
+| Material 16 | 0.436389 | 0.003924 | 0.000197 | 0 |
+| Chord 16 | 0.419919 | 0.003568 | 0.003588 | 0.017205 |
+| Chord 64 | 0.432068 | 0.003729 | 0.000918 | 0.004536 |
+
+All four balanced energy within $1.67\times10^{-15}$ including these charges. Against material 96 at 64 equally spaced endpoints, peak component differences in velocity, A's force and A's moment were 0.000422, 0.001512 and 0.001807 for material 16 versus 0.004749, 0.012135 and 0.010586 for chord 16. Seven-run median panel times at $n=16$ were 231 and 242 $\mu$s respectively. At 4,096 panels material 16 gave heat 0.438616 and exit 0.0000131. For chord 8, raising the count from 256 to 4,096 reduced endpoint loss from 0.003486 to 0.000220 while interpolation loss rose from 0.029686 to 0.030477.
+
+**Observer replay.** Replay the same midpoint motions with positions transformed by $z\mapsto Q(u)z+u(0.17,-0.24)$ for rotations of angle $\Omega u$, $\Omega=0,3.7$. Differentiate this map for velocities and add $\Omega$ to both spins. Store shear in observer axes and rotate its remapped history by A's intervening rotation including observer spin before projecting. Undo $Q$ on A's force and compare the two observers' forces and moments.
+
+At $n=8$ and 256 panels the peak discrepancy was below $6.11\times10^{-16}$ on the moving chords. Omitting history rotation raised it to 0.93616 despite a unit peak traction ratio and gap below $1.52\times10^{-14}$. With zero disk speed and trial 35's polar grid attached to A, the corresponding discrepancies were below $2.78\times10^{-16}$ and 0.54532. This checks the contact update under replay. The prescribed footprint, choice of A as history carrier, independent springs and disposal of exit energy remain assumptions. The experiment does not determine where released energy goes in a deformable body.
