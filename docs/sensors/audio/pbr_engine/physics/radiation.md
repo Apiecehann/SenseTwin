@@ -391,6 +391,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can scattering and stored energy agree with the first arrival? | [184](radiation.md#184-does-local-scattering-recover-the-shadow-arrival)–194 |
 | Can fitted edges improve weak modes without shifting onset? | [195](radiation.md#195-can-fitted-edges-preserve-the-shell-delay) |
 | How do angular modes interact on a deformed body or between two spheres? | [196](radiation.md#196-can-a-spherical-outlet-handle-a-deformed-body), [197](radiation.md#197-how-much-do-mutual-returns-change-the-shadow) |
+| Can recursive returns reproduce echoes and preserve work? | [198](radiation.md#198-can-two-spheres-exchange-finite-histories), [199](radiation.md#199-how-much-does-deformation-change-the-pair), [200](radiation.md#200-can-a-fitted-pair-preserve-work), [201](radiation.md#201-can-deformed-bodies-return-echoes-beyond-the-stored-lags) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2278,3 +2279,83 @@ Use Trial 195's carrier 14 pulse uniformly on the first sphere. Invert the trans
 | 64 | 9.71e-10 | 2.33e-11 | 6.74e-10 | 6.25e-10 |
 
 At degree 64 building 407 frequencies took 1.56 s. Truncating successive applications of $-V$ after 1, 2, 4, 8 and 12 scatterings gave microphone errors 0.103, 0.139, 0.0246, 0.000796 and 2.59e-5. A second reflection alone made the answer worse. The full solve includes repeated returns, but finite angular resolution and band-limited inversion still allow a signal before the geometric arrival.
+
+#### 198. Can two spheres exchange finite histories?
+
+Keep Trial 197's pulse, reference and first 24 units. At degree 48 exchange outgoing speed vectors $a=e_0u+G*b$ and $b=G*a$, where $*$ denotes discrete convolution and $G$ comes from $-V$. Apply the opposite pressure row $P_0$ and both microphone rows to the same histories. For each body's own monopole use $1-1/(1+s)$, integrating the exponential over one step with a degree-nine interpolant through the current and nine preceding samples.
+
+For Trials 198 and 201 invert exchange and observation rows on a period-32 grid at rate $F$. Extrapolate real DC linearly in $k^2$ from 0.001 and 0.0005. Keep unit weight through 36, then taper by the regularized beta function $I_{1-x}(12,12)$ with $x$ increasing linearly to one at the last bin below $\min(180,\pi F)$. Zero higher bins and retain lags 1 through $22F$. Trace errors below are relative Euclidean norms.
+
+| Rate | Self | Cross | Microphone | Build (s) | ms/step | Kernel / checkpoint (bytes) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 32 | 7.73e-6 | 1.95e-4 | 6.11e-5 | 0.984 | 1.03 | 14350336 / 552080 |
+| 64 | 2.55e-9 | 1.80e-9 | 5.03e-9 | 1.58 | 2.71 | 28700672 / 1104016 |
+| 128 | 2.89e-11 | 1.54e-9 | 5.02e-9 | 1.67 | 5.44 | 57401344 / 2207888 |
+
+Replay from step $3F+7$ was exact. At rate 64 work $\sum u p_s/F$ was 0.16006950354 against 0.16006950365. The early microphone fraction was 2.21e-9. Suppressing lags before 3/16 for exchange and cross pressure and before 3 and 1 for the respective microphone rows raised microphone error to 3.01e-6. On the period-32 grid the largest exchange spectral radius was 0.623, the largest singular value 2.09 and the antisymmetric DC resistance -5.75e-10. These samples alone establish neither stability nor passivity.
+
+#### 199. How much does deformation change the pair?
+
+Use two identical surfaces $a=1+0.05P_2(\mu)$ with centers 2.375 apart and microphone 2.8125 beyond the second center. The gap is 0.275. A ray normal to the first surface and tangent to the second, followed by the second body's meridian arc and a tangent to the microphone, gives arrival 4.52707204.
+
+Scale each outgoing Hankel mode to unit radial value at the equator. Project local and opposite normal speeds $i\partial_n p/k$ onto Trial 197's basis with $2L+24$ Gauss points and measure $a\sqrt{a^2+(1-\mu^2)(a')^2}\,d\mu/2$. Call the matrices $X,Y$ and the projected constant $d$. Solve
+
+$$
+(X\pm Y)(A\pm B)=d.
+$$
+
+Use the same measure to integrate surface pressures for work. At degree 64 the spherical limit matched Trial 197 within 6.94e-14 through $k=36$. Prescribing Trial 196's exact source speeds on both surfaces gave relative surface, far and microphone errors below 2.79e-14 at $k=0.2,2,14,36,64$. For uniform drive, 311 independent nodes at Trial 197's frequencies gave speed residual at most 6.19e-11 and relative power defect at most 3.36e-14. Adding 48 and 64 raised these to 1.83e-4 and 2.43e-8.
+
+Repeat Trial 197's pulse inversion with reference degree 112, period 64, rate 256 and cutoff 96. Raising reference degree to 144 changed all traces by less than 3.82e-13 relatively. The reference microphone peak was 0.20620.
+
+| Shape and degree | Self | Cross | Microphone | Early fraction | Build (s) |
+|---|---:|---:|---:|---:|---:|
+| Spheres 80 | 0.0219 | 1.12 | 0.778 | 6.73e-10 | 0.726 |
+| Deformed 24 | 3.51e-4 | 0.00898 | 0.0681 | 0.0198 | 0.0925 |
+| Deformed 36 | 1.52e-7 | 5.27e-6 | 1.20e-5 | 7.45e-6 | 0.145 |
+| Deformed 48 | 2.35e-11 | 7.02e-10 | 4.32e-9 | 1.49e-9 | 0.221 |
+| Deformed 64 | 1.52e-11 | 5.08e-10 | 5.79e-10 | 4.04e-10 | 0.366 |
+
+Starting with $X^{-1}d$ and applying $-X^{-1}Y$ successively at degree 64 gave microphone errors 0.110, 0.153, 0.0316, 0.00142 and 2.91e-6 after 1, 2, 4, 8 and 16 returns against the direct solve on the same grid.
+
+#### 200. Can a fitted pair preserve work?
+
+At rate 32 fit separate self, cross and first-drive microphone responses $H$ from Trial 199. Use 381 positive bins through 50 on a period-48 grid at degree 96 plus zero response at DC. With $z=e^{-ik/32}$ minimize squared residuals of
+
+$$
+H\left(1+\sum_{j=1}^{16}a_jz^j\right)
+-\sum_{j=0}^{639}b_jz^{j+D}
+$$
+
+over real coefficients with squared-norm penalty 1e-10. Set $D=0,9,145$ respectively. Both pressure outputs combine self and cross responses by symmetry. The microphone covers only the first drive. Cross and microphone traces stayed exactly zero before their delays.
+
+On 4096 frequencies the minimum real part of either pressure eigenvalue $S\pm C$ was -2.47 for a 14-unit FIR, -4.58e-6 with recursion, -1.62e-8 for a 20-unit FIR and 8.08e-9 with recursion. For the last fit add 1e-7 to self resistance. Maximum pole modulus was 0.8736. Write $S\pm C=N_\pm/Q$ with common denominator and expand $N_\pm\bar Q=\sum c_jz^j$. On a $2^{22}$-point grid the real minima for minus and plus were 5.03e-8 and 8.94e-8. Both exceed the linear interpolation error bounds $(2\pi/2^{22})^2\sum j^2|c_j|/8$ of 2.19e-8 and 2.69e-8. This checks continuous-frequency passivity of the fitted pressure pair in floating point.
+
+Against degree 112, period 79, rate 256 and cutoff 72, carriers 6, 14 and 24 gave first-24-unit errors below 2.18e-6 and relative work errors below 1.57e-7. At carriers 32 and 44 microphone errors reached 0.00221 and 1.66. Passivity does not extend the accurate bandwidth.
+
+For $2^{18}$ two-input Gaussian samples (seed 2026), minimum cumulative work was 0.0211, replay from sample 137 was bitwise exact and peak output after 1024 silent samples was 1.82e-24 over the next 1024. Coefficients and state occupied 17000 and 26864 bytes. Training responses took 1.25 s. Median fit and 1024-sample block times after warmup were 85.8 and 1.26 ms over five and 21 runs respectively.
+
+#### 201. Can deformed bodies return echoes beyond the stored lags?
+
+Exchange projected speed moments with Trial 198's kernels at degree 48. For local and opposite integrated pressure rows $p,t$ and microphone rows $M$ in Trial 199's outgoing basis, use
+
+$$
+G=-YX^{-1},\qquad Z=pX^{-1},\qquad
+C=(t-ZY)X^{-1},\qquad H=MX^{-1}.
+$$
+
+The two histories satisfy $a=du+G*b$ and $b=G*a$. Cross pressure is $C*a$ and self pressure combines $C*b$ with the direct response $Zd$ to $u$. Shift the tapered direct impulse by one time unit and keep lags zero through $23F$. Delay the returning self contribution equally. At rate 64 only self pressure arrives 64 samples late. Advance it by 64 samples offline for errors and work. Cross pressure and microphone retain their original timing. This leaves simultaneous live mechanical feedback untested.
+
+| Rate | Aligned self | Cross | Microphone | Build (s) | ms/step | Model / checkpoint (bytes) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 32 | 5.54e-5 | 0.00160 | 4.42e-4 | 0.321 | 0.901 | 14356624 / 558088 |
+| 64 | 1.05e-8 | 3.01e-7 | 8.03e-8 | 0.658 | 2.54 | 28712848 / 1116168 |
+
+At rate 64 against Trial 199 the early microphone fraction was 1.47e-9 and aligned work was 0.16031878978 against 0.16031878923. Restart at step $F+7$ was exact at both rates. At rate 64 the last two units through time 128 retained 8.43e-36 of the first 24 units' output norm. Peak sampled exchange radius and singular value were 0.793 and 2.15. Aligned symmetric and antisymmetric resistances stayed positive on sampled $0<k\le36$ but reached -6.59e-9 and -1.80e-10 over the full grid. At rate 32 the symmetric minimum was -5.15e-5. Decay in this run gives no passivity guarantee.
+
+After the two-unit pulse and 22 units of history, disabling exchange by setting $G=0$ gave exactly zero microphone output in both windows below. With exchange enabled, compare against Trial 199's period-64 reference sampled at rate 64. Drift measures the relative change when extending the reference period to 96. Each error uses its own window's reference norm. The two recursive norms are only 1.09e-7 and 1.84e-9 of the first 24 units' reference norm.
+
+| Time window | Reference norm | Recursive norm | Relative error | Reference drift |
+|---|---:|---:|---:|---:|
+| $[24,30)$ | 7.375e-8 | 7.366e-8 | 0.00183 | 1.79e-8 |
+| $[30,36)$ | 1.2445e-9 | 1.2447e-9 | 0.00161 | 1.14e-6 |
