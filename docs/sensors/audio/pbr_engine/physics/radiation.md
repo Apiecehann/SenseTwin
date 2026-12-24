@@ -393,6 +393,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do angular modes interact on a deformed body or between two spheres? | [196](radiation.md#196-can-a-spherical-outlet-handle-a-deformed-body), [197](radiation.md#197-how-much-do-mutual-returns-change-the-shadow) |
 | Can recursive returns reproduce echoes and preserve work? | [198](radiation.md#198-can-two-spheres-exchange-finite-histories), [199](radiation.md#199-how-much-does-deformation-change-the-pair), [200](radiation.md#200-can-a-fitted-pair-preserve-work), [201](radiation.md#201-can-deformed-bodies-return-echoes-beyond-the-stored-lags) |
 | Can current pressure drive both bodies accurately and stably? | [202](radiation.md#202-can-self-pressure-act-without-a-delay), [203](radiation.md#203-can-both-bodies-respond-in-the-current-step), [204](radiation.md#204-can-a-recursive-tail-replace-the-long-history), [205](radiation.md#205-can-exponential-integration-recover-continuous-motion) |
+| Can the coupled pair preserve passivity and late echoes? | [206](radiation.md#206-can-midpoint-motion-match-resonance-and-slope), [207](radiation.md#207-can-finite-pressure-rows-certify-passivity), [208](radiation.md#208-which-component-can-supply-unearned-work), [209](radiation.md#209-can-certified-pressure-rows-continue-indefinitely), [210](radiation.md#210-can-both-ports-share-echo-histories) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2438,3 +2439,102 @@ Use 1025 evenly spaced frequencies through 48, enforce DC by eliminating $B_0$ a
 Errors use Trial 203's continuous reference. Period extension changed traces by less than 1.35e-14. Cumulative radiation work stayed nonnegative. The final energy residual stayed below 4.38e-11 in magnitude, but trapezoidal integration of net mechanical power gave peak transient imbalance up to 6.78e-5. At carrier 14 replay from step 71 was exact and the final norm ratio was 2.77e-37.
 
 Sampled absolute mobility error through 48 stayed below 1.64e-8, yet real mobility reached -0.0620 over the full band. For each symmetry sign the sampled product of the exchange determinant and $1+YZ_\pm$ (mobility $Y$, pressure impedance $Z_\pm$) had zero winding to roundoff and magnitude above 0.327 on the reflected grid with spacing $\pi/128$. This checks the tested coupling numerically. The fitted mechanics lack a general passivity guarantee.
+
+#### 206. Can midpoint motion match resonance and slope?
+
+In Trial 203's midpoint solve replace mass and stiffness by
+
+$$
+s=\sqrt{K/M}/(2F),\qquad m=M\cos^2s,\qquad \kappa=K(\sin s/s)^2.
+$$
+
+At $k=14$ the reactance $mw-\kappa/w$ with $w=2F\tan(k/(2F))$ vanishes and its derivative equals $2M$. The stored energy $E=(m\|v\|^2+\kappa\|q\|^2)/2$ satisfies $E'-E=u^\top(f-p-Ru)/F$. Use midpoint speed for work. With 65536 independent two-port Gaussian force samples from seed 206 and no acoustic load, peak cumulative imbalance was 1.31e-12 or less.
+
+At spacing 0.001 through 48, tuning at $F=64$ reduced peak absolute mobility error from 2.396 to 0.00198. Doubling the rate successively gave 4.90e-4, 1.22e-4 and 3.05e-5. With Trial 203's full load at 64, carrier 14 gave relative errors of 0.000968 in driven speed and 0.00104 at the microphone against continuous motion. At 32 they rose to 0.0160 and 0.0157. Peak work imbalance stayed below 2.78e-17 across carriers 6, 14, 24 and 32. The mechanical update alone took 4.40 µs. Coupled steps took 2.35–2.44 ms with 28701512 model bytes and 1104192 checkpoint bytes. Replay at step 71 was exact for carrier 14.
+
+#### 207. Can finite pressure rows certify passivity?
+
+Fit the complete pair response at $F=64$ using Trial 199's period-64 data below 56 and zero DC. Start the self row with 3072 samples of Trial 202's isolated impulse, undoing its 7e-9 gain addition. Fit the residual with 2688 real taps per row starting at lags 36, 18, 290 and 113 for self, cross and the two microphone drives. Stack real and imaginary parts and weight each singular value $\sigma$ of the delayed Fourier matrix by $\sigma/(\sigma^2+10^{-14})$ in the inverse. Add 5e-10 to the current self tap, giving $g=0.99777935921$. Fitting took 0.853 s.
+
+In the orthonormal sum and difference channels, write $H=S\pm C$ for self and cross pressure rows. Seek a real causal factor $L$ such that on the unit circle
+
+$$
+\Re H=|L|^2+d_0+\sum_{j>0}d_j\cos(j\theta),\qquad
+\delta=d_0-\sum_{j>0}|d_j|>0.
+$$
+
+Factor $\Re H-2\times10^{-10}$ by taking the inverse transform of its logarithm on $2^{22}$ points, halving the endpoints of the causal half, discarding negative lags and exponentiating back in frequency. Truncate the impulse to 3072 taps and take four Newton corrections to the autocorrelation equations. Recompute the residual exactly from the stored binary coefficients using integer arithmetic at scale $2^{160}$ for the factor and $2^{320}$ for its products. Subtract the squared norm at lag zero and twice the autocorrelation at positive lags. Both margins exceeded 1.99997e-10. This 4.84 s check covers every frequency of the pressure pair. Microphone rows are observations.
+
+For a modal speed prefix $x$ of length $N$, zero outside the prefix, let $y=L*x$. The nonnegative loss per sample and energy retained at the cut are
+
+$$
+F D_n=y_n^2+\delta x_n^2+\tfrac12\sum_{j>0}|d_j|(x_n+\operatorname{sgn}(d_j)x_{n-j})^2,\qquad
+F E_N=\sum_{n\ge N}y_n^2+\tfrac12\sum_{j>0}|d_j|\sum_{i=N-j}^{N-1}x_i^2.
+$$
+
+Their sum over past losses and current storage gives prefix work. For $2^{18}$ Gaussian pairs from seed 2026, minimum cumulative work was 0.01058. Relative modal balance errors stayed below 2e-14 at cuts 71, 3071, 12345 and 262144.
+
+Prescribing Trial 202's pulse on the first port gave relative self, cross and first microphone errors of 5.84e-10, 1.11e-9 and 8.33e-10 at carrier 14 over $[0,24)$ against period 96. At 44 the cross error reached 0.0518 despite relative work error of only 1.50e-9. The finite impulse ends at lag 3071.
+
+#### 208. Which component can supply unearned work?
+
+Close the two ports with $p=h+gu$, forming $h$ from both prior speeds. Compare the same carrier-14 test against Trial 203's continuous reference. Each configuration replayed the outputs and final state exactly from step 701.
+
+| Acoustic load / mechanics | Driven speed error | Microphone error | µs per step | Model / checkpoint bytes |
+|---|---:|---:|---:|---:|
+| Trial 204 rank 124 / 205 | 1.00e-8 | 9.84e-8 | 705 | 10661912 / 404976 |
+| Trial 207 / 205 | 1.85e-9 | 2.66e-9 | 17.9 | 99584 / 50432 |
+| Trial 207 / 206 | 0.000968 | 0.00104 | 16.9 | 98328 / 49168 |
+
+Apply 8192 independent Gaussian force pairs from seed 208 to the two finite filters from rest. With Trial 205, radiation absorbed 3.66147 while net work into the mechanics $\sum u^\top(f-p)/F$ reached a minimum of -1.62284 and ended at -1.62094. The fitted mechanics supplied energy even though the response decayed. With Trial 206 the corresponding minima for radiation and mechanics were 8.68e-6 and 0.000558. At the end, radiation work 3.222830 comprised 0.00005614 stored and 3.222774 lost. At cuts 71, 701 and 8192 total work less damping, both stores and radiation loss had magnitude below 4.36e-14.
+
+#### 209. Can certified pressure rows continue indefinitely?
+
+Taper the period-64 response with the regularized beta function $I_{(96-k)/56}(16,16)$, clipping its argument to $[0,1]$, and invert on 4096 points. Sample all four impulses every eighth step on $[18,36)$ and compensate decay by $e^{(t-18)/2}$. Stack 65 windows of 80 samples per row. For the leading 36 right singular vectors in columns, fit the one-row shift by least squares. Convert its eigenvalues $\lambda$ to rates $p=8\log\lambda-0.5$.
+
+Fit exponential amplitudes on $[26,36)$ with row weights $e^{0.45(t-27)}$. Blend into that continuation over $[27,31]$ with $I(8,8)$ on normalized time. Blend from the isolated self response and otherwise silent rows into these impulses over $[10,14]$ with $I(10,10)$. Repeat Trial 207's residual fit with 1024 taps. For each corrected impulse $h$ use
+
+$$
+A(z)=\prod_p(1-e^{25p/64}z^{25}),\qquad
+B=(A*h)_{0:2884},\qquad H=B/A.
+$$
+
+The first nonzero lags remained 0, 18, 290 and 113. The exact sum of absolute delayed denominator coefficients was below 0.706475, guaranteeing a stable inverse. The estimated largest pole modulus was 0.990475. Apply Trial 207's certificate to $\Re[(B_s\pm B_c)\overline A]$ with a 1e-10 reserve and integer scales $2^{180}$ and $2^{360}$. Both margins exceeded 9.9996e-11 before division by $|A|^2$. Build and certification took 0.330 and 4.20 s.
+
+For prescribed carrier 14 compare first microphone traces to period 96. The last column measures the relative difference between period-64 and period-96 references.
+
+| Window | Reference norm | Trial 207 error | Recursive error | Period sensitivity |
+|---|---:|---:|---:|---:|
+| 24–30 | 7.37e-8 | 0.000235 | 2.65e-7 | 1.79e-8 |
+| 30–36 | 1.24e-9 | 0.0121 | 6.45e-5 | 1.14e-6 |
+| 36–42 | 3.27e-11 | 0.389 | 0.000751 | 5.20e-5 |
+| 42–48 | 1.00e-12 | 9.21 | 0.00788 | 0.00133 |
+| 48–54 | 2.66e-14 | 36.8 | 0.0338 | 0.0540 |
+| 54–60 | 1.18e-15 | 1 | 0.897 | 1.09 |
+
+The recurrence continues without a cutoff. From 48 onward the reference variation exceeds the measured recursive error, limiting claims of late accuracy. Six separate streaming filters took a median 7.67 ms per 1024 samples against 1.26 ms for the finite rows. Recursive model and state used 99496 and 138384 bytes. Replay from sample 71 was exact.
+
+#### 210. Can both ports share echo histories?
+
+Keep one 2883-sample history of $x=A^{-1}u$ per port for all pressure and microphone rows. Compute the delayed denominator contribution $r_n=\sum_{j=1}^{36}A_{25j}x_{n-25j}$ and delayed pressure numerator output $b_n$ from both histories. Use $h_n=b_n-gr_n$ in Trial 206's current solve, return $p_n=h_n+gu_n$ and append $x_n=u_n-r_n$. Both microphone numerators have zero current gain.
+
+For each symmetry mode take $B=B_s\pm B_c$. Apply Trial 207's loss and storage formulas to the **zero-extended prefix of $x$** with Trial 209's factor. Even after $x$ ends, $A*x$ and $B*x$ can overlap. Their future supply is included in the full convolution identity and must be subtracted to recover storage for work through the cut.
+
+$$
+E_N^{\rm air}=E_N-\frac1F\sum_{n\ge N}(A*x)_n(B*x)_n,\qquad
+\frac1F\sum_{n<N}u_np_n=E_N^{\rm air}+\sum_{n<N}D_n.
+$$
+
+In Trial 208's Gaussian test both modal stores and losses were nonnegative within 1e-14 at the same three cuts. At 8192, radiation work 3.22262785 split into storage 0.00005817 and loss 3.22256968. Peak mechanical imbalance was 3.81e-14 or less. At the cuts the radiation and total balance residuals stayed below 7.11e-15 and 4.54e-14 in magnitude. Offline convolution agreed with pressure and microphone outputs within 4.17e-16. Restart at 3101 reproduced outputs and final state exactly. After 384 unforced units the final two units had 1.24e-75 of the driven output norm.
+
+Against Trial 203's continuous reference at period 96, cross pressure and microphone output stayed exactly zero before 0.275 and 2.0375 respectively in the live solve. Relative trace errors cover $[0,24)$. Work errors retain their sign.
+
+| Carrier | Driven speed | Other speed | Driven pressure | Other pressure | Microphone | Radiation work error |
+|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 0.00136 | 0.00121 | 0.00136 | 0.00240 | 0.00143 | +0.00154 |
+| 14 | 0.000968 | 0.000828 | 0.000977 | 0.00132 | 0.00104 | -0.000220 |
+| 24 | 0.00548 | 0.00236 | 0.00549 | 0.00513 | 0.00531 | -0.00786 |
+| 32 | 0.0160 | 0.0228 | 0.0160 | 0.0148 | 0.0156 | -0.0298 |
+| 44 | 0.0351 | 0.0655 | 0.0352 | 0.0410 | 0.0352 | -0.0675 |
+
+Across 21 paired runs of 2048 samples the median step took 17.41 µs against 15.99 µs for Trial 208's passive finite model. Model and checkpoint fell to 92600 and 46160 bytes. The certificate covers the stored coefficients for this fixed symmetric pair in exact arithmetic. Other geometries need their own fit and passivity check. The two symmetry channels need not diagonalize an arbitrary pressure matrix.
