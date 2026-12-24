@@ -4100,3 +4100,116 @@ Across Trial 130's 69 frequencies the direct angular sum matched scaled BEM powe
 | Quadrupole | 8 | 5 | 0.000982 | 0.000249 | 0.00952 | 0.000959 |
 
 With only the 0.01 power target, one box reached degree 11 and still allowed observed directional error 0.00385 for the two ports. Tightening both targets to 1e-5 and 0.001 required at most degree eight with eight boxes for either source. For the original targets, two-port preparation through degree 22 took 55.3 ms for one box and 15.4 ms for eight. Median selection per frequency rose from 0.147 to 0.235 ms. Direct fields and Gram matrices for all frequencies took 850 ms. Smaller boxes reduced degree while adding phase evaluations. These bounds cover far radiation from the discrete sources. They exclude panel integration error, near pressure, reactive loading and floating-point roundoff.
+
+#### 134. Can one radiation field make every shell pair passive together?
+
+Replace each effective source in Trial 131 by a uniform spherical shell. Use the same distribution for emission and force averaging. Write $S(x)=\sin(x)/x$ with $S(0)=1$. For radii $a_i,a_j$ and centre separation $d$, sort the three lengths as $u\le v\le w$ and set $e=\max(u+v-w,0)$. Averaging the outgoing kernel over both shells gives
+
+$$
+K_{ij}=\frac{1}{w}\left[e^{-ikw}S(ku)S(kv)-\frac{e^2}{4uv}S(ke/2)^2\right].
+$$
+
+Take the correction as zero for $u=0$. This includes self interaction $e^{-ika}S(ka)/a$ and overlapping shells. Multiply by $ik\rho c A_i A_j/(2\pi)$ for force impedance. The correction is real and contributes only to reactance. After removing the common factor $\rho c k^2/(2\pi)$, resistance is the spherical mean Gram matrix of $A_i S(ka_i)e^{ikn\cdot x_i}$ at shell centres $x_i$. Thus every combination of flows radiates nonnegative power. The retarded wave field with identical source and test distributions supplies the continuous energy balance. This argument does not certify a sampled feedback implementation.
+
+For Trial 131's six touching shells, removing area factors gave minimum eigenvalue 1.094e-7. Normalizing to unit diagonal gave 1.108e-7 and power 1.828e-5 on the old unit eigenvector with negative power. On the 885-frequency two-triangle test with one calibrated shell per port, worst relative power errors were 0.00724 at zero gap and 0.00466 at 200 mm. At 200 mm the batch took 0.0872 ms with radii supplied versus 382 ms for BEM with one receiver (warm medians of 51 and three).
+
+For wider bandwidth split each triangle into $n^2$ equal subtriangles and centre equal shares of its area at their centroids. Choose one radius per port by solving for the mean of $K_{ij}(0)$ over all ordered within-port pairs to equal the reciprocal effective radius from the 1 Hz BEM diagonal. The 441-panel-per-port reference gave effective radii 4.985 and 6.031 mm. Combine identical radius and distance triples before evaluation. The table reports maxima at 100, 500, 1000, 2000, 4000, 8000, 12000, 16000 and 20000 Hz. Power covers all input directions. Mutual error is relative to the complex off-diagonal entry. Times are warm medians of seven preparations and 21 nine-frequency evaluations, excluding reference calibration.
+
+| Gap (mm) | $n$ | Power error | Mutual error | Prepare (ms) | Evaluate (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 1 | 0.456 | 2.45 | 0.183 | 0.032 |
+| 0 | 8 | 0.00878 | 0.0871 | 4.23 | 0.746 |
+| 0 | 12 | 0.00406 | 0.0397 | 24.8 | 7.48 |
+| 200 | 1 | 0.351 | 8.42 | 0.279 | 0.033 |
+| 200 | 8 | 0.00496 | 0.0502 | 4.25 | 1.08 |
+| 200 | 12 | 0.00232 | 0.0215 | 25.1 | 6.28 |
+
+BEM including 1 Hz and one receiver took 2.84–2.85 s (warm medians of three). Matching self inertia leaves mutual inertia free. At zero gap the 1 Hz mutual reactance ratio fell from 0.99959 for $n=1$ to 0.97540 for $n=2$ before recovering to 0.99786 for $n=12$.
+
+#### 135. Does a finite radial impulse response preserve the first arrival?
+
+For concentric source and test radii $a,r>0$ and one spherical harmonic of degree $\ell$, change the angular integral to path length $s$. With common physical factors suppressed, the received signal and the range-scaled far signal in retarded time are
+
+$$
+p_\ell(r,t)=\int_{|r-a|}^{r+a}
+P_\ell\left(\frac{r^2+a^2-s^2}{2ra}\right)
+\dot q(t-s/c)\frac{ds}{2ar},\qquad
+F_\ell(t)=\frac12\int_{-1}^1 P_\ell(u)\dot q(t+au/c)\,du .
+$$
+
+Use a causal cardinal cubic B-spline on sample knots 0 through 4 at 48 kHz with $c=343$ m/s. Sum integer translates with eight pairs of standard normal coefficients from NumPy's default generator seeded with 135, one column per radius (53 and 127 mm). Split at spline knots and use $\ell+2$ Gauss points per piece. Integrate products with 20 Gauss points per interval split at all shifted endpoints. For degrees 0, 1, 2, 4, 8 and 14 separately, total work $\int\sum_i q_i p_\ell(r_i,t)\,dt$ including both cross terms agreed with $\int(\sum_i F_{\ell,i})^2dt/c$ within 4.45e-16 relative. This checks continuous work for reconstructed signals.
+
+For Trial 130's nodes and listener $rn$ with $n=(0,0.8,0.6)$, multiply each radial term by $(2\ell+1)P_\ell(n\cdot\hat x_j)w_j$, take $a=|x_j|$ and sum through $L$. Sample the response to one spline with 24 Gauss points per piece. Compare against direct delayed spline derivatives divided by node distance. Drive opposite port flows with an impulse or a 384-sample sine at 6000 Hz tapered by $\sin^2(\pi m/383)$ for sample $m=0,\ldots,383$. Early peak is the largest absolute sample before the shortest node delay divided by the direct peak.
+
+| Range (m) | $L$ | Impulse relative norm error | Impulse early peak | Burst relative norm error | Burst early peak |
+|---:|---:|---:|---:|---:|---:|
+| 0.2 | 4 | 0.847 | 0.0290 | 0.869 | 3.81e-6 |
+| 0.2 | 22 | 0.161 | 0.0314 | 0.000916 | 1.11e-6 |
+| 5 | 22 | 0.124 | 0.00480 | 0.000998 | 2.41e-9 |
+
+At 0.2 m the enclosing shell permits arrival at 8.073 samples and the closest node at 17.008. At 5 m these delays were 679.794 and 684.052. Truncation leaves incomplete angular cancellation in the intervening interval. Streaming the degree-four finite impulse response through a two-channel ring for 48000 random inputs agreed with batch convolution within 1.96e-16 relative at both ranges. That agreement tests indexing only.
+
+#### 136. Can one tree of Cartesian moments serve near and far listeners?
+
+Use Trial 133's subdivisions, two ports and separate signed quadrupole. For planar multi-index $\alpha$ through total degree $p$, store $M_\alpha(C)=\sum_{j\in C}w_j(x_j-c_C)^\alpha$ about each box midpoint. Translate children $B$ to their parent without dropping any terms of retained degree,
+
+$$
+M_\alpha(C)=\sum_{B\subset C}\sum_{\beta\le\alpha}
+\binom{\alpha}{\beta}(c_B-c_C)^{\alpha-\beta}M_\beta(B).
+$$
+
+At degree 18 and depths one, three and five, the largest difference from direct root moments after dividing by the root radius to the corresponding power was 5.56e-16 or less. Contract the root with $(ikn)^\alpha/\alpha!$ for far pressure. On Trial 130's 69 frequencies and Trial 133's 576 directions, degree 14 gave maximum absolute two-port row error 2.20e-5 and signed quadrupole error 2.69e-5.
+
+For a receiver $y$ at global range $r$, put $R=|y-c_C|$ and $D(z)=|y-c_C-z|$. Contract local moments with the Taylor coefficients at $z=0$ of $(R/D(z))\exp[ik(R-D(z))]$. Multiply by $(r/R)\exp[ik(r-R)]$ before summing. Compare with direct $(r/D)\exp[ik(r-D)]$ at each actual node distance $D$. At 0.1 m the receiver lies inside the 0.14231 m root sphere. The maximum two-port row error over 25, 130, 970 and 1600 Hz grew from 1.06 at degree six to 3.89 at degree 14.
+
+Accept a box when its maximum node radius is at most $0.55R$, otherwise visit its children or sum rejected depth-five leaves directly. At degree 14 the following maxima use the same frequencies and directions. Times are warm medians of 15 Python evaluations at 1600 Hz with traversal, moments and direct distances prepared.
+
+| Range (m) | Boxes per ray | Direct nodes per ray | Two-port row error | Quadrupole error | Hybrid (ms) | Direct (ms) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.10 | 8.33 | 17.17 | 2.59e-6 | 3.33e-7 | 68.0 | 20.3 |
+| 0.15 | 4.08 | 2.69 | 3.16e-7 | 2.25e-7 | 41.3 | 19.8 |
+| 0.20 | 2.45 | 0 | 4.10e-7 | 5.06e-7 | 18.5 | 20.0 |
+
+The depth-five leaf and translation matrices occupied 8.29 MB versus 1.15 MB for flat monomials. Updating moments took 0.659 versus 0.070 ms. With a fixed far receiver grid the cached root contraction took 0.052 ms versus 0.522 ms for cached direct phases. The tree helps separate nearby sources, while flat moments cost less when only the root is needed. Finite-range pressure errors here say nothing about power flux through the receiver sphere.
+
+#### 137. Which degree and subdivision minimize work under both error limits?
+
+For Trial 130's two ports, search depths $d=0,\ldots,4$ and degrees $p=0,\ldots,22$ in increasing order of $2^d(p+1+\mathbf{1}_{d>0})$, breaking ties by depth then degree. This counts projected polynomial terms and one phase per displaced box. Precompute factorial-scaled Cartesian moments and Trial 133's absolute radial sums at each depth. Reject directional bounds at or above 0.001, then take the first surviving choice with relative power bound below 0.01. For $N$ positive ordinates from a $2N$-point Gauss rule and $4N$ azimuths use remainder order $4N$ in Trial 133's quadrature bound.
+
+Check independently against direct rows at 257 directions with vertical cosine $j/257$ and azimuth $j\pi(3-\sqrt5)$ for $j=0,\ldots,256$. Compare estimated power with the exact angular Gram matrix for these nodes, $W^\top[S(k|x_i-x_j|)]_{ij}W$, where $W$ stacks the weight rows. Use $N=12$ for Trial 130's 69 frequencies. For $N=24$ test 31, 49, 86, 192, 333, 686, 983, 1213, 1511, 1745, 1921, 2137, 2400, 2735, 3127, 3200, 3739, 4201 and 4800 Hz.
+
+To reduce batch overhead, group frequencies by selected depth and raise each degree to its group maximum. Recompute both bounds at every frequency with the new approximate Gram matrix. The table gives independent maxima and warm median evaluation times over nine runs on the 257 directions after projection.
+
+| Frequencies | Selection | Work count | Direction bound | Observed | Power bound | Observed | Time (ms) |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 69 | Individual | 493 | 0.000986 | 0.000677 | 0.00804 | 0.00197 | 0.242 |
+| 69 | Grouped | 966 | 0.000382 | 0.000218 | 0.000375 | 0.0000580 | 0.125 |
+| 19 | Individual | 343 | 0.000816 | 0.000456 | 0.00457 | 0.000956 | 0.372 |
+| 19 | Grouped | 524 | 0.000816 | 0.000193 | 0.00157 | 0.0000472 | 0.172 |
+
+All 69 frequencies used the root, reaching degree 13. In the wider test the last five frequencies used two boxes, reaching degree 21. A single root even at degree 22 gave observed directional error 7.75 there. For the two sets respectively, preparation took 4.15 and 3.80 ms, search 2.87 and 10.90 ms, projection 0.210 and 0.444 ms and direct evaluation 379 and 115 ms (single preparation and direct runs). The work count misses batching costs. The smaller grid failed certification at 3200 and 4800 Hz even after subdivision because its quadrature allowance alone was too large. Identical ports also failed at 1600 Hz because their weakest power vanishes.
+
+#### 138. Can a fixed listener preserve the discrete wavefront exactly?
+
+Return to Trial 135's listeners and spline. For distance $D_j=|rn-x_j|$, write the delay in samples as $f_sD_j/c=b_j+u_j$ with integer floor $b_j$ and $0\le u_j<1$. Within each occupied bin $b$, accumulate three rows
+
+$$
+(A,B,C)=\sum_{j:b_j=b}\frac{w_j}{D_j}(1,u_j,u_j^2).
+$$
+
+The spline derivative is piecewise quadratic. Add the following four rows, scaled by $f_s/2$, at lags $b+1$ through $b+4$ respectively,
+
+$$
+A-2B+C,\qquad 4B-3C,\qquad -A-2B+3C,\qquad -C .
+$$
+
+No contribution precedes its node delay. Compare the earliest continuous triangle distance (minimum over closed planar triangles including receiver height) with the earliest quadrature node for each port. Delays are in samples, wall first. Storage covers two double-precision tap columns. Construction times exclude distance and weight preparation and are warm medians of 15 runs.
+
+| Range (m) | Triangle delays | Node delays | Stored lags | Bytes | Bins (ms) | Direct spline (ms) |
+|---:|---|---|---|---:|---:|---:|
+| 0.2 | 16.969, 20.613 | 17.008, 20.983 | 18–49 | 512 | 0.0277 | 0.290 |
+| 5 | 683.850, 691.387 | 684.052, 691.885 | 685–719 | 560 | 0.0278 | 0.297 |
+
+For equal and opposite drives and equal in-phase drives, the impulse and Trial 135's bursts at 750, 1600 and 6000 Hz had zero early output and at most 1.12e-15 relative norm error against direct node samples. Shifting delays by $-j/32$ samples for $j=0,\ldots,31$ gave at most 1.14e-15 relative tap error. Streaming used 800 and 11520 additional bytes for history and matched batch convolution within 1.65e-16 relative.
+
+On a 25 Hz grid through 6000 Hz, maximum relative complex error against the direct sampled response was 1.19e-12 or less. Against continuous delayed derivatives including the spline factor $e^{-2i\omega/f_s}S(\pi f/f_s)^4$, it reached 0.00158. Keeping only the two-sample phase delay raised it to 0.0988. The compression preserves sampled node signals for fixed geometry. It retains spline smoothing, sampling error and the gap between panel and node arrival. Moving a listener changes the bins and weights. These receiver taps provide no test of feedback passivity.
