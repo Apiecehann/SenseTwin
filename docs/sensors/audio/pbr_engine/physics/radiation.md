@@ -400,6 +400,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can we control early pressure and preserve passive work? | [221](radiation.md#221-can-local-taylor-subtraction-replace-arrival-splits), [222](radiation.md#222-can-one-sided-delays-preserve-passive-work), [223](radiation.md#223-how-much-pressure-can-arrive-early-across-all-missed-paths), [224](radiation.md#224-can-mass-compensation-recover-accuracy-at-the-passive-port) |
 | Can passive pressure stay accurate and local? | [225](radiation.md#225-can-a-conjugate-stage-transform-restore-accuracy), [226](radiation.md#226-can-a-passive-spring-cancel-the-added-inertia), [227](radiation.md#227-what-accuracy-does-fixed-cell-work-allow), [228](radiation.md#228-does-a-shared-energy-tank-preserve-propagation-delay), [229](radiation.md#229-can-delayed-energy-transfers-restore-locality) |
 | What energy actually travels between shells? | [230](radiation.md#230-can-solid-angle-allocate-work), [231](radiation.md#231-what-crosses-the-receiver-surface), [232](radiation.md#232-can-independent-passive-lines-reproduce-the-field) |
+| Can one shared air element balance work and respect travel time? | [233](radiation.md#233-how-do-directions-recover-delayed-pressure), [234](radiation.md#234-how-much-energy-remains-in-flight), [235](radiation.md#235-when-does-the-closed-loop-return-pressure) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3078,3 +3079,92 @@ $$
 $$
 
 After scaling by $4\pi/k^2$ the rank-one limit requires $3\ge6$. Independent passive pair sums therefore fail even at sufficiently small nonzero frequencies. This argument allows shared wave states coupling all three ports.
+
+#### 233. How do directions recover delayed pressure?
+
+Use Trial 217's generic permeable shells with centers $x_i$, diameters $d_i=2a_i$ and gaps $\ell_{ij}$. For uniform unit direction $n$ write $b_i=\sin(ka_i)/(a_i\sqrt{4\pi})$ and $y_i=b_i e^{ikn\cdot x_i}$. The resistance is the positive semidefinite Gram matrix $\operatorname{Re}\langle yy^*\rangle$. Since $n\cdot(x_i-x_j)$ is uniform on $[-D_{ij},D_{ij}]$, the mutual resistance is $b_i b_j\sin(kD_{ij})/(kD_{ij})$.
+
+To recover the causal response, expand the two sines and fold each signed lag onto its absolute value. With $D=D_{ij}$ this gives
+
+$$
+Z_{ij}=\sum_{s,t=\pm1}\frac{st}{4\pi d_i d_j}
+\left\langle e^{-ik|n\cdot(x_i-x_j)+sa_i-ta_j|}\right\rangle
+=\frac{i b_i b_j e^{-ikD}}{kD}.
+$$
+
+In the continuum the four densities cancel before the gap. The remaining impulse response is a sum of steps starting at $\ell_{ij},\ell_{ij}+d_i,\ell_{ij}+d_j,\ell_{ij}+d_i+d_j$ with gains $(1,-1,-1,1)/(4\pi d_i d_jD)$. Finite positive angular weights preserve the Gram property but generally leave uncancelled early taps.
+
+Put shell two at the origin and shell one on the polar axis. Use $N$ Gauss nodes in polar cosine and $N$ midpoint azimuths over $[0,\pi]$ by reflection in the centers' plane. Compare the three mutual entries at $k=44$ by relative Euclidean error. Times cover one folded complex response with precomputed taps, medians of five batches of five.
+
+| $N$ | Resistance error | Complex error | First lag for pair 12 (gap 0.23147) | Time (µs) |
+|---:|---:|---:|---:|---:|
+| 16 | 0.786 | 1.32 | 0.01588 | 56.5 |
+| 32 | 1.18e-12 | 0.187 | 0.00825 | 198 |
+| 64 | 7.77e-14 | 0.0382 | 0.00451 | 1084 |
+| 256 | 6.85e-14 | 0.000305 | 0.00127 | 17606 |
+
+Instead integrate the continuous steps against $\max(0,1-|F\tau-m|)$ at lag index $m$ for constant rates and cell-averaged pressure. At $F=64,256,1024,2048$ the complex errors at 44 were 0.0370, 0.00246, 0.000154 and 0.0000385. Every first nonzero coefficient was at $\lfloor F\ell_{ij}\rfloor$, the cell containing the arrival.
+
+#### 234. How much energy remains in flight?
+
+Center the triangle at its circumcenter, with circumradius $r$ and $B=r+\max_i a_i$. For piecewise constant rates define the outgoing amplitude
+
+$$
+w(n,t)=\sum_i\sum_{s=\pm1}\frac{s}{d_i}u_i(t-B-n\cdot x_i-sa_i).
+$$
+
+All delays lie in $[0,2B]$. At a cell boundary zero the future input. Integrate $\langle w^2\rangle/(4\pi)$ over the past for escape and the future for storage. This partitions eventual far-field energy in shifted time. It does not locate energy inside a physical volume.
+
+Keep $1+\lceil2BF\rceil$ rate triples, newest first. At the start of the newest cell, form the future-energy Gram matrix $G$ from intersections of shifted cell intervals clipped to positive time. For endpoints $X=x+n\cdot x_i$, $Y=y+n\cdot x_j$, difference $\langle\max(0,\min(X,Y))\rangle$ at both ends of each interval and sum with the signed amplitude weights. Split the mean into $0<X\le Y$ and $0<Y<X$. The first region intersects caps about $x_i/r$ and $(x_j-x_i)/D$ with thresholds $-x/r$ and $(x-y)/D$. Integrate $x$ times the cap intersection area plus $r$ times its first axial moment, divided by $4\pi$. For coincident axes on the same shell integrate the smaller endpoint directly over a uniform projection on $[-r,r]$.
+
+For thresholds $p,q$ inside $(-1,1)$ set $c=-D/(2r)$, $m=\sqrt{1-p^2}$, $h=\sqrt{1-q^2}$ and $l=\sqrt{1-c^2}$. Take $(\alpha,\beta,\gamma)$ as componentwise inverse cosines of $((q-pc)/(lm),(p-qc)/(lh),(c-pq)/(mh))$ clipped to $[-1,1]$. The area and first moment are
+
+$$
+A=2(\pi-\gamma-p\alpha-q\beta),\qquad
+J=\alpha m^2+\beta h^2 c-qh l\sin\beta.
+$$
+
+An empty cap gives zero. A full cap leaves the other cap alone, with area $2\pi(1-p)$ and axial moment $\pi(1-p^2)$ for threshold $p$ along its own axis. Project the moment onto the first axis if needed.
+
+The block matrix $S_{ij}=G_{i+1,j+1}$ in history indices, padded with zeros, stores the energy left after one cell. The cell escape matrix is $G-S$. Both are Gram matrices on disjoint time intervals. The newest block column of $G$ matched the pressure coefficients divided by $F$ with delayed terms halved for symmetry to within 5.0e-16. This gives the increment in energy when the new rate triple enters.
+
+For 8192 standard normal triples (NumPy default generator, seed 234) followed by a full flush, maximum absolute prefix defects in work minus storage and escape stayed below 3.36e-12. Storage ended at zero. Minimum eigenvalues of both forms exceeded -7.62e-16. Costs include both dense forms and the pressure map. Evaluation times are medians of five batches of 512 reads.
+
+| $F$ | History (bytes) | Maps (bytes) | Setup (ms) | Evaluation (µs) |
+|---:|---:|---:|---:|---:|
+| 64 | 1824 | 837216 | 8.70 | 10.2 |
+| 128 | 3600 | 3250800 | 41.8 | 36.2 |
+| 256 | 7152 | 12809232 | 239 | 203 |
+
+After half a unit at unit rates, stored energy was 1.301391. Summing separate shell energies gave 1.240729 and reversing shell one gave 1.156203. Direct interval integration over 262144 Fibonacci directions gave 1.30139086 for the coherent case. Cross terms matter even in the energy still in flight.
+
+#### 235. When does the closed loop return pressure?
+
+Connect Trial 213's three oscillators to one air element on a single graph. Use Trial 233's geometry and $L=(1294+\sqrt{17}/100)/1024$. Pair terms evaluate one shared pressure map. Passivity applies to the sum of port work.
+
+```mermaid
+flowchart LR
+    M[Three local Gauss solves] -->|Rates and entrance displacements| A[One shared air history]
+    A -->|Projected delayed pressures| M
+    A --> Q[Read-only microphone]
+    M -->|Rate prefixes| E[Independent far-field audit]
+```
+
+Include instantaneous self pressure in each local solve. Generalize Trial 215's split projection to $s=1,3,5$ Gauss stages. For receiving Lagrange basis $l_i$ and weight $w_i$, project each delayed trace $v$ as $\int_0^1 l_i(t)v(t)\,dt/w_i$. Use $s$ Gauss points on each overlap. Rates have degree $s-1$ and their primitives degree $s$, so even the primitive product integrates exactly. Every positive delay here exceeds one cell.
+
+Drive shell one with Trial 213's pulse at 44. Compare over 12 units to the period-128 frequency solution using relative Gauss-weighted Euclidean errors across all three shells for each port quantity.
+
+| $F$ | Stages | Rates | Pressure | Microphone | Signed relative air work error |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 1 | 0.0548 | 0.0616 | 0.0745 | -0.0943 |
+| 64 | 3 | 1.08e-4 | 3.95e-4 | 4.31e-4 | -2.27e-6 |
+| 64 | 5 | 1.04e-7 | 7.07e-7 | 8.39e-7 | -4.58e-12 |
+| 256 | 5 | 2.56e-11 | 4.53e-10 | 6.24e-10 | -1.28e-14 |
+| 1024 | 3 | 1.63e-9 | 2.10e-8 | 6.67e-8 | -1.44e-13 |
+| 1024 | 5 | 7.76e-15 | 2.58e-13 | 6.14e-13 | -1.30e-14 |
+
+At rates 64 and 1024 use 8192 standard normal stage force triples (seed 235). At cuts 71, 701 and 8192 zero-extend the rate prefix and compute all stage correlations by padded FFT. Integrate the polynomial overlaps at fractional lags and average over Trial 233's uniform projections, splitting at integer lags. Eventual far-field energy agreed with cumulative air work within 4.94e-14. This independent audit gives no online storage and escape split at higher order. Trial 234 tested that split only for constant rates.
+
+Final mechanical balance defects stayed below 1.69e-14 and replay from 3101 was bitwise exact. Checkpoints occupied 4568–214616 bytes and tap arrays 2112–16896 bytes. Marching took 18.7–22.3 µs per cell across the six cases (medians of seven 2048-cell runs excluding the audit).
+
+**Strict travel time failed.** Apply unit force on shell one for the first cell. At rate 64 with three stages, shell two first responded in cell 14 at local node 0.11270 with pressure 3.69e-7, before the physical arrival at 14.81415 cells. Projection spreads a partial arrival across the receiving cell. Subtract a second run with mutual terms disabled to isolate the return to shell one. At all three orders it began in cell 28 instead of 29 at rate 64 and cell 58 instead of 59 at rate 128. At rate 64 the five-stage early cell peaked at 1.32e-12 against a return peak of 0.000254. Even small advances can accumulate across successive projections.
