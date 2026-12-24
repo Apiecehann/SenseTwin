@@ -2129,3 +2129,94 @@ For four pads at rate 32, initial energy 0.998250 ended as body energy 0.201283,
 **Counterexamples.** Using only the diagonal of $H$ in the solve while retaining the full history and body update already changed four-pad traction by 0.118574 on step one. Momentum still balanced within $1.74\times10^{-14}$ but the energy defect reached 15.3691. Giving each pad a separate slider mass and mode and replacing the Gaussian kernel by the identity balances a different system. It doubles the four-pad initial energy to 1.996500.
 
 To isolate the coupling, set $\beta=0$. Slider copies still changed free four-pad traction by up to 1.844010. Now remove both slider columns from the contact response and prescribe $d_j=1.1h$, accounting for drive work $z^\top d$ and external impulse $h\sum_j z_j$. With local compliance the copied and shared traces agreed within $3.00\times10^{-15}$. Restoring $\beta=0.04$ under prescribed drive raised the difference to 0.394190. Disjoint areas permit independent solves here only when both compliance and motion response decouple. Combining shared mobile feedback with the moving footprint of trials 58–59 remains untested.
+
+#### 61. What changes when a moving square drives several modes?
+
+Translate a unit square without rotation along $r(t)=(-0.82\cos(\pi t/2),0.36\sin(\pi t))$ for $0\le t\le4$. Start unloaded at rest. Take $M$ steps per unit time, $h=1/M$, center each footprint halfway between successive prescribed positions and use their difference $d$ as drive. Intersect slider and board squares of pitch $1/n$ in both directions. The slider grid starts at $(-0.5,-0.5)$ in slider coordinates and the board grid passes through the origin. Use multiples of eight for $n$. Split at board coordinates $x=0,y=0.125$. In lower left, lower right, upper right, upper left order the board stiffnesses are $k=(9,36,4.5,18)$.
+
+**History.** For each new rectangle of area $w$ average the previous vector traction twice by exact overlap, once in slider coordinates ($A$) and once in board coordinates ($B$). Divide by the full new area, counting uncovered board as zero. Put $s=A/9+B/k$ and $C=1/9+1/k$. Each rectangle has one board owner $j$.
+
+**Response.** Use a common planar slider mode and one independent planar mode per owner. In that order use masses $m=(0.55,0.8,1,1.2,1.4)$, stiffnesses $K=(25,16,20,24,28)$ and unit damping. For $a=h/2$, $D=(m+a+a^2K)^{-1}$ componentwise, start at $v_f=D(mv-aKq)$ and iterate
+
+$$
+z=\operatorname{proj}_{\|\cdot\|\le c}[(s+d+h(\bar v_0-\bar v_j))/C],\quad
+P_j=\sum_{i\in j}w_i z_i,\quad F=\sum_jP_j,\quad
+\bar v=v_f-aD(F,-P_1,\ldots,-P_4).
+$$
+
+Here $i\in j$ indexes rectangles belonging to owner $j$. Use $c=1$ unless specified. Stop at maximum component change below $2\times10^{-14}$ within 100 iterations. Set $q'=q+h\bar v$, $v'=2\bar v-v$ and retain $z$ with its footprint. The slider and board reactions cancel. At $(n,M)=(16,64)$ local and modal reaction powers agreed within $5.0\times10^{-16}$. Substituting the free slider velocity only in the traction solve changed total force by up to 0.005128 and broke cumulative energy balance by 0.013714.
+
+**Energy.** Write $\ell=s+d+h(\bar v_0-\bar v_j)-Cz$. Stored energy combines modal kinetic and potential energies with $\sum w C\|z\|^2/2$. Subtract board energy over departing area from old shear energy to obtain $R$. The step balance is
+
+$$
+F\cdot d=\Delta E+\sum w c\|\ell\|+h\sum_i\|\bar v_i\|^2+
+E_{\rm exit}+V+J+L,
+$$
+
+$$
+V=R-\tfrac12\sum w(\|A\|^2/9+\|B\|^2/k),\qquad
+J=\tfrac12\sum w\|A-B\|^2/(9+k),\qquad
+L=\tfrac12\sum w\|Cz-s\|^2/C.
+$$
+
+Averaging discards within-rectangle variance $V$. Equilibrating the two averages costs $J$. Endpoint traction introduces numerical loss $L$. Only the slip term counts as heat. Work 3.774209 supplied heat 2.914681, damping 0.223231, exit energy 0.274383, $V=0.057250$, $J=0.040125$, $L=0.052847$ and final energy 0.211692. Peak cumulative defect was below $3.14\times10^{-15}$.
+
+**Controls.** At $t=1$ the four loads were $(0.27618,-0.12510)$, $(0.25838,-0.15314)$, $(0.14082,-0.07448)$ and $(0.17544,-0.08688)$. With all board stiffnesses 9, replacing one owner by four changed total force by up to 0.199082. Restoring mixed stiffness with four owners changed it by 0.169888. Separately, subgrouping the same rectangles by whether $|x|$ and $|y-0.125|$ exceed or equal 0.25 and summing back to each owner before every response update changed recorded quantities by less than $5.56\times10^{-15}$ across the single uniform and four mixed cases. This tests summation order only. It leaves the mesh and degrees of freedom intact.
+
+For an independent check use $(8,32)$, round prescribed positions through time 2 to multiples of $1/32$ and retrace them. Store the two spring extensions separately on pitch $1/64$, clear departed board cells, average their sum by slider and board cell pair and solve the ten real modal equations with a root solver to residual below $10^{-13}$. Maximum force, displacement and velocity differences were below $2.26\times10^{-14},9.84\times10^{-16},4.40\times10^{-15}$ respectively. For the original path, doubling $(8,32)$ three times gave successive peak force differences 0.033733, 0.022245 and 0.014182 at matched times.
+
+**Geometry remains prescribed.** Modal velocities affect slip while overlap follows $r$ alone. Peak relative displacement 0.11771 exceeded the 0.0625 cell pitch. Multiplying all modal masses, damping and stiffnesses by 100 reduced it to 0.001196. Against a factor of $10^{12}$ the respective peak force differences were 0.232093 and 0.002346. These runs leave the effect of moving the actual contact boundaries with the modes open.
+
+#### 62. Can the square pause and restart at a crossing?
+
+Use trial 61 with $n=16$ and prescribe a traction cap $c=1+0.1\cos(3\pi x-0.9)$ at each rectangle's board midpoint. This varies the friction limit directly. No surface height or normal response is solved. Move linearly from $(-1.25,-0.25)$ to $p=(0.125,0.0625)$ in one time unit, hold for two, then follow $p+(0.018\sin(3\pi t),0.012\sin(3\sqrt2\pi t))$ for two with time reset at restart.
+
+At $M=128$ the first and last hold forces were $(0.910009,0.206820)$ and $(0.831372,0.188948)$. Freezing the first force throughout would miss a peak change of 0.110792. The modes continue to move. Copying the full state at the end of the hold reproduced all total and owner forces exactly at both rates. The table gives peak total force differences after one change at restart. Omitting one average affects only the first transfer directly.
+
+| Omission | $M=64$ | $M=128$ | Last time unit at 128 |
+|---|---:|---:|---:|
+| Slider average | 0.506013 | 0.506932 | 0.368989 |
+| Board average | 0.343998 | 0.344821 | 0.253407 |
+| Previous traction | 0.850012 | 0.851753 | 0.645102 |
+| Modal displacement | 0.283600 | 0.285122 | 0.195227 |
+| Modal velocity | 0.005305 | 0.005753 | 0.005547 |
+
+**Separate seam check.** Restore unit cap and move along $y=0$ from $-1.5$ to $1.5$ at unit speed. At $n=16$ and $M=50,100,200,400$, maximum successive total force changes during passage across the seam (step starts from $-0.5$ through $0.5$) were 0.002596, 0.001640, 0.000993 and 0.000531. Across the full path, successive rate doublings changed matched forces by at most 0.002354, 0.001226 and 0.000612. At rate 400 doubling $n$ from 8 to 16 and then 32 still changed forces by 0.014270 and 0.008533. With owners and modes retained, setting all stiffnesses to 9 changed the crossing force by up to 0.015475 at $n=16$ and 0.015905 at 32. Small time increments alone do not resolve this spatial error.
+
+#### 63. Which force ripple follows the grid?
+
+Use one owner of stiffness 9 at $r(t)=(2t-0.25,0)$, $M=256$. Take the last two time units of 24 with live modes. For each frequency report twice the magnitude of the unwindowed longitudinal force Fourier coefficient divided by sample count. Trial 62's cap passes at 3 cycles per time unit. Board grid lines pass at $2n$. Compare trial 61's intersected cells with fixed slider cells that still average board history in board coordinates but omit the extra cuts at board grid lines.
+
+| $n$ | Unit cap, grid amplitude | Varying cap, amplitude at 3 | Fixed cells, amplitude at 3 with varying cap | Unit cap mean | Fixed cells, unit cap mean |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0.003289 | 0.021416 | 0.022418 | 0.973625 | 1.000000 |
+| 16 | 0.000840 | 0.019846 | 0.020616 | 0.960802 | 0.972656 |
+| 32 | 0.000222 | 0.018994 | 0.019296 | 0.953844 | 0.958984 |
+
+With unit cap the component at 3 stayed below $2.10\times10^{-10}$ and the fixed-cell grid component below $1.46\times10^{-11}$. The fixed-cell refinement collapses identical transverse rows. The full square at $n=16$ reproduced the displayed fixed-cell results.
+
+**Isolate the cause.** Lock all modes, use unit cap and $n=16$, run for four time units and analyze the last two. The grid amplitude remained 0.00084028. Adding $1/(4n)$ to the longitudinal offset used only to locate board cuts advanced the Fourier phase from $-0.96167$ to $0.60913$ radians with unchanged amplitude. A half-cell shift gave $2.17992$. Fixed slider cells gave zero grid amplitude, yet raised the mean from 0.960802 to 0.972656. At board stiffness 18 the corresponding means were 0.991234 and 1. The changing subdivision can generate a line without vibration or cap variation. Removing the line changes the mean and leaves its continuum accuracy open. The fixed-cell control covers a uniform owner, so it does not establish how to transfer history across a material seam.
+
+#### 64. Does endpoint traction enforce the local law on physical rings?
+
+**Separate fixed disk.** Apply trial 60's endpoint work convention to trial 34's dense radial compliance, mapped quadrature and modal traces. No square or moving owners enter this test. Use trial 33's active set for fractions $z$ starting from $\alpha$. For time step $\delta$, $a=\delta/2$, unit modal masses, damping $c$, stiffness $k$, let $D=\operatorname{diag}(1/(1+ac+a^2 k))$ and $v_f=D(v-akq)$ with componentwise products. Solve the box problem and advance with
+
+$$
+L=K+\delta aGDG^T,\quad f=K\alpha+m\Delta X+\delta Gv_f,\quad
+\bar v=v_f-aDG^Tz,\quad q'=q+\delta\bar v,\quad v'=2\bar v-v.
+$$
+
+Charge $(m^Tz)\Delta X$ as work, $\|p\|_1$ for $p=f-Lz$ as heat, $\delta\sum c_i\bar v_i^2$ as damping and $(z-\alpha)^TK(z-\alpha)/2$ as numerical loss. Replace $\alpha$ by $z$.
+
+**Passive release.** Use trial 33's initial conditions and $G=-g$, $\Delta X=0$, $c=0.04$, $k=1$. Its foundation equation gives $s=0.16521306$ at time one. With $b=(1+s)^{-1/2}$, center fraction $2/b-1=1.158901$ exceeds the limit and heat $3\int_b^1(1-x^2)((1+s)x^2-1)\,dx=0.000861826$. Trial 36's moving-front reference instead gives $s=0.16702951$ and heat 0.030871525. At 512 rings, increasing steps from 4096 to 16384 moved $s$ from 0.16702339 to 0.16702799 and heat from 0.030870528 to 0.030871311. Numerical loss fell from $3.64\times10^{-6}$ to $9.11\times10^{-7}$. Both balances closed within $2.61\times10^{-13}$ of 0.4. The small foundation heat accompanies an inadmissible traction field.
+
+**Local slip.** Separately drive trial 34's 64 modes from zero with $X=0.75\sin(4t)$ over $[0,2\pi]$. Compare the peak ring gap $(|p_j|-z_jp_j)/(m_j\delta)$ with $(|\ell|-z_j\ell)/\delta$ using trial 34's reconstructed slip at four squared-radius midpoints per ring. For release replace the imposed and modal motion in that reconstruction by $-\delta\bar v r^2$. With 4096 steps the following maxima show the effect of spatial averaging.
+
+| Rings | Release ring | Release sampled | Driven ring | Driven sampled |
+|---:|---:|---:|---:|---:|
+| 64 | 1.66e-12 | 0.00886 | 3.89e-13 | 0.07967 |
+| 512 | 4.28e-12 | 0.00303 | 7.34e-13 | 0.02680 |
+
+At 64 rings increasing to 32768 driven steps reduced numerical loss from 0.021757 to 0.002724 while the sampled peak reached 0.08172. At 4096 steps doubling probe quadrature order from 12 to 24 preserved 0.07967, whereas 16 probes per ring found 0.08139. The ring residual certifies only the averaged solve. Samples give no bound between probes.
+
+**Missed return history.** Repeat trial 44's prescribed reversal on 512 rings from $\alpha=1$ with signed increments totaling $0.16702951,-0.08,0.08$, each in 4096 steps. Set $L=K$, $f=K\alpha-g\Delta s$. After the first return step count transitions from $|\alpha_j|=1$ to $|z_j|<1-10^{-10}$. By return distance 0.06 there were 15 such transitions back into stick. One solve from the turn missed a peak fraction difference of 0.00209825 and gave heat 0.0000970725 against accumulated 0.0000972247, although the modal load differed by only $1.39\times10^{-9}$. With 1024 steps per leg the count was 16 and the fraction difference 0.00209816. At 0.08 the 4096-step field agreed with the direct solve within $1.59\times10^{-9}$. The count depends on sampling, and final agreement hides intermediate resticking. These radial checks leave nonlocal coupling across changing contact partners untested.
