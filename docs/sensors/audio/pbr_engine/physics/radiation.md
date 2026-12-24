@@ -5204,3 +5204,107 @@ As a counterfactual, replace the step by $u_0 x^3(10-15x+6x^2)$ with $x=\min(1,t
 | 500 | 0.325 | 0.122 | 0.0196 |
 
 Even a pure delay $\tau=0.055/343$ s gives a BDF2 to exact ratio $\exp[(i\omega-\delta(e^{-i\omega\Delta t})/\Delta t)\tau]$ with gain 0.267 and phase lag 1.98 radians at 12 kHz sampled at 96 kHz. At 192 kHz these become 0.837 and 0.588 radians. This illustrates frequency-dependent attenuation and delay. Smoothing changes the excitation and still leaves a 12.2% microphone mismatch at the longest rise. The experiment provides no physical justification for filtering the recorded input.
+
+#### 175. How much propagation delay can be taken out of BDF2?
+
+Replay Trial 171's fixed 100 port samples at 96 kHz and repeat each twice at 192 kHz. Use its contours with level 4 and azimuth order 96 at both rates. For travel time $\tau=r/343$, extract $m$ whole samples from the exponential in each dynamic quadrature term. Keep the static correction and the original $1+s\tau$ factor in the double layer.
+
+$$
+s=\delta(z)/\Delta t,\qquad E_m=z^m\exp[-s(\tau-m\Delta t)].
+$$
+
+For the 55 mm scalar delay, choosing $m=\lfloor\tau/\Delta t\rfloor$ raised the 96 kHz gain at 12 kHz from 0.267 to 0.967 and reduced phase lag from 1.98 to 0.0507 radians. Against the cell-averaged step $\operatorname{clip}(i+1-\tau/\Delta t,0,1)$ over 128 samples, relative error fell from 0.0623 to 0.00717. At twice the rate over 256 samples it fell from 0.0558 to 0.0162.
+
+Compare that per-ray choice on microphone rows alone or on all rows with one common shift per microphone, using $m=\lfloor d/(343\Delta t)\rfloor$ for $d=41.5,45,141.5$ mm respectively and zero shift on boundary rows. Count a cell as early if its end time is at most $d/343$. Report the largest channel ratio of early to full pressure norm and the relative difference against pair-averaged fine output.
+
+| Shift | Early at 96 kHz | Microphones | Load | Second microphone peak at 96 kHz (Pa) |
+|---|---:|---:|---:|---:|
+| None | 0.113 | 0.5155 | 0.4088 | 0.000670 |
+| Common per microphone | 1.02e-4 | 0.3816 | 0.4088 | 0.000712 |
+| Per microphone ray | 7.26e-6 | 0.4292 | 0.4088 | 0.0259 |
+| Per ray everywhere | 4.45e-5 | 0.9445 | 0.9961 | 36.7 |
+
+The common shift preserves relative delays within each microphone sum under the original symbol. Independent shifts can upset cancellation. Against the same spatial solve at $s=i\omega$, relative microphone errors for input direction $u_0$ at 6 kHz were 0.589, 0.401, 0.301 and 0.334 in table order. At 12 kHz they were 0.998, 1.835, 2.190 and 3.813. Suppressing early pressure does not ensure harmonic accuracy.
+
+Shifting boundary rays also changed Trial 171's minimum work eigenvalues to -1969 and -32248. The fine second microphone peaked at 208 Pa. Tightening $\eta^{128}$ at 96 kHz from 1e-7 to 1e-11 and then 1e-14 changed the pressure trace by 0.0125 and 1.25e-6 relative to each new trace. The final peak was still 36.88 Pa and the minimum eigenvalue -1973.46. Contour aliasing alone cannot explain this finite-record instability. Microphone-only changes retain the original load's passivity defect. Setup took 7.64 s. Building the unshifted and two per-ray kernels together took 55.6 and 109.6 s at the two rates, versus 22.1 and 43.6 s for the common shift alone.
+
+#### 176. What history survives an A04 restart?
+
+Split the actual cold replay of Trial 171's prescribed input halfway through the interval. At split index $n=50$ or $100$, add the following saved contribution to the fresh convolution of the second half.
+
+$$
+h_i=\sum_{j=0}^{n-1}K_{i+n-j}u_j,\qquad 0\le i<n.
+$$
+
+This reproduced the uninterrupted second half within 2.84e-15 relatively for both loads and microphones at both rates. Discarding history gave microphone and load errors of 2.49 and 5.56 at 96 kHz, 2.54 and 4.88 at 192 kHz. Subtracting the first retained speed from the entire suffix instead gave errors between 0.991 and 1.011. Even with history carried, the second-half rate discrepancies were 0.823 and 0.672. A correct restart reproduces the discretization error too.
+
+The frame begins at 2.833333 s without a preceding motion record in the archive. Projecting the disc's opening translational velocity onto its rotated normal gives 0.00016467315 m/s. Define $b$ with four zero plate speeds followed by four copies of that speed. Compare constructed histories by convolving deviations from a constant baseline with assumed zero steady output. Use a 250 microsecond prefix at normalized midpoints $x$ for the last two cases, then retain only the recorded interval. Compute work from the full recorded speeds, $\Delta t\sum_i u_i^TF_i$.
+
+| Assumption | Prefix and retained input to convolution | Fine peak (Pa) | Fine retained work (pJ) |
+|---|---|---:|---:|
+| Rest | $u$ | 0.03069 | 1.755 |
+| Steady opening | $u-b$ | 0.0001875 | 0.04231 |
+| Steady first sample | $u-u_0$ | 0.0001874 | 0.04173 |
+| Rise from rest | $bx^3(10-15x+6x^2)$ then $u$ | 0.005156 | -0.09643 |
+| Pulse about opening | $0.01b[4x(1-x)]^3$ then $u-b$ | 0.0003185 | 0.05233 |
+
+The fine rise already supplied 0.986 pJ before the retained interval. Negative work over a suffix alone cannot establish extraction from rest. The fine pulse changed microphone and load traces by 0.968 and 0.446 relative to steady opening despite matching its endpoint. Linear interpolation through the opening and recorded midpoints with a held tail changed steady-opening rate discrepancies from 0.2223 and 0.1237 to 0.2212 and 0.1233. Median full convolution times over five batches of 100 steady replays were 0.280 and 0.794 ms. These alternatives quantify sensitivity to unknown history. None recovers the missing physical prefix.
+
+#### 177. Can a smooth map retain the hyperbolic endpoint resolution?
+
+Redistribute Trial 170's hyperbolic variable using the ratio of mean to terminal absolute emission-time slope. For $L=u_+-u_-$, take $c=\min(f,4)/(2L\sqrt{f(f+g)})$ when $f>0$ and $c=1$ otherwise. For Gauss nodes $x$ on $[0,1]$ use
+
+$$
+k=2c(1-c),\quad z=x[1+k(1-x)],\quad d=c(1-x)+z,\quad
+u=u_-+Lz/d,\qquad \frac{du}{dx}=\frac{Lc[1+k(1-x)^2]}{d^2}.
+$$
+
+This retains the smooth amplitude in $u$ while reducing the terminal slope of $s=f-g\sinh^2u$. Use Trial 173's carrier and Trial 170's time grid and timing convention. For the independent lifted reference integrate uniformly in $\log(D/\sqrt H+z_{\rm axial})$ with 1024 Gauss points. Add probes at $t=1/V+b\{0,\pm1,\pm100\}$. Across ten cases the 512-point reference differed by at most 8.82e-14 in relative norm including probes. The table separates grid error from relative error at $1/V$ for three maps.
+
+| $V,b,\nu$ | Order | New grid | New at $1/V$ | Hyperbolic at $1/V$ | Trial 173 at $1/V$ | New grid (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.75, 1e-7, 4 | 72 | 8.02e-14 | 5.26e-14 | 1.66e-11 | 0.0150 | 27.5 |
+| 0.37, 3e-6, 6.25 | 90 | 3.92e-14 | 1.11e-14 | 0.0191 | 0.000491 | 34.2 |
+| 0.50, 1e-7, 8 | 104 | 6.01e-14 | 7.14e-14 | 0.000683 | 0.00525 | 40.0 |
+| 0.985, 1e-7, 12.5 | 140 | 2.11e-13 | 1.77e-13 | 1.11e-15 | 0.000276 | 53.3 |
+| 0.26, 1e-7, 16 | 168 | 1.49e-13 | 4.17e-10 | 2.40 | 0.00785 | 63.7 |
+
+At Trial 173's difficult $V=0.75,b=10^{-7},\nu=4$ point the new order-64 error was 1.91e-14. The extra work is unnecessary for some drives. Without a carrier at the same gap, plain hyperbolic order 20 gave grid error 1.14e-14 in 4.05 ms versus 3.28e-10 in 5.85 ms with redistribution.
+
+The order heuristic $\lceil40+8|\nu|\rceil$ fails near the end of the drive. With $b=10^{-7}$ and $(V,\nu)=(0.255,32)$, order 296 differed from order 592 by only 3.37e-10 on the grid yet missed the 2048-point lifted value at $1/V$ by 1.05e-4. At $(0.26,48)$ order 424 missed by 6.38e-5. Adding 32 nodes reduced these point errors to 1.28e-12 and 2.59e-12, comparable to the scale of reference uncertainty on doubling to 4096 points. Refinement needs explicit close-approach checks.
+
+#### 178. How far does a wider passive A05 fit carry the pick?
+
+Keep Trial 161's 2744 panels, reciprocal admittance family, scaling, residual and energy identity. Extend the nine training frequencies to 30 from 55 through 3245 Hz at 110 Hz spacing. The analytic Jacobian uses $dY^{-1}=-Y^{-1}(dY)Y^{-1}$ and the same inverse derivative inside the oscillator term. Relative differences from numerical differentiation at initialization stayed below 9e-10. Direct starts with 8, 10, 12 and 14 oscillators all exhausted 1200 evaluations with half squared residuals between 0.000760 and 0.00601. Five reached 0.000267 in 513 evaluations (0.443 s).
+
+Add 10, 20, 40 and 50 Hz, reset $\alpha=1$ and set the second oscillator frequency to zero before refitting. Its frequency derivative vanishes there. Grow the solution one oscillator at a time with new row $(0.01,-0.01)$, unit diagonal damping, zero initial damping couplings and successive starting frequencies $0.8,2,3,1.6,2.4$. Use unit parameter scales and Levenberg-Marquardt tolerances $10^{-11}$ for gradient and cost and $10^{-10}$ for step. Drop the isolated position as in Trial 161. The six fits took 7.86 s combined. The last three hit the evaluation cap. The 25 new training solves took 81.7 s excluding far-field integration. Across 54 direct solves through 3300 Hz including checks, the maximum relative solve residual was 4.59e-16. Repeating 55 Hz reproduced the stored impedance exactly.
+
+Test at 5, 15, 25, 30, 35 and 45 Hz, then at multiples of 110 Hz through 3300 Hz. Use Trial 161's maximum relative Frobenius, weak eigenvalue and worst power errors. Compare impedance with $Z_r$ and fitted power with the independent far-field Gram matrix $G$. For new samples use 18 by 36 directions. Reducing to 12 by 24 changed worst power by at most 8.38e-5 on the new test points through 3300 Hz.
+
+| Fit and test range (Hz) | Frobenius vs $Z_r$ | Weak vs $R(Z_r)$ | Power vs $R(Z_r)$ | Frobenius vs $G$ | Weak vs $G$ | Power vs $G$ |
+|---|---:|---:|---:|---:|---:|---:|
+| Original 13 states, 990–3300 | 0.325 | 0.454 | 0.689 | 0.199 | 0.470 | 0.705 |
+| Wider 13 states, 990–3300 | 0.0692 | 0.00732 | 0.0266 | 0.0740 | 0.0209 | 0.0962 |
+| 21 states, 990–3300 | 0.0426 | 0.00460 | 0.0456 | 0.0966 | 0.0172 | 0.113 |
+| 23 states, 990–3300 | 0.0134 | 0.00385 | 0.0163 | 0.0692 | 0.0167 | 0.0870 |
+| 23 states, 110–880 | 0.000518 | 0.000107 | 0.000223 | 0.00521 | 0.00455 | 0.0101 |
+| 23 states, 5–45 | 0.000474 | 0.00481 | 0.00528 | 0.00187 | 0.0296 | 0.194 |
+
+At 5 Hz the raw power matrix had minimum eigenvalue -1.05e-6, versus 1.51e-11 for reciprocal power and 1.56e-11 for $G$. Even reciprocal power differed from $G$ by 0.190 in worst direction there and 0.0720 at 3300 Hz. On the upper test set the 23-state cross impedance had maximum relative complex error 0.0240 and phase error 0.0240 radians.
+
+The ten-oscillator cost reached 1.46e-6. The projected 23-state matrices $A,B,C,D$ occupied 5000 bytes. A 440 Hz transfer query averaged 14.0 microseconds over 5000 evaluations. The realization agreed with the formula within 1.64e-14 absolutely on test frequencies. Trial 161's three certificate residuals were 1.06e-11, 1.14e-13 and 1.78e-15. The rightmost pole was -6.72 per second. A pair at $-59.6\pm21353i$ per second suggested checking just above the fit band. At 3350, 3398, 3450, 3600 and 4000 Hz the relative impedance errors were 0.343, 0.671, 0.137, 0.0645 and 0.0727. At 3398 Hz worst power error against $G$ was 0.330, versus 0.0420 for reciprocal boundary power and 0.000152 between angular rules. Passivity permits a spurious narrow resonance.
+
+Replay Trial 172's recorded pick with 23 states at 48 kHz. Relative changes from its original 13-state DOP853 reference were 6.29e-6 for saddle velocity, 3.41e-5 for cavity pressure, 0.000921 for wall force and 0.000129 for vent force. The corresponding 24 versus 48 kHz differences within the new fit were 5.49e-8, 8.84e-8, 9.11e-8 and 8.81e-8. Setup and march took 7.12 and 1391 ms at 48 kHz, 5.47 and 702 ms at 24 kHz. Peak pressure was 0.378396 Pa, exterior work 0.85150 nJ, dissipation 0.08846 nJ and normalized balance residual 9.65e-11. In the original Hann-windowed reference the fractions above 3245 Hz were only 9.57e-10 and 3.15e-12 for wall and vent speeds and 2.83e-7 and 7.34e-9 for forces. This pick barely tests the extrapolation spike.
+
+#### 179. Does the common microphone delay help across histories?
+
+Cross Trial 175's unshifted and common-delay kernels with Trial 176's recorded speeds and four starting assumptions. Use order 96 at both rates. Measure early pressure from the beginning of each excitation including any constructed prefix. Compare rates only over the recorded interval after averaging fine pairs. Each pair below gives unshifted then common-delay results. RMS pools all three microphones and 100 retained cells.
+
+| History | Early peak at 96 kHz (microPa) | Relative microphone difference | RMS difference (microPa) | Relative load difference |
+|---|---:|---:|---:|---:|
+| Rest | 7928 / 0.317 | 0.5155 / 0.3816 | 3091 / 2565 | 0.4088 |
+| Steady opening | 10.4 / 0.000772 | 0.2223 / 0.1291 | 14.6 / 8.58 | 0.1237 |
+| Pulse | 2.45 / 0.00108 | 0.2870 / 0.1802 | 25.8 / 16.3 | 0.1440 |
+| Rise | 61.3 / 0.0529 | 0.3227 / 0.1935 | 376 / 226 | 0.2546 |
+
+Changing only the microphone delay changed retained loads by less than 3e-11 relatively at either rate. For steady opening the common-delay microphone differences were 0.170, 0.0810 and 0.183 by channel. From rest the second microphone still differed by 0.776. At 192 kHz with the common delay, switching from steady opening to pulse, rise or rest changed retained pressure by 0.960, 17.4 or 106 relative to steady opening. The delay reduced both early pressure and rate discrepancy in all four cases. Unobserved history still dominates the choice of waveform.
