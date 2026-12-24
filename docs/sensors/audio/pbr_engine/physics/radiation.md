@@ -2654,3 +2654,84 @@ The unrestricted search could combine 2,280 pairs in one quiet region of the bur
 **Refusal and refinement.** Since $A\le a$, rejecting joins with $tE'>4(10^{-5}/a)^2$ conservatively limits the elastic force error. At 4096 the unrestricted search accepted all sorted pairs and refused shuffled pair 606 with prior bound 9.22e-6 and unchanged bytes. Aligned candidates can run out even without a tolerance. With two rows, $a=1/256$ and constant height $1/32$, insertion eight failed without changing state.
 
 A row with exactly zero residual can be split by evaluating its line at the child centers. Splitting and rejoining $(4,0.25,0.125,0)$ recovered it exactly. With one row and $a=1/128$, trial 73's two colliding histories produced byte-identical states, including residual 0.0296630859375 on the first three pairs. The split guard rejected that row unchanged. Recovering arbitrary child histories after such a merge requires additional information or replay.
+
+#### 79. Can sampled fields locate the slip fronts?
+
+**Shared mapping rule for trials 79–81.** Request $n$ nodes on an interval. Supply signed residuals to locate transitions, fields to rank intervals and optionally physical knots and endpoint powers. Normalize physical position to $x\in[0,1]$ and use a chart coordinate $u$. The mapper stores no contact history.
+
+1. Unless supplied, estimate each endpoint power from absolute field changes at inward distances $(1,2,4)/65536$. Take the mean of successive base-two log ratios after adding $10^{-30}$ to changes. Accept means in $[0.25-10^{-8},0.92)$ with spread below 0.035. Among fields within $10^{-7}$ of the smallest accepted spread choose the smallest mean, rounded to six decimals. Default to one. For a single nonunit power $p$ use $x=u^{1/p}$ or its right reflection. For two use $x=\sin^2(\pi u/2)$.
+2. Probe $n$ uniform chart nodes plus supplied interior knots. The extra coverage option adds $n$ uniform physical nodes. Bisect each sign change or transition between zero and nonzero 32 times in the chart, keeping the original left sign on the left. Retain endpoints, knots and estimated transitions, merging distances within $10^{-10}$ in the chart. Flag overflow for excess knots, more than $2n$ brackets, too many retained nodes or nonincreasing physical nodes. The fallback may discard features. For $\cos(8\pi x)$ with field $x$, nine nodes flagged eight brackets plus two endpoints.
+3. Scale each field by its sampled range floored at $10^{-12}$. At each chart midpoint take the maximum absolute deviation from the mean of the endpoint values across scaled fields. Add the maximum deviation from linear interpolation in physical position times normalized physical width, then $10^{-8}$ times chart width. Extra coverage adds the larger of the two child scores using quarter points and recomputed ranges. Split the highest scores first, ties leftmost, adding half the current node count rounded down or the remaining budget, whichever is smaller. Repeat to capacity. The local contrast is Haar-like only in comparing scales. It measures a midpoint prediction error, without Haar child averages, a wavelet transform or a reconstruction from retained coefficients.
+
+**Unknown fronts.** In trial 76 set $z=1-t$, replace the cap by $c(z)$ and use residual $R=2c-s$ and fields $(c,T,c(-R)_+)$ with $T=\max(c-s,-c)$. Enable extra coverage. Repeat the Hertz sweep, then use 23 equally spaced reversals from 0.85 to 1.4 for each of
+
+$$
+c_{\rm wave}=z^{0.4}(1+0.36\sin(6\pi z)),\qquad
+c_{\rm notch}=1-0.75(1-|z-0.4123|/0.0003)_+ .
+$$
+
+For these two references find strict sign changes on 131,072 equal intervals, refine with Brent's method and split at roots and notch corners as applicable. Use 64 Gauss points per piece in $z^{0.2}$. For each test grid integrate with three Gauss points per chart panel including the Jacobian. Test linear chart interpolation at 16,385 uniform physical points plus reference roots and corners. Errors are absolute peaks. Counts include mapping, quadrature and nodal sampling, excluding reference and validation. Times are local Python medians per reversal in microseconds.
+
+| Cap | Grid | Panels | Peak probes | $F$ | $K$ | Local traction | Time |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Hertz | Automatic | 8 | 131 | 3.33e-16 | 1.45e-11 | 2.88e-11 | 892 |
+| Hertz | Uniform area | 32 | 129 | 1.35e-4 | 6.93e-3 | 0.0934 | 43 |
+| Wave | Automatic | 32 | 565 | 3.58e-5 | 0.00278 | 0.0582 | 1162 |
+| Wave | Uniform area | 141 | 565 | 2.18e-5 | 0.00225 | 0.0443 | 61 |
+| Wave | Automatic | 64 | 1079 | 2.03e-8 | 5.51e-12 | 0.00792 | 1379 |
+| Wave | Uniform area | 269 | 1077 | 2.92e-6 | 0.00157 | 0.0345 | 109 |
+| Notch | Automatic | 64 | 1056 | 2.01e-4 | 3.60e-4 | 0.575 | 1267 |
+| Notch | Three supplied corners | 8 | 142 | 4.44e-16 | 6.91e-14 | 1.75e-10 | 916 |
+
+The inferred left powers were 0.5 and 0.40022. With 8, 16, 32 and 64 panels the wave bracket count disagreed with the three to five reference roots in 15, 4, 1 and 0 cases. Supplying 0.4 gave the same counts. Every unassisted notch run missed both roots. Supplying the pressure breakpoints $0.412,0.4123,0.4126$ exposed both crossings without supplying their positions.
+
+**Independent exclusion test.** Given a valid Lipschitz bound $L$ for $R$, a same-sign interval of width $h$ cannot contain a zero if $|R_l|+|R_r|>Lh$. Starting with the endpoints, bisect all unexcluded intervals wider than $10^{-8}$ in rounds from left to right. With $L=5000.000001$ the notch still had no detected sign changes at 2,049 samples. For $s=0.85,1,1.4$ it took 4,128, 4,128 and 8,221 samples to leave only two suspect intervals of combined width $1.49\times10^{-8}$, each with a sign change. The bound excludes roots elsewhere. It does not count roots inside a suspect interval.
+
+#### 80. Does remapping preserve a moving strip's history?
+
+Move a unit window from $[a,a+1]$ to $[b,b+1]$ in fixed material coordinates. Start unloaded and visit $0,0.075,-0.1,0.2,-0.125,0.175,-0.05,0$ in half-displacement, using 8 or 32 equal steps per leg. Use either $c=1-0.81(1-|x-0.457821|/0.00037)_+$ or the smooth $c=0.88+0.27\cos(13x+1.25)$.
+
+For each point in the union of the windows let $d_a,d_b$ be distances to the respective intervals. Clip old traction to the local cap to obtain $T_0$, taking zero on entry. With $\sigma=\operatorname{sign}(b-a)$ use
+
+$$
+J=9(|b-a|-d_a-d_b),\quad R=\sigma T_0+J-c,\quad
+T=T_0+\sigma(J-R_+),\quad
+\Delta H=2cR_+/9,\quad \Delta W=(T^2-T_0^2)/9+\Delta H .
+$$
+
+Accumulate heat and work over the union and exit energy $X$ from $T^2/9$ on the departing strip. Use three Gauss points per piece split by old and new edges on the retained window and old edges on exit. On each new cell of width $h$ set $q=(x-x_{\rm mid})/h$ and store the affine fit $A+Bq$ with $A=\int T\,dx/h$ and $B=12\int qT\,dx/h$. Feed that fit into the next step. Sum $hA$ for force and $h(A^2+B^2/12)/9$ for storage $E$. The projection preserves the two quadrature moments while discarding unresolved variation. Subsequent clipping can change both moments.
+
+Compare uniform cells with trial 79's default mapper on $R$ and fields $(T,\Delta H)$ using the old edge separating incoming material from retained material as a knot. The hinted version adds all three notch corners. The guarded version also ranks $c$, fixes both endpoint powers to one and retains up to a quarter of the cell count in old interior edges ranked by absolute traction jump plus absolute derivative jump times the smaller adjacent width, above $10^{-6}$. For the smooth cap substitute $\lfloor N/3\rfloor$ equally spaced window points for notch corners. After projection clip both ends of each line to the endpoint limits, reduced for the smooth cap by $0.27(13h)^2/8$ with a floor of zero to allow for curvature. Refit through those ends.
+
+Use a separate integer shift and clip on 163,840 midpoint samples per unit as reference. Halving the density changed the five outputs by at most 5.51e-8. Test $N=16,32,64,128$. Below are absolute peaks at 64 cells and 32 steps per leg. Audit excess over the cap at 4,097 uniform points plus the notch corners after each transfer. Counts and local Python microseconds are means per step excluding that audit.
+
+| Cap | Grid | Force | Heat | Exit | $\lvert W-E-H-X\rvert$ | Excess | Traces | Time |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Notch | Uniform | 0.00773 | 0.00460 | 2.10e-4 | 0.00908 | 0.810 | 387 | 204 |
+| Notch | Automatic | 0.00250 | 0.00152 | 4.43e-5 | 0.00322 | 0.810 | 822 | 1818 |
+| Notch | Hinted | 0.00143 | 5.16e-4 | 1.31e-4 | 9.32e-4 | 0.269 | 820 | 2129 |
+| Notch | Guarded | 6.42e-6 | 6.00e-6 | 3.45e-6 | 3.79e-6 | 2.43e-13 | 765 | 2826 |
+| Smooth | Uniform | 0.00324 | 0.00227 | 1.02e-5 | 0.00392 | 0.150 | 387 | 218 |
+| Smooth | Automatic | 0.00240 | 0.00133 | 1.15e-5 | 0.00160 | 0.0569 | 846 | 2480 |
+| Smooth | Guarded | 0.00410 | 0.0165 | 1.39e-4 | 0.0206 | 0 | 688 | 1476 |
+
+At the first turn the automatic notch run gave heat 4.52e-6 against 8.40e-6 with supplied corners and in the reference. At eight steps per leg it gave zero. No run flagged overflow. On the smooth cap the guarded 64-cell peak deficit rose from 0.00525 to 0.0206 when steps per leg rose from 8 to 32. Work and heat use pre-transfer values, so energy removed by repeated projection and limiting leaks from the balance. Enforcing the cap alone leaves this loss unexplained by physical heat or exit.
+
+#### 81. Does a coarse release predict where the nonlocal solve needs rings?
+
+Repeat trial 33's dense physical-ring release against trial 36 at time one. Use trial 34's mapped quadrature with 20 points for $K$. Advance the oscillator by implicit midpoint with load $g^T\bar\alpha$, where bars average old and new states. Simultaneously enforce the box constraint on new fractions with residual $p=-g\Delta s-K\Delta\alpha$ in the outward normal cone. Sum $\bar\alpha^Tp$ for heat.
+
+Run a pilot with 24 equal rings in squared radius $t$ and 32 steps. At steps 8, 16 and 32 interpolate $\alpha$ and $P=p/(\delta m)$ linearly between ring centers with constant endpoint extension, using step $\delta$ and ring mass $m=-\Delta(1-t)^{3/2}$. Pass $1\pm(\alpha+P)$ and fields $(\alpha\sqrt{1-t},P)$ from all three snapshots to trial 79's default mapper. It inferred right power 0.5 and found five brackets for each of 16, 32, 64 and 128 rings with 246, 305, 499 and 925 interpolation probes. Restart from full preload on the resulting fixed grid for 256 or 1,024 steps. This uses advance knowledge of the release window. There is no state transfer during the final solve.
+
+For a control use only the inferred edge grading $t=1-(1-u)^2$ with uniform $u$. Compare absolute final errors in displacement, load, heat and both fronts at 1,024 steps. Take the first left edges with $\alpha<1-10^{-8}$ and $\alpha<-1+10^{-8}$. For local slip increment $l=-t\Delta s-D(t)\Delta\alpha$ use trial 34's displacement reconstruction with 12 points per mapped piece. Report peak $(|l|-\alpha l)/\delta$ over time, 1,024 uniform area midpoints and points 0.0001 cell widths inside both ends of each ring. The integral sums the area midpoint means of $|l|-\alpha l$ over steps.
+
+| Rings | Grid | $s$ | $G$ | Heat | Inner | Outer | Peak | Integral |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 64 | Uniform | 1.62e-6 | 4.20e-5 | 4.57e-6 | 0.0109 | 0.00873 | 0.0107 | 5.35e-5 |
+| 64 | Pilot | 4.74e-7 | 1.99e-5 | 2.40e-6 | 0.00900 | 0.00643 | 0.00721 | 3.17e-5 |
+| 64 | Edge only | 1.04e-7 | 1.51e-6 | 4.06e-7 | 0.00470 | 0.00458 | 0.00762 | 2.24e-5 |
+| 128 | Uniform | 2.54e-7 | 7.79e-6 | 1.68e-7 | 0.00470 | 9.22e-4 | 0.00632 | 1.83e-5 |
+| 128 | Pilot | 6.60e-8 | 3.06e-6 | 9.37e-7 | 0.00900 | 0.00125 | 0.00508 | 6.78e-6 |
+| 128 | Edge only | 2.12e-8 | 4.34e-7 | 1.47e-7 | 0.00470 | 0.00109 | 0.00520 | 7.23e-6 |
+
+Across these rows final energy closure stayed within 2.34e-15 and peak ring slack $(|p|-\alpha p)/(\delta m)$ within 7.4e-13. Local violations survived both checks. Raising assembly and reconstruction orders to 32 and 24 at 64 rings changed the uniform and pilot peak gaps by at most 1e-7 at printed precision. The pilot reduced peak gap slightly against edge grading, but its inner front error persisted and edge grading gave smaller load and heat errors at both sizes. In a single-threaded OpenBLAS repeat, 64-ring runs took 28.5 ms uniform, 29.2 ms plus 3.75 ms pilot and mapping, and 30.5 ms edge only (local Python medians of five after warmup, excluding probe audits).
