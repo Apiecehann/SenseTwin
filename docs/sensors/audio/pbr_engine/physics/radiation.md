@@ -5308,3 +5308,200 @@ Cross Trial 175's unshifted and common-delay kernels with Trial 176's recorded s
 | Rise | 61.3 / 0.0529 | 0.3227 / 0.1935 | 376 / 226 | 0.2546 |
 
 Changing only the microphone delay changed retained loads by less than 3e-11 relatively at either rate. For steady opening the common-delay microphone differences were 0.170, 0.0810 and 0.183 by channel. From rest the second microphone still differed by 0.776. At 192 kHz with the common delay, switching from steady opening to pulse, rise or rest changed retained pressure by 0.960, 17.4 or 106 relative to steady opening. The delay reduced both early pressure and rate discrepancy in all four cases. Unobserved history still dominates the choice of waveform.
+
+#### 180. Can exact time projection preserve the wavefront?
+
+Normalize sphere radius, sound speed and characteristic impedance to one. Place two centers $d=2.375$ apart, with gap $g=d-2$. Keep only uniform outgoing waves and enforce mean normal speed on each sphere. In the orthonormal sum and difference basis $U=[(1,1)^T,(1,-1)^T]/\sqrt2$, the mean pressure and microphone transfers for signs $\sigma=+1,-1$ are
+
+$$
+a=\frac{e^{-gs}-e^{-ds}}{2ds},\qquad
+b=\frac{a-(e^{-gs}+e^{-ds})/(2d)}s,\qquad
+L_\sigma=1+1/s+\sigma b,\qquad
+Z_\sigma=\frac{1+\sigma a}{L_\sigma},\quad
+H_\sigma=\frac{\sum_j U_{j\sigma} e^{-s\tau_j}/(1+\tau_j)}{L_\sigma}.
+$$
+
+Use surface travel times $\tau=(1.8125,2.0625)$. Dropping $b$ omits the velocity induced on the other sphere. At $s=0.2i$ this changed difference-mode resistance from 0.001444 to 0.001138.
+
+Hold each input for one cell of length $h$ and average each output over its cell. The two box integrals give the exact projection of a continuous transfer $F$ at discrete log frequency $w$,
+
+$$
+F_h(w)=\sum_{k\in\mathbb Z}
+\left[\frac{2\sinh(w/2)}{w+2\pi i k}\right]^2
+F((w+2\pi i k)/h).
+$$
+
+Separate the unit pressure feedthrough and free microphone paths first. For $\tau/h=m+\alpha$ with integer part $m$, replace each pure delay by $e^{-mw}(1-\alpha+\alpha e^{-w})$. Sum the remainder through $|k|=128$. For $N=24/h$ invert on $w_j=(-\log(10^{-10})+2\pi i j)/(2N)$ by real inverse FFT and undo the exponential damping on the first $N$ taps.
+
+Drive the spheres from rest with $\sin^4(\pi t/8)(\cos 2t,\sin 4t)$ on $[0,8]$, averaged by 16-point Gauss quadrature. For an independent reference let $J$ exchange spheres, $x$ integrate outgoing amplitude and $y'=x$. Integrate
+
+$$
+x'=u-x-J\frac{y(t-g)-y(t-d)-x(t-g)-x(t-d)}{2d}.
+$$
+
+Difference the primitives $x+J[y(t-g)-y(t-d)]/(2d)$ and $\sum_j x_j(t-\tau_j)/(1+\tau_j)$ at cell edges and divide by $h$. DOP853 with dense delayed history on intervals of 1/8 and 1/16 agreed within 5.44e-13 relatively on the finest grid. Integrating by parts against the drive derivative gave work 1.83488297025613. Compare relative trace norms and relative final work error. Times are medians of five builds and eleven direct marches after warmup.
+
+| $h$ | Mean pressures | Microphone | Work | Build / march (ms) |
+|---:|---:|---:|---:|---:|
+| 1/2 | 0.0721 | 0.147 | 0.188 | 3.48 / 0.147 |
+| 1/4 | 0.0182 | 0.0643 | 0.0509 | 6.20 / 0.310 |
+| 1/8 | 0.00458 | 0.0237 | 0.0130 | 12.6 / 0.646 |
+| 1/16 | 0.00115 | 0.000915 | 0.00326 | 33.0 / 1.46 |
+| 1/32 | 0.000286 | 0.000229 | 0.000815 | 69.4 / 3.51 |
+
+The minimum eigenvalue of the symmetric causal pressure convolution before multiplication by $h$ stayed above 0.000820 on these horizons. At the finest step, extending to 512 aliases per side and damping $10^{-12}$ changed traces by 1.87e-11. At $h=1/16$ the cross pressure and two microphone paths first exceeded 1e-9 in zero-based cells 6, 29 and 33. Keeping only $k=0$ moved all three to cell zero, with early peaks up to 0.000412.
+
+A collinear receiver exposes a separate spatial error. Set $\tau_2=\tau_1+d=4.1875$. The remote microphone path began in cell 35 at $g+\tau_1$, well before cell 67. Its early peak was 0.00385 against a full peak of 0.187. Averaging over the nearer sphere lets an incoming disturbance excite its entire surface at once. Exact time projection preserves that shortcut.
+
+#### 181. Can an A04 restart use displacement and velocity pairs?
+
+Fit Trial 171's level 4 impulse responses by the eigensystem realization algorithm. For $m=1,2$ use $96m$ kHz, azimuth orders 96 and 128 respectively, $n=50m$ and the recorded input repeated $m$ times per cell. Normalize each output by its norm across all eight inputs and taps 1 through $2n$, collecting the scales in diagonal $S$. For $0\le i,j<n$ form block Hankel matrices and truncate the first singular value decomposition to rank $r$.
+
+$$
+H_{\ell,ij}=S^{-1}K_{i+j+\ell},\quad H_1\simeq U\Sigma V^T,\quad
+A=\Sigma^{-1/2}U^TH_2V\Sigma^{-1/2},\quad
+B=(\Sigma^{1/2}V^T)_{:,1:8},\quad
+C=S(U\Sigma^{1/2})_{1:11,:},\quad D=K_0.
+$$
+
+Use the first eight columns for $B$ and first eleven rows for $C$. Output $Cx+Du$ before advancing $x^+=Ax+Bu$. Saving the midpoint state as double precision bytes reproduced uninterrupted model suffixes bit for bit for the original continuation, a modified prefix, silence and Gaussian continuation. The last two continued for $74m$ cells, with Gaussian standard deviation 0.0001 m/s and NumPy seed 181. Pairs below give relative microphone / load errors against convolution. The withheld impulse taps start at $2n+1$ and end at $124m-1$.
+
+| Rate (kHz), rank | Spectral radius | Original suffix | Silent suffix | Withheld taps | Fit (ms) | March / convolution (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 96, 192 | 0.99064 | 8.04e-5 / 0.000278 | 0.00780 / 0.000210 | 0.188 / 0.0106 | 28.5 | 0.662 / 0.282 |
+| 192, 256 | 0.99462 | 0.000428 / 0.000450 | 0.00280 / 0.000166 | 0.120 / 0.00957 | 206 | 1.90 / 0.788 |
+
+The models occupied 324800 and 563904 bytes. Full replay times are medians over five batches of 50. A fixed state bounds history storage but cost more here. Stability alone also missed negative minimum eigenvalues of the symmetric load convolution over $2n$ cells, -2.50e-5 and -4.62e-5, close to the original kernels.
+
+For an explicit pair representation take the last $r/2$ columns of a thin QR basis for $[B,W]$ and transpose them to obtain $R$, using a standard Gaussian $r$ by $r/2$ matrix $W$ with seed 181. Then $RB\simeq0$ and
+
+$$
+\binom q{hv}=T x,\qquad T=\begin{bmatrix}R\\R(A-I)\end{bmatrix},\qquad q^+-q=hv.
+$$
+
+The two condition numbers of $T$ were 963 and 507. Relative increment errors stayed below 1.60e-14 and restoring via $T^{-1}$ changed model suffixes by less than 9.46e-13. These pairs encode the acoustic state in discrete coordinates.
+
+The mechanical port endpoints alone lose information. Add 0.00016467315 m/s on all four disc ports over the first half of the prefix and its negative over the second, leaving the first and last cell of each half unchanged. This preserves integrated displacement and final speed. With identical continuation the convolution suffix changed by factors 5.51 / 5.86 and 5.68 / 6.46 relative to the original suffix norms. The models captured these differences within 0.000109 relatively. Neither encoding reconstructs the missing prehistory in Trial 176.
+
+#### 182. Can fitted poles guide the next A05 boundary solves?
+
+Start from Trial 178's 23-state model and 34 training frequencies. For each pole $2\pi(-b+if)$ with $0<f\le4000$ Hz, score the distance to the nearest training frequency divided by $b$. If the largest score exceeds one, solve at its center $f$. Add both $f\pm b$ when the center's relative impedance error exceeds 0.01. Warm start Trial 178's fit on the enlarged set and repeat.
+
+| Center (Hz) | $b$ (Hz) | Score | Center error before refit | Refit (s) |
+|---:|---:|---:|---:|---:|
+| 3398.4085 | 9.4912 | 16.16 | 0.671 | 3.51 |
+| 3351.0513 | 16.6046 | 2.28 | 0.285 | 4.98 |
+| 3339.0795 | 2.2705 | 2.04 | 0.142 | 4.47 |
+
+The nine direct solves took 23.88 s excluding far-field integration, with maximum relative residual 7.42e-16. Each refit reached 1200 evaluations. The final maximum score was 0.0992. A narrow pole remained at $2\pi(-2.564+3339.129i)$ per second. The three certificate residuals stayed below 1.46e-11, the transfer and realization agreed within 1.73e-12 on training data, and a query averaged 15.7 microseconds.
+
+Compare maximum relative impedance error against reciprocal boundary impedance $Z_r$ and worst power error against its resistance or the independent far-field Gram matrix $G$. Pairs give Trial 178 / final fit. The last column compares boundary and far power directly. Use 110 Hz spacing through 3300 Hz, 25 Hz above, and local checks at 3332, 3335, 3337 through 3342 and 3345 Hz.
+
+| Check (Hz) | Impedance | Power vs boundary | Power vs far field | Boundary vs far field |
+|---|---:|---:|---:|---:|
+| 990–3300 | 0.0134 / 0.00411 | 0.0163 / 0.00233 | 0.0870 / 0.0714 | 0.0720 |
+| 3398 | 0.671 / 0.00797 | 0.357 / 0.00388 | 0.330 / 0.0420 | 0.0420 |
+| Local | 1.21 / 0.0118 | 1.31 / 0.00956 | 0.786 / 0.833 | 0.832 |
+| 3325–3600 | 0.661 / 0.110 | 0.473 / 0.396 | 0.870 / 0.866 | 0.781 |
+
+At 3340 and 3525 Hz the boundary and far powers disagree even before fitting. The angular check from 12 by 24 to 18 by 36 directions differed by at most 0.000351 across both grids. Pole coverage can improve interpolation of a questionable target. It cannot detect every structure absent from the fit.
+
+At 48 kHz the pick changed from Trial 178 by 3.34e-5 in saddle velocity, 7.63e-5 in cavity pressure, 0.00116 in wall force and 8.70e-5 in vent force. Setup and march took 5.54 and 1415 ms. The normalized balance residual was 9.65e-11 with peak pressure 0.378403 Pa, exterior work 0.85152 nJ and dissipation 0.08921 nJ. The 24 kHz replay took 5.37 and 693 ms and differed by at most 9.12e-8 in these four traces.
+
+#### 183. How much resistance certifies the A04 restart?
+
+Take only the eight force rows $C_F,D_F$ of Trial 181. For the unmodified transfer $H(z)=D_F+C_F(zI-A)^{-1}B$, a negative real Rayleigh quotient on the unit circle bounds the required isotropic feedthrough shift from below. Locate candidates with 8192 impulse taps and local minimization. Check them at rational points $z=(n+it)^2/(n^2+t^2)$ with $n=10^{10}$ and $t=39937287,0$ at 96 and 192 kHz respectively.
+
+Use a numerical minimum eigenvector of the Hermitian part as test input $u$. In real block form let $M$ represent $zI-A$ and $L$ approximate its inverse. Refine $x=LBu$ once by adding $L(Bu-Mx)$. The error in the real power numerator is bounded by
+
+$$
+\frac{\|u\|_1\|C_F\|_\infty\|L\|_\infty\|Bu-Mx\|_\infty}
+{1-\|I-ML\|_\infty}.
+$$
+
+Clearing denominators and checking in integer arithmetic gave inverse residuals below 5.73e-13. The isotropic shifts must exceed 0.0015274989 and 0.0096476423 respectively in force per speed.
+
+For an upper bound let $e=(0,0,0,0,1,1,1,1)^T/2$ and $D'=D_F+aI-(a-b)ee^T$. This adds resistance $b$ along common disc motion and $a$ elsewhere. Use the negative of the discrete Riccati solution with $(A,B,-10^{-11}I,D'+D'^T,C_F^T)$, where the final argument denotes the cross term, as a candidate $P$. Check
+
+$$
+P\succ0,\qquad
+K=\begin{bmatrix}P&C_F^T\\ C_F&D'+D'^T\end{bmatrix}
+-[A\ B]^TP[A\ B]\succ0.
+$$
+
+Then storage $V=h x^TPx/2$ obeys $V^+-V\le h u^T F$ for every step. For each of $P,K$ take a numerical Cholesky factor after subtracting $10^{-13}I$. Verify that the original matrix minus the factor product has positive diagonal exceeding the sum of the absolute off-diagonal entries in every row. All binary coefficients and factors scaled exactly to integers by $2^{160}$, with triple products checked at $2^{480}$. The smallest row margin exceeded 9.07e-14 across all eight checks. This certifies the stored matrices under exact arithmetic. A regenerated fit or rounded implementation needs its own check.
+
+| Rate (kHz) | $a$ | $b$ | Total work (pJ) | Full load error | Original suffix load error | Gaussian suffix load error |
+|---:|---:|---:|---:|---:|---:|---:|
+| 96 | 0.0015276 | 0.0015276 | 1.91529 | 0.00691 | 0.0244 | 0.000379 |
+| 192 | 0.00964775 | 0.00964775 | 2.89639 | 0.0393 | 0.124 | 0.00253 |
+| 96 | 0.00306 | 0.000060 | 1.74159 | 0.000276 | 0.000984 | 0.000713 |
+| 192 | 0.01062 | 0.000005 | 1.75513 | 0.000105 | 0.000448 | 0.00260 |
+
+Convolution gave 1.73455 and 1.75458 pJ. The directional correction preserves this recording better at some cost on the Gaussian continuation. With prescribed speeds microphone outputs are unchanged. At 192 kHz the directional model's silent suffix reduced storage from 0.91008 to 0.01170 pJ with zero input work. The added resistance is numerical regularization. The certificate supplies no physical calibration of that loss. Verification time was unmeasured.
+
+#### 184. Does local scattering recover the shadow arrival?
+
+Isolate one scattering event in Trial 180's collinear geometry. Place a prescribed outgoing monopole at distance $d=2.375$ from a rigid unit sphere and the receiver at $r=2.8125$ on the opposite axis. Advance the source phase by one unit to measure travel from its nominal surface. There is no return scattering at the source. The free path takes $t_0=d+r-1=4.1875$. The shortest exterior path follows two tangents and a surface arc,
+
+$$
+t_*=\sum_{a\in\{d,r\}}\left(\sqrt{a^2-1}+\arcsin(1/a)\right)-1
+=4.58104252.
+$$
+
+Cancel incident normal derivative mode by mode. With $h_n=j_n-i y_n$ the outgoing spherical Hankel function and primes denoting argument derivatives, the transfer through degree $L$ is
+
+$$
+H_L(k)=\frac{e^{-ikt_0}}{d+r}
++ik e^{ik}\sum_{n=0}^L(-1)^n(2n+1)
+h_n(kd)j'_n(k)\frac{h_n(kr)}{h'_n(k)}.
+$$
+
+At zero use scattered terms $(-1)^n n/[(n+1)(rd)^{n+1}]$. Degree zero matched the averaged single scattering transfer within 1.41e-16 absolutely at 4096 wavenumbers from 0.01 to 80. Modal flux defects $\left||1-2j'_n/h'_n|^2-1\right|$ stayed below 1.12e-15 through degree 96 at 1024 points from 0.2 to 64.
+
+Drive with $\sin^{12}(\pi t/2)\cos(\omega(t-1))$ on $[0,2]$. Invert by FFT over 32 time units at 128 samples per unit, retaining angular frequencies below 80. Compare with degree 96 over 64 units at 256 samples per unit and cutoff 120, subsampled over the original interval. Peaks before $t_0$ and between $t_0$ and $t_*$ are divided by the reference peak. The last column uses relative trace norm.
+
+| $\omega$ | $L$ | Before free arrival | In shadow interval | Trace error |
+|---:|---:|---:|---:|---:|
+| 4 | 0 | 0.0699 | 0.0604 | 1.23 |
+| 4 | 24 | 4.18e-5 | 5.69e-5 | 9.67e-5 |
+| 4 | 48 | 6.27e-11 | 5.70e-11 | 1.09e-10 |
+| 14 | 0 | 0.0267 | 0.00367 | 1.16 |
+| 14 | 12 | 0.156 | 0.114 | 1.13 |
+| 14 | 24 | 0.0140 | 0.0217 | 0.0792 |
+| 14 | 48 | 2.37e-9 | 2.09e-9 | 5.13e-9 |
+| 14 | 80 | 1.39e-13 | 1.39e-13 | 4.34e-13 |
+
+At $k=14$ the relative normal derivative residual by 256-point Gauss quadrature fell from 1.00 at degree zero to 5.30e-5 at degree 24 and 8.23e-15 at degree 48. At fixed degree the maximum trace change under time and cutoff refinement was at most 2.25e-13 of the reference peak. The direct path alone reached 0.000711 of the reference peak in the shadow interval at carrier 14. The scattered field must cancel it. Low degrees can initially worsen arrival even while conserving modal flux. Both refined references stayed below 1e-9 of peak before the exterior arrival. No runtime was measured.
+
+#### 185. What produced the A05 power discrepancies?
+
+Test for fictitious resonances of the exterior integral equation. Independently estimate Dirichlet eigenfrequencies inside the closed 57 mm extrusion. On the 2744-panel geometry's active face solve the planar Dirichlet Laplacian with linear triangles and consistent mass. For planar eigenvalue $\lambda$ the first axial harmonic gives
+
+$$
+f=\frac{c}{2\pi}\sqrt{\lambda+(\pi/0.057)^2}.
+$$
+
+Split each triangle into four by edge midpoints three times. At 239, 1081, 4577 and 18817 interior nodes the first pair moved from 3343.11 and 3537.48 Hz to 3340.88 and 3531.33, then 3340.26 and 3529.63, finally 3340.098 and 3529.182 Hz. These modes belong to the auxiliary closed domain. Their proximity to Trial 182's discrepancies suggests a numerical resonance and gives no measurement of physical cavity modes.
+
+Augment the exterior boundary equations $Ap=b$ with interior null-field equations $Cp=d$. Use the same layer potentials without the boundary jump for interior rows. On each mesh draw 48 distinct active face triangles with NumPy seed 185. Move their centroids one quarter of the way toward $(0,-72)$ mm in plane, then set depth to 28.5 mm. All points were inside the outline with at least 9.61 mm lateral clearance. Fit the first 24 rows and reserve the remaining 24. For equal row weights the least squares update reuses the original factorization,
+
+$$
+p_0=A^{-1}b,\qquad W=A^{-*}C^*,\qquad
+p_c=p_0+A^{-1}W(I+W^*W)^{-1}(d-Cp_0).
+$$
+
+On 2744 panels compare unaugmented / augmented results. Estimate the condition number of $A$ in the 1-norm. Measure worst relative power discrepancy against $G$ as in Trial 182 and interior RMS over both unit port drives on reserved points. The final column is $\|Ap_c-b\|_F/\|b\|_F$.
+
+| Hz | Condition estimate | Power discrepancy | Reserved RMS (Pa) | Boundary residual |
+|---:|---:|---:|---:|---:|
+| 3325 | 2355 | 0.207 / 0.0224 | 81.0 / 1.55 | 0.00312 |
+| 3339 | 13396 | 0.799 / 0.0226 | 457 / 1.60 | 0.00315 |
+| 3340 | 12730 | 0.832 / 0.0227 | 434 / 1.60 | 0.00315 |
+| 3400 | 670 | 0.0409 / 0.0239 | 21.5 / 1.92 | 0.00318 |
+| 3525 | 17724 | 0.781 / 0.0283 | 197 / 2.45 | 0.00299 |
+| 3575 | 1465 | 0.0820 / 0.0305 | 15.7 / 2.58 | 0.00284 |
+
+The original boundary residuals were below 7.34e-16. At 3340 Hz the correction changed $G$ by 0.683 relatively, so both responses require recomputation before refitting. Comparing 744 to 2744 panels relative to the finer result reduced the impedance difference from 0.760 to 0.0207 and the far Gram difference from 0.673 to 0.00565 there. At 3400 Hz the impedance difference rose from 0.0201 to 0.0212. Across both meshes swapping the interior sets changed corrected impedance by at most 0.00164. Comparing the full Gram matrices on 18 by 36 and 24 by 48 directions gave worst power differences below 3.23e-10.
+
+The sharp conditioning peaks and independent interior checks support the fictitious resonance interpretation. Mid-depth constraints miss even axial harmonics. Maximum edges of 42.9 and 26.0 mm both exceed one eighth wavelength across this band, so these comparisons leave spatial convergence open.
