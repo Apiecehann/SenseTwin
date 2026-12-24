@@ -4213,3 +4213,94 @@ No contribution precedes its node delay. Compare the earliest continuous triangl
 For equal and opposite drives and equal in-phase drives, the impulse and Trial 135's bursts at 750, 1600 and 6000 Hz had zero early output and at most 1.12e-15 relative norm error against direct node samples. Shifting delays by $-j/32$ samples for $j=0,\ldots,31$ gave at most 1.14e-15 relative tap error. Streaming used 800 and 11520 additional bytes for history and matched batch convolution within 1.65e-16 relative.
 
 On a 25 Hz grid through 6000 Hz, maximum relative complex error against the direct sampled response was 1.19e-12 or less. Against continuous delayed derivatives including the spline factor $e^{-2i\omega/f_s}S(\pi f/f_s)^4$, it reached 0.00158. Keeping only the two-sample phase delay raised it to 0.0988. The compression preserves sampled node signals for fixed geometry. It retains spline smoothing, sampling error and the gap between panel and node arrival. Moving a listener changes the bins and weights. These receiver taps provide no test of feedback passivity.
+
+#### 139. Can the same surface velocity predict pressure and reaction?
+
+Use Trial 130's coordinates and conventions. On the 400 counterclockwise triangles let the real row $V(x)$ contain uniform wall and vent densities (respectively 29.2116262 and 476.2947861 per square metre on their supports, each integrating to one) and Trial 130's signed wall quadrupole. For the last column divide each panel's signed flow by its area after normalizing total absolute flow to one. For each edge from $a$ to $a+e$ in lexicographic vertex order, sum incident rows with positive sign for matching traversal and negative for reverse. After rounding reconstructed vertices to 14 decimal places in metres, 643 edges had nonzero jump $J$. Internal edges cancel wherever adjoining velocities agree.
+
+Put $x=a+te$, $0\le t\le1$, $N=(e_y,-e_x)$, $S(u)=\sin(u)/u$. For listener projection $y$ and height $z\ge0$, let $D=\sqrt{|x-y|^2+z^2}$. With $s$ the in-plane part of a unit far direction, the planar divergence theorem gives the near pressure row without $i\rho\omega/(2\pi)$ and the far row of Trial 130,
+
+$$
+P=\sum J\int_0^1\frac{(x-y)\cdot N}{D+z}e^{-ikz}
+\frac{\exp[-ik(D-z)]-1}{-ik(D-z)}\,dt,\qquad
+F=\sum J\frac{s\cdot N}{ik|s|^2}e^{iks\cdot(a+e/2)}S(ks\cdot e/2).
+$$
+
+Use the unit limit for the exponential quotient, evaluating the numerator with expm1. At $k|s|=0$ use the integrated row. For reaction $Z=i\rho\omega H/(2\pi)$, integrate by parts once on each surface variable. With $d=|x-x'|$ and primes denoting the second edge,
+
+$$
+H=\iint V(x)^\top V(x')\frac{e^{-ikd}}{d}\,dA\,dA'
+=-\sum_{e,e'}J^\top J'(e\cdot e')\int_0^1\int_0^1\Phi(d)\,dt\,dt',
+\qquad
+\Phi(d)=\sum_{m=1}^\infty\frac{(-ik)^{m-1}d^m}{m\,m!}.
+$$
+
+Indeed $\Delta\Phi=e^{-ikd}/d$ in the plane. Independently, the hemisphere average of the phase difference is $S(kd)$ by reflection symmetry. Thus $G=\langle F^*F\rangle=-\operatorname{Im}H/k$ for the continuous surface, and $\operatorname{Re}Z=\rho\omega kG/(2\pi)$ is positive semidefinite. Test an approximate power matrix $B$ with $\|G^{-1/2}(B-G)G^{-1/2}\|_2$ where $G$ is positive definite.
+
+Cache 44 matrices by integrating each power $d^m$ with the dot product and jumps. A self pair including its dot product contributes $2|e|^{m+2}/[(m+1)(m+2)]$ before jumps. For edges pointing away from a shared endpoint with vectors $u,v$, integrate $(|u-tv|^m+|v-tu|^m)/(m+2)$ over the unit interval, retaining the original oriented dot product. Use tensor Gauss quadrature for disjoint pairs. Orders 3, 6 and 10 took 0.496, 0.730 and 1.41 s to prepare. Raising order 6 to 10 changed individual $H$ entries by at most 9.11e-7 per metre across the following sweep. The static wall, mutual and vent entries of $H(0)$ were 15.09097, 13.62370 and 65.66816 per metre. Integrating the static source edges analytically with inverse hyperbolic sines and the receiving triangles by area quadrature reduced maximum discrepancy for those source columns from 0.00285 to 0.0000143 per metre as order rose from 6 to 24.
+
+Test 25, 50, 75 Hz, 130 through 970 Hz in 60 Hz steps and 1100 through 1600 Hz in 100 Hz steps. Use 12 positive ordinates of a 24-point Gauss rule and 48 uniform azimuths for $G$. The smallest Gram eigenvalue was 3.68e-8. Maximum relative power error was 1.21e-8 across all modes (maximum absolute entry error 2.31e-15) and 1.54e-12 for the uniform pair alone. Trial 130's nodes gave 4.88e-5 relative power error across all modes. The earlier BEM's maximum relative complex impedance differences against the surface were 0.058%, 1.95% and 0.565% for wall, mutual and vent respectively.
+
+At $r(0,0.8,0.6)$ for $r=0.1,0.2,1$ m compare against order-12 tensor Gauss integration on each triangle mapped from the unit square. Maximum $r$ times pressure-row error norm was 1.64e-15 with order-8 edge integration and 6.50e-5 with the nodes. At 0.1 m a unit drive proportional to $(P_{\rm vent},-P_{\rm wall})$ from the reference leaked 5.33e-16 and 1.41e-5 respectively after the same scaling. Warm medians of five evaluations across the sweep were 0.0661 ms for cached reaction, 3.60 ms for one 0.1 m listener and 358 ms for all 576 far directions.
+
+Doubling both angular counts exposed a frequency limit for the cached series. At 1600, 2400, 3200 and 4800 Hz its relative power errors were 1.99e-14, 8.33e-11, 3.88e-5 and 3977 respectively. At 4800 Hz the minimum eigenvalue fell to -95.85 against a Gram minimum of 0.0241. Evaluate the same primitive directly for $kd>0$ using the sine and cosine integrals,
+
+$$
+\Phi(d)=\{\operatorname{Si}(kd)-i[\gamma+\log(kd)-\operatorname{Ci}(kd)]\}/k,\qquad \Phi(0)=0.
+$$
+
+Use order 20 for the self separation and shared-endpoint radial integrals. Remaining orders 6, 10 and 16 took 0.496, 1.31 and 3.13 s for this single frequency and all recovered relative power error below 1.61e-13. At order 10, extending the series to 60, 70 and 80 terms gave errors 0.0111, 4.51e-7 and 5.55e-9. The 80-term maximum complex entry difference from direct order 16 was 2.03e-8 per metre. The power identity checks only the dissipative part. Neither a fixed truncation nor a finite frequency sweep guarantees a passive time update.
+
+#### 140. Which sample first hears the triangle?
+
+Use Trial 138's two uniform ports and listeners. Write $h=c/f_s$ at 48 kHz, $s=D/h$ and express all geometric lengths in units of $h$ inside the angular calculation. Let $\Omega_T(s)$ be the angle within triangle $T$ on the circle centred at the listener projection with radius $\sqrt{s^2-z^2}$ for height $z$ in these units. In polar coordinates the physical area measure divided by distance becomes $h\,ds\,d\theta$. The tap at lag $\ell$ for physical port area $A$ and causal cardinal cubic spline $B_3$ is therefore
+
+$$
+p_\ell=\frac{f_sh}{A}\sum_{T}\int\Omega_T(s)B_3'(\ell+\delta-s)\,ds
+$$
+
+without the common pressure scale $\rho/(2\pi)$. Here $\delta$ advances sampling by a fraction of one sample. For each directed triangle edge with start $a$ relative to the projection and unit tangent $e$, set $d=\det(a,e)$ and take the endpoint coordinates along $e$. Remove the open interval centred at zero of half-width $\sqrt{\max(0,s^2-z^2-d^2)}$. Each surviving interval $[u,v]$ contributes
+
+$$
+\operatorname{sign}(d)\operatorname{atan2}(|d|(v-u),d^2+uv).
+$$
+
+Sum over edges and clamp negative roundoff to zero. Split each triangle's delay range at its first arrival, vertex distances, tangencies with feet inside edges and spline knots $j+\delta$. The first arrival is $z$ for a projection inside the triangle, otherwise the least vertex or valid tangency distance. On each piece $[L,U]$ substitute $s=L+(U-L)t^2$ to resolve the square-root onset. Integrate Trial 138's four quadratic weights with Gauss points on $0<t<1$ using fractional delay $s-\delta-\lfloor s-\delta\rfloor$.
+
+At zero advance the following values use order 64. The order-12 construction costs are warm medians over 15 runs and peak traced allocations from a separate run. Storage counts the two double-precision columns from first through last lag.
+
+| Range (m) | Wall and vent fronts (samples) | First nonzero lags | First values | Last lag | Tap bytes | Build (ms) | Peak (MB) |
+|---:|---|---|---|---:|---:|---:|---:|
+| 0.2 | 16.96899, 20.61273 | 17, 21 | 0.00801133, 202.885 | 49 | 528 | 2.01 | 3.47 |
+| 5 | 683.85040, 691.38679 | 684, 692 | 0.00476092, 21.9877 | 719 | 576 | 1.86 | 3.42 |
+
+The node rule missed the first wall sample at both ranges. At 0.2 m that sample is only 7.19e-7 of the wall peak. For $\delta=j/32$, $j=0,\ldots,31$, every first lag matched the ceiling of the independently measured point-to-polygon path delay minus advance. These tested fronts were fractional. At an exact integer front the derivative vanishes at onset. Order 12 versus 48 gave maximum relative tap norm error 5.91e-13 and first-value relative error 3.63e-12 across phases. Streaming versus batch differed by at most 1.56e-16 relative.
+
+Independently map the unit square to barycentric coordinates $(1-u,u(1-v),uv)$ with area factor $2uA_T$ for triangle area $A_T$. Integrate the delayed derivative divided by distance directly. At zero advance, raising this Duffy rule from 16 to 128 points per axis reduced relative tap error against order-64 angular integration from 9.46e-5 to 1.44e-8 at 0.2 m and 5.40e-5 to 5.31e-8 at 5 m. For Trial 138's two drive signs, maximum node errors reached 0.221 for impulses and 0.00462 for bursts. The corresponding order-128 area errors stayed below 5.90e-8 and 1.85e-9.
+
+At the origin the first wall tap matched $\pi f_sh/(3A)$ to 4.45e-16 relative at order 96. At 1 mm range the order-12 versus 48 error rose to 1.66e-8. After removing the integer travel time and multiplying by range, order-12 taps approached the projected plane-wave delays $-0.8y/h$ for physical source coordinate $y$. Relative error against order-128 area integration fell from 0.0229 at 700 travel samples to 2.28e-5 at 700000. These comparisons test propagation from prescribed histories. They retain the cubic reconstruction and sampling.
+
+#### 141. Does matching transient work fix the reaction phase?
+
+Use a uniform baffled disk of radius 53 mm with a listener 20 mm above its centre. Measure time in samples and distance in $343/48000$ m, giving $a=7.41691$ and $z=2.79883$. Normalize pressure by $\rho c$ for unit velocity and work by the corresponding pressure times disk area and sample period. For one cubic basis pulse, radial integration gives axial pressure $B_3(t-z)-B_3(t-\sqrt{z^2+a^2})$. The rim delay is 7.92742. On a 1/32-sample grid over $[0,14)$, order-1024 radial integration gave 6.64e-8 relative error and zero before the front and after the rim pulse. Half the squared pressure sum followed the direct pulse. The far approximation $a^2B_3'(t-z)/(2z)$ gave relative error 8.26.
+
+For disk-average reaction to a velocity $b$, integrate the normalized overlap $2(\arccos u-u\sqrt{1-u^2})/\pi$ against $2a b'(t-2au)$ on $[0,1]$. Integration by parts gives
+
+$$
+R[b](t)=b(t)-\frac4\pi\int_0^{\pi/2}\cos^2\theta\,b(t-2a\sin\theta)\,d\theta.
+$$
+
+Split at spline knots and use order 14 per interval. For $B_3$ on $[0,19)$ at eighth-sample spacing the discrepancy against order-4096 direct overlap integration was 1.25e-8 relative. Take $b(t)=\sum_{j=0}^7 v_j B_3(t-j)$ with the first column of an eight-by-two standard normal draw from NumPy default_rng seeded with 135. Order 20 per sample interval on $[0,26]$ gave $W=\int bR[b]\,dt=8.486539703646$, including a negative contribution of -0.003530.
+
+For vertical cosine $\mu$ set $w=a\sqrt{1-\mu^2}$. The projected disk gives a second expression for continuous outgoing work in retarded time,
+
+$$
+Y_\mu(t)=\frac2\pi\int_{-\pi/2}^{\pi/2}\cos^2\theta\,b'(t-w\sin\theta)\,d\theta,\qquad
+W_{\rm far}=\frac{a^2}{2}\int_0^1\int_{\mathbb R}Y_\mu(t)^2\,dt\,d\mu.
+$$
+
+Split time at $j\pm w$ for $j=0,\ldots,11$ and at 0 and 11. Gauss orders (time, cosine) of (8, 48), (16, 96), (24, 192) and (32, 384) gave relative differences from $W$ of -4.56e-7, -3.69e-9, -2.82e-11 and -5.96e-13. In this centre-referenced time 4.49% preceded zero and 8.99% followed 11. Summing samples on $[-8,19)$ with 192 cosine points gave work and flux errors of +4.26% and -2.61% at one sample per interval, falling to +3.77e-6 and -5.47e-8 relative at eight. Continuous equality concerns the full histories.
+
+Testing reaction against the same cubic basis gives coefficient lags $h_j=R[B_7](4+j)$ by spline autocorrelation, $j=-3,\ldots,18$. The three negative lags were 0.000196284, 0.0232817 and 0.226648. Folding them onto matching positive lags preserves the real quadratic work because the drive autocorrelation is even. The folded convolution gave 8.486539703646, dropping those lags gave 8.411656 and delaying the entire sequence by three samples gave **-0.345349**.
+
+Across 4097 equally spaced frequencies on $[0,\pi]$ radians per sample the folded real part differed by at most 4.45e-16 and had minimum -1.14e-16. The imaginary part changed by as much as 0.4621. The delayed minimum real part was -0.6792. Negative coefficient lags arise from overlapping test and trial functions. Folding preserves total work while changing phase. Simple delay can even reverse the work sign. A coupled time step still needs its own force timing and energy check.
