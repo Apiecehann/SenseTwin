@@ -2735,3 +2735,68 @@ For a control use only the inferred edge grading $t=1-(1-u)^2$ with uniform $u$.
 | 128 | Edge only | 2.12e-8 | 4.34e-7 | 1.47e-7 | 0.00470 | 0.00109 | 0.00520 | 7.23e-6 |
 
 Across these rows final energy closure stayed within 2.34e-15 and peak ring slack $(|p|-\alpha p)/(\delta m)$ within 7.4e-13. Local violations survived both checks. Raising assembly and reconstruction orders to 32 and 24 at 64 rings changed the uniform and pilot peak gaps by at most 1e-7 at printed precision. The pilot reduced peak gap slightly against edge grading, but its inner front error persisted and edge grading gave smaller load and heat errors at both sizes. In a single-threaded OpenBLAS repeat, 64-ring runs took 28.5 ms uniform, 29.2 ms plus 3.75 ms pilot and mapping, and 30.5 ms edge only (local Python medians of five after warmup, excluding probe audits).
+
+#### 82. What can be reused across static reversals?
+
+For trial 79's fixed cap, a reversal changes only the threshold $q=s/2$. The sticking measure $K=\int_0^1\mathbf1_{c>q}\,dz$ is the magnitude of the force slope away from ties. It differs from the heat rate $\int_{c<q}c\,dz$. Split at crossings and evaluate the six integrals of $T,(1-z)T,T^2/2,c\mathbf1_{c<q},\mathbf1_{c>q},c(s-2c)_+$ from primitives of $1,z,c,zc,c^2$. A cheaper control sorts three-point uniform-panel Gauss samples by cap once and uses prefix sums of the same five quantities. It needs one binary search per reversal.
+
+Repeat the Hertz sweep $s=2(j+0.37)/257$ for $j=0,\ldots,256$, the notch and the 23-reversal wave sweep with $c=z^{m/d}(1+a\sin(w\pi z))$. Use $(m,d,a,w)=(2,5,0.36,6),(1,2,0.27,9.5),(3,4,0.4,8.25)$ in order. Use the analytic Hertz reference and trial 79's numerical reference and traction audit elsewhere. Give both caches at most the peak cap evaluations of one trial 79 mapping with supplied power and corners, eight panels for Hertz and notch and 64 for waves. Count uniform panel endpoints as well as quadrature samples.
+
+**Crossing test.** Use $z=u^d$ and exact lines in $u$ for Hertz and the notch with all three corners. For waves interpolate $C(u)=c(u^d)$ by cubics on successive groups of three uniform intervals sharing endpoints. Bound $M_4\ge\max|C^{(4)}|$ by differentiating the product and composition with absolute terms, bounding powers of $u$, sine and cosine by one. The four-node remainder bounds cap and clipped traction error by $M_4h^4/24$ for spacing $h$. This does not bound $K$ near tangencies.
+
+Estimate $C''$ by centered second differences, extrapolating linearly at the ends. Add $M_4h^2/12$ to the absolute estimates internally and $5M_4h^2/4$ at the ends. Take the larger adjacent estimate plus $M_4h^2/8$ as the interval curvature bound $L$. A secant change larger in magnitude than $Lh^2/2$ establishes monotonicity. Require the cubic's Bernstein coefficients to step strictly in that direction too. Otherwise reject thresholds in the combined range of those coefficients and the endpoint range expanded by $Lh^2/8$. Reject nodal ties and missing regularity information. Search monotone runs by cap, then take four Newton steps from the secant root, checking interval membership and residual below $10^{-12}$.
+
+| Cap | Uniform probes | Primitive nodes | Uniform $F$ error | Primitive $F$ error | Uniform $K$ error | Primitive $K$ error | Uniform µs | Primitive µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hertz | 121 | 2 | 1.53e-4 | 3.33e-16 | 0.00725 | 0 | 2.14 | 7.66 |
+| Notch | 133 | 5 | 2.01e-4 | 5.55e-16 | 3.60e-4 | 1.33e-15 | 4.84 | 15.5 |
+| Wave 1 | 1069 | 1069 | 4.15e-6 | 2.05e-8 | 0.00154 | 2.51e-7 | 6.47 | 39.7 |
+| Wave 2 | 1129 | 1129 | 6.38e-6 | 2.38e-9 | 0.00178 | 3.60e-8 | 6.50 | 37.5 |
+| Wave 3 | 1285 | 1285 | 2.76e-6 | 1.85e-8 | 0.00189 | 1.39e-7 | 6.31 | 45.2 |
+
+Errors are absolute peaks. Uniform errors use direct summation of the same rule. Times are local Python medians of 11 sweeps including construction divided by query count, excluding audits. Queries alone took 1.91–2.13 µs uniform and 6.81–13.8 µs with primitives. Peak traction errors on the three wave interpolants were 7.53e-7, 8.61e-8 and 5.38e-7. All listed primitive queries passed and matched reference crossing counts. At 127 nodes the guard declined 20, 4 and 19 wave queries out of 23. Even the 64-panel hinted mapper missed the count once on wave 2.
+
+For slope accuracy reserve 16 cap calls per wave query from the build budget. At 703, 763 and 916 nodes take two further Newton updates per crossing using the true cap and interpolated derivative. This used 174, 182 and 230 extra evaluations across the respective sweeps. Peak $K$ errors fell below 5.2e-13 at 59.4, 55.1 and 68.1 µs amortized. The primitives still integrate the coarser interpolant. Peak force errors rose to 8.80e-8, 1.08e-8 and 7.55e-8. The corrections lack a separate convergence guard. Neither corrections nor a sampled power establish coverage for an unknown cap.
+
+#### 83. Can a moving window retain the material law?
+
+In trial 80 the cap stays fixed in material coordinates, each step is monotone with overlapping windows and the free increment is piecewise affine. Store $T=A c(x)+Bx+D$ on each material interval. Entry starts at zero. Adding $\sigma J$ changes only the affine part and clipping replaces the triple by $(\sigma,0,0)$. This closure permits direct reuse across reversals. It requires admissible old traction and a nonnegative cap. A changing cap or a nonlocal displacement update would need a new argument.
+
+Split the window union at old law boundaries, new window edges, supplied cap corners and $N/2$ equal panels. Write the trial 80 residual as $R=A_R c+B_R x+D_R$. Given a piecewise bound $M\ge\max|c''|$, set $e=|A_R|Mh^2/8$ on width $h$. Accept a common sign if both endpoint residuals are at least $e-10^{-11}$ or at most $10^{-11}-e$. A difference of magnitude at least $4e$ admits a monotone residual. Bisect uncertain intervals and allow 24 inspection rounds with at most $4N$ panels before root insertion. Bisect strict crossings beyond $\pm10^{-11}$ 40 times. This test allows near-zero ambiguity. Omitting the bound and corners leaves same-sign intervals unverified.
+
+Select each branch at its midpoint, use six Gauss points per piece for trial 80's integrals, discard departing laws after counting exit energy and merge adjacent triples differing by at most $10^{-13}$ per coefficient. Limit retained pieces to $N$. For $k$ pieces the edges and triples need $4k+1$ doubles, or 2,056 bytes at capacity 64, excluding accumulators, cap data, array overhead and temporary partitions.
+
+Repeat both drives of trial 80 with $M=0$ between notch corners or $M=0.27(13)^2$ for the smooth case. Also repeat the turns $(0,0.0625,-0.15,0.15,-0.075,0.1,-0.175,0)$ three times with $c=0.91+0.2\sin(21x)-0.6(1-|x-0.65597|/0.00015)_+$, all three corners and $M=0.2(21)^2$. Use trial 80's reference and audit. At $N=64$ and 32 steps per leg the errors and counts below are peaks except for mean cap samples per step and local Python microseconds per step (median of five runs after warmup, excluding audit).
+
+| Cap | Force error | Heat error | Exit error | Laws | Panels before roots | Samples | µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Notch | 2.24e-8 | 1.16e-8 | 8.60e-12 | 8 | 44 | 400 | 395 |
+| Smooth | 4.97e-11 | 1.27e-11 | 1.28e-11 | 11 | 44 | 370 | 286 |
+| Combined | 5.33e-8 | 1.46e-8 | 2.04e-11 | 27 | 63 | 500 | 370 |
+
+The audit found zero excess and closure error at most 2.22e-15. Halving reference density changed outputs by up to 4.24e-7. Comparing all five outputs at aligned endpoints for 1, 8 and 16 steps per leg against 32 gave differences below 3.6e-15. This checks subdivision within legs that preserve every turn.
+
+Without coverage information the smooth run found 309 brackets against 311, with force error 2.61e-5 despite zero sampled excess and closure within 4.45e-16. The notch and combined runs exceeded the cap by 1.582 and 1.172. At eight steps per leg both missed all first-turn heat. With coverage information $N=32$ sufficed on these paths. At $N=16$ the combined run overflowed on step 157 at 32 steps per leg. The window position, stored laws, heat, exit and work stayed unchanged. Such a step needs more storage or an explicit failure.
+
+#### 84. Does choosing a nonlocal grid justify the pilot cost?
+
+Keep trial 81's release at time one as the development case. Test seven held-out end times $0.19,0.32,0.47,0.58,0.72,0.81,0.93$ with 1,024 steps each and assembly order 32. These are prefixes of one release. Use trial 81's final audit and trial 36's reference. Changing the reference approximation and quadrature orders from $(16,96)$ to $(8,24)$ changed the compared outputs by less than 4.4e-10.
+
+Compare uniform area, edge grading, trial 81's snapshot pilot and a slip-based pilot. For the last, run 24 edge-graded rings for 32 steps. On each ring take the peak local gap rate over time and both near-edge probes of trial 81. In the uniform chart coordinate $u$ average the identity map with the normalized cumulative sum of square roots of those peaks at ring edges. Invert by linear interpolation at equal quantiles and apply $t=1-(1-u)^2$. This assumes nonzero total weight and a known horizon. Restart on the chosen fixed grid.
+
+Use illustrative scales $(2\times10^{-5},3\times10^{-6},0.008,3\times10^{-5})$ for absolute final load and heat errors, peak gap rate and integrated gap. Score by the largest ratio to its scale. These scales test sensitivity and carry no production requirement. Below are medians across horizons at 64 rings. The last column counts scores at most one out of seven at 32, 64 and 128 rings respectively.
+
+| Grid | Load error | Heat error | Peak | Integral | Grid ms | Solve ms | Counts |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Uniform | 2.84e-5 | 2.26e-6 | 0.0106 | 2.23e-5 | — | 30.0 | 0 / 1 / 7 |
+| Edge | 7.10e-6 | 6.55e-7 | 0.00525 | 5.26e-6 | 0.047 | 32.5 | 2 / 7 / 7 |
+| Snapshot | 4.26e-6 | 1.83e-6 | 0.00558 | 9.86e-6 | 3.40 | 29.9 | 0 / 5 / 7 |
+| Slip | 1.29e-6 | 2.67e-7 | 0.00268 | 3.47e-6 | 7.86 | 30.4 | 6 / 7 / 7 |
+
+Grid times include the corresponding pilot. Uniform setup was untimed. Solve times include assembly and exclude the final audit. Use single-threaded OpenBLAS and local Python medians of three after warmup. Edge grading sufficed at 64 rings on this scale. The slip pilot lowered median gap and load error but increased median inner front error from 0.00434 to 0.00826. Worst heat error also rose from 9.93e-7 to 1.43e-6.
+
+**Four-way estimate.** For each grid family run 16 and 32 rings for 128 steps. Divide absolute load and heat differences by three. Estimate both gap metrics on 32 rings using only the two near-edge probes per ring, averaging their increments with ring widths for the integral. Multiply the four estimates by $(32/N)^p$ with respective heuristic powers $2,2,0.5,1.5$. Choose the smallest tested size with predicted score at most one, then the lowest score there. Flag exhaustion if none qualifies.
+
+In horizon order the choices were edge 32 twice, then slip 32, 64, 128, 64 and 64. Worst measured score was 0.807 or less. At fixed size 32 the selector succeeded only three times against six for slip alone. At 64 it predicted success for edge on four horizons despite seven measured successes. At a quarter of the scales three horizons exhausted the sizes and no tested grid met those scales there. At an eighth six exhausted, although slip 128 met the scales on one of those six. Selection alone took a median 98.1 ms before final grid generation and a median 30.2 ms selected solve. This expense and the missed choices limit the value of the extrapolation.
+
+Across trials 82–84 the useful distinction is what survives a change in load. Reuse a threshold integral for a fixed profile, retain material branches when the update preserves their form, and test spatial grading against local slip when rings interact. In each case the observable matters. A force check can hide a slope error, and energy closure can hide a missed crossing or a local slip defect.
