@@ -1826,3 +1826,58 @@ Here $P$ is normal load and $F$ is the horizontal drive force at fixed modal pos
 The 22 component grew about 49-fold in horizontal force. A alone gave zero horizontal force. Keeping only the first pair left the main line at 3 and a weak harmonic at 6. Doubling speed moved the three principal lines to 6, 16 and 44. Adding $0.42\sin(2\pi t)$ transversely at speed 2 along the first axis introduced strong neighbors at 2 and 4. On trial 49's wipe, modal speed decayed from 0.000359 to 0.0000483 during the pause. Across these paths $z$ stayed above 0.03995, exceeding the total amplitude bound 0.013. Smooth profiles gave constant load, zero horizontal force and zero modal velocity throughout.
 
 **Sampling limits.** At 32 samples per unit the straight path's 22 line folded to 10 with amplitude 0.000850008. At 64 and 512 it appeared at 22. Against 512, maximum straight-path normal load errors at 32, 128 and 256 were 0.0001734, 0.0000237 and 0.00000483. Replacing analytic averages by disk midpoint sums, including the sampled weight on constant terms, gave errors of 0.007658, 0.000238 and 0.00000323 at $n=8,32,128$. Even a smooth disk translated over a fixed grid at speed 2 had a weight ripple repeating at $2n$ cycles per unit. Sampling 16 offsets per cell gave spans 0.01045 and 0.000264 at $n=8,64$. These tests distinguish geometry, grid phase and temporal aliasing in drive signals. They do not predict radiated sound levels.
+
+#### 53. Can paired contact restart with roughness and modal feedback?
+
+**Core Idea.** On trial 49's wipe, combine trial 50's paired springs with trial 52's two profiles and one tangential mode. The roughness sets the friction cap. The mode changes slip and feels the opposing traction. All quantities remain dimensionless.
+
+```mermaid
+flowchart LR
+    Path[Path endpoints] -->|Profile heights| Cap[Normal load and cap]
+    Path -->|Midpoint translation| Pair[Recover A and B displacements]
+    Path -->|Chord| Project[Project traction]
+    Prior[Previous traction and offset] --> Pair
+    Pair --> Project
+    Cap --> Project
+    Project -->|Axial reaction| Mode[Midpoint mode solve]
+    Mode -->|Axial displacement| Project
+```
+
+Use trial 50's grid and weight. For endpoints $r,r'$ let $d=r'-r$, $z=0.04+A(u)+B(u+r)$ and $z'$ use $r'$. With $K=37.5\sqrt{\max(0,1-|u|^2)}$, set $c=K(z+z')/2$ and $P=w\sum c$. Only pairing uses the rounded offset $s=\lfloor n(r+r')/2+0.5\rfloor$ componentwise. Recover $a=T/9$ and $b=T_{\rm shifted}/18$ by reading the old array for B at index increment $s-s_{\rm old}$, zero outside the array or disk. Start with zero traction, offset, position $q$ and velocity $v$.
+
+Write $e$ for the first axis, $\Delta t=1/M$, $h=\Delta t/2$ and $D=1+h+25h^2$. Here $F$ is the tangential drive resultant, opposite to trial 50's reaction. Starting with $F=0$ on each panel, alternate
+
+$$
+\bar v=(v-25hq-hF_x)/D,\qquad
+T'=\Pi_c[6(a+b+d+\Delta t\,\bar v e)],\qquad F=w\sum T'.
+$$
+
+Stop when the next midpoint velocity differs by less than $10^{-13}$, failing after 25 iterations. Advance $q'=q+\Delta t\,\bar v$ and $v'=2\bar v-v$. The normal compression is prescribed independently of this mode.
+
+**Work balance.** Use trial 50's release, mismatch and endpoint losses with fixed stiffness 18 on B. For heat use $p=a+b+d+\Delta t\,\bar v e-T'/6$. Panel input is $F\cdot d+w\sum c(z'-z)$. The geometric term exactly supplies the change in $w\sum Kz^2/2$. The modal exchange cancels internally, leaving damping $\Delta t\,\bar v^2$ and modal energy $(25q^2+v^2)/2$.
+
+At $(n,M)=(16,128)$ the geometric input was 0.00025045. Tangential work 10.653379 split into heat 9.945905, release 0.027958, mismatch 0.118174, endpoint loss 0.253436, damping 0.223043 and final shear and modal energies 0.077653 and 0.007210. Across the base and both refined wipes, the maximum cumulative balance defect was below $5.73\times10^{-12}$ and the largest cell defect $\left|p\cdot T'-c|p|\right|$ was below $2.06\times10^{-16}$.
+
+**Restart and resolution.** At time 10, saving the $32\times32$ complex double traction array (16 KiB), previous offset, $q$ and $v$ reproduced every subsequent $F,v,P$ sample exactly with the same path and profiles. Clearing only $a$ or only $b$ on the first resumed panel changed peak force discrepancies to 0.55127 and 0.27563 respectively. Over the last unit they still reached 0.46328 and 0.21957. Both controls left $P$ unchanged. The repeat run took a median 47.54 microseconds per panel in Python with NumPy over five full wipes after warmup, excluding setup, path generation and audits.
+
+Peak absolute differences from the base wipe compare force and load at common panel midpoints. For tripled $M$ the selected fine panel's endpoint velocity precedes the coarse endpoint by one fine step.
+
+| Change | Tangential force | Modal velocity | Normal load |
+|---|---:|---:|---:|
+| Remove both profiles | 0.02151 | 0.001558 | 0.004115 |
+| Remove A only | 0.00941 | 0.000927 | 0.001520 |
+| Remove B only | 0.02063 | 0.001290 | 0.002595 |
+| Double $n$ | 0.01997 | 0.001930 | 0.001740 |
+| Triple $M$ | 0.02976 | 0.005341 | 0.000038 |
+
+Spatial refinement changed force more than removing A. Temporal refinement changed it more than removing both profiles. Exact restart therefore leaves the size of the roughness effect uncertain.
+
+**Straight slide.** Use $r=(2t,0)$ through time 24 at $M=256$ and trial 52's Fourier normalization on the final two units. The first moving profile wave gives $2\times1.5=3$ cycles per unit. Pairing steps occur at $2n$ even on smooth surfaces.
+
+| $n$ | Rough $F_x$ at 3 | Rough $F_x$ at $2n$ | Smooth $F_x$ at $2n$ |
+|---:|---:|---:|---:|
+| 8 | 0.001905 | 0.003399 | 0.002346 |
+| 16 | 0.002353 | 0.001590 | 0.001061 |
+| 32 | 0.002490 | 0.000450 | 0.000417 |
+
+The grid line dominated rough tangential force at $n=8$. The profile line dominated at both finer resolutions and in rough modal velocity and normal load throughout. Smooth force at 3 stayed below $1.55\times10^{-10}$. These mechanical signals distinguish a profile frequency from a moving grid artifact. The trial leaves radiation and audio fidelity untested.
