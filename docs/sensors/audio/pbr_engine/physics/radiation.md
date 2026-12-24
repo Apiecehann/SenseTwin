@@ -2339,3 +2339,44 @@ $$
 Bisect on $[0,1]$ for 55 iterations. As a check, map label cuts to $L=(1/2+\alpha X-z)/m$, clip to $[0,1]$ and integrate the ramp and cosine separately on either side of $d$. Across the five pairs above the two integrals agreed within $7.78\times10^{-16}$. Unit cap gives **0.94965278** from $\sum B(1-\alpha/18)$. Varying cap gives mean 0.94940104 and amplitude 0.01589198 at 3 with all bins outside multiples of 3 below $1.59\times10^{-16}$.
 
 With live modes, choosing lower and upper densities $2M$ and $M/4$ makes each downstream band advance one label per step. From $M=128$ to 1024 the varying-cap amplitude at 3 fell from 0.01599546 to 0.01593053 and the largest amplitude at or above 24 fell from $4.30\times10^{-6}$ to $6.58\times10^{-8}$. Synchronizing the sampling can conceal ripple. The integral controls isolate quadrature and time bias only for locked, steady, straight sliding. They give no such guarantee during seam passage or reversal.
+
+#### 69. Can the same characteristic motion set both the footprint and the modal load?
+
+Use trial 66's unbounded four-region board, unit cap, initial samples and persistent face counters. Follow trial 61's curved path for $4M$ chords of duration $h=1/M$. Start at rest with trial 67's slider and shared board modes. For each midpoint velocity guess use the actual starting center $R$ and relative chord $d$ for **both** transport and traction.
+
+$$
+R=r_0+q_s-q_b,\qquad d=r_1-r_0+h(\bar v_s-\bar v_b).
+$$
+
+**Average force.** For $L=\|d\|>0$ let $e=d/L$ and rotate it a quarter turn counterclockwise to get $e_\perp$. For each sample take trial 66's $(x,y),p,b,H$ over its active board travel $l$, including any seam crossings and stopping at exit. The mass density cancels from the time integral since $dt/h=m\,dl/L$ and instantaneous force is $wT/m$. With $s=y/(1+p)$ the two integrals of traction over board distance give
+
+$$
+\begin{aligned}
+Q &= \big[H+\log(1+\tfrac12(1-p)(e^{-2H}-1))\big]/9,\\
+I_\parallel &= (x+b/2)b/9+Q,\\
+I_\perp &= \big[yb+2\operatorname{atan2}\big(s(1-e^{-H}),1+s^2e^{-H}\big)\big]/9,\\
+\bar F &= L^{-1}\sum_i w_i(I_{\parallel,i}e+I_{\perp,i}e_\perp).
+\end{aligned}
+$$
+
+The transverse slip term integrates the sine of the traction angle as its half-angle tangent falls from $s$ to $se^{-H}$. Evaluate the small exponential and logarithmic differences with `expm1` and `log1p`. For $L=0$ retain the cloud and use its instantaneous force.
+
+**Trial state.** Start at trial 61's free midpoint velocity. Rebuild entries, travel, traction, exits and face counters from the same accepted snapshot for every guess. Count an exit when more than $10^{-13}$ of the step remains after travel. Apply $(-\bar F,\bar F)$ in the midpoint update. Accept the evaluated guess and its snapshot when the largest planar velocity correction across the two modes is below $2\times10^{-14}$. Commit positions, velocities, surviving samples, counters and energy charges together. Endpoint forces sum $wT'/m$ by current owner over survivors alone.
+
+**Controls.** At $n=M=32$ scaling both masses, stiffnesses and damping by $10^{30}$ held the modes fixed. Total and owner endpoint forces matched trial 66 exactly, work differed by $4.44\times10^{-16}$ and heat and release matched. From that final snapshot independently integrate trial 66's pointwise traction by 24-point Gauss–Legendre quadrature on each elastic and sliding interval, retaining the same travel calculation. For $d=(0.17,-0.36)$ with 538 exits and $d=(10^{-16},10^{-16})$ with none, mean force discrepancies were $2.08\times10^{-17}$ and $1.24\times10^{-16}$. Zero travel reproduced the endpoint force exactly and $d=(0,10^{-16})$ differed from it by $1.24\times10^{-16}$. Restoring the original modes changed mean step loads by up to 0.34659 and endpoint totals by 0.34742. Relative modal displacement peaked at 0.15462.
+
+**Refinement.** Compare each of the first four rows with the next doubling of both resolutions. Compare the last two directly with $(128,128)$. Average fine loads over each coarse step and match endpoint totals, individual owner forces and relative modal displacements at common times. Differences are peak vector norms. Timings are local Python/NumPy means over one path per row, excluding initialization.
+
+| $(n,M)$ | Load difference | Endpoint total / owner difference | Displacement difference | Peak area error | Peak live samples | Peak iterations | ms per step |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8, 8 | 0.040580 | 0.049614 / 0.056602 | 0.013524 | 0.041667 | 132 | 11 | 1.55 |
+| 16, 16 | 0.021284 | 0.024590 / 0.024837 | 0.002946 | 0.022038 | 523 | 8 | 1.43 |
+| 32, 32 | 0.005664 | 0.006855 / 0.009316 | 0.000569 | 0.005176 | 2,101 | 6 | 1.85 |
+| 64, 64 | 0.002243 | 0.002915 / 0.003747 | 0.000230 | 0.002920 | 8,379 | 5 | 7.15 |
+| 128, 128 | — | — | — | 0.001193 | 33,514 | 5 | 16.50 |
+| 64, 128 | 0.002853 | 0.003103 / 0.003938 | 0.000223 | 0.003418 | 8,378 | 5 | 3.92 |
+| 128, 64 | 0.000398 | 0.000457 / 0.000453 | 0.000139 | 0.000998 | 33,509 | 5 | 19.08 |
+
+**Balance.** At $(128,128)$ accumulated prescribed work $\sum\bar F\cdot(r_1-r_0)=3.511584$ supplied slip heat 2.857561, exit energy 0.218900, midpoint damping 0.264295 and final modal plus sample energy 0.170828. Charge $wQ$ for each active sample and $w\|T'\|^2/18$ to release on exit or storage on survival. Across the table the peak cumulative defect stayed below $1.51\times10^{-13}$, owner sums matched total endpoint force within $1.78\times10^{-13}$ and no step had negative heat, release or damping. Halving spatial resolution alone changed loads more than halving the step rate. Balance leaves spatial sampling error unresolved.
+
+**Stops and scope.** Reject $L>4$ before transport and more than $4n^2$ survivors before commit. At $(8,32)$ a reduced limit of $n^2$ with drive $(0.7,0.31)$ and the usual limit with drive $(0,5)$ triggered the respective capacity and length stops. Both left the initial counters and modal positions unchanged. At modal scale 0.01 and $n=16$, rates 4, 8 and 16 exhausted 100 iterations on the first step. Rates 32 and 64 completed in at most 33 and 15 iterations per step. These tests establish neither uniform convergence nor a bound on temporary storage. Finite board edges, independent board motions, varying caps and steady sliding spectra remain outside this check.
