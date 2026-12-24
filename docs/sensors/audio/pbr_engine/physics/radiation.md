@@ -2030,3 +2030,102 @@ Overlap reduced peaks on these grids. Mean errors were similar and even favored 
 Compared with 4608 characteristic panels on the same labels, the four terminal traction arrays differed by at most $2.23\times10^{-16}$. Terminal forces and storage agreed exactly and cumulative work, heat and release differed by less than $7.70\times10^{-13}$. Peak balance defect was below $1.53\times10^{-15}$ for the four legs and $4.61\times10^{-13}$ for the panel audit.
 
 Python with NumPy took 137.90 microseconds per leg at $N=2048$ and 976.03 at $N=8192$, median of seven batches of 20 paths after warmup. Timing includes clearing traction between paths, edge handling, energy terms and endpoint forces, excluding grid setup. Four advances supply only four terminal states. They do not produce the intervening force trace needed for modal feedback or audio. The derivation assumes a fixed footprint and scalar monotone loading between turns. Its applicability to changing caps, curved paths and coupled motion remains untested.
+
+#### 58. Can one characteristic cross an arbitrary sequence of panels?
+
+Keep trial 57's prescribed motion, continuous traction and unit cap. Tile $[-2,2]$ with disjoint interiors and finite positive stiffness $k_i$ on each interval. Joining the local expressions $\alpha_i y$ at a seam $b$ would introduce a label jump $(\alpha_{i+1}-\alpha_i)b$. Instead accumulate each panel's width times $\alpha_i=9/k_i$ and interpolate linearly between boundaries.
+
+$$
+A(y)=\int_0^y\alpha(x)\,dx,\qquad B(y)=y+A(y),\qquad z=u+A(y).
+$$
+
+Both maps increase strictly. Along trial 57's characteristic $dz/dr=du/dr+\alpha\,dy/dr=0$, including continuity at each seam. At center $r$ use $y=B^{-1}(z+r)$. Replace the edge map by $Z(u,r)=u+A(r+u)$ and use $A^{-1}(z-e)$ at entry and $A^{-1}(z+e)$ at exit. Process all swept labels, including those absent at both ends. The same ramp, heat and release formulas apply since $y$ stays monotone. Integrate endpoint force over each panel with weight $dz/(1+\alpha_i)$ and storage with weight $dz/18$ on $T^2$.
+
+**Reproduction.** Start unloaded and visit centers $-1.5,1.5,-1.5,0,-1.5$. Use midpoints $z=(j+1/2)/N$ for integer $j$, with left-closed, right-open intervals. In order of increasing panel count use interior boundaries and stiffnesses
+
+- $0$ with $(9,36)$.
+- $(-0.18,0.28)$ with $(9,36,6)$.
+- $(-0.35,-0.11,0.27)$ with $(9,36,6,18)$.
+- For 128 panels use NumPy's default generator seeded with 57. Draw 128 uniform widths on $[0.5,1.5)$, rescale their sum to 4 and accumulate from $-2$. Draw 128 uniform stiffnesses on $[5,40)$ from the same stream.
+
+At $N=8192$ the first two legs each had the through counts below. Neither shorter leg had any. Force errors are maximum absolute differences over four endpoints against $N=262144$, with the panel column also maximized over panels.
+
+| Panels | Through per long leg | Loaded at center 0 | Force at 0 | Total error | Panel error | Panel error at $N=32768$ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 2048 | 2 | 0.986111 | 3.39e-8 | 3.39e-8 | 5.27e-10 |
+| 3 | 8315 | 3 | 0.919983 | 2.18e-5 | 3.66e-5 | 1.22e-5 |
+| 4 | 5284 | 4 | 0.972185 | 3.73e-5 | 5.80e-5 | 1.53e-5 |
+| 128 | 2516 | 33 | 0.969260 | 8.16e-5 | 7.94e-5 | 2.46e-5 |
+
+**Subdivision checks.** At fixed $N=8192$, replacing four advances by 4608 equal-distance steps changed endpoint traction by less than $3.11\times10^{-15}$ and each cumulative energy term by less than $7.70\times10^{-13}$. Peak balance defect stayed below $4.61\times10^{-13}$. Splitting every panel at 43% of its width while preserving stiffness leaves both maps unchanged. After summing child forces, the maximum difference across forces, traction and energy terms was below $5.22\times10^{-14}$.
+
+These checks preserve the label grid. A panel whose active image in $z$ is narrower than $1/N$ can miss every midpoint. In the 128-panel case the peak panel error at $N=2048$ was $3.39\times10^{-4}$. Refining the time step cannot recover that spatial detail. The dense comparison itself is a quadrature estimate.
+
+#### 59. What loads appear at a T-junction or a four-way crossing?
+
+Translate a unit square along the same axis without rotation or transverse motion. Cut the board into rows at every transverse boundary. Each row of height $h$ follows trial 58 independently with $A(-2)=0$, midpoints starting at $-1/2+1/(2N)$ and all integrals weighted by $h$. The constant shift in $A$ moves the label origin. Assign force by final position. Assign heat by intersecting the saturated path from $y_0+sL$ to $y_1$ with each panel and multiplying its overlap length by $h\,dz$. This counts sliding on panels already left.
+
+Start from the two-panel seam. For the T, split the right side at transverse coordinate $0.125$ within $[-0.5,0.5]$, keeping stiffness 36 below and using 4.5 above. For the crossing also split the left side there, keeping 9 below and using 18 above. From rest with zero traction prescribe centers $-1.5,-0.375,0,0.375,0.1875,-0.125$. At $N=8192$ the first return to $0.1875$ gave the following signed loads. Columns follow lower left, lower right, upper right, upper left, with an unsplit side reported once.
+
+| Geometry | Left | Right | Upper right | Upper left | Total | Cumulative heat |
+|---|---:|---:|---:|---:|---:|---:|
+| Seam | −0.029102 | −0.240625 | — | — | −0.269727 | 1.531636 |
+| T | −0.015259 | −0.150391 | +0.104818 | — | −0.060832 | 1.480999 |
+| Crossing | −0.018188 | −0.150391 | +0.104818 | −0.011556 | −0.075317 | 1.519799 |
+
+At the crossing the upper right still pushes forward while three panels push backward. A single resultant loses these opposing loads. At the final center the four accumulated heats were $(0.772027,0.288930,0.083370,0.500832)$, totaling 1.645158 before rounding. On a fresh pass ending exactly at $-0.5$ both right forces were zero. Advancing the endpoint by $1/8192$ gave $6.03\times10^{-8}$ and $2.51\times10^{-8}$.
+
+**Controls.** Quartering each rectangle at its midlines and regrouping by original owner changed reported forces and energy terms by less than $4.45\times10^{-16}$. Sixteen equal steps per leg changed them by less than $2.89\times10^{-15}$ at matched endpoints. Balance defects stayed below $4.67\times10^{-15}$ and panel heat sums agreed with total heat within $10^{-11}$.
+
+For an independent first-leg check, trace physical midpoints $x$ at density 65536 backward from $q=-0.375$. Begin with remaining center travel $D=q+1.5$ and leading-edge gap $g=q+0.5-x$. From $y=x$ walk left through panels with left edge $b$, taking $d=\min(y-b,D/(1+\alpha),g/\alpha)$ and subtracting $d,(1+\alpha)d,\alpha d$ from $y,D,g$ respectively. Integrating $\min(1,9(x-y))$ gave panel forces within $1.37\times10^{-9}$ of the forward calculation. This check covers collinear passage with disjoint prescribed contact areas. It does not test transverse transport or feedback.
+
+#### 60. Can separate contacts solve independently on a mobile slider?
+
+**Separate experiment.** Hold two, three or four unit pads fixed in contact topology for four dimensionless time units. There is no moving seam or entry and exit here. Each pad $j$ (starting at zero) contacts a different mobile support. Give each body one translation $x$ and one mode $w$. The incidence matrix $G$ measures relative motion, with one slider $s$ shared by all rows.
+
+$$
+(Gq)_j=x_s-x_j+(0.8-0.5j)w_s-0.6w_j,\quad
+C_{ij}=(0.10+0.01j)\delta_{ij}+\beta\exp[-((i-j)/2)^2],\quad
+c_j=0.7+0.1j.
+$$
+
+Use $\beta=0.04$ for the shared compliance, diagonal mass $M$ and stiffness $K$. Translation masses are 0.55 and $0.8+0.2j$ with zero stiffness. Mode masses are 0.25 with stiffnesses 6 and $4+j$ respectively. Start at zero displacement, mode velocity and traction, with translation velocities $1.1$ and $0.55(-1)^j$.
+
+**Coupled step.** For step $h$, $a=h/2$, set $D=(M+a^2K)^{-1}$ and $v_f=D(Mv-aKq)$. Let $d=0$ for free motion. Solve the box variational inequality for new traction $z$ from old traction $t$.
+
+$$
+H=C+haGDG^\top,\quad y=Ct+hGv_f+d,\qquad
+|z|\le c,\quad (p-z)^\top(Hz-y)\ge0\quad\text{for all } |p|\le c.
+$$
+
+Starting at $t$, repeatedly project $z+(y-Hz)/\lambda_{\max}(H)$ onto the box until the largest component change is below $2\times10^{-14}$, allowing 150 iterations. Advance with
+
+$$
+v_m=v_f-aDG^\top z,\qquad v'=2v_m-v,\qquad q'=q+hv_m,\qquad
+\ell=hGv_m+d-C(z-t)=y-Hz.
+$$
+
+Translation reactions cancel because each row has opposite translation coefficients. The transpose returns the same power, $z^\top Gv_m=v_m^\top G^\top z$. With $E=(v^\top Mv+q^\top Kq+t^\top Ct)/2$, the step satisfies
+
+$$
+E'-E=z^\top d-\underbrace{c^\top|\ell|}_{\text{sliding heat}}
+-\underbrace{(z-t)^\top C(z-t)/2}_{\text{numerical loss}}.
+$$
+
+The inequality gives $z^\top\ell=c^\top|\ell|$. Evaluating shear work with the new traction produces the extra quadratic loss. Counting it as friction overstates heat.
+
+**Checks.** At 32 steps per unit, enumerate lower, free and upper status for each pad, solve the free block and accept a unit-step projection residual below $10^{-12}$. Peak traction disagreement with this independent solve was below $1.98\times10^{-14}$. Across the free shared runs at 32, 64 and 128 steps per unit, maximum momentum drift was below $4.16\times10^{-14}$, power mismatch below $1.34\times10^{-15}$ and cumulative energy defect below $1.28\times10^{-12}$. No cap was exceeded.
+
+The first two error columns compare altered models to the coupled solution at 32 steps per unit. The last two compare the coupled solution at matching times. All entries are maximum absolute traction differences across pads and time.
+
+| Pads | Diagonal solve | Copied sliders | 32 to 64 | 64 to 128 |
+|---:|---:|---:|---:|---:|
+| 2 | 1.148871 | 0.885444 | 0.054943 | 0.037034 |
+| 3 | 1.600000 | 1.600000 | 0.097959 | 0.073515 |
+| 4 | 1.788951 | 1.631967 | 0.074142 | 0.050033 |
+
+For four pads at rate 32, initial energy 0.998250 ended as body energy 0.201283, stored shear 0.063331, numerical loss 0.111487 and heat 0.622149. At rate 128 loss fell to 0.033946 and heat rose to 0.677195. Even a balanced step leaves measurable time discretization error.
+
+**Counterexamples.** Using only the diagonal of $H$ in the solve while retaining the full history and body update already changed four-pad traction by 0.118574 on step one. Momentum still balanced within $1.74\times10^{-14}$ but the energy defect reached 15.3691. Giving each pad a separate slider mass and mode and replacing the Gaussian kernel by the identity balances a different system. It doubles the four-pad initial energy to 1.996500.
+
+To isolate the coupling, set $\beta=0$. Slider copies still changed free four-pad traction by up to 1.844010. Now remove both slider columns from the contact response and prescribe $d_j=1.1h$, accounting for drive work $z^\top d$ and external impulse $h\sum_j z_j$. With local compliance the copied and shared traces agreed within $3.00\times10^{-15}$. Restoring $\beta=0.04$ under prescribed drive raised the difference to 0.394190. Disjoint areas permit independent solves here only when both compliance and motion response decouple. Combining shared mobile feedback with the moving footprint of trials 58–59 remains untested.
