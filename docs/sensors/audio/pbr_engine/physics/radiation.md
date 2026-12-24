@@ -1400,3 +1400,99 @@ All four balanced energy within $1.67\times10^{-15}$ including these charges. Ag
 **Observer replay.** Replay the same midpoint motions with positions transformed by $z\mapsto Q(u)z+u(0.17,-0.24)$ for rotations of angle $\Omega u$, $\Omega=0,3.7$. Differentiate this map for velocities and add $\Omega$ to both spins. Store shear in observer axes and rotate its remapped history by A's intervening rotation including observer spin before projecting. Undo $Q$ on A's force and compare the two observers' forces and moments.
 
 At $n=8$ and 256 panels the peak discrepancy was below $6.11\times10^{-16}$ on the moving chords. Omitting history rotation raised it to 0.93616 despite a unit peak traction ratio and gap below $1.52\times10^{-14}$. With zero disk speed and trial 35's polar grid attached to A, the corresponding discrepancies were below $2.78\times10^{-16}$ and 0.54532. This checks the contact update under replay. The prescribed footprint, choice of A as history carrier, independent springs and disposal of exit energy remain assumptions. The experiment does not determine where released energy goes in a deformable body.
+
+#### 40. Coupling an analytic rim to interior rings during reversal
+
+**Core Idea.** Let the rim advance by an unknown distance on each leg of trial 37's first loop. The interior can then slip independently while both regions contribute to one elastic displacement.
+
+Split at $T=0.89$ in squared radius. Initialize $M$ uniform interior rings with the Hertz-weighted averages of trial 36's recovered fractions at $s_*=0.16702951$, clipped to $[-1,1]$. Use its $(16,96)$ front solve, 48 Gauss points for history and trial 34's mapped rule with 12 points per ring for averaging. On $T<t<1$ start at the negative limit. Use trial 37's $D$ with $\sigma=+1$ on the decrease and $-1$ on the return. Reset $q=0$ each leg and set
+
+$$
+\tau_{\rm rim}(t)=-\sqrt{1-t}+\mathbf1_{\sigma<0}D(t,q_{\rm turn})+\sigma D(t,q).
+$$
+
+Here $q_{\rm turn}$ is the first leg's final $q$. Restrict trial 33's $B,K,g$ to the interior rings. Let $Y$ be trial 36's Abel transform of the rim alone and $U=B^T\alpha+Y$. To evaluate $Y$, the transform of $\mathbf1_{t>T}\sqrt{(b-t)_+}$ for $b=1/(1+q)>T$ is $(b-z)_+$ at $z=x^2\ge T$. Below $T$ it is
+
+$$
+(b-z)\left(1-\frac2\pi\arcsin\sqrt{\frac{T-z}{b-z}}\right)-\frac2\pi\sqrt{(T-z)(b-T)}.
+$$
+
+For $h=-\Delta s=\sigma\,0.08/N$ take $A=\sigma\partial_qY$ at the predicted midpoint of $q$, using the preceding advance or $|h|$ initially. With $c=\langle BA\rangle$, $k=\langle A^2\rangle$ and $j=\langle2x^2 A\rangle$, solve
+
+$$
+p=hg-K\Delta\alpha-cd,\qquad c^T\Delta\alpha+kd=hj,\qquad q'=q+\sigma d.
+$$
+
+Apply trial 33's box condition to $\alpha'$ and $p$, eliminating the scalar $d$ with two solves on each free set. For $c,k,j$ use 16 mapped points per interior foundation interval and integrate the outer polynomials exactly. Interpolate these coefficients at 20 Chebyshev roots over $[0,0.088]$. At 33 evenly spaced checks through 0.081 the largest absolute interpolation error for 64 rings was below $1.59\times10^{-13}$.
+
+**Local check.** At each step use trial 34's angular reconstruction of $\Delta U$ to get elastic displacement $e$. Set $l=(ht-e)/|h|$ and test $|l|-\alpha'l$ with the endpoint fraction in each region. Compare the peak gap in each region and the peak integral weighted by $1.5\sqrt{1-t}$. Use four midpoints per ring and 256 extra midpoints for the analytic rim, with 12-point angular quadrature. The uniform control uses four per full-disk ring and trial 37's numerical preload. Timings are seven-run Python medians for the loop excluding preparation and probes.
+
+| Method at 256 steps per leg | Step ($\mu$s) | Interior | Rim | Weighted |
+|---|---:|---:|---:|---:|
+| Interior 64 and analytic rim | 65.83 | 0.01504 | 0.0008613 | 0.00015259 |
+| Uniform 160 | 64.21 | 0.004993 | 0.067511 | 0.00005818 |
+
+The hybrid kept the sampled fraction magnitude at most one. The peak ring gap $(|p_j|-\alpha'_jp_j)/(m_j|h|)$ was below $6.48\times10^{-16}$ for the linearized solve. Replacing $cd$ by $\langle B\Delta Y\rangle$ gave $1.9152\times10^{-5}$, falling to $7.28\times10^{-6}$ at 512 steps per leg. With 12 interior probes per ring and 16-point quadrature the peak interior point gap grew to 0.02470 at 256 steps and 0.04913 at 512. The peak is sensitive to both sampling and step size.
+
+**Loop check.** Estimate heat as $\sum hG_{\rm mid}-\Delta\langle U^2\rangle/2$, using mean ring fractions and the actual midpoint in $q$ for the rim. At 64 rings and 256 steps per leg the fitted distances were 0.08057353 and 0.07980368. Heat was 0.001132850 versus 0.001141448 from independently summing the weighted probe values of $|l||h|$. At 128 rings these gave 0.001135146 and 0.001137923.
+
+At 256 and 512 interior rings the return $\Delta G$ was 0.000048617 and 0.000048631 respectively, still below trial 37's uniform 512-ring value 0.000051337. At 512 interior rings $\Delta F=-0.000890408$ and heat was 0.001136596. The rim formula alone would give fraction 1.05023 at $t=0.60$ on the turn. Coupling corrects that overshoot, but the remaining load difference and local gaps limit the evidence for a single rim coordinate.
+
+#### 41. Interpolating bounded traction fractions across rings
+
+**Core Idea.** A convex combination of bounded coefficients respects the traction limit. Test how much the choice of weights restricts slip in trial 34.
+
+On a cell $[a,b]$ in squared radius interpolate adjacent coefficients with weights $(r,1-r)$. Use $r=(b-t)/(b-a)$ for linear interpolation and
+
+$$
+r=\sqrt{\frac{(b-t)(1-a)}{(b-a)(1-t)}}
+$$
+
+for the local square-root basis. Hold the last cell constant. For the quadratic variant use $(r^2,2r(1-r),(1-r)^2)$ with the square-root coordinate, sharing endpoints and again holding the last cell constant. This gives $2M-1$ coefficients on $M$ cells. For a global alternative take differences across consecutive knots $b$ of $\sqrt{(b-t)_+/(1-t)}$. Its support extends inward to the center.
+
+For each weight $P_j(t)$ use trial 36's Abel transform of $P_j(t)\sqrt{1-t}$ as $B_j$. Use $m_j=\langle B_j\rangle$ with trial 34's $K,G$ and box solve. Reconstruct the fraction as $P^T\alpha'$ at the probes. For the global basis the foundation weights are differences of $(b-x^2)_+$. Direct integration of $m,G$ with 32 mapped points per physical interval exposed an inconsistent global probe reconstruction. With the square root applied before differencing, both direct checks agreed within $4.52\times10^{-17}$ at 128 cells. The corrected peak gap occurred at $t=0.73486328125$.
+
+Use trial 38's 4,096 panels, 512-ring reference and error measures. Sample the local gap at the same 1,024 uniform midpoints for every row. For grading, map uniform knots by linear interpolation from $(0,0.05,0.13,0.28,0.65,0.84,1)$ to $(0,0.2,0.3,0.4,0.65,0.8,1)$. Timings are seven-run Python medians without monitoring.
+
+| Basis and cells | Setup (ms) | Panel ($\mu$s) | Gap | Force error | Velocity error | Heat error |
+|---|---:|---:|---:|---:|---:|---:|
+| Constant 128 | 12.27 | 54.87 | 0.05781 | 0.00002390 | 0.00000575 | 0.000000409 |
+| Local 128 | 22.59 | 55.42 | 0.07219 | 0.00002260 | 0.00000718 | 0.000000382 |
+| Graded local 128 | 22.36 | 57.18 | 0.06056 | 0.00003244 | 0.00000401 | 0.000005094 |
+| Linear 128 | 22.94 | 57.06 | 0.06920 | 0.00001921 | 0.00000338 | 0.000004523 |
+| Quadratic 64 | 6.03 | 58.52 | 0.10664 | 0.00004082 | 0.00000719 | 0.000047043 |
+| Global 128 | 5.67 | 93.12 | 0.05274 | 0.00811991 | 0.00623096 | 0.024739258 |
+
+The local gap fell from 0.10334 through 0.07219 to 0.05910 at 64, 128 and 192 cells. Clustering knots at the rim with $t=1-(1-u)^2$ raised the 128-cell gap to 0.08810. At uniform knots, shifting probes to $(j+0.37)/1536$ for $j=0,\ldots,1535$ with 16-point angular quadrature gave 0.07377. Doubling assembly order from 16 to 32 changed sampled loads, velocities and heat by less than $4.0\times10^{-15}$ for local 128.
+
+For local 128, work 2.92228738 supplied midpoint heat 0.99935916, damping 0.78726335, oscillator energy 1.10069508 and contact storage 0.03496979. Across the table the peak imbalance was below $3.17\times10^{-13}$ and the peak coefficient gap below $7.10\times10^{-13}$. The global basis gave the smallest sampled maximum but a peak spatial mean gap of 0.009274 versus 0.000258 for constant rings. Its shared coefficients constrain widely separated points together. A small peak alone misses the resulting errors in the integrated response.
+
+#### 42. Summing sticking springs and packing moving-disk history
+
+**Core Idea.** Trial 39's relative motion gives the same translation and spin coefficients to every material point. Sum the contribution of points guaranteed to stick during midpoint iteration and retain the full vector projection elsewhere.
+
+In A's axes set $z_q=J(q-x_A(0))$, $C_q=[I\ \ z_q]$ and $b=R^TJ(x_A-x_B)$ at the midpoint. The unprojected traction is $T_q+C_q a$ with
+
+$$
+a=6\delta\begin{bmatrix}
+R^T(\bar v_A^{\rm lin}-\bar v_B^{\rm lin})-\bar\omega_B b\\
+\bar\omega_A-\bar\omega_B
+\end{bmatrix}.
+$$
+
+Using the initial velocity guess, compute $a_0$ and retain as candidates all points with $\|T_q+C_q a_0\|\ge c_q-32\delta^2$. On the remaining points accumulate $\sum C_q^TT_q$ and $\sum C_q^TC_q$ once. Add the first sum and the second times $a$ to the candidates' projected force and moment sum in A's axes, then apply the common area weight. For local force $f$ and moment $M$, the world loads are $(Rf,M)$ and $(-Rf,-M-b^Tf)$.
+
+Check $\|z_q\|<3$ on the lattice and require $\|(a-a_0)_{1:2}\|+3|(a-a_0)_3|\le32\delta^2$ at every iteration. This bounds the change of every trial traction by the reserved margin. Abort on a failed check or failure to converge within 25 iterations. The margin was sufficient on these runs. Other motions may require rebuilding the candidate set.
+
+**History.** Store one byte per swept lattice point. Distinguish inactive points, projected points carrying one angle, points sticking continuously from the first panel carrying no individual value, and other sticking points carrying two components. Reconstruct the projected vector from the previous midpoint limit and angle. Reconstruct continuous stick with $C_q\sum a$ using three accumulated coefficients. Later entrants start at zero and need their own pair if sticking. A full array uses two doubles per lattice point.
+
+| $n$ at 256 panels | Mean norm tests, direct | Mean norm tests, summed | Full bytes | Packed bytes, mean / peak | Direct / summed / packed ($\mu$s per panel) |
+|---|---:|---:|---:|---:|---:|
+| 16 | 3,434 | 2,415 | 22,528 | 7,614 / 10,928 | 237 / 294 / 378 |
+| 64 | 54,799 | 38,542 | 360,448 | 121,306 / 172,992 | 2,090 / 2,044 / 2,616 |
+
+Count one full candidate scan and reuse its norms for the first projection. Bytes cover persistent history payload only, excluding scratch arrays, geometry and object overhead. The packed run still expands the vectors each panel. Seven-run Python medians exclude setup and monitoring. The summed method saved about 30% of norm tests, with a small timing gain only at $n=64$. Packing increased time at both sizes.
+
+**Checks.** At $n=16$ raising the panel count from 256 to 1,024 changed heat from 0.436389 to 0.438151, endpoint loss from 0.003924 to 0.001022 and exit from 0.0001973 to 0.0000487. At $n=64$ and 256 panels these were 0.436096, 0.003908 and 0.0002085. Across all three packed runs the peak energy imbalance was below $2.34\times10^{-15}$, traction ratio at most one, gap rate below $7.29\times10^{-14}$ and absolute power discrepancy below $1.18\times10^{-14}$. Packing changed individual traction components by at most $1.45\times10^{-15}$ and storage by less than $5.51\times10^{-18}$ per transfer.
+
+Against direct projection at 64 equally spaced endpoints, peak component differences in velocity, A's force and moment were below $5.0\times10^{-16}$, $1.39\times10^{-14}$ and $1.71\times10^{-15}$ respectively. Final heat differed by at most $2.23\times10^{-16}$. Trial 39's rotating observer replay at $\Omega=3.7$ reproduced A's loads within $1.81\times10^{-14}$. These comparisons check the same prescribed material lattice and exit rule.
