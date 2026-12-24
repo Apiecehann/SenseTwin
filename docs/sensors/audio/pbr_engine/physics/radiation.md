@@ -1922,3 +1922,111 @@ Glued carries a wood displacement into a stiffer metal spring without supplying 
 **Resolution.** At $M=512$, successive doublings of $n$ from 16 to 256 reduced peak total force differences from 0.02718 to 0.00597. At $n=64$, doubling $M$ from 128 through 1024 changed force at common endpoints by less than $1.23\times10^{-15}$ on the aligned grid, even as endpoint loss fell from 0.03821 to 0.00482.
 
 Off grid, doubling $M$ from 150 through 300, 600 and 1200 gave successive mean absolute total force differences of 0.000692, 0.000336 and 0.000168 at common endpoints. Peak differences remained near 0.008 and each material's peak difference stayed at $1/64$. The two resolutions can assign a whole cell to different materials near a crossing. Exact agreement with the discrete reference leaves the instantaneous seam force sensitive to pairing resolution.
+
+#### 55. Does resolving partial overlaps smooth the seam force?
+
+Repeat trial 54 with the same midpoint geometry and signed displacement $d$. Write $nx=i+f$ with $i=\lfloor nx\rfloor$. Split each slider cell between its partners at offsets $i$ and $i+1$ in proportions $1-f$ and $f$. The board stiffness stays sharp. Store a separate traction on each piece and retain the previous cut.
+
+**Transfer.** Reconstruct $a=T/9$ in slider coordinates and $b=T/k$ in board coordinates, extending the board field by zero outside the old patch. On each new piece $I$, average each field separately in its own coordinates using weights $|I\cap J|/|I|$ for old pieces $J$. Skip empty pieces. Apply trial 54's clipped update to these means and integrate by piece length. This resolves the instantaneous overlap exactly but discards variation within each new piece.
+
+With 10 cells and $M=24$, explicitly subdividing each cell into 48 equal parts and averaging over each new piece reproduced total force within $3.34\times10^{-16}$. With $(n,M)=(64,32)$ every midpoint aligned and both pairing methods gave identical force traces.
+
+**First crossing.** For $(64,512)$ take the largest absolute difference between adjacent samples while the midpoint lies in $(-0.5,0.5)$ on the outward pass. This measures variation anywhere along the joint, including changes away from the center.
+
+| Pairing | Total | Wood | Metal | Total over the entire path |
+|---|---:|---:|---:|---:|
+| Rounded | 0.005988 | 0.015625 | 0.013843 | 0.017172 |
+| Overlap | 0.001138 | 0.001953 | 0.002977 | 0.014255 |
+
+At $n=64$, doubling $M$ from 150 through 300, 600 and 1200 gave successive peak total force differences at common endpoints of 0.001624, 0.000825 and 0.000414 with overlap. Mean absolute differences were 0.000614, 0.000307 and 0.000154. The rounded peaks stayed near 0.008.
+
+**Spatial check.** Hold $M$ fixed and solve trial 54's separate springs on $2M$ cells. Every midpoint shift and the material boundary then lie on cell edges. This isolates spatial error for the chosen steps. At $n=2M$ overlap matched all three reference traces within $1.56\times10^{-15}$.
+
+| $M$ | Peak total error, rounded $n=64$ | Overlap $n=16$ | 32 | 64 | 128 | 256 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 0.016193 | 0.033593 | 0.022173 | 0.012832 | 0.006685 | 0.002630 |
+| 600 | 0.016920 | 0.034037 | 0.022633 | 0.013296 | 0.007156 | 0.003089 |
+
+**Losses.** Charge the outgoing board spring energy to release. On the retained area, averaging costs $\sum_I |I|(9\operatorname{Var}_I a+k\operatorname{Var}_I b)/2$. Rebalancing the two means then costs $\sum_I |I|(9\bar a-k\bar b)^2/[2(9+k)]$. Keep trial 54's heat, endpoint loss and storage.
+
+At $(64,512)$ work 7.562622 paid for heat 7.088375, release 0.319330, variance 0.028819, mismatch 0.013121, endpoint loss 0.009626 and storage 0.103350. Peak cumulative imbalance was below $1.31\times10^{-13}$. Variance plus mismatch was 0.041940, close to the rounded mismatch of 0.041966. Smoother force shifted where energy was lost. The overlap update took 18.29 microseconds per panel in Python with NumPy, median of five runs after warmup excluding setup, path generation and audits.
+
+#### 56. Does a fractional board shift remove the disk's grid frequency?
+
+Repeat trial 53's straight slide through time 24. Here the disk keeps one traction per cell. For successive midpoint positions $x_{\rm old},x$ starting from zero, take $\delta=n(x-x_{\rm old})\in[0,1]$. Let $U$ read the next axial row of old traction $T$ with zero extension. On active cells use
+
+$$
+a=T/9,\qquad B=(1-\delta)T+\delta U,\qquad b=B/18.
+$$
+
+Set $B=0$ outside the disk. Keep the cap, mode solve and force sampling unchanged. For $M=256$ the final two units gave the following axial force amplitudes. The last column uses the rough slide over the same interval.
+
+| $n$ | Smooth rounded at $2n$ | Smooth fractional at $2n$ | Rough fractional at $2n$ | Rough fractional at 3 | Peak $\lvert F_x-P\rvert$ |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0.002346 | 0 | 0 | 0.002115 | $4.45\times10^{-16}$ or less |
+| 16 | 0.001061 | $5.56\times10^{-17}$ or less | 0 | 0.002395 | $4.45\times10^{-16}$ or less |
+| 32 | 0.000417 | 0 | 0 | 0.002472 | $4.45\times10^{-16}$ or less |
+
+These tails are consistent with full forward sliding. Since $T'_x\le c$ in every cell, equality of the positive weighted sums puts the cells at the forward cap to numerical precision. The surviving profile line at 3 follows the prescribed normal load. It gives little evidence about history accuracy. At $n=64$ the rough force departed from load by up to $1.47\times10^{-6}$ and the grid amplitude was $2.52\times10^{-10}$ with the Nyquist bin counted once.
+
+**Energy check.** Split the board loss $w\sum(|T|^2-|B|^2)/36$ into variance $w\delta(1-\delta)\sum_{\rm active}|T-U|^2/36$ and edge release. The latter counts the fraction $\delta$ of old board energy shifted outside the active mask, including the dropped first row.
+
+For the rough $(16,256)$ run, drive work 48.072895 and negligible net geometric work supplied heat 47.273374, edge release 0.070466, variance 0.453358, mismatch 0.043177, endpoint loss 0.097134, damping 0.019630 and final shear and modal storage 0.095622 and 0.020133. Peak cumulative imbalance was below $3.05\times10^{-13}$. Variance fell from 0.691525 to 0.280949 as $n$ rose from 8 to 32 at $M=256$, yet rose from 0.384172 to 0.498350 as $M$ rose from 128 to 768 at $n=16$. Removing the grid line leaves appreciable numerical mixing.
+
+At $(16,256)$ the rough slide took 34.74 microseconds per panel with fractional shift and 36.77 with rounding under trial 55's timing convention. This test covers positive axial motion only. It leaves general wipes, acoustic radiation and audibility open.
+
+#### 57. Can the flat seam advance directly between reversals?
+
+**Why test continuous transport?** On a periodic unit strip with stiffnesses 9 and 18, initialize $T=0.75\cos(18\pi u)$ at 135 cell centers. Advance a distance $1/8$ in $m$ steps $d=1/(8m)$ with cap 2. No clipping occurs. For a board shift multiplier $H$ the nonconstant mode retains a fraction $|(2+H)/3|^{2m}$ of its original energy. Trial 56's interpolation uses $H=1+135d(\exp(18\pi i/135)-1)$ and exact Fourier translation uses $H=\exp(18\pi i d)$. Increasing $m$ from 256 to 4096 changed retention from 0.38558 to 0.37856 for interpolation and from 0.95755 to 0.99729 for Fourier translation. Even an exact shift loses energy when the springs rebalance at finite steps. This smooth periodic control has neither a seam nor an edge.
+
+**Continuous model.** Return to trial 54's flat slider, fixed scalar stiffnesses, unit cap, prescribed translation and unloaded start. Let $r$ be the center, $u\in[-1/2,1/2]$ the slider coordinate and $y=r+u$ the board coordinate. Write $\alpha(y)=9/k(y)$, equal to 1 on wood and $1/4$ on metal. Inside either material the unclipped update reads the slider traction at $u$ and the old board traction at $u+\Delta r$. Expanding to first order along a monotone leg gives
+
+$$
+T_{\rm trial}=\frac{T(u,r)+\alpha T(u+\Delta r,r)+9\Delta r}{1+\alpha},
+\qquad
+(1+\alpha)\partial_r T-\alpha\partial_u T=9.
+$$
+
+Thus $du/dr=-\alpha/(1+\alpha)$ and $dy/dr=1/(1+\alpha)$. Continue traction across the zero-width joint without an impulse. The label $z=u+\alpha(y)y$ stays constant because $\alpha(y)y$ is continuous at zero. Inverting gives $y=(z+r)/(1+\alpha(z+r))$. Along a characteristic the elastic increment is $9\Delta y$, where $\Delta y$ measures only the part in contact. The prescribed slider increment $\Delta r$ generally differs from $\Delta y$.
+
+**Edges and reversals.** For a leg from $r$ to $q$ set $s=\operatorname{sign}(q-r)$, $e=s/2$ and $Z(u,r)=u+\alpha(r+u)(r+u)$. Process the entire interval swept by the active labels $[Z(-1/2,r),Z(1/2,r)]$.
+
+- Entry occurs when $s[z-Z(e,r)]>0$. Start unloaded at $y_0=(z-e)/\alpha(z-e)$. Otherwise use the old traction and the inverse at $r$.
+- Exit occurs when $s[z-Z(-e,q)]<0$. Stop at $y_1=(z+e)/\alpha(z+e)$. Otherwise use the inverse at $q$ and retain the new traction.
+- Apply both tests independently. A label that enters and exits contributes work and losses even though it appears in neither endpoint state.
+
+With $\Delta y=y_1-y_0$, set $T_1=\operatorname{clip}(T_0+9\Delta y,-1,1)$. Monotonicity permits one clip per leg. Split at every reversal.
+
+**Work and storage.** At fixed $r$, $du=dz/(1+\alpha)$, so force is $\int T\,dz/(1+\alpha)$ and spring energy is $\int T^2\,dz/18$ over active labels. For work, $T\,du\,dr=T\,dz\,dy$. Integrate the elastic ramp and the remaining saturated travel separately. Per unit label length,
+
+$$
+L=\min(|\Delta y|,(1-sT_0)/9),\qquad
+W=sL(T_0+T_1)/2+|\Delta y|-L,\qquad
+Q=\left|\Delta y-(T_1-T_0)/9\right|.
+$$
+
+Then $W-Q=(T_1^2-T_0^2)/18$. Charge $T_1^2/18$ to release on exit. Using endpoint force times $\Delta r$ would approximate the ramp and miss the work of labels that already left.
+
+**Force reference.** Use midpoint quadrature on $[-2.5,1]$ with $N$ labels per unit. At $M=512$, increasing $N$ from 2048 to 8192 changed total force by at most $3.66\times10^{-7}$ across all 4608 endpoints. Compare both discrete schemes with $N=8192$ at these endpoints. Their pairing uses midpoint geometry, so the discrepancies include that timing difference.
+
+| $n$ | Rounded peak | Overlap peak | Rounded mean absolute | Overlap mean absolute |
+|---:|---:|---:|---:|---:|
+| 16 | 0.049447 | 0.038819 | 0.012735 | 0.012979 |
+| 64 | 0.021792 | 0.018539 | 0.004910 | 0.004868 |
+| 256 | 0.009120 | 0.008443 | 0.001699 | 0.001689 |
+| 512 | 0.006219 | 0.005833 | 0.001107 | 0.001085 |
+
+Overlap reduced peaks on these grids. Mean errors were similar and even favored rounding at $n=16$. Trial 55's fixed-step reference still has finite-step error.
+
+**Four legs.** At $N=8192$, advancing once per leg gave the following cumulative results. Each of the first two legs contained 2048 labels that entered and exited within that leg. Neither shorter leg contained any.
+
+| Center | Total force | Wood | Metal | Work | Heat | Release | Storage |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.5 | 0.986111 | 0 | 0.986111 | 2.810314 | 2.625386 | 0.116770 | 0.068158 |
+| -1.5 | -0.944444 | -0.944444 | 0 | 5.417438 | 5.117670 | 0.196888 | 0.102881 |
+| 0 | 0.986111 | 0.500000 | 0.486111 | 6.448174 | 6.099537 | 0.259645 | 0.088992 |
+| -1.5 | -0.944444 | -0.944444 | 0 | 7.513632 | 7.091821 | 0.318930 | 0.102881 |
+
+Compared with 4608 characteristic panels on the same labels, the four terminal traction arrays differed by at most $2.23\times10^{-16}$. Terminal forces and storage agreed exactly and cumulative work, heat and release differed by less than $7.70\times10^{-13}$. Peak balance defect was below $1.53\times10^{-15}$ for the four legs and $4.61\times10^{-13}$ for the panel audit.
+
+Python with NumPy took 137.90 microseconds per leg at $N=2048$ and 976.03 at $N=8192$, median of seven batches of 20 paths after warmup. Timing includes clearing traction between paths, edge handling, energy terms and endpoint forces, excluding grid setup. Four advances supply only four terminal states. They do not produce the intervening force trace needed for modal feedback or audio. The derivation assumes a fixed footprint and scalar monotone loading between turns. Its applicability to changing caps, curved paths and coupled motion remains untested.
