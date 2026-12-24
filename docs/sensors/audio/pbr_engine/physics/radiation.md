@@ -3393,3 +3393,111 @@ The largest retained transverse coefficient residual was below 1.85e-13 m/s$^2$ 
 At fixed $h=3$, doubling $N$ removed most of the exterior defect while leaving the interior defect unchanged. At $(12,11)$ the frequency was 98.14973918 Hz and energy varied by at most 1.74e-17 J from 0.004915797 J. Tightening integration tolerances tenfold left the displayed velocity difference unchanged. Integration took 658 ms. Times are medians of three warmed batches of five solves, 100 evaluations of displacement, velocity and acceleration, or one integration.
 
 The fitted release included $u_2=-9.64633$ and $y_3=-2.72829$ micrometres alongside $y_1=4$ mm, with zero velocities. Integrating a plain first-mode pluck instead changed peak RMS displacement and velocity relative to the prepared trajectory by 7.09 micrometres and 0.13244 m/s over one period. This is evidence for a carefully prepared numerical orbit. The finite projections and one-period checks establish neither an exact continuum solution nor long-term stability.
+
+#### 105. Does amplitude identify a standing wave?
+
+At $(N,h)=(12,11)$, reuse Trial 104's normalized solution as the next initial guess. Increasing $a$ from 0.740 to 0.820 mm in 0.002 mm steps gave $y_3(0)=75.125$ micrometres. Decreasing from 0.860 mm in the same steps or from 4 mm in 0.020 mm steps gave $-7.732$ micrometres. Seeding the third harmonic directly exposed a third solution.
+
+| Seed $Y_{33}$ (µm) at 0.820 mm | $y_3(0)$ (µm) | Frequency (Hz) | One-period peak RMS velocity error (m/s) | Largest remaining multiplier modulus minus one |
+|---:|---:|---:|---:|---:|
+| 75 | 75.12517 | 97.33982050 | 7.79e-13 | 4.80e-10 |
+| -70 | -68.98713 | 97.33957937 | 3.57e-13 | 1.03147e-4 |
+| 0 | -7.73169 | 97.33808062 | 1.01e-15 | 5.24e-10 |
+
+The table uses $(16,15)$ with the remaining seed and velocity check from Trial 104. For the Floquet test, integrate the full $4N$-dimensional linearization in phase from the identity through $2\pi$, including perturbations outside the fitted symmetry. With $p=y_x$ and $s=H(u_x+p^2/2)$, vary the stresses as $\delta s=H(\delta u_x+p\,\delta p)$ and $\delta(sp)=p\,\delta s+s\,\delta p$. Remove the two eigenvalues nearest one. For $N=8,12,16$, use $h=N-1$ and DOP853 relative tolerances $2\times10^{-10},2\times10^{-11},2\times10^{-12}$ with absolute tolerances 100 times smaller. The solution with $y_3(0)=-68.98713$ micrometres retained a real multiplier near 1.00010315 at every resolution, evidence of weak linear instability. On the other two solutions and the 4 mm orbit the largest remaining modulus differed from one by less than $6\times10^{-10}$ at $N=16$. This does not establish nonlinear stability.
+
+Descending from 0.860 mm, the maximum normalized equation error through 0.804 mm was 6.95e-12 or less. The next step to 0.802 mm gave 9.83e-7. Fix $r=Y_{33}/a$ instead, solve for $a$ starting at 0.820 mm and minimize $a(r)$ on $[-0.06,-0.01]$ by bounded scalar search with tolerance $10^{-8}$. All three resolutions placed the fold at 0.8025114 mm near $r=-0.033454$. The turn explains why decreasing amplitude ceases to follow this branch.
+
+For interpolation at $(12,11)$, solve independently from Trial 104's seed, take one Newton correction with a complex-step Jacobian (step $10^{-25}$), then fit default SciPy cubic splines to the frequency and all dimensional coefficients. Test every interval midpoint against a fresh solve. Compare velocities first at the reference frequency for one period, then at each model's own frequency over reference period 64, with 513 samples per window. Entries are maxima over midpoints.
+
+| Uniform knots over 3–6 mm | Frequency error (Hz) | Shape error (m/s) | Period 64 error (m/s) | Interior defect (m/s$^2$) | Build (ms) | Query (µs) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 9 | 1.85e-7 | 3.49e-8 | 1.56e-6 | 1.86e-4 | 42.6 | 5.11 |
+| 17 | 1.17e-8 | 3.59e-9 | 9.64e-8 | 1.29e-5 | 77.3 | 5.60 |
+| 33 | 7.37e-10 | 7.18e-9 | 8.09e-9 | 9.43e-7 | 136 | 7.11 |
+
+Fresh corrected solves took 4.88–5.84 ms. Times are medians of three warmed batches of one build, ten solves or 500 coefficient queries. The late comparison tests interpolation against a periodic representation. Independent one-period integrations at 3.09375 and 5.90625 mm gave peak RMS velocity differences below 4e-11 m/s. Across the fold, knots at 0.70, 0.75, 0.89 and 0.94 mm predicted $y_3(0)=1.337$ micrometres at 0.82 mm, missing all three roots. Even with the reference frequency, velocity error reached 0.0118 m/s. A table needs branch selection as well as amplitude.
+
+#### 106. How much of a simulated pluck do independent waves capture?
+
+Use the production continuous string solver with the pluck fixture from `tests/sensors/pbr_engine/test_continuous_string.py`, one string, 12 modes per field and pick normal $(0,1)$ to excite only one polarization while the bridge stays still. This is a simulated mechanical release, independent of the A05 wet signal. Use the fixture's 22-point footprint quadrature, 577 samples at 48 kHz, two subdivisions, order six, tolerance $10^{-15}$ and refresh interval 48. Contact changes occurred at 0.25638, 2.41193, 6.55441 and 9.73418 ms. Start separate free runs at samples 116 and 468, the first zero-force samples after each separation. The earlier forecast deliberately excludes subsequent contact.
+
+For modal state $z=(q,v)$ including axial and excited transverse motion, let $Wz=(\nu q,v)$ with each displacement weighted by its linear angular frequency. The quadratic proxy $\mu L\|Wz\|^2/4$ omits nonlinear strain terms. At sample 468 it gave 0.014152187 J against physical energy 0.014152290 J. At sample 116 it gave 0.014131902 J against the same physical energy. Doubling subdivisions changed either release by less than 6e-12 m/s in weighted norm.
+
+Rank transverse orders by $\nu_j a_j$, with $a_j=\sqrt{q_j^2+(v_j/\nu_j)^2}$ and phase $\operatorname{atan2}(-v_j,\nu_j q_j)$. Compare the linear sum with a sum of independent harmonic balance waves. For each order $m$, use Trial 104 with odd transverse and even axial multiples of $m$ through 12, $h=7$ and initial frequency ratio $1+0.0087(ma_m/0.004\,\mathrm m)^2$. Fit log amplitudes and phases jointly by least squares on the weighted release error, solving each wave anew. Forecast against the coupled DOP853 solution from the original release with relative and absolute tolerances $2\times10^{-12}$ and $2\times10^{-18}$.
+
+Report release error as $100\|W(\hat z-z)\|^2/\|Wz\|^2$. Forecast errors use **unsquared** relative Frobenius norms over the next 512 samples, equally spaced through one linear fundamental period, weighting the state by $W$ or comparing velocities alone. Each pair gives linear / independent harmonic balance results.
+
+| Sample | Ranked orders used | Squared release (%) | State forecast (%) | Velocity forecast (%) |
+|---:|---|---:|---:|---:|
+| 468 | 1 | 56.71 / 56.57 | 76.04 / 75.82 | 75.53 / 75.32 |
+| 468 | 1, 3 | 26.71 / 26.72 | 54.07 / 53.12 | 52.93 / 52.07 |
+| 468 | 1, 3, 2, 4 | 1.213 / 1.244 | 21.52 / 18.17 | 17.69 / 14.27 |
+| 116 | 1, 2, 4, 3 | 1.776 / 2.103 | 21.69 / 18.51 | 17.30 / 14.68 |
+
+Raising $h$ to 11 left these errors unchanged at displayed precision. Tightening DOP853 tolerances tenfold changed the state forecast reference by less than 7e-12%. For samples 468 and 116 respectively, four-wave fits took 120 and 646 ms, evaluation took 0.485 and 0.427 ms and integration took 395 and 467 ms. These are medians of three warmed batches of one fit, 100 evaluations or one integration. The earlier fit alone cost more than its reference trajectory.
+
+#### 107. Can coupled frequencies keep two waves in phase?
+
+Prepare two transverse modes $j_1,j_2$ at rest with amplitudes $a_i=4\,\mathrm{mm}/j_i$. On an $8\times8$ uniform phase grid over the two-torus take $y_{j_i}=a_i\cos\theta_i$. Use Trial 104's axial elimination for $A=Hy_x^2/2$ at harmonic vectors $(0,0),(2,0),(0,2),(1,1),(1,-1)$, replacing $\ell\omega$ by the dot product with $\Omega$. Keep only the transverse fundamentals. Starting from the linear rates, iterate
+
+$$
+\Omega_i^2\ \leftarrow\ \omega_{j_i}^2-
+\frac{2}{a_i}\left\langle D_{j_i}[(Hu_x+A)y_x]\cos\theta_i\right\rangle_{\theta_1,\theta_2}.
+$$
+
+Take positive roots for 60 iterations, checking the last rate change below $10^{-8}$ rad/s. For the independent rates sum projections computed with each slope alone. Keep the coupled axial coefficients for both predictions so both start from the same prepared state at zero phases.
+
+| Orders | Independent frequencies (Hz) | Coupled frequencies (Hz) |
+|---|---|---|
+| 1, 2 | 98.15034, 196.30913 | 98.69883, 197.40606 |
+| 7, 8 | 687.52539, 785.91216 | 675.94516, 772.68050 |
+
+Integrate the full projected equations on $2N+1$ spatial midpoints for 100 linear fundamental periods. Per output interval use 128 steps for the low pair and 256 for the high pair, with 128 intervals per period. Each step composes exact linear half flows around nonlinear velocity kicks at fractional step sizes $c,1-2c,c$ with $c=1/(2-\sqrt[3]2)$. Compare peak weighted error through each horizon divided by $\sqrt{\sum_i(\omega_{j_i}a_i)^2}$. For a diagnostic unavailable to a predictor, replace the predicted phases by the reference arguments of $y_{j_i}-\mathrm i\dot y_{j_i}/\Omega_i$ while keeping fixed amplitudes and rates. Leakage measures reference motion in all other transverse orders using the same scale.
+
+| Orders, $N$ | Independent at 100 (%) | Coupled at 1 / 10 / 100 (%) | Phase aligned at 100 (%) | Leakage at 100 (%) |
+|---|---:|---:|---:|---:|
+| 1, 2, 8 | 178.31 | 0.687 / 1.038 / 2.808 | 1.754 | 1.653 |
+| 1, 2, 16 | 178.31 | 0.687 / 1.038 / 2.806 | 1.755 | 1.655 |
+| 7, 8, 16 | 200.86 | 19.07 / 69.19 / 198.37 | 19.43 | 18.16 |
+| 7, 8, 24 | 202.66 | 19.32 / 70.28 / 196.79 | 19.80 | 19.03 |
+| 7, 8, 32 | 202.66 | 19.32 / 70.28 / 196.79 | 19.80 | 19.03 |
+
+At the largest respective resolutions, final unwrapped reference phases minus coupled predictions were $(-0.0209,0.0183)$ and $(3.80,-8.31)$ radians. For the high pair even perfect phase observations leave substantial motion outside the two transverse orders. Peak physical energy drift of the coupled prediction was 0.317% and 3.34% respectively. Across the table, halving the step from twice the stated size changed the reference by less than 0.0063%. First-period checks against DOP853 at $N=8$ for the low pair and $N=16$ for the high pair differed by less than 0.000004%.
+
+At $N=16$ the low and high pair evaluations took 3.97 and 4.01 ms for 12,801 states (median of five batches of five, rates already computed). Single compiled reference integrations took 2.22 and 4.44 s. The reference resolves far more motion and the prediction timing excludes the rate solve.
+
+#### 108. Which errors survive coupling on the same release?
+
+Return to Trial 106's sample 468 and extend the forecast to eight periods at the same spacing. First integrate the full equations from the four-wave fitted state. Call this replay $r$, the original reference $z$ and the independent prediction $x$. The total error is $(r-z)+(x-r)$. In Trial 106's forecast norm, propagated release error and evolution error were 11.29% and 13.85% through one period, then 11.36% and 64.94% through eight. Their squared contributions and cross term accounted for 2.89%, 94.47% and 2.64% of the eight-period squared error. Independent evolution explains most of the later discrepancy.
+
+Retain the first $K$ transverse orders in the ranking $1,3,2,4,6,9,7,8,11,12,10,5$. Order 6 alone carries 1.097% of the initial squared weighted norm. Integrate the retained transverse coordinates together under the common stress, starting from their actual release values. Compare two axial treatments with the same DOP853 tolerances.
+
+- **Dynamic** retains axial displacement and velocity from the release through order $\min(12,2\max j)$ for retained transverse orders $j$, then integrates their equations.
+- **Static** reconstructs all 12 axial coordinates as $u_j=D_j[A]/(Hk_j^2/\mu)$ and their velocities by differentiating that expression. This removes independent axial motion.
+
+Fill absent coordinates with zero. Split the eight-period weighted error into retained transverse, omitted transverse and axial components using the same full reference denominator. Their squares add to the total squared state error. Each column reports a norm in percent except elapsed time, measured once for the complete forecast including fitting where applicable.
+
+| Model, $K$ | Release | State at 1 / 8 periods | Retained / omitted / axial at 8 | Velocity at 8 | ms |
+|---|---:|---:|---:|---:|---:|
+| Linear, 4 | 11.02 | 21.52 / 97.10 | 95.72 / 11.06 / 12.04 | 96.19 | 1.37 |
+| Independent waves, 4 | 11.15 | 18.17 / 66.82 | 64.84 / 11.08 / 11.73 | 66.01 | 97.0 |
+| Static, 4 | 10.98 | 11.14 / 11.37 | 1.721 / 11.06 / 2.050 | 11.24 | 146 |
+| Dynamic, 4 | 10.98 | 11.13 / 11.28 | 1.105 / 11.06 / 1.935 | 11.16 | 3370 |
+| Static, 5 | 3.309 | 3.348 / 4.383 | 2.790 / 3.275 / 0.842 | 4.335 | 216 |
+| Dynamic, 5 | 3.288 | 3.312 / 3.320 | 0.130 / 3.275 / 0.533 | 3.297 | 4684 |
+| Static, 8 | 1.089 | 1.197 / 3.304 | 2.950 / 1.302 / 0.720 | 3.259 | 307 |
+| Dynamic, 8 | 1.031 | 1.071 / 1.322 | 0.134 / 1.302 / 0.191 | 1.319 | 4698 |
+| Static, 12 | 0.350 | 0.540 / 3.075 | 2.991 / 0 / 0.715 | 3.023 | 408 |
+| Dynamic, 12 | 0 | 0 / 0 | 0 / 0 / 0 | 0 | 2888 |
+
+Here the four-wave release norm of 11.15% corresponds to Trial 106's squared error of 1.244%. Evaluate physical energy on every reconstruction using
+
+$$
+E=\frac{\mu L}{4}\sum_j(\dot u_j^2+\dot y_j^2+\omega_j^2y_j^2)
++\frac{HL}{2}\left\langle (u_x+y_x^2/2)^2\right\rangle_x .
+$$
+
+Initial bias compares the model's starting energy to the reference. Drift measures peak absolute change relative to the model's own starting energy. The four independent waves began 1.216% low and drifted 4.364%. Dynamic runs with four, five and eight orders began 1.205%, 0.1081% and 0.01066% low despite drift below 2e-12%. Static runs drifted 0.0446–0.0465% under this full energy measure. Even retaining every transverse order left about 3% state error with static axial response.
+
+The reordered full dynamic control agreed within 2e-12% over eight periods. The original reference took 2842 ms, less than every reduced dynamic integration here. Coupling reduced the retained-mode error substantially on this release. These finite runs establish neither a uniform residual bound nor an end-to-end speedup.
