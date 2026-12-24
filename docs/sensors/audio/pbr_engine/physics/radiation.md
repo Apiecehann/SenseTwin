@@ -4539,3 +4539,173 @@ Build 64 taps for each of 32 phases spaced by 1/32. Split at translated spline k
 Both shadow cases lost all 32 onsets with atoms alone. The full calculation recovered every onset. Near the shadow boundary small $|a|$ stretches the first transformed interval. Dividing each interval into equal panels of width at most one reduced the last case's order-eight norm and first-tap discrepancies to 1.76e-9 and 3.09e-9 in 1.20 ms against a single-panel order-64 calculation. This comparison measures quadrature refinement only.
 
 Diffraction extends to arbitrarily late times. For angle 1.6, positive sign and phase zero, truncate an order-16 response of length 1024. Retaining 16, 64 and 256 taps left relative coefficient norm differences of 0.0253, 7.42e-5 and 5.11e-7 against that finite reference. Streaming 16,384 standard normal samples (NumPy seed 150) in 128 equal blocks with filter state carried forward took 1.44, 1.49 and 1.76 ms respectively as warm medians of 11 runs. Agreement within 2.2e-16 relative to direct convolution with the same taps verifies block continuity. A bounded FIR still approximates the infinite tail, and these coefficient comparisons give no bound on the omitted response beyond tap 1023.
+
+#### 151. Can a finite state carry the infinite diffraction tail?
+
+Keep Trial 150's first $N=32$ taps by composite order-16 integration. Beyond them the spline support lies wholly past the edge arrival. In delay coordinates the continuum density is $-a f(s)/\pi$ with $f(s)=[\sqrt{s^2-E^2}(s^2-d^2)]^{-1}$. Transfer the derivative to this density and convolve with the unit-integral cubic spline $B$ on $[0,4]$. For a direct reference integrate $-a f'(t-v)B(v)/\pi$ with 12 Gauss points per knot span. Halving the order changed phase-zero tails through tap 16383 by at most 5.60e-14 in relative norm over the three cases of Trial 150 and $(0.001,-1)$.
+
+Represent $f(s)=\int_0^\infty e^{-s\lambda}D_d(\lambda)\,d\lambda$ by convolving the inverse transforms of its two factors. The resulting series also covers $d=0$ by continuity.
+
+$$
+D_d(\lambda)=\int_0^\lambda I_0(Eu)\frac{\sinh(d(\lambda-u))}{d}\,du
+=\lambda^2\sum_{j\ge0}\frac{(E\lambda)^{2j}}{(2j+2)!}
+\sum_{m=0}^j\frac{\binom{2m}{m}}{4^m}(d/E)^{2(j-m)}.
+$$
+
+Keep $j<80$. Apply the trapezoid rule in log rate with $\lambda_i=\exp(ih)$ for integer indices from $\lfloor\log(\epsilon)/h\rfloor$ through $\lfloor\log(4)/h\rfloor$. At phase $\phi$ use branch weights $c_u$ from Trial 150. The spline transform contributes the fourth power below.
+
+$$
+w_i=h\lambda_i^2 e^{-(N-4+\phi)\lambda_i}
+\left(\frac{1-e^{-\lambda_i}}{\lambda_i}\right)^4
+\sum_u c_u\frac{a_u}{\pi}D_{d_u}(\lambda_i),
+\qquad
+p(N+n+\phi)\approx\sum_i w_i e^{-n\lambda_i}.
+$$
+
+For input $x$ from rest each state obeys $q_i[m]=e^{-\lambda_i}q_i[m-1]+x[m-N]$. Add $\sum_i w_i q_i[m]$ to the head convolution. The benchmark expands this recurrence into matrices for blocks of 128 samples.
+
+**Absolute error over all tail lags.** Set $M=\sum_u|a_u|/\pi$, $L=N-4-E>0$, $C=3/L^4+1/L^3$ and $b=1.35$. Along $z=\lambda e^{\pm ib}$, integrate on the straight segment to $z$. The angular average for $I_0$ and $\sinh(dw)/d=w\int_0^1\cosh(dvw)\,dv$ give $|D_d(z)|\le\lambda^2 e^{E\lambda\cos b}/2$. The spline factor has modulus at most one. At lag $N+n$ the log integrand is bounded by $M\lambda^4 e^{-(L+n)\lambda\cos b}/2$. Integrating against $d\lambda/\lambda$ and summing over $n\ge0$ gives at most $MC\sec^4 b$ per strip edge by integral comparison. Shift the Fourier contour to either edge and sum the nonzero Poisson harmonics. The infinite grid error is at most $MA$ with $A=2C\sec^4 b/(\exp(2\pi b/h)-1)$.
+
+Let $l$ be the first retained rate and $U$ the first omitted upper rate. Sum the omitted terms using $(1-e^{-\lambda})^{-1}\le1+1/\lambda$ and a geometric majorant above $U$. Bounding each inner series coefficient by $j+1$ gives the last term in this per-phase $\ell^1$ error bound for the tested grids.
+
+$$
+M\left[A+\frac h2\sum_{p=3,4}\frac{l^p}{e^{ph}-1}
++\frac{h(U^4+U^3)e^{-LU}}{2(1-e^{4h-LU(e^h-1)})}
++(C+A)\frac{2(4E)^{160}}{160!(1-4E/161)}\right].
+$$
+
+For $(1.6,+1)$ compare phase zero through tap 16383 and stream Trial 150's noise against FFT convolution with the same head and direct tail. Times are warm medians of 11 runs.
+
+| $h$ / $\epsilon$ | States | Relative tail norm error | Measured $\ell^1$ | Infinite bound | Relative stream error | March (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.6 / 1e-4 | 19 | 9.58e-5 | 1.57e-8 | 3.57e-7 | 1.00e-7 | 0.949 |
+| 0.4 / 1e-5 | 33 | 4.81e-8 | 9.61e-12 | 3.04e-10 | 5.02e-11 | 0.828 |
+| 0.3 / 1e-6 | 52 | 1.43e-11 | 3.53e-15 | 2.59e-13 | 1.50e-14 | 0.860 |
+| 0.24 / 1e-7 | 74 | 4.21e-15 | 1.17e-18 | 2.21e-16 | 4.21e-16 | 0.914 |
+
+The 52-state case took 0.899 ms for the head, 0.176 ms for weights across 32 phases and 0.083 ms for one phase's block matrices (270752 bytes). A 256-tap FIR ran in 1.85 ms. Across four cases and 32 phases through tap 1023 the largest per-phase absolute error sum was 3.98e-15. The bound times peak input controls tail output error in exact arithmetic. It excludes head quadrature and roundoff. Relative accuracy eventually fails because a finite sum decays exponentially while the continuum generally decays as $t^{-4}$. At $10^7$ the 52-state shadow response retained only 10.9% of the direct amplitude of magnitude 1.14e-27.
+
+#### 152. Should a moving triangle cache events or pressure?
+
+Reuse Trial 148's two trajectories, grids and arc rule. For each of the seven features fit the inverse of $t_F(s)=s+\operatorname{dist}(0,F(s))$ by a degree-13 Chebyshev polynomial in reception time scaled to $[-1,1]$. Use pairs from $s=2+2\cos(j\pi/13)$ for $j=0,\ldots,13$ and clamp outside the arrival range to the corresponding emission endpoint. Sort these roots with the five spline knots and retain intervals by the same midpoint test. Over 65536 equal increments per arrival range, forward differences drifted from polynomial evaluation by at most 1.02e-13 and the polynomial's arrival residual stayed below 2.31e-14.
+
+For a fixed source, receiver and trajectory, cache the signed pressure itself between consecutive distinct $t_F(j)$ for $j=0,\ldots,4$. Sample the 16 by 24 rule at 18 Chebyshev roots per interval. Divide out $(t-t_{\min})^p$ on the first interval and $(t_{\max}-t)^4$ on the last before fitting, restore the factors at evaluation and return zero outside the open support. Use $p=3$ for rotation and 4 for deformation. These powers depend on the emerging patch geometry.
+
+| Motion | Event setup (ms) | Bisection / fitted cuts (ms) | Integration (ms) | Pressure build / apply (ms) | Relative pressure error |
+|---|---:|---:|---:|---:|---:|
+| Rotation | 0.248 | 70.4 / 1.50 | 209 | 650 / 0.0465 | 6.28e-10 |
+| Deformation | 0.206 | 50.6 / 0.945 | 170 | 202 / 0.0605 | 5.62e-10 |
+
+Times are warm medians of five grids. Fitted cuts changed the standard rule by at most 5.12e-15 in relative norm. Pressure errors use the 32 by 40 rule with bisection. Both caches matched sampled support. With six pressure nodes the deformation error was 1.41e-5 overall and 1.53e-4 at $10^{-5}$ after onset. At 18 nodes the latter fell to 4.74e-10 against the standard rule. On 512 samples spaced by 1/32, rotation minus 0.75 times deformation differed from direct standard integration by 2.52e-9 in relative norm. Caching pressure pays for repeated evaluation of the same field, while event reuse leaves integration available for changed strengths.
+
+Shift the deforming vertices by another $-0.65$ along $y$. Unchecked event and field fits gave relative errors 5.86e-8 and 1.82e-7 against bisection and standard integration. At 65 equally spaced emission times check whether each edge projection falls before or after its endpoints and whether the face projection lies inside. A change triggered bisection and direct integration, reproducing the reference exactly. This sampled guard can miss a brief transition between checks.
+
+#### 153. Which part of the half-plane response is passive?
+
+Distribute the two port velocities over three stationary, disjoint uniform spherical shells clear of the screen. Use unit speed, Trial 150's normalization and cylindrical centres $(r,\theta/\pi,z)=(3,0.2,0),(4,0.7,1),(5,1.45,2)$ with radii $R=(0.5,0.625,0.75)$. Let $Qv$ distribute the entries of $Wv$ over unit-mass shell measures with $W$ having rows $(1,0),(0.5,1),(0,-1)$. Read pressure back with the adjoint $Q^*$.
+
+For the nonnegative self-adjoint exterior Laplacian $L=-\Delta$ with finite energy at the edge and homogeneous Neumann or Dirichlet faces, the complete impedance is analytic for $\operatorname{Re}s>0$ and satisfies
+
+$$
+Z(s)=4\pi Q^*s(s^2+L)^{-1}Q,\qquad
+\operatorname{Re}\frac{s}{s^2+\lambda}
+=\frac{(\operatorname{Re}s)(|s|^2+\lambda)}{|s^2+\lambda|^2}\ge0
+\quad(\lambda\ge0).
+$$
+
+Integrating against the nonnegative spectral measure of each smoothed drive proves nonnegative real work. Shell averaging is a bounded trace on the energy space with the inhomogeneous $H^1$ norm, so the same inequality passes to the shell limit by duality. This positive-real property covers the complete continuous response. The shells prescribe sources and introduce no additional solid boundaries.
+
+At $s=ik+0^+$ evaluate Trial 150's delay measure with $e^{-ik t}$ at each delay. Multiply each regular centre pair by $S_i S_j$ with $S_j=\sin(kR_j)/(kR_j)$ from spherical averaging. Replace the singular direct self term by $S_j e^{-ikR_j}/R_j$, retain the reflected and edge terms and project the resulting matrix $G$ as $ikW^T G W$. Integrate the edge on $x=|a|e^{-i\pi/4}(e^y-1)$ with 24 Gauss points on each of 12 unit intervals from zero. Check against real delays $t=E+u^2$ for $0\le u\le1$ and adaptive sine and cosine integration in $t-E$ beyond one, with absolute tolerance 1e-13.
+
+Independently construct rows indexed by $n=0,\ldots,88$ and 64 Gauss nodes $\alpha$ on $[0,\pi]$ with weights $w_\alpha$. For $\nu=n/2$ use $T_\nu(\theta)=\cos(\nu\theta)$ for rigid faces and $\sin(\nu\theta)$ for pressure release. Divide the constant mode by $\sqrt2$. Form the outgoing amplitudes
+
+$$
+F_{n,\alpha}=\sqrt{w_\alpha\sin\alpha}
+\left[k S_j J_\nu(kr_j\sin\alpha)T_\nu(\theta_j)
+e^{ikz_j\cos\alpha}\right]_{j=1}^3 W.
+$$
+
+For $k=0.05,0.1,0.25,0.5,1,2,3,4$ and both signs, maximum entry discrepancies were 5.85e-15 or less in impedance, 8.39e-15 radians in phase and 7.11e-15 between $\operatorname{Re}Z$ and $\operatorname{Re}(F^*F)$. The minimum full resistance eigenvalue was 1.09e-4. Warm medians of 11 rigid sweeps were 0.135 ms for atoms, 0.913 ms including the edge and 25.7 ms for the modal Gram calculation.
+
+At $k=0.1$ with rigid faces, compare $\operatorname{Re}(v^*Zv)$ with $\|Fv\|^2$. They agreed within 1e-13. The signed contributions to reaction work show why neither geometric arrivals nor diffraction alone have a passivity guarantee.
+
+| Drive $v$ | Atoms | Edge correction | Complete work | Port diagonals alone |
+|---|---:|---:|---:|---:|
+| $(1,1)$ | 0.08194 | -0.04040 | 0.04154 | 0.03161 |
+| $(1,i)$ | 0.04329 | -0.01169 | 0.03161 | 0.03161 |
+| $(1,-1)$ | 0.00464 | 0.01703 | 0.02167 | 0.03161 |
+| $(1,-2)$ | -0.02723 | 0.05586 | 0.02863 | 0.04850 |
+
+The same diagonal estimate misses both constructive and destructive interference. The continuous proof gives no passivity guarantee for truncated time filters or moving boundaries.
+
+#### 154. How many exchanges recover mutual influence on A04 and A05 geometry?
+
+At 440 Hz use $c=343$ m/s and $\rho=1.204$ kg/m³. Compare simultaneous local pressure updates with a dense LU solve of the same exterior collocation equations. Let $S,D$ be single and source-normal double layers of $e^{-ik r}/(4\pi r)$, $k=\omega/c$, with boundary and microphone rows labelled $b,m$. For prescribed normal velocity columns $V$ and panel areas $a$, form
+
+$$
+A=\tfrac12 I-D_b,\quad B=i\omega\rho SV,\quad AP=B_b,\quad
+Z=V^T\operatorname{diag}(a)P,\quad H=B_m+D_mP.
+$$
+
+Factor the two diagonal blocks once. Start each block with its own sources only, $P_i^0=A_{ii}^{-1}i\omega\rho S_{ii}V_i$. Each exchange uses $P_i^{q+1}=A_{ii}^{-1}(B_i-A_{ij}P_j^q)$ for the other block $j$. Always include both direct source fields at each microphone. Exchanges count algebraic iterations at one frequency.
+
+**A04.** Split an axisymmetric plate and disc into separate blocks with one axial translation per body projected onto the outward normals. Place microphones on axis at $z=\pm0.3$ m. In millimetres the plate profile follows $(r,z)=(0,0),(86,0),(90,4.5),(102.5,21.5),(102.5,22.3),(101.6,23),(100,22.4),(91,8.5)$ then 186 equally spaced radii from 87.5 to zero at
+
+$$
+z=5+0.18\min(1,r/5,(87.5-r)/4)\sin(34\pi r/103).
+$$
+
+Raise the disc profile $(0,0),(7.5,0),(8.5,1),(8.5,5.2),(18.5,5.2),(22,6.1),(22,7.4),(21.2,8.2),(0,8.2)$ by 5.3 mm. Subdivide each segment of length $l$ in mm into $m\lceil l/1.5\rceil$ pieces for $m=2,4$. Integrate the static ring kernel analytically in azimuth by complete elliptic integrals and with ten Gauss points per half segment using squared distance parameter from the midpoint. Correct the static double-layer diagonal to row sum $-1/2$. Maximum pre-correction residual fell from 1.24e-5 to 2.74e-7. Use midpoint meridional sampling and 20 Gauss points over half a revolution for the dynamic remainder.
+
+**A05.** Split the driven top from rigid sides and back. Use the A05 soundbox outline and full thickness, with uniform top and vent velocity columns and microphones at $z=\pm0.3$ m through the vent centre from a top at zero. The vent is a driven patch closing the exterior mesh. For $m=1,2$ use $64m$ outline and $12m$ vent vertices plus the vent centre. Delaunay triangulate with interior pitch $h=24/m$ mm from $(-90,-260)$ mm, keeping grid points more than $0.32h$ inside the outline and outside the vent by the same margin. Classify triangles by centroid, reverse the top for the back and connect with $3m$ wall layers. Use the existing exterior triangle operators without a reflecting wall. Maximum edge lengths were 42.9 and 26.0 mm.
+
+On the finer meshes the following relative errors use Frobenius norms against direct solves, except for the single cross entry and the second microphone response column $H_{:,2}$. Residuals are relative to $\|B_b\|$.
+
+| Geometry / exchanges | Residual | $Z$ | $Z_{12}$ | $H$ | $H_{:,2}$ |
+|---|---:|---:|---:|---:|---:|
+| A04 / 0 | 11.9 | 0.0238 | 1 | 0.00844 | 8.08 |
+| A04 / 16 | 0.146 | 0.00158 | 0.0592 | 1.16e-4 | 0.113 |
+| A04 / 64 | 0.00327 | 3.49e-5 | 0.00131 | 2.55e-6 | 0.00248 |
+| A05 / 0 | 0.316 | 0.310 | 0.333 | 0.235 | 0.208 |
+| A05 / 16 | 3.50e-5 | 3.96e-5 | 4.26e-5 | 3.76e-5 | 3.29e-5 |
+| A05 / 32 | 4.39e-9 | 4.98e-9 | 5.36e-9 | 4.73e-9 | 4.15e-9 |
+
+The A04 disc column error rose from 0.275 after one exchange to 2.27 after two. Even after 64 exchanges the smallest Hermitian resistance eigenvalue was 2.11e-7 against 1.38e-7 directly. On A05 the first exchange changes the passive block while both drives and load projections occupy the top, so impedance first changes at exchange two.
+
+| Geometry / block sizes | Assembly (s) | Direct (ms) | Local setup (ms) | 16 / 64 exchanges (ms) |
+|---|---:|---:|---:|---:|
+| A04 / 566 + 72 | 1.52 | 14.4 | 10.3 | 7.45 / 27.9 |
+| A04 / 1132 + 144 | 6.21 | 94.1 | 68.2 | 39.0 / 145 |
+| A05 / 180 + 564 | 0.186 | 21.2 | 10.4 | 10.0 / 37.4 |
+| A05 / 604 + 2140 | 2.31 | 864 | 423 | 164 / 674 |
+
+These single-run times exclude diagnostics from exchange costs. Both methods assembled the full dense operators. On fine A05, setup plus 16 exchanges took 587 ms. On fine A04, setup plus 64 took 213 ms, over twice the direct solve time.
+
+Direct residuals stayed below 1.36e-14. Comparing coarse with fine direct solutions gave relative changes in $Z,Z_{12},H,H_{:,2}$ of 0.000447, 0.0108, 0.000221, 0.0124 for A04 and 0.0173, 0.0239, 0.00965, 0.0311 for A05. Fine-mesh reciprocity defects $\|Z-Z^T\|/\|Z\|$ were 7.01e-6 and 6.49e-4 respectively. A small aggregate iteration error can conceal a weak channel, and two meshes only measure sensitivity to refinement. These prescribed drives omit contact, elastic response and cavity dynamics. The results establish neither broadband convergence nor accuracy against the physical objects.
+
+#### 155. Can a reduced solve recover weak channels faster?
+
+Repeat Trial 154 on the fine meshes. Eliminate the larger block $i$ and solve for the smaller block $j$ (A04 disc or A05 top). With the same diagonal LU factors, define
+
+$$
+f(y)=A_{ii}^{-1}(B_i-A_{ij}y),\qquad
+g(x)=A_{jj}^{-1}(B_j-A_{ji}x),\qquad
+c=g(f(0)).
+$$
+
+Apply GMRES to the Schur complement in the form $y-g(f(y))+c=c$. Adding $c$ on the left removes the constant part of the affine round trip so the operator is linear. Divide each column of the unknown and right side by the norm of its full boundary forcing, flatten both drives into one vector and start from the scaled independent solution. Undo scaling before each round trip and rescale its output. Recover $x=f(y)$ at the end. Each operator application uses both local solves. Allow one cycle of 32 steps at relative tolerance 1e-8.
+
+Times below are single runs including factorization and local initialization where applicable. Exclude the common dense assembly (6.16 s for A04 and 2.34 s for A05) and diagnostics. Compare with full LU using Trial 154's relative errors, the largest relative boundary residual across drives and the relative error in the smallest Hermitian resistance eigenvalue.
+
+| Geometry / method | Solve (ms) | Worst residual | $Z_{12}$ | $H_{:,2}$ | Minimum eigenvalue error |
+|---|---:|---:|---:|---:|---:|
+| A04 independent | 67.7 | 12.8 | 1 | 8.08 | 399 |
+| A04 Jacobi 64 | 212 | 0.00702 | 0.00131 | 0.00248 | 0.522 |
+| A04 GMRES 12 | 106 | 7.90e-9 | 2.16e-10 | 1.84e-10 | 3.08e-6 |
+| A04 direct | 93.6 | 1.42e-14 | 0 | 0 | 0 |
+| A05 independent | 426 | 0.316 | 0.333 | 0.208 | 0.765 |
+| A05 Jacobi 32 | 760 | 4.40e-9 | 5.36e-9 | 4.15e-9 | 7.79e-11 |
+| A05 GMRES 7 | 543 | 2.96e-10 | 1.24e-10 | 5.29e-11 | 4.14e-9 |
+| A05 direct | 841 | 3.05e-16 | 0 | 0 | 0 |
+
+GMRES recovered the impedance matrices to relative errors 6.83e-12 and 2.60e-11. Full LU was fastest among the accurate A04 solves. A05 saved about 298 ms against full LU. The reduced residual tolerance alone cannot certify a weak observable. Tightening to 1e-10 took 14 and eight steps and reduced the respective minimum eigenvalue errors to 7.51e-9 and 5.00e-10. All comparisons share the same mesh and assembly errors.
