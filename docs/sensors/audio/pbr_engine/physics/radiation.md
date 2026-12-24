@@ -2380,3 +2380,109 @@ The transverse slip term integrates the sine of the traction angle as its half-a
 **Balance.** At $(128,128)$ accumulated prescribed work $\sum\bar F\cdot(r_1-r_0)=3.511584$ supplied slip heat 2.857561, exit energy 0.218900, midpoint damping 0.264295 and final modal plus sample energy 0.170828. Charge $wQ$ for each active sample and $w\|T'\|^2/18$ to release on exit or storage on survival. Across the table the peak cumulative defect stayed below $1.51\times10^{-13}$, owner sums matched total endpoint force within $1.78\times10^{-13}$ and no step had negative heat, release or damping. Halving spatial resolution alone changed loads more than halving the step rate. Balance leaves spatial sampling error unresolved.
 
 **Stops and scope.** Reject $L>4$ before transport and more than $4n^2$ survivors before commit. At $(8,32)$ a reduced limit of $n^2$ with drive $(0.7,0.31)$ and the usual limit with drive $(0,5)$ triggered the respective capacity and length stops. Both left the initial counters and modal positions unchanged. At modal scale 0.01 and $n=16$, rates 4, 8 and 16 exhausted 100 iterations on the first step. Rates 32 and 64 completed in at most 33 and 15 iterations per step. These tests establish neither uniform convergence nor a bound on temporary storage. Finite board edges, independent board motions, varying caps and steady sliding spectra remain outside this check.
+
+#### 70. Does cutting the footprint exactly also preserve traction?
+
+Lock the modes as in trial 66. Start with $n^2$ unloaded squares. For each chord from $r$ by $d$, sweep each leading face in $n$ tangent rows and $\max(1,\operatorname{round}(n|d_{\rm normal}|))$ equal time slices. Cut initial and incoming polygons at the board seams. Each vertex carries board position $Y$, elapsed step fraction $s$ (zero for survivors from the previous chord) and traction $T$ (zero at entry).
+
+**First event.** In one material advance by $(\Delta Y,\Delta s)=(\lambda d,m\lambda)$. For each moving axis $i$ consider the next forward seam at $C_i$ and the trailing slider face. The candidate values are
+
+$$
+\lambda_{\rm end}=(1-s)/m,\qquad
+\lambda_{\rm seam}=(C_i-Y_i)/d_i,\qquad
+\lambda_{\rm exit}=\big[(Y_i-r_i+\operatorname{sgn}(d_i)/2)/d_i-s\big]/\alpha.
+$$
+
+Cut on pairwise differences to retain the earliest event on each piece. The cuts are exact in real arithmetic because the times are affine in the polygon parameters. Interpolate all vertex data at each cut, discard exits and apply trial 66's vector law to each remaining vertex over $\lambda\|d\|$. Continue across seams and reset $s$ at chord end. Keep stationary polygons unchanged. At the endpoint fan each polygon from its first vertex and multiply each triangle's area by the mean of its three tractions. This integrates the linear interpolant. Nonlinear slip between vertices and changes in triangulation can alter the force.
+
+**Subdivision control.** Go from $A=(-0.2,0.04)$ to $B=(0.38,0.24)$ and back on the four-region board. Compare the two endpoints with 16 equal subdivisions per leg. At $n=1$ peak total and individual owner force differences were 0.114922 and 0.066080. At $n=8$ they were 0.010289 and 0.004530. Peak area error stayed below $6.56\times10^{-15}$. At $n=1$ the subdivided path reached 713 pieces while 128 repetitions of the unsplit round trip peaked at 20.
+
+**Independent sampling control.** Compare matched endpoints with trial 66's persistent samples at density 128 on the same chords. The reversal path visits $A,B,A,B,B,(0,-0.2),A$. The curved path uses trial 61 with $4M$ chords. Times are local Python means per chord.
+
+| Path | $n$ | Peak total / owner difference | Peak polygons | ms |
+|---|---:|---:|---:|---:|
+| Reversal | 1 | 0.115418 / 0.066211 | 62 | 1.25 |
+| Reversal | 8 | 0.010780 / 0.004656 | 287 | 7.85 |
+| Reversal | 16 | 0.003330 / 0.002317 | 718 | 21.81 |
+| Curve, $M=16$, T junction | 8 | 0.003095 / 0.003006 | 1,646 | 15.15 |
+| Curve, $M=16$, four regions | 8 | 0.002734 / 0.002739 | 2,160 | 21.07 |
+| Curve, $M=32$, four regions | 8 | 0.001484 / 0.001340 | 6,610 | 50.68 |
+
+For the last path the reference took 4.55 ms per chord. Halving its density changed total and owner forces by up to 0.002036 and 0.003657. The reference itself has sampling error. These endpoint comparisons establish neither energy balance nor convergence.
+
+**Limits.** Ignore axis motion up to $10^{-15}$, use $10^{-13}$ cut tolerance and omit pieces of area at most $10^{-18}$ from the next state. Stop above chord length 4, two seam crossings per branch, 64 vertices per retained polygon or 20,000 retained polygons. Reducing the polygon limit to two at $n=2$ for a chord from the origin by $(0.3,0.2)$ triggered the stop and left the input unchanged. The limits do not bound intermediate cuts.
+
+#### 71. Which steady lines survive spatial integration with live feedback?
+
+Use trial 69's two modes from rest in one dimension. Set $r_*= -1.25$, $r=r_*+2t+q_s-q_b$ and $d=h(2+\bar v_s-\bar v_b)$ with $h=1/M$. Require **positive advance** at every guess. Use trial 68's two bands with $(B,\alpha_L,\alpha_R)=(0.625,1,0.25),(0.375,0.5,2)$ and $c(Y)=1+b\cos(3\pi Y-0.9)$ for $b=0,0.1$.
+
+**Spatial integral.** For $Y\in[r-1/2,r+1/2]$ put $z=mY-r$ and $z_* = 1/2+\alpha_L(r_*+1/2)$. Reconstruct the unloaded origin and current traction directly from the label.
+
+$$
+Y_0=\begin{cases}
+(z+r_*)/(1+\alpha_L)&z<z_*,\\
+(z-1/2)/\alpha_L&z_*\le z<1/2,\\
+(z-1/2)/\alpha_R&z\ge1/2,
+\end{cases}
+\qquad T=\min(9(Y-Y_0),c(Y)).
+$$
+
+Along each forward characteristic the ramp rises faster than the cap. Split at $Y=0$, $z=z_*,1/2$ and ramp intersections with the cap. For flat ramps invert the cosine. For sloped ramps with opposite endpoint signs start at the secant estimate and take five Newton steps. Integrate the linear or cosine pieces and their squares analytically. Sum over bands with weight $B$. The force and storage integrands are $T$ and $mT^2/18$. Per unit advance the trailing edge releases $\alpha T^2/18$ and each saturated interval $[l,u]$ produces heat $\int_l^u c\,dY-[c(u)^2-c(l)^2]/18$. At 257 equally spaced centers from $r_*$ to 2.75 with $b=0.1$, midpoint sums with 65,536 points per band differed in force and storage by at most $7.80\times10^{-10}$ and $1.27\times10^{-10}$. The live runs reached ten intervals across both bands. This is an observed peak.
+
+**Time integral.** Average force and integrate heat and release over the advance by three-point Gauss-Legendre quadrature. Bisect when the absolute difference between contact work and the sum of heat, release and storage change reaches $5\times10^{-14}$. At depth 42 accept the estimate regardless. This balance test alone cannot bound force error. Start each midpoint solve with zero load, recompute the advance and integrals for each guess and apply opposite mean loads as in trial 69. Reject nonpositive advance (tested at $-0.01$) or failure to reduce both velocity corrections below $2\times10^{-14}$ in 100 iterations.
+
+At $M=256$, $b=0.1$ over 24 time units, speed stayed above 1.5889 and quadrature depth and iteration count peaked at 27 and 4. Prescribed work 45.485693 supplied heat 42.888119, release 2.409143, damping 0.046006 and final energy 0.142425. Peak cumulative defect was below $4.30\times10^{-13}$. Doubling $M$ changed matched mean loads by up to 0.00001652 and endpoints by 0.00000771. Locking the modes as in trial 69 instead changed them by 0.027335 and 0.027391. Local Python means at 256 were 132 µs per live step with varying cap and 83 µs with unit cap.
+
+**Settling.** Use the final two units at $M=256$ and trial 68's spectrum. With unit cap the live mean load was 0.94965278 with zero AC. For varying cap the largest mean-load amplitude outside multiples of 3 fell from $2.17\times10^{-9}$ at duration 24 to $7.29\times10^{-16}$ at duration 48. At 48 the mean was 0.94940211, amplitudes at 3 and 32 were 0.01588826 and $9.55\times10^{-17}$, and the largest amplitude at or above 24 was $3.18\times10^{-9}$. Endpoint amplitude at 3 was 0.01589185.
+
+**Matched replay.** Freeze the last 512 accepted $(r,d)$ pairs of each 48-unit run. In each downstream band take $z=(i+1/2)/N$ and clip $[(z+r)/m,(z+r+d)/m]$ to $[(z-1/2)/\alpha,(z+1/2)/\alpha]$. Sum $B\int T\,dY/(Nd)$ over nonempty intervals, splitting at yield. The table gives the dominant AC component of sampled minus integrated mean load. The sampled forces never fed back into the modes.
+
+| $N$ | Frequency | Unit cap | Varying cap |
+|---:|---:|---:|---:|
+| 64 | 32 | 0.00219310 | 0.00226799 |
+| 128 | 64 | 0.00097277 | 0.00098473 |
+| 160 | 80 | 0.00084929 | 0.00083728 |
+| 256 | 128 | 0.00004146 | 0.00004978 |
+
+The moving line returns with label sampling even when the trajectory and within-step law agree. The reconstruction depends on straight forward motion and loses its justification at reversal.
+
+#### 72. Can a fixed number of rectangles preserve the response to the next chord?
+
+Use a uniform board with $\alpha=1$, unit cap and locked modes. In label coordinates $z=u+(1/2,1/2)+r/2$ the footprint is $q+[0,1]^2$ with $q=r/2$. Start unloaded at $q=0$. Set $D=B=1/16$, $a=D/(2N)$ and repeat the four increments of **$q$** given by $(a,0),(0,B),(a,0),(0,-B)$ for $N$ cycles. Total horizontal advance is fixed. Vertical travel grows as $2NB$.
+
+**Exact elastic control.** Clip rectangles at the trailing edge and increase traction by nine times the active increment of $q$. New strips start unloaded and have traction gradient $-9$ along the moving axis. Integrate the affine field through exit. For area $A$, center traction $t$, diagonal slopes $g_i$ and widths $w_i$, force is $At$ and storage is $A(\|t\|^2+\sum_i(g_iw_i)^2/12)/9$. Work on each elastic portion equals its storage change up to survival or release.
+
+After each complete cycle at horizontal advance $x$, the bottom strip of height $B$ has a vertical ramp. Above it a uniform core of width $1-x$ borders strips of width $a$ with a common horizontal ramp and alternating vertical tractions $0,-9B$ from left to right. Thus
+
+$$
+F=9(1-B)(x-x^2/2,-Bx/2)-(0,9B^2/2),\qquad
+E=9(1-B)[x^2(1-2x/3)+B^2x/2]+3B^3.
+$$
+
+At $N=1024$ the explicit partition ended with **2,050 rectangles**. Work 0.0358897000 less release 0.0025416165 matched storage. Peak cycle-end force error and balance residual were zero in the run. A guard allowing 64 alternating strips rejected cycle 33 before changing the 66 rectangles. Local Python means were 101 µs per increment for the full run and 75 µs with eight strips retained.
+
+**Merging.** After each cycle merge the adjacent strip pair of least combined width, breaking ties from the left, until within budget. Keep the common slopes and area-average the center tractions. Charge the drop in storage separately. Budgets of 2, 8, 32 and 128 all preserved cycle-end force at $N=1024$ and removed 0.0005149841 of storage. Accounting for this loss closed the balance.
+
+Advance $q$ by $(9/64,0)$ to drive survivors into slip. Integrate trial 66's law over survivors, partial exits and new entries, splitting at yield. With 24-point Gauss-Legendre quadrature the unmerged endpoint was $(0.94161730,-0.01958359)$ with heat 0.15783701 and work 0.24066526. Changing to 12 points changed all four quantities by less than $2.23\times10^{-16}$. Independently integrating the strip slip components with the half-angle variable $k=y\exp(p-9S-t_x)/(1+p)$ for $S=9/64$, $p=\sqrt{1-y^2}$ and transverse traction $y$ gives primitives $t_x+\log(1+k^2),-2\arctan k$ in initial longitudinal traction $t_x$. With 40-point quadrature across the bottom ramp this reproduced force within $3.4\times10^{-16}$ per component. All four budgets changed force by $(0.00057166,-0.00072337)$, heat by $-0.00034292$ and work by $0.00017207$.
+
+**Partial exits without merging.** From the same cycle endpoint reverse horizontally by $\ell\in[0,D]$ in $q$. The right edge first loses a strip with transverse traction $-9B$. Its cumulative exited width and remaining loaded width are
+
+$$
+P=a\lfloor\ell/(2a)\rfloor+\min(a,\ell\bmod 2a),\qquad p=D/2-P.
+$$
+
+With $h=D-\ell$ the periodic pattern gives force, remaining storage and release during reversal directly.
+
+$$
+\begin{aligned}
+F_x/9&=(1-B)[(1-D)h+h^2/2]-B(1-\ell)\ell-\ell^2/2,\\
+F_y/9&=-(1-B)Bp-B^2(1-\ell)/2,\\
+E&=3\ell^3+9B(1-\ell)(\ell^2+B^2/3)
++9(1-B)[(1-D)h^2+h^3/3+B^2p],\\
+X&=3B\ell^3+3\ell B^3+9(1-B)B^2P.
+\end{aligned}
+$$
+
+At all 4,096 positive half-strip increments through $D$ these formulas matched the full partition exactly in force and release and within $3.47\times10^{-18}$ in storage. At $\ell=a$ the eight-strip merge changed $F_y$ by $-8.05\times10^{-6}$ and release by $-7.54\times10^{-7}$. At $2a$ the force matched again while release still differed.
+
+**Scope.** With $B=D/N$ the path length stays fixed. The eight-strip force discrepancy after the positive slip probe fell from $2.53\times10^{-5}$ at $N=8$ to $6.45\times10^{-9}$ at 512. Separately, keep $a$ fixed at $N=1024$ and use sorted vertical excursions drawn with NumPy's default generator, seed 42, from integers in $[2^{20},2^{21})$ divided by $2^{25}$. The 2,050 rectangles then contained 1,024 distinct strip-center transverse tractions with absolute balance residual $8.33\times10^{-17}$. The periodic formula exploits equal excursions. These tests expose a failure of this averaging rule and give no general lower bound on history storage.
