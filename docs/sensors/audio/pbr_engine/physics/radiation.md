@@ -399,6 +399,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What does it cost to preserve arrival times? | [216](radiation.md#216-when-do-subcells-align-all-returns), [217](radiation.md#217-how-many-distinct-arrivals-must-be-scheduled), [218](radiation.md#218-can-rounding-keep-every-path-from-arriving-early), [219](radiation.md#219-can-local-time-grids-preserve-work-and-onset), [220](radiation.md#220-does-the-capped-march-stay-bounded-online) |
 | Can we control early pressure and preserve passive work? | [221](radiation.md#221-can-local-taylor-subtraction-replace-arrival-splits), [222](radiation.md#222-can-one-sided-delays-preserve-passive-work), [223](radiation.md#223-how-much-pressure-can-arrive-early-across-all-missed-paths), [224](radiation.md#224-can-mass-compensation-recover-accuracy-at-the-passive-port) |
 | Can passive pressure stay accurate and local? | [225](radiation.md#225-can-a-conjugate-stage-transform-restore-accuracy), [226](radiation.md#226-can-a-passive-spring-cancel-the-added-inertia), [227](radiation.md#227-what-accuracy-does-fixed-cell-work-allow), [228](radiation.md#228-does-a-shared-energy-tank-preserve-propagation-delay), [229](radiation.md#229-can-delayed-energy-transfers-restore-locality) |
+| What energy actually travels between shells? | [230](radiation.md#230-can-solid-angle-allocate-work), [231](radiation.md#231-what-crosses-the-receiver-surface), [232](radiation.md#232-can-independent-passive-lines-reproduce-the-field) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3003,3 +3004,77 @@ Across Trials 225, 226, 228 and 229 the unit first cell retained Trial 222's cei
 | Spring at 44 | 9368 / 143384 | 2.71 / 2.71 | 4.52e-16 |
 | Shared tank | 9376 / 143392 | 2.70 / 2.72 | 4.76e-16 |
 | Local transfers at 0.05 | 11720 / 179240 | 3.87 / 3.98 | 5.24e-16 |
+
+#### 230. Can solid angle allocate work?
+
+Keep Trial 229's local solves and gap delays. Send the fraction $(1-\sqrt{1-(a_j/D_{ij})^2})/2$ of positive work from $i$ to $j$, the fraction of directions from the source center intersecting the receiver. The totals were 0.04757, 0.03052 and 0.02077. Check that each total is at most one. This preserves the credit proof even though overlapping directions can count twice.
+
+All impulse fronts matched Trial 229. The switched perturbation retained the same arrivals at 64 and 1024 with minimum closed-loop prefix work 0.0143 and 0.00245 before perturbation. The same random audits took 3.58 and 3.69 seconds with unchanged storage, exact replay and no limiting. The smooth tests in Trial 229's table also never limited.
+
+Now force only shell one with $\sin^6(\pi t/144)$ for $0\le t\le144$, then zero through 160. Compare at Gauss stages with the periodic frequency solution of period 256, omitting DC. Doubling the period at $F=256$ gave relative differences below 1.5e-12 each for pressure and microphone and 1.60e-10 for receiver rates.
+
+| $F$ | Limited cells on shell one | Relative pressure error | Microphone | Receiver rates | Bare pressure error |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 1476 | 0.264 | 0.111 | 18.75 | 1.49e-10 |
+| 128 | 2889 | 0.264 | 0.113 | 19.17 | 9.17e-12 |
+| 256 | 5743 | 0.264 | 0.114 | 19.22 | 8.06e-12 |
+
+Refinement failed to remove the error. Limiting began near time 70.18. At 256 the bare source did 7.64e-8 positive work but only 1.86e-9 net work. Sending 3.64e-9 and receiving even all eventual returns of 3.43e-15 leaves a deficit of 1.77e-9. The rule exports energy that the source needs back during the pulse.
+
+#### 231. What crosses the receiver surface?
+
+Use Trial 218's generic geometry with unit density and wave speed. Prescribe primitives $q_j=A_j\sin^6(\pi s)\sin(k(s-1/2))/k$ on $0<s=t-\tau_j<1$, zero elsewhere, with $A=(1,0.1,1)$ and $\tau=(0,0.25,0)$. At distance $r$ from a shell of radius $a$, use subscripts $-$ and $+$ for evaluations at $t-|r-a|$ and $t-r-a$. With $u=\dot q$ the pressure and radial speed are
+
+$$
+(p,v_r)=\frac{(u_--u_+,\ \operatorname{sgn}(r-a)u_--u_++(q_--q_+)/r)}{8\pi ar}.
+$$
+
+Sum pressure and vector velocity before forming products. On shell two take the exterior trace. Integrate outward flux $\Phi=\int p\,v_n\,dS$ and compare with independent volume storage inside the shell and work from Trial 213's mean pressure.
+
+$$
+\tfrac12\int_{V_2}(p^2+|\mathbf v|^2)\,dV
+=\int_0^t(u_2\bar p_2-\Phi)\,dt'.
+$$
+
+Use $n$ Gauss nodes each in radius and polar cosine and $n$ midpoint azimuths on the reflected half domain with doubled weights. At times 0.75, 1, 1.25 and 2.25, maximum absolute balance error across both carriers fell from 6.45e-11 to below 2.48e-13 with Simpson rates 512 to 2048 at $n=24$. At time 1 storage was 0.00327 and 0.00305 for 14 and 44. Both volumes emptied by 2.25.
+
+Integrate $\max(-p v_n,0)$ locally over area and time through 2.25 at $n=64$, rate 512. The incident field combines shells one and three. The last column gives signed total outward energy, equal to shell two's net work.
+
+| $k$ | Sum of separate incident ingress | Coherent incident ingress | All fields ingress | Net outward |
+|---:|---:|---:|---:|---:|
+| 14 | 0.01006 | 0.00847 | 0.00740 | 0.001054 |
+| 44 | 0.00719 | 0.00694 | 0.00670 | 0.002062 |
+
+Incident net flux integrated to within 3e-17 of zero. Interference changes the inward portion, so independent positive shares cannot measure it. Clipping also slows quadrature convergence. At 44 and rate 512, separate shell-one ingress changed from 0.005836 to 0.005845 between orders 24 and 64. Surface evaluation took 0.17 and 2.53 seconds. At rate 1024 the first nonzero separate flux samples at 44 moved from $(247,437)$ at order 8 to the gap ceilings $(238,434)$ at orders 32 and 64. Coarse nodes miss the nearest points.
+
+#### 232. Can independent passive lines reproduce the field?
+
+For each pair use two oppositely directed lines. Write $d_i=2a_i$, $\ell=D_{ij}-a_i-a_j$ and $g_i=1/(2\pi d_i^2)$. Read the same signed taps from right to left for the reverse line.
+
+```mermaid
+flowchart LR
+    A["+i"] -->|Diameter i| B["−i"]
+    B -->|Gap| C["+j"]
+    C -->|Diameter j| D["−j"]
+    D --> E[Escaped wave]
+```
+
+At each tap on shell $i$ add $s u_i$ to incoming amplitude $x$, where $s=\pm\sqrt{g_i/8}$. Return $2sx+s^2u_i$ to its pressure sum. The first input is zero. The change in squared amplitude equals tap work per unit time. Thus cumulative port work equals escaped squared amplitudes plus current ring and filter squared norms, all scaled by $1/F$ from rest. Ideal colocated pressure and rate exchange work at the same time. Distributed propagation already carries energy between taps. Adding a delayed credit transfer there would count travel twice.
+
+For length $L$ use either $z^{\lceil FL\rceil}$ or $z^{\lfloor FL\rfloor}(a+z)/(1+az)$ with $z=e^{-ik/F}$, fractional part $\delta$ of $FL$ and $a=(1-\delta)/(1+\delta)$. The latter maps ring output and memory to filtered output and new memory by the orthogonal matrix with diagonal $(a,-a)$ and both off-diagonals $\sqrt{1-a^2}$. For segment transfers $A,B,C$ the mutual response is
+
+$$
+Z^{\rm line}_{ij}=-\sqrt{g_i g_j}\,B(1-A)(1-C)/4.
+$$
+
+At $F=64,256,1024,2048$ a shell-two impulse matched the discrete response at 44 to within 5.50e-15 absolute. At 64 the ceiling fronts were $(15,28)$ and the all-pass fronts $(14,27)$, one cell early as at every tested rate. Relative mutual vector error at 44 against exact **line** delays fell from 0.843 to 0.0423 for ceilings and 0.0127 to 8.33e-8 for all-pass. Yet exact 3D mutual pressure per rate is $-2Z^{\rm line}_{ij}/(ikD_{ij})$ with exact delays. The relative model errors remain 3.94 at 14 and 13.36 at 44.
+
+Across 8192 standard normal rate triples from NumPy's default generator seeded with 232, minimum prefix work exceeded 0.00204 and peak absolute balance error stayed below 3.62e-12. Replay of 512 further steps was exact. State occupied 4176–125136 bytes for pointers, rings and memory. Median step times over five 4096-step runs ranged from 8.59 to 8.94 microseconds.
+
+There is a structural obstruction. For the exact three-shell resistance $R=(Z+Z^*)/2$, Trial 222's continuous $PSP$ gives $R/k^2\to{\bf1}{\bf1}^T/(4\pi)$ as $k\to0$. Each positive semidefinite two-port contribution has trace at least twice the magnitude of its off-diagonal by its determinant bound. Summing and applying the triangle inequality requires
+
+$$
+\operatorname{tr}R\ge2\sum_{i<j}|R_{ij}|.
+$$
+
+After scaling by $4\pi/k^2$ the rank-one limit requires $3\ge6$. Independent passive pair sums therefore fail even at sufficiently small nonzero frequencies. This argument allows shared wave states coupling all three ports.
