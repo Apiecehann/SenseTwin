@@ -1496,3 +1496,86 @@ Count one full candidate scan and reuse its norms for the first projection. Byte
 **Checks.** At $n=16$ raising the panel count from 256 to 1,024 changed heat from 0.436389 to 0.438151, endpoint loss from 0.003924 to 0.001022 and exit from 0.0001973 to 0.0000487. At $n=64$ and 256 panels these were 0.436096, 0.003908 and 0.0002085. Across all three packed runs the peak energy imbalance was below $2.34\times10^{-15}$, traction ratio at most one, gap rate below $7.29\times10^{-14}$ and absolute power discrepancy below $1.18\times10^{-14}$. Packing changed individual traction components by at most $1.45\times10^{-15}$ and storage by less than $5.51\times10^{-18}$ per transfer.
 
 Against direct projection at 64 equally spaced endpoints, peak component differences in velocity, A's force and moment were below $5.0\times10^{-16}$, $1.39\times10^{-14}$ and $1.71\times10^{-15}$ respectively. Final heat differed by at most $2.23\times10^{-16}$. Trial 39's rotating observer replay at $\Omega=3.7$ reproduced A's loads within $1.81\times10^{-14}$. These comparisons check the same prescribed material lattice and exit rule.
+
+#### 43. Solving for three slip fronts on the first reversal
+
+**Core Idea.** In trial 37's first loop, decrease $s$ by $d$ from $s_*=0.16702951$. Solve directly for the two bands sliding at positive traction, $a<t<c$ and $b<t<1$, in squared radius $t$. The intervening sticking annulus couples all three fronts. This removes trial 40's fixed interface and leaves the return leg open.
+
+**Preload.** Write $A,B$ for trial 36's $a,b$ at $s_*$. Use its $(16,96)$ solve and find $W=-\log B$ by integrating $S$ to $s_*$ with 48 Gauss points and Brent's method on $[0.12,0.16]$. This gives $AB=0.61407291201783$, $B=0.86626551924030$ and initial loads $(F_0,G_0)=(0.83005457825889,0.25253402005521)$. Let $L(t)$ be the accumulated traction decrease from trial 36. Below $AB$ it vanishes, above $B$ it equals $2\sqrt{1-t}$, and between them integrate the history from $\max(0,\log(A/t))$ to $W$ with 48 Gauss points at fractional position $\sin^2(\pi p/2)$ for $0<p<1$.
+
+**Eliminate the inner sticking disk.** Set $d_b=1/b-1$, $\delta=d-d_b$ and $\Delta\tau=D(t,d_b)+q(t)$ using trial 37. On $[a,c]$ prescribe $q=L-D$ to reach the positive limit. Set $q=0$ beyond $b$, where $D$ alone reaches that limit because $b>B$. Inside $a$, trial 36's Abel transform must satisfy $Y_q(x)=2\delta x^2$ for $x^2<a$. Inverting there gives
+
+$$
+q(t)=\sqrt{a-t}\left[-2\delta+\frac1\pi\int_a^b
+\frac{q(z)}{(z-t)\sqrt{z-a}}\,dz\right],\qquad t<a.
+$$
+
+For $t\ge a$ put $\theta_t=\arccos\sqrt{a/t}$ and $P_a(t)=2t(\theta_t+\sin\theta_t\cos\theta_t)/\pi$. Removing the foundation interval $x^2<a$ from trial 36's kernel leaves
+
+$$
+R_a(t,z)=\frac4{\pi^2}\left[
+\frac{\mathcal K(1-m)}{U}
+-\frac{\mathcal F(\arcsin\sqrt{a/l}\mid l/r)}{\sqrt r}\right],
+\quad l=\min(t,z),\quad r=\max(t,z),
+\quad U=\sqrt t+\sqrt z,\quad m=((t-z)/U^2)^2.
+$$
+
+Here $\mathcal F$ is the incomplete elliptic integral of the first kind. Zero slip on $c<t<b$ requires $\int_a^b R_a(t,z)q(z)\,dz=\delta P_a(t)$. Write $q=E+h(X)/\sqrt{1-X^2}$ there, with $X=2(t-c)/(b-c)-1$. The cubic Hermite interpolant $E$ matches $L-D$ and its slope at $c$ and vanishes with zero slope at $b$. Use a centered slope with offset $10^{-6}$. Cancel the two inverse square root terms and match the inner Abel value at $a$ by solving
+
+$$
+h(-1)=h(1)=0,\qquad a\delta-\frac1\pi\int_a^b\frac{q(z)}{\sqrt{z-a}}\,dz=0.
+$$
+
+**Numerical solve.** For each candidate triple, move the known integrals to the right and use trial 36's $n$-node logarithmic matrix on $[c,b]$ for $h$. Subtract the incomplete term with weight $\pi(b-c)/(2n)$ per source. Use $k$ Gauss points with the preload mapping for smooth integrals, splitting $[a,c]$ at $AB$ and at $A$ when interior. For the complete kernel against $E$, integrate from the observation point toward each endpoint at fractional distance $\sin^8(\pi p/2)$. Interpolate the solved nodal values in Chebyshev polynomials. At $d=0.08$ use the Powell hybrid method from $(0.412,0.712,0.926)$ with tolerance $10^{-11}$ on the three scalar conditions.
+
+Integrating the reconstructed increment gives
+
+$$
+\begin{aligned}
+F-F_0&=2(1-\sqrt b)+a^{3/2}\delta+\frac3\pi\int_a^b q(z)\theta_z\,dz,\\
+G-G_0&=0.8(1-b^{3/2})+1.2a^{5/2}\delta+
+\frac3\pi\int_a^b q(z)[z\theta_z+\sqrt{a(z-a)}]\,dz,\\
+H&=0.4d-(F-F_0)+(G-G_0)/2.
+\end{aligned}
+$$
+
+The heat identity weights accumulated slip by the positive limit. It requires positive sliding with no subsequent release on this leg. At $(96,96)$ the ten residual evaluations gave $(a,c,b)=(0.411326754087866,0.712253729618758,0.925475421919949)$ and $(F,G,H)=(0.905052457468925,0.339511627509747,0.000490924517229485)$. Doubling both orders moved the fronts by less than $3.84\times10^{-11}$ and either force by less than $3\times10^{-16}$.
+
+**Independent quadrature.** Evaluate the same restricted kernel directly as $4\mathcal F(\arctan\sqrt{(l-a)r/[a(r-l)]}\mid l/r)/(\pi^2\sqrt r)$. Split at the observation point and the preceding source breaks, including $c$. Use 80 Gauss points mapped by $p^4/[p^4+(1-p)^4]$. With $\beta=\arccos\sqrt{\min(1,b/t)}$ the accumulated slip for $t\ge a$ is
+
+$$
+u(t)=\delta P_a(t)-\int_a^b R_a(t,z)q(z)\,dz+
+\frac2\pi\left[\frac tb(\beta+\sin\beta\cos\beta)-2\beta\right].
+$$
+
+At 128 uniform midpoints per region the two sticking fractions ranged over $[0.92211,0.99559]$ and $[-0.43294,0.98212]$ rounded outward. The minimum slips in the two sliding bands were $2.2441\times10^{-6}$ and $4.7237\times10^{-6}$. Integrating $1.5\sqrt{1-t}\,u(t)$ over both bands with 48 mapped points per smooth interval agreed with $H$ within $2.24\times10^{-17}$. Seven-run Python medians cover one turn solve including load recovery, excluding preload and checks.
+
+| $(n,k)$ | Maximum sampled absolute slip on $(c,b)$ | Turn solve (ms) |
+|---|---:|---:|
+| (12,48) | $1.07\times10^{-8}$ | 11.75 |
+| (24,48) | $1.72\times10^{-10}$ | 15.72 |
+| (48,64) | $2.31\times10^{-12}$ | 31.80 |
+| (96,96) | $4.71\times10^{-14}$ | 89.08 |
+
+**Direction of motion.** At $d=0.005j$, $j=1,\ldots,16$, use $(32,48)$ from $(0.457-0.56d,0.625+1.08d,1-0.94d)$. Between samples $a,b$ decreased and $c$ increased. For unit advance the traction rate vanishes on both sliding bands. Solve $\int_c^b R_a(t,z)\rho(z)\,dz=P_a(t)$ on the sticking annulus with the same 32-node weighted basis. On the sliding bands evaluate the right side minus this integral using 512 Chebyshev nodes. At 128 midpoints per band the minimum rates of slip were $8.52\times10^{-5}$ and $0.00561$. These sampled signs support the assumed motion without proving continuous nesting.
+
+#### 44. Checking when one ring solve can replace a stroke
+
+**Core Idea.** If every sliding ring stays at the positive limit, its accumulated slip keeps the required sign. Summing the incremental equations then gives the same box variational inequality as a single advance from the initial field. Test this condition at every activation on trial 43's stroke and look for releases on the return.
+
+Use trial 37's $K,m,g$ on uniform rings in $t$. Average trial 43's initial fractions with weight $\sqrt{1-t}$ using trial 34's 12-point mapped rule. Split the quadrature at $AB,B,A$ as well as ring edges and combine the subintervals within each ring. At 4,096 rings omitting those three cuts gave turn force 0.905052305681369. With the cuts the integrated preload matched both continuum loads within $5\times10^{-15}$ and the turn force rose to 0.905052455165635. The force increment changed by less than $6\times10^{-14}$, so comparing only increments would hide the preload error.
+
+**Follow each activation.** Identify the initial sliding set $J$ by a trial advance of $10^{-7}$ and verify that these fractions already equal one. Restart from $\alpha_0$ at zero advance. On each piece set $v_J=0$, solve $K_{II}v_I=g_I$ on the remaining rings $I$, and compute the slip rate $u_i=(g-Kv)_i/m_i$. Check $u_J>0$ and $u_I\simeq0$. Advance $\alpha$ by $v$ times the smaller of the distance left and the first nonnegative bound hit $(\operatorname{sign}v_i-\alpha_i)/v_i$ for nonzero $v_i$. Check that the hit is positive in direction. Move that ring $i$ to $J$ and update the free inverse $R$ by subtracting $R_{:i}R_{i:}/R_{ii}$ before dropping its row and column.
+
+Accumulate heat as $\sum_{\rm pieces}\Delta d\sum_{i\in J}m_i u_i$. Independently solve once with $f=K\alpha_0+0.08g$. For this nested path heat equals $\mathbf1^T[0.08g-K(\alpha-\alpha_0)]$ since only rings at the positive limit slip.
+
+| Rings | Pieces | $F$ | $G$ | Event heat |
+|---:|---:|---:|---:|---:|
+| 512 | 115 | 0.905052292758 | 0.339511620728 | 0.000490877461 |
+| 1,024 | 229 | 0.905052437697 | 0.339511670478 | 0.000490915751 |
+| 2,048 | 456 | 0.905052498164 | 0.339511715611 | 0.000490915278 |
+| 4,096 | 910 | 0.905052455165635 | 0.339511628474898 | 0.000490924129798 |
+
+At 4,096 rings the smallest active rate was $3.4230072\times10^{-7}$ and the largest absolute free rate was below $4.936\times10^{-13}$. The direct and event solutions differed by at most $1.88\times10^{-11}$ in fraction and $2.53\times10^{-14}$ in either force. Summing the endpoint residual of the event solution gave heat 0.000490924129787. Compared with trial 43 the absolute errors in $F,G,H$ were below $2.31\times10^{-9},9.66\times10^{-10},3.88\times10^{-10}$ respectively. The discrete sign checks cover each linear piece on these meshes.
+
+**Return counterexample.** Separately use trial 37's numerical preload with 512 rings and 512 equal steps per leg, including preparation. Compare the evolving field at intervals of 0.01 with a single solve from that leg's start using the signed distance. Excluding each leg's first step, count transitions from a bound to a different fraction. The decrease had zero releases. Its midpoint heat was 0.000490935912 versus 0.000490936405 from accumulated slip. By return distance 0.06 there were 14 releases and the largest sampled fraction discrepancy was 0.00209814. With 1,024 steps there were 16 releases and the discrepancy was 0.00209816. At 0.08 the two methods agreed within $5.35\times10^{-10}$ in fraction for both step counts. Agreement at the endpoint therefore misses a change in the return path and cannot justify using one solve for its history or heat.
