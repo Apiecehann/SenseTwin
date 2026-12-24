@@ -2895,3 +2895,129 @@ Uniform spacing gave smaller nested force errors at both listed budgets. Even ad
 Branch immediately before that last increment and apply the first 64 random steps to both states without further compression. Reset heat counters for this comparison. At 64 adaptive knots peak force, storage and additional heat differences were 2.04e-5, 1.74e-5 and 7.68e-5. The weighted traction discrepancy plus absolute additional heat error peaked at 1.39e-4 against the frozen $C$ of 5.04e-4. All four branches passed the two norm checks. This continuation tests what the final saturation would hide.
 
 Trials 85–87 isolate prescribed local histories. The reference trajectories, order checks and continuation runs are diagnostics. The trials select no production solver, tolerance or memory budget.
+
+#### 88. Does the scalar heat bound survive rotation?
+
+Use Trial 87's measure and a vector traction $T$ in the disk of radius $x$. At each $x>0$ normalize traction by $x$, displacement by $x$ and local heat by $x^2$. Write the two opening states as $A,B$. Under a common normalized increment $D$, project onto the unit disk to get $A',B'$ with $A+D=(1+a)A'$ and $B+D=(1+b)B'$. The nonnegative residual lengths $a,b$ equal the normalized step heats. The normalized work charged to $A$ is $D\cdot A'-|A'-A|^2/2$, i.e. storage change plus heat.
+
+Set $q=|\delta T/x|^2$ and $\lambda=|a-b|$. If $a>b$, then $|A'|=1$ and $2A'\cdot(A'-B')\ge q_{\rm new}$. Expand the squared length of $(1+b)(A'-B')+\lambda A'$ and exchange labels for $b>a$. This gives
+
+$$
+q_{j-1}\ge(1+\lambda_j)q_j+\lambda_j^2,\qquad
+P_j=\prod_{k=1}^j(1+\lambda_k),\quad P_0=1.
+$$
+
+Multiplication by $P_{j-1}$ and summation give $q_0\ge\sum P_{j-1}\lambda_j^2\ge4(\sqrt{P_N}-1)^2/N$ since $2\Delta\sqrt P\le\sqrt{P_{j-1}}\lambda_j$. Also $\sum\lambda_j\le\log P_N+q_0/2$ by $\lambda-\log(1+\lambda)\le\lambda^2/2$. Thus for $e=\sqrt{q_0}$ the cumulative absolute heat discrepancy at a point is bounded in normalized units by
+
+$$
+\min\{\sqrt N e,\ 2\log(1+\sqrt N e/2)+e^2/2\}.
+$$
+
+Multiply by $x^2$ and integrate to bound the total. Force error stays below $\int xe\,d\mu$ by contraction. The heat bound counts projections. To see the dependence on count, start two unit vectors a chord $e$ apart and choose a constant $\lambda$ equal to 0.999999 times the positive root of $(\lambda+e^2)(1+\lambda)^{-N}=\lambda$. Choose the common translation so the trial vectors have lengths $1+\lambda,1$ with their original difference, using the same side of the difference axis each time. At $e=0.001$ the heat gap divided by $e$ reached 4.00, 15.94 and 62.99 for 16, 256 and 4096 projections. The last gap was 0.062995 against a bound of 0.062998.
+
+Continuous sliding also allows unbounded heat discrepancy over unrestricted travel. Take $A=e^{-it}$, $B=e^{-it+i\theta}$ with $0<\theta(0)<\pi/2$ and $\dot\theta=1-\sec\theta$. The common drive velocity $\dot B=\dot A+\tan\theta\,A$ is tangential at $B$ and sheds normal speed $\tan\theta$ at $A$. Since $q=2(1-\cos\theta)$, the heat gap is $\int\tan\theta\,dt=\log(q_0/q)$, which diverges as $\theta$ approaches zero.
+
+**Prescribed path.** At 256 spatial midpoints use $A=(1+iz)/(1-iz)$, $z=x-1/2$, and its linear interpolant through nine equally spaced knots including endpoints for $B$. With NumPy's default generator seeded at 88 draw 192 angles uniformly in $[-0.9,0.9]$, then amplitudes uniformly in $[0.03,0.8]$. Apply $D_j=(-1)^j c_j e^{i\phi_j}/x$ from $j=0$. For the continuous comparison rotate each increment onto the positive real axis and move freely until the first forward exit. From exit point $(u,v)$ with travel $l$ left, the closing point is $(u\cosh l+\sinh l,v)/s$ with $s=\cosh l+u\sinh l$. Sliding heat is $\log s$. Integrate elastic work along the free part.
+
+| Update | Peak force gap | Peak storage gap | Peak cumulative heat gap | Peak work gap | µs per step |
+|---|---:|---:|---:|---:|---:|
+| Projection | 0.001137 | 0.000311 | 0.002109 | 0.000677 | 15.2 |
+| Continuous segment | 0.000397 | 0.000102 | 0.001994 | 0.000348 | 28.4 |
+
+The initial force and weighted traction budgets were 0.003031 and 0.002222. Projection exceeded Trial 87's combined traction and heat budget by 0.000277 at peak. Its integrated absolute step heat discrepancies summed to 0.002341 against the new bound of 0.03023. Both balances closed within 1.1e-14. Independent Cartesian projection and half-angle sliding ($\tan(\alpha/2)$ decays by $e^{-l}$) agreed within 9e-16 in physical traction and 4.1e-15 in cumulative local heat on this grid. Times are local Python medians of five batches of five interpolated-start runs after warmup, including outputs. The grid omits $x=0$ and the hyperbolic evaluation can overflow for larger normalized travel.
+
+#### 89. Can replacement errors be bounded through feedback?
+
+Couple Trial 87's scalar strip to a unit mass starting at rest. Use step $h=1/8$, frequency parameter $\omega=1$, damping $\gamma=1/4$ and coupling $g=2$. Bars denote endpoint averages. For imposed displacement $a$ solve
+
+$$
+\Delta q=h\bar v,\qquad
+\Delta v=-h(\omega^2\bar q+\gamma\bar v+gF),\qquad
+d=a+gh\bar v,\qquad F=\int U\,d\mu,\quad U=\operatorname{clip}(T+d,-x,x).
+$$
+
+Eliminate motion with $K=2+\gamma h+(\omega h)^2/2$. Solve $d+(gh)^2F/K=a+gh(2v-h\omega^2q)/K$ by Newton iteration from the right side, using the measure of the free region for $F'$ and absolute residual below 2e-15. Split and integrate as in Trial 87. Replace $U$ by $V$ interpolated on a uniform grid including endpoints after solving. The control retains all splits except redundant points on straight saturated faces.
+
+With norms in $L^2(d\mu)$, the endpoint force charges an additional numerical loss $N=\sum\|U-T\|^2/2$. Multiplying the oscillator equation by $\bar v$ cancels the internal work. Thus $\sum aF=E+H+N+P+\gamma h\sum\bar v^2$, including oscillator storage in $E$ and signed replacement energy in $P$.
+
+**Two runs with the same drive.** Define $S=(\delta v)^2+\omega^2(\delta q)^2+\|\delta T\|^2$. The residual $r=T+d-U$ lies in the normal cone at $U$, so $\langle\delta U,\delta r\rangle\ge0$. Hence the change in half the squared traction discrepancy before replacement is at most $\delta F\,\delta d$. This cancels the oscillator term $-gh\,\delta F\,\delta\bar v$. Each replacement increases the combined norm by at most $\|U-V\|$. From equal starts,
+
+$$
+\sqrt{S_n+2\gamma h\sum_{j=1}^n(\delta\bar v_j)^2}\le B_n=\sum_{j=1}^n\|U_j-V_j\|,\qquad
+|\delta H_n|\le\frac{B_n}{\sqrt2}\left(1+|g|\sqrt{\frac{nh}{2\gamma}}\right).
+$$
+
+For heat, telescope the scalar clipping inequality $|\delta U|+|\delta r|\le|\delta T|+|\delta d|$ with weight $x$. Use $\|x\|=1/\sqrt2$ on replacements and Cauchy–Schwarz on $\sum|\delta d|$. This estimate needs positive damping and can be loose over long runs.
+
+Drive first by $-1$, then by $2(-1)^j z_j$ for 192 equally spaced $z_j$ from 0.98 to 0.02, then by $h[0.75\sin(1.3kh)+0.25\cos(0.39kh)]$ for 4096 steps. Both indices start at zero. The table compares peak absolute errors to the control and gives terminal bounds. Times are median Python µs per step over three warmed histories including state records and excluding comparisons.
+
+| Retained knots | Solved force | Combined norm with damping | Heat | Final B | Heat bound | µs |
+|---|---:|---:|---:|---:|---:|---:|
+| Control, peak 154 | 0 | 0 | 0 | 0 | 0 | 148.8 |
+| 16 | 0.00276 | 0.01236 | 0.03529 | 2.494 | 117.28 | 126.5 |
+| 64 | 0.000139 | 0.00130 | 0.00159 | 0.542 | 25.50 | 140.1 |
+| 256 | 0.0000128 | 0.000524 | 0.000208 | 0.0753 | 3.54 | 189.8 |
+| 64 for first 193 steps only | 0.000139 | 0.00130 | 0.00127 | 0.0563 | 2.65 | 143.8 |
+
+Both bounds passed at every step with 1e-11 absolute slack. Replacement energy had both signs. Independent midpoint particles with fixed-point iteration reduced peak force discrepancy from 8.26e-7 at 1024 particles to 3.63e-8 at 4096. Although the control balance closed within 9.5e-13, numerical loss consumed 90.13 of 116.12 work units. Dividing each displacement and duration into 16 equal parts reduced those totals to 6.40 and 32.81. The replacement bound compares like time steps and cannot detect this bias.
+
+#### 90. What can a fixed air pocket precompute?
+
+The physics models impose different assumptions on the input between samples. These determine which work integrals can be reused.
+
+| Physics source | Interval model |
+|---|---|
+| `linear_response` | Fixed modal bank with held port force and timed motion readout |
+| `continuous_string/propagation` and `continuous_string/coupled` | Frozen modal propagation with Duhamel integrals of interpolated loads and private contact iterations to resolve motion |
+| `cavity_modes` | Rigid-wall modes including static compliance, held patch speeds and mean pressure reaction |
+| `shared_air` | Moving pressure and velocity mesh with a CFL check and staged RK4 fluxes |
+| `exterior_fit` | Positive-real impedance fit with midpoint reaction, storage and energy export |
+| `air_pumping` | Sealed or singly vented pocket with constant compression rate and midpoint work |
+
+For the vented case take density $\rho=1.2$ kg/m³, sound speed $c=340$ m/s, reference volume $V=10^{-6}$ m³, groove length 0.005 m, area $10^{-6}$ m², radius $r=0.001$ m and drag $D=10^7$ Pa s/m³. Use $C=V/(\rho c^2)$, $L=\rho\,\mathrm{length}/\mathrm{area}$, $M=\rho/(4\pi r)$ and $R=cM/r$. Start at pressure 10 Pa with zero plug and reactive flows $q,u$. Let $s$ be opening minus closing volume over duration $h$. Mouth pressure $b$ couples the flows.
+
+$$
+C\dot p=s/h-q,\qquad L\dot q=p-Dq-b,\qquad M\dot u=b=R(q-u).
+$$
+
+Use $y=(\sqrt C p,\sqrt L q,\sqrt M u,s/\sqrt C)$ and hold the last component fixed. Write $dy/d(t/h)=Ky$. Cache the first three rows of $\exp K$. To integrate work, drag loss and radiation, evolve $y\otimes y$ with $K\otimes I+I\otimes K$ and append three initially zero accumulators with rates $ps,hDq^2,hb^2/R$ in normalized time. The last three rows restricted to the first 16 columns of this 19-dimensional exponential give three quadratic forms. Recover mean mouth pressure from $M\Delta u/h$. Squaring that mean discards within-step variance. The cache uses 480 bytes for 60 doubles per fixed parameter set and duration, excluding setup scratch.
+
+Set $h=1/48000$ s and prescribe 192 closing volumes $V-10^{-10}\sin(2\pi\,760jh)$ m³ from $j=1$. Compare to DOP853 restarted each interval in physical variables with independent work, loss, radiation and pressure integrals, relative tolerance 2e-13 and absolute tolerance 1e-28. Errors are relative time-series Euclidean norms. Local Python timings use medians of seven warmed batches of 50 setups or histories. Cached runs use precomputed strokes and array outputs. Production constructs validated state and pulse objects.
+
+| Method | Pressure error | Radiated energy error per interval, relative norm | Mean mouth pressure error | Setup µs | µs per step |
+|---|---:|---:|---:|---:|---:|
+| Production midpoint | 0.00318 | 0.00592 | 0.00625 | — | 4.58 |
+| Cached midpoint | 0.00318 | 0.00592 | 0.00625 | 38.9 | 2.57 |
+| Exponential | 5.14e-15 | 7.84e-13 | 4.41e-14 | 47.1 | 2.64 |
+
+For cached midpoint use $J=(I-K/2)^{-1}$, advance with $2J-I$ and evaluate the three rates at $Jy$. All seven output histories agreed with production to within 4.17e-13 in relative norm. Both production and exponential balanced each step within 6.1e-24 J. The exponential gave total work 3.044e-8 J, drag loss 2.427e-8 J and radiation 1.611e-11 J.
+
+Replace each stroke by two half-duration strokes $s/2\pm10^{-10}$ m³, positive perturbation first. All sampled volumes still match. Against the split DOP853 run the coarse pressure error at original endpoints rose to 26.8% and coarse radiation was 89.44% of the split total. The split exponential matched all seven histories within 8.52e-13 in relative norm. Using $h\bar b^2/R$ with the respective step duration recovered 99.91% of coarse radiation and 99.01% of split radiation. Exact integration for a held rate leaves the unresolved drive history as a separate source of error.
+
+#### 91. Can mean traction remove the endpoint loss?
+
+Repeat Trial 89 with a straight local displacement path over normalized time $s\in[0,1]$. Keep the same endpoint $U$ for a given $d$. Use the mean of $t(s)=\operatorname{clip}(T+sd,-x,x)$ for both oscillator reaction and drive work. For $d\ne0$ the free fraction $p=(U-T)/d$ gives
+
+$$
+\bar t=U-dp^2/2,\qquad \partial_d\bar t=p^2/2,\qquad
+d\bar t=(U^2-T^2)/2+x|T+d-U|.
+$$
+
+At zero displacement use $T$ and a zero solver slope at that evaluation. Integrate $\bar t$ and its slope on the same split intervals with two Gauss nodes. The force in the scalar solve is now $\int\bar t\,d\mu$. The reported closing force still integrates the retained endpoint. Work has no separate $N$ term.
+
+For two paths, $n_i=d_i-t_i'$ belongs to the normal cone at $t_i$ almost everywhere. Monotonicity gives $(|\delta t|^2/2)'\le\delta t\,\delta d$. Integration in time and space bounds the incremental storage change by $\delta F\,\delta d$ with the mean force. Thus Trial 89's cancellation and state bound survive. Its heat estimate uses only endpoint clipping and damping. With 64 uniform knots the peak combined norm was 0.00150 against final $B=0.549$, and peak heat error was 0.00174 against 25.81. Peak mean and retained closing force errors were 0.000131 and 0.000134 respectively.
+
+**Time refinement.** Compare uncompressed histories at original endpoints to an explicit RK4 diagnostic with 32 subdivisions per step and 4096 spatial midpoint particles. At each stage clip from the opening traction using the elapsed fraction of the imposed increment plus $g$ times the stage displacement change. Use RK weights for work and damping, then clip once for closing state and heat. The table gives peak absolute differences. Times include history recording, with a median of three warmed runs for the single-step mean and one run otherwise.
+
+| Reaction and subdivisions | Velocity | Closing force | Work | Heat | Python µs per substep |
+|---|---:|---:|---:|---:|---:|
+| Endpoint 1 | 0.07135 | 0.06421 | 89.69 | 0.21095 | 152.2 |
+| Mean 1 | 0.01318 | 0.01196 | 0.20964 | 0.20444 | 159.2 |
+| Mean 2 | 0.00329 | 0.00300 | 0.05255 | 0.05041 | 159.2 |
+| Mean 4 | 0.000819 | 0.000745 | 0.01313 | 0.01256 | 158.2 |
+| Mean 8 | 0.000205 | 0.000187 | 0.00326 | 0.00314 | 149.2 |
+| Mean 16 | 0.0000513 | 0.0000463 | 0.000793 | 0.000784 | 128.3 |
+
+Mean work rose from 26.3209 to 26.4366 against 26.4370 for RK4. Mean balances closed within 7e-13. The roughly fourfold error reduction per halving is empirical. Changing the diagnostic from 16 subdivisions and 2048 particles to 32 and 4096 gave peak differences of 9.18e-5 in work and 1.87e-6 in heat. Both runs counted 969 substeps with opposite endpoint signs of local drive velocity. A single clip can miss reversal history, and the finer diagnostic still had a 3.03e-5 peak energy defect. Joint refinement does not isolate time and spatial errors or certify a convergence order.
+
+Trials 88–91 test local laws and prescribed histories. They make no production solver change.
