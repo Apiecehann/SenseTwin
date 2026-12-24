@@ -401,6 +401,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can passive pressure stay accurate and local? | [225](radiation.md#225-can-a-conjugate-stage-transform-restore-accuracy), [226](radiation.md#226-can-a-passive-spring-cancel-the-added-inertia), [227](radiation.md#227-what-accuracy-does-fixed-cell-work-allow), [228](radiation.md#228-does-a-shared-energy-tank-preserve-propagation-delay), [229](radiation.md#229-can-delayed-energy-transfers-restore-locality) |
 | What energy actually travels between shells? | [230](radiation.md#230-can-solid-angle-allocate-work), [231](radiation.md#231-what-crosses-the-receiver-surface), [232](radiation.md#232-can-independent-passive-lines-reproduce-the-field) |
 | Can one shared air element balance work and respect travel time? | [233](radiation.md#233-how-do-directions-recover-delayed-pressure), [234](radiation.md#234-how-much-energy-remains-in-flight), [235](radiation.md#235-when-does-the-closed-loop-return-pressure) |
+| How far do exact arrivals and energy accounting extend? | [236](radiation.md#236-can-exact-paths-protect-the-first-return), [237](radiation.md#237-can-higher-orders-separate-storage-from-escape) |
+| How do sealed boxes transmit pressure? | [238](radiation.md#238-what-does-sealing-a-cube-change), [239](radiation.md#239-how-does-sound-cross-two-sealed-boxes), [242](radiation.md#242-can-boundary-panels-recover-the-gap-response) |
+| What changes with shared duct radiation or patch motion? | [240](radiation.md#240-how-do-neighboring-duct-mouths-shift-resonances), [241](radiation.md#241-what-changes-when-both-patches-move-together) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3168,3 +3171,138 @@ At rates 64 and 1024 use 8192 standard normal stage force triples (seed 235). At
 Final mechanical balance defects stayed below 1.69e-14 and replay from 3101 was bitwise exact. Checkpoints occupied 4568–214616 bytes and tap arrays 2112–16896 bytes. Marching took 18.7–22.3 µs per cell across the six cases (medians of seven 2048-cell runs excluding the audit).
 
 **Strict travel time failed.** Apply unit force on shell one for the first cell. At rate 64 with three stages, shell two first responded in cell 14 at local node 0.11270 with pressure 3.69e-7, before the physical arrival at 14.81415 cells. Projection spreads a partial arrival across the receiving cell. Subtract a second run with mutual terms disabled to isolate the return to shell one. At all three orders it began in cell 28 instead of 29 at rate 64 and cell 58 instead of 59 at rate 128. At rate 64 the five-stage early cell peaked at 1.32e-12 against a return peak of 0.000254. Even small advances can accumulate across successive projections.
+
+#### 236. Can exact paths protect the first return?
+
+Repeat Trial 235's one-cell unit force for 1.5 time units at $F=64,128,256$ with three and five stages. Represent the pulse by opposite steps one cell apart. For each delayed edge append an oscillator to the path, driven by the preceding rate or displacement with signed gain $-w$,
+
+$$
+M\ddot x_j+(R+g_j)\dot x_j+Kx_j=-w y_i.
+$$
+
+Evaluate the cascade by matrix exponential at time since the sum of the delays, returning zero before arrival. After two delayed oscillator connections, project the next forcing onto the remaining fraction of its arrival cell using Trial 235's quadrature, sample later cells and march that remainder on the original graph. Include the incident pressure in the reported total. Six connections exhausted all paths in this window.
+
+At $F=64$ the two-hop calculation used 148 oscillator events and 402 projected inputs against 1416 oscillator events for exhaustive enumeration. At three stages the relative weighted pressure error fell from 0.00562 to 1.94e-6 and at five from 0.00153 to 8.06e-8. Median times for 96 cells rose from 2.04 to 34.6 ms and from 2.10 to 40.6 ms respectively over seven runs with fresh exponential caches.
+
+All six cases had zero sampled pressure before the direct arrival and zero isolated mutual return before twice that delay. One exact hop still left an early return of 3.36e-11 at 64 with three stages. With two, the projected remainder already reached 5.99e-16 at 44.11270 cells before its first possible arrival at 44.44246. **The guarantee ends at the chosen depth.** At that setting the absolute work defect fell from 1.53e-8 to 4.62e-14 when integrating on intervals split at exact arrivals and cell boundaries with six Gauss nodes. Eight nodes gave the same rounded defect.
+
+#### 237. Can higher orders separate storage from escape?
+
+Use Trial 234's shifted far field and newest-first history with Trial 235's stage polynomials. Construct the future-energy matrix $G$ by replacing each interval overlap with the integral of both shifted Lagrange bases multiplied together. For distinct centers condition on the direction cosine $z$ along their separation $D$. The relative shift gains $Dz$ and the common shift gains $h\cos\phi$ with $h=\sqrt{r^2-D^2/4}\sqrt{1-z^2}$. For midpoint time $t$ including deterministic shifts, the fraction surviving the time cut is $\arccos(\operatorname{clip}(-t/h,-1,1))/\pi$ for $h>0$. For a common center average over its uniform axial projection.
+
+Split at changes in overlap and coverage. Use the stage count for polynomial quadrature and 24 Gauss nodes with a sine substitution on partial coverage and angular intervals. With $J$ inserting a zero newest cell and dropping the oldest, storage at the end of the cell uses $S=J^TGJ$ and escape uses $G-S$.
+
+At $F=64$ replay Trial 235's 8192 random force cells and flush with zero **rates**. Compare cumulative pressure work against storage plus accumulated escape at every cut. Times for both dense forms are medians of five batches of 512 evaluations.
+
+| Stages | Matrix pair (bytes) | Setup (s) | Both forms (microseconds) | Maximum absolute defect |
+|---:|---:|---:|---:|---:|
+| 1 | 831744 | 1.76 | 9.63 | 2.58e-14 |
+| 3 | 7485696 | 4.45 | 141 | 1.47e-14 |
+| 5 | 20793600 | 7.67 | 405 | 2.42e-14 |
+
+Final storage vanished and minimum eigenvalues exceeded -1e-18. The one-stage matrix agreed with the analytic construction within 9.87e-16 per entry. Raising quadrature to 32 changed higher-order entries by less than 6e-16. At the five-stage escape peak in cell 6265, direct integration over 1048576 Fibonacci directions gave 0.00062771669, within 6.48e-8 relative of the matrix result. This audit costs more than the march at higher orders.
+
+#### 238. What does sealing a cube change?
+
+Use unit density and sound speed with $e^{ikt}$ for the stationary frequency tests. Give a unit cube a uniform top piston and rigid remaining faces. Match the mechanical impedance $Z_m=0.15+2i(k-2.5^2/k)$ in a solid surrogate with no interior air and a sealed box with a unit-depth air column. Neither resolves elastic waves in the solid. Under unit force,
+
+$$
+v=(Z_m+Z_e+Z_i)^{-1},\qquad Z_i=0\ \text{or}\ -i\cot k,\qquad p_{\rm mic}=H_e v.
+$$
+
+For the exterior use the single layer with kernel $e^{-ikR}/(4\pi R)$ and solve $(K'-I/2)\sigma=-ikv_n$ for unit piston speed. Average top pressure for $Z_e$ and sample $H_e$ at $(0.2,0.15,2.5)$ relative to the center. Collocate constant panels on $n\times n$ face grids with horizontal symmetry. Correct the static gradient within three panel widths by order-eight tensor Gauss integration and integrate the singular self pressure analytically to leading order.
+
+Sweep $k=0.50$ through 4.50 by 0.01. With $n=16$ the solid surrogate's microphone magnitude peaked at 0.2464 near 2.33. The sealed peaks were 0.2480 and 0.2582 near 2.18 and 3.40. At 3.14 the cavity load suppressed the response from 0.07653 to 0.000388. Identical prescribed speeds would give identical exterior fields.
+
+For $n=8,16,24$ median evaluation times were 2.55, 27.2 and 141 ms per frequency including a second rigid translation load. Maximum relative disagreement between angular far power and piston resistance was 2.09%, 0.94% and 0.59%. The last grid used only every 25th frequency, where both complex microphone traces changed by less than 0.38% in relative Euclidean norm from $n=16$.
+
+#### 239. How does sound cross two sealed boxes?
+
+Center a half-unit cube inside Trial 238's unit cube. Only the top pistons move. Each connected air region has its own pressure field. A piston transmits force and motion between neighboring regions. No air path crosses a sealed wall.
+
+```mermaid
+flowchart LR
+    F[Unit force] --> I[Inner piston]
+    C[Inner cavity] <-->|Pressure and speed| I
+    I <-->|Speed and pressure| G[Connected air gap]
+    G <-->|Pressure and speed| O[Outer piston]
+    O <-->|Speed and pressure| E[Exterior air]
+    E --> M[Microphone]
+```
+
+Use $N$ finite volumes per unit length in the gap of volume $7/8$. Sum nearest-neighbor pressure differences with weight $1/N$ into $K$, cell volumes into $M$ and signed top face areas into columns of $B$ summing to $1/4,-1$. Fold horizontal symmetries and solve both loads by sparse factorization. For $A=\operatorname{diag}(1/4,1)$ include the half-cell pressure correction,
+
+$$
+Z_g=ik[B^T(K-k^2M)^{-1}B+A/(2N)],\qquad
+[Z_g+A(Z_m I+\operatorname{diag}(-i\cot(k/2),Z_e))]v=(1,0)^T.
+$$
+
+Use $p_{\rm mic}=H_e v_o$ and the $n=16$ exterior at 81 frequencies from 0.5 to 4.5 by 0.05. Compare each complex trace to the next finer volume grid in relative Euclidean norm. Median solve times exclude the shared exterior, which averaged 27.7 ms per frequency.
+
+| $N$ | Reduced unknowns | Solve (ms) | Peak magnitude at 2.45 | Change to next grid |
+|---:|---:|---:|---:|---:|
+| 8 | 68 | 0.202 | 0.5044 | 24.6% |
+| 16 | 496 | 1.34 | 0.4949 | 6.38% |
+| 24 | 1620 | 6.09 | 0.4835 | 2.75% |
+| 32 | 3776 | 19.7 | 0.4773 | 2.40% |
+| 48 | 12528 | 160 | 0.4712 | — |
+
+At $N=32,k=2.5$ the microphone magnitude was 0.3888. Imposing $v_o=0$ left the inner piston moving and forced silence by construction. This checks the wiring only. Across grids the absolute input minus mechanical dissipation and exterior resistance work stayed below 3.15e-13. Using integrated far power instead left up to 0.68% relative discrepancy. Refining only the exterior to 24 at $N=32$ changed the trace by 0.371% on every fifth sample. These harmonic solves give no transient arrival times.
+
+#### 240. How do neighboring duct mouths shift resonances?
+
+Place three uniform circular mouths of radius $a=0.05$ on a rigid baffle at intervals of 0.30. Mouth one terminates a closed-end duct. Mouths two and three share a folded open duct. Both ducts have unit length, plane waves and no internal loss. For disk area $A$ use the half-space load
+
+$$
+Z_{ij}=\frac{ik}{2\pi A}\int_{A_i}\int_{A_j}\frac{e^{-ikR}}{R}\,dA_j\,dA_i.
+$$
+
+Reduce the double area integral by disk overlap at offset $2a\sin t$, with fractional overlap $1-(2t+\sin 2t)/\pi$. Integrate over $0\le t\le\pi/2$ and offset angle by Gauss quadrature. With outward speeds $v$, $p=Zv$, $s=\sin k$ and $c=\cos k$, solve $sp_1-icv_1=s$, $sp_2-icv_2-iv_3=0$ and $p_3=cp_2+isv_2$. Find complex zeros of the determinant near 1.5 and 2.9.
+
+| Configuration | Real part of pole | Imaginary part | Quality factor |
+|---|---:|---:|---:|
+| Closed-end duct alone | 1.50701 | 0.002711 | 278 |
+| Open duct with independent end loads | 2.89790 | 0.01905 | 76.1 |
+| Open duct with mutual loading | 2.88298 | 0.03538 | 40.7 |
+| Coupled pair, lower pole | 1.50700 | 0.002748 | 274 |
+| Coupled pair, upper pole | 2.88293 | 0.03533 | 40.8 |
+
+Mutual loading of the open ends nearly doubled the decay rate. At order 12 all five poles were within 5.16e-14 of order 96. Across 401 evenly spaced samples from 0.1 to 20 plus the real parts of the poles, independent hemisphere integration of the squared coherent disk pattern agreed with air work within 4.66e-14 relative. A solve at 2.9 took 20.3 microseconds with precomputed geometry (median of five batches of 512). The folded duct model accounts for end placement only and omits bend scattering.
+
+#### 241. What changes when both patches move together?
+
+Translate two parallel square patches of width 0.6 along their common normal, keeping their separation at 0.8. Prescribe a free-space monopole pulse $q(s)=\sin^4(\pi s)\sin(44s)$ on $[0,1]$ and zero elsewhere. For axial separation $z$ from source at emission $s$ to receiver at observation $t$, solve $s+R=t$ with $R$ the full distance. Write $v,a$ for source speed and acceleration at emission, $b=vz/R$ and $D=R(1-b)$. Differentiate at fixed spatial position before sampling the moving receiver,
+
+$$
+p=\partial_t\frac{q(s)}{4\pi D}
+=\frac{q'(s)+q(s)(b-v^2+za)/D}{4\pi D(1-b)}.
+$$
+
+Average over patch pairs by triangular offset weights in each transverse direction. Sample $[0,2.5]$ at 512 per unit time. At constant speed the first possible arrival is $0.8/(1-v)$. At $v=0.2$ the first nonzero sample was 1.00195 and at $-0.2$ it was 0.66797. Even at 0.02 freezing the geometry gave 70.4% relative trace error. Using only $q'(s)/(4\pi D)$ gave 1.99%.
+
+For displacement $0.05\sin(4t)$ five Newton steps left a maximum time residual of 4.45e-16 or less. Onset solved $t=0.8+0.05\sin(4t)$ at 0.79757 and the first nonzero sample was 0.79883. A fixed-position central difference of the potential with independent bisection and step 1e-6 agreed within 3.87e-10 relative at order eight. At order 12, swapping patches and reversing the trajectory changed the pressure integral weighted by $q(2.5-t)$ by 1.62e-9 relative at rate 512.
+
+Order 12 used 78 distinct offsets. Against order 48 the relative errors were 4.75e-7 for speed 0.2 and 1.47e-6 for oscillation. Median whole-trace times over five runs were 7.17 and 30.0 ms. These prescribed sources and receivers test retarded propagation only. A moving scatterer would also require solving for the boundary response.
+
+#### 242. Can boundary panels recover the gap response?
+
+Replace only Trial 239's gap solve. Keep the same mechanics, exterior and 81 frequencies. On the outer and inner cubes use $N$ and $N/2$ panels per edge with normals pointing out of the gap. For the signed piston profiles $Q$ of Trial 239 solve for boundary traces $U$ with the single and double layers $S,D$ of Trial 238's kernel,
+
+$$
+(I/2+D)U=SQ,\qquad Z_g=ikQ^TWU,
+$$
+
+where $W$ weights panel areas by symmetry multiplicity. Cache panel moments through degree 40 in the expansion of the exponential. Use order 12 tensor Gauss quadrature inside three panel widths and order four farther away, with analytic self terms for degrees zero and two.
+
+Constant-panel collocation left spurious resistance and unequal mutual entries. Compare the raw calculation to the lossless reciprocal projection $i\operatorname{Im}(Z_g+Z_g^T)/2$. The table gives relative complex microphone differences from the 48-cell-per-edge volume calculation and median times for the raw solve including mechanics, excluding exterior evaluation.
+
+| $N$ | Reduced unknowns | Solve (ms) | Raw difference | Projected difference |
+|---:|---:|---:|---:|---:|
+| 8 | 66 | 0.299 | 10.6% | 11.2% |
+| 16 | 252 | 16.9 | 2.96% | 3.16% |
+| 24 | 558 | 86.2 | 0.593% | 0.699% |
+| 32 | 984 | 285 | 0.561% | 0.510% |
+
+At $N=32$ setup took 0.892 s. The maximum relative input balance defect fell from 0.414% to 4.75e-16 after projection. This enforces the assumed gap physics algebraically. The independent far-power discrepancy still reached 0.674%. Raising quadrature orders to 18 and six changed the projected trace by 5.61e-10 or less on every fourth frequency.
+
+The projected peak was 0.4701 at 2.45 against 0.4712 for the volume calculation. The last panel refinement changed the trace by 1.16% and the last volume refinement by 2.40%. Their closer mutual agreement is a cross-check of the gap alone. Neither discretization establishes the continuum error.
