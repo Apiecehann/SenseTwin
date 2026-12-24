@@ -2247,3 +2247,95 @@ At fixed $n=16$, doubling the rate four times reduced endpoint loss $L$ from 0.1
 | Physical seams only | Varying | 1.69e-8 | 0.017182 | 0.969235 | 0.87661 |
 
 The last two time units differed from the preceding two by at most $4.87\times10^{-7}$ pointwise. Removing the intermediate cuts suppressed the grid line while retaining the imposed cap response. With unit cap the mean rose by 0.006752 and mixing loss more than doubled. Peak cumulative energy defect stayed below $3.75\times10^{-14}$ across these runs with $V$ charged separately from slip heat. Balance accounts for discarded history variance but cannot establish which mean is more accurate. As in trial 61, modal motion changes slip while the prescribed path alone determines contact geometry.
+
+#### 66. Can a moving square carry history without averaging it at each step?
+
+Lock the modes on trial 61's polygonal approximation to the curved path. Use the unit cap and an unbounded board. Write $Y$ for board position, $u=Y-r$ for slider position, $T$ for traction, $\alpha=9/k$ and $m=1+\alpha$. In the sticking interior the slider extension $T/9$ changes following the slider and the board extension $T/k$ changes at fixed $Y$. Equating the sum of their rates to the imposed velocity gives
+
+$$
+m\partial_t T+\dot r\cdot\nabla_Y T=9\dot r,\qquad
+\dot Y=\dot r/m,\qquad \dot u=-\alpha\dot r/m.
+$$
+
+The density $m$ has flux $m\dot Y=\dot r$ on both sides of every stationary seam. Carry continuous traction and constant mass $w=m\,dA$ along each characteristic. Split travel at the seams, using the new speed immediately. An increment $dY$ consumes $m\,dY$ of the drive and moves the slider coordinate by $-\alpha\,dY$. The current contributions to area, owner force and elastic energy are $w/m$, $wT/m$ and $w\|T\|^2/18$. Relative to the moving square the mass flux is $-\alpha\dot r$. Inject zero traction on leading faces with mass $\alpha$ times swept area. Stop at the first trailing face and charge the remaining elastic energy there as release. A stationary chord changes nothing.
+
+**Vector slip.** Resolve the incoming traction as $(x,y)$ along and perpendicular to the chord. For board travel length $l$ set $p=\sqrt{1-y^2}$, $b=\min(9l,\max(0,p-x))$ and $H=9l-b$. The elastic part ends at $(x+b,y)$. When $H>0$, remove the outward normal component of the unit drive on the yield circle. The parallel component then obeys $dx/dH=1-x^2$ from $p$, so with $D=\cosh H+p\sinh H$ the endpoint, heat and work per unit mass are
+
+$$
+T'=\left(\frac{p+\tanh H}{1+p\tanh H},\frac yD\right),\qquad
+Q=\frac{\log D}{9},\qquad W=\frac{(x+b/2)b}{9}+Q.
+$$
+
+For $H=0$ use the elastic endpoint and zero heat. For $(1,0)$ driven upward through $l=1/9$ the result in fixed axes was $(0.64805427,0.76159416)$ with heat 0.04819787. One endpoint projection missed the vector by 0.08035. Splitting the drive into 65,536 equal projections reduced this to $2.15\times10^{-6}$.
+
+**Sampling.** Let $g(i)$ be the fractional part of $(i+1/2)(\sqrt5-1)/2$. Start with $n^2$ unloaded samples at $u=(i+g(j),j+g(i))/n-(1/2,1/2)$ with mass $m/n^2$, indices from 0 through $n-1$. Accumulate $n$ times the inward normal travel separately for each face, retaining the counter through reversals. On each half-open counter interval emit a sample whenever it contains $j+g(i)$ for integer $j$ and row $i$. Interpolate the entry time, use tangent coordinate $(i+g(j))/n-1/2$ along the positive axis rotated a quarter turn from the corresponding unsigned normal axis, and assign mass $\alpha(Y_{\rm entry})/n^2$. Restarting midpoint sampling on each chord with $n$ rows and $\lceil n|\Delta r_{\rm normal}|\rceil$ columns instead gave 58,874 peak live samples and 0.00436 peak area error at $n=M=128$.
+
+The table uses persistent counters. Differences compare matched endpoints against the preceding row. Timings are local Python/NumPy medians over three paths after warmup.
+
+| $n=M$ | Peak area error | Peak total / owner force difference | Peak live samples | µs per chord |
+|---:|---:|---:|---:|---:|
+| 16 | 0.025911 | – | 545 | 252 |
+| 32 | 0.011743 | 0.029027 / 0.030963 | 2,157 | 400 |
+| 64 | 0.002559 | 0.012342 / 0.011302 | 8,668 | 1,495 |
+| 128 | 0.001270 | 0.002495 / 0.003125 | 34,678 | 4,471 |
+
+At 128, work 3.896926 supplied heat 3.525842, exit energy 0.274270 and final storage 0.096814. Peak cumulative defect was below $9.65\times10^{-15}$. Trapezoidal integration of endpoint forces differed from accumulated work by up to 0.000173. Halving only $n$ changed total force by up to 0.002489, halving only $M$ by 0.000389. Against this same reference trial 65's remap with masses scaled by $10^{30}$ and $M=2n$ gave peak differences 0.12151, 0.07960, 0.04725 and 0.02855 for $n=8,16,32,64$. Merging the two left regions at stiffness 9 to form a T junction gave 0.12626, 0.07536, 0.04560 and 0.02860 against its own characteristic reference. These comparisons do not establish a common limit.
+
+**Drift and capacity.** At $(64,16)$ splitting every existing chord into 16 equal pieces changed matched total and owner forces by less than $4.29\times10^{-15}$. At $n=M=32$ repeating the original loop 16 times increased peak area error from 0.01174 to 0.01641 and peak population from 2,157 to 2,262. At $n=32$ take 4,096 round trips from $(0.125,0.0625)$ by $\delta(1,0.75)$ and back. For $\delta=1/4096,1/65536$ peak populations were 1,026 and 1,025 with zero heat. Exact sample energy accounting leaves area drift possible. The test rejects chords with any component above 4 in magnitude and aborts above $4n^2$ survivors after a step. These guards give no bound on temporary storage or long-run drift.
+
+#### 67. How much does moving the footprint with the modes change the force?
+
+Return to trial 65's two overlap averages. Give all four materials **one shared board translation** so their seams stay joined. Use trial 61's first two modes for slider and board, unit cap and the curved drive. Clip the slider to the board rectangle $[-1,1]\times[-0.75,0.75]$ in board coordinates. Start with the actual initial footprint and zero traction. For each trial midpoint velocity rebuild the clipped mesh and both averages from the last accepted state using
+
+$$
+b=\tfrac12(r_0+r_1)+q_s-q_b+\tfrac h2(\bar v_s-\bar v_b),\qquad
+d_{\rm rel}=r_1-r_0+h(\bar v_s-\bar v_b).
+$$
+
+Use $b$ for the center, project $(s+d_{\rm rel})/C$ and iterate trial 61's midpoint response with loads $(-F,F)$ and its original stopping rule. Commit geometry and traction only on convergence. The control drops the modal terms from $b$ alone. At $(64,256)$ peak force differences from the control were 0.06328 on a uniform board of stiffness 9 without edge crossings, 0.05458 with seams alone and 0.13848 with seams and finite edges. Even a uniform board changes which history enters the board average. The finite case changed area by up to 0.15046.
+
+**Both surfaces can leave.** Integrate old $\|T\|^2/18$ over lost slider area and old $\|T\|^2/(2k)$ over lost board area separately in their respective coordinates. Deduct both from old shear energy before computing trial 61's $V$. At $(16,128)$ external work 3.377070 supplied slider and board exits 0.030653 and 0.191096, $V=0.126728$, $J=0.009976$, $L=0.020641$, heat 2.668332, damping 0.203990 and final storage 0.125654. Peak cumulative imbalance was below $8.47\times10^{-15}$. For $r=(-0.82+3\sin(\pi t/4),0.36\sin(\pi t))$ at $(16,64)$ all 112 empty steps gave zero force and the balance through reentry closed within $4.67\times10^{-15}$.
+
+**Checks.** At $(8,32)$ a separate calculation formed every pairwise rectangle intersection and solved the two force components by root finding, rebuilding geometry from the mean of actual endpoint positions. Peak force, displacement and velocity discrepancies were below $2.34\times10^{-14},1.36\times10^{-15},4.47\times10^{-15}$. Doubling $(8,32)$ three times gave successive peak force differences 0.03441, 0.03131 and 0.01764 at matching step ends. At fixed $M=128$ the spatial doublings gave 0.02658, 0.02906 and 0.01525. At fixed $n=16$ doubling $M$ from 32 through 512 gave 0.01675, 0.00900, 0.00465 and 0.00236. Local mean time per step was 1.16 ms at $(16,64)$ and 3.28 ms at $(64,256)$.
+
+Scaling both modal masses, damping and stiffnesses together by 1, 100 and $10^{12}$ at $(16,128)$ reduced peak force differences from prescribed geometry to 0.14527, 0.001956 and $1.97\times10^{-13}$. At scale 0.01 and $n=16$ the first step exhausted 100 iterations for $M=4,8,16$. Rates 32 and 64 completed with maxima of 52 and 17 iterations. The fixed point has no demonstrated uniform convergence guarantee. Independent material translations would require a new rule for gaps and overlaps.
+
+#### 68. Does following characteristics remove force lines in steady sliding?
+
+Use trial 65's straight 24-unit drive and trial 61's five modes. Geometry follows the prescribed motion alone. Collapse identical rows into lower and upper bands of heights $B=0.625,0.375$. For board abscissa $Y$, slider abscissa $u=Y-r_x$ and $\alpha=9/k$ the label
+
+$$
+z=u+\int_0^Y\alpha(\xi)\,d\xi=u+\alpha(Y)Y
+$$
+
+is continuous across the vertical seam and constant along trial 66's characteristics. At fixed time $dz=m\,dY$. Sample $z=(i+\phi)/N$ with $\phi=1/2$ in each band, mass $w=B/N$. Over each step enumerate labels from the initial trailing edge inclusive to the final leading edge exclusive. Invert $Y=(r_x+z)/m$ using the sign of $r_x+z$, clip to entry and exit at $u=\pm1/2$ and split at $Y=0$. Carry traction through the split, initialize new labels at zero and discard departing labels after their last contribution.
+
+**Step forces.** For each segment of length $\Delta Y$ put $\tau=\Delta Y/2$. For owner $j$ project
+
+$$
+U=T+9\tau[(2,0)+\bar v_0-\bar v_j],\qquad T'=\operatorname{proj}_{\|\cdot\|\le c}U
+$$
+
+using unit cap or trial 62's cap at the segment endpoint. Accumulate $w(\tau/h)T'$ to the owner and its opposite to the slider. Iterate all segments from the old state at each midpoint velocity guess as in trial 61. Per segment charge heat $wc\|U-T'\|/9$ and endpoint loss $w\|T'-T\|^2/18$. Assign $w\|T'\|^2/18$ to storage or exit at the last segment. With live modes and unit cap at $(N,M)=(64,256)$ work 45.562668 supplied heat 42.903393, endpoint loss 0.073173, exit 2.401165, damping 0.059173 and final energy 0.125765. Peak cumulative defect was below $1.21\times10^{-13}$. The run processed up to 274 labels per step in 185 µs per step on average. At $(512,256)$ these rose to 2,185 and 617 µs.
+
+**A moving line.** Use trial 63's spectrum, counting Nyquist once. With live modes at $(64,256)$ the unit-cap amplitude at 32 was 0.00233077. With varying cap it was 0.00239710 and the amplitude at 3 was 0.01596279. Locking the modes with unit cap retained 0.00233073 at 32. Changing $\phi$ from 0.5 to 0.75 shifted its phase from $-1.14422$ to $-2.71502$ radians with unchanged amplitude. The leading edge passes labels at $2\alpha N$ cycles per time unit. Downstream this gives $N/2$ and $4N$. At $M=256$, increasing $N$ to 128, 160 and 256 moved the dominant line to 64, 80 and 128 with amplitudes 0.001305, 0.000814 and 0.000482. At $N=512$ both rates alias to DC. The constant sampled signal still had mean 0.95109760.
+
+**Hold the time rule fixed.** In steady downstream sliding with locked modes and unit cap, write $p=1/2+\alpha(r_x+1/2)$ for the leading label at step start, $q=p-m$, $s=2\alpha/M$ and $y=\alpha m/9$. Here $s<y$ in both bands. Over $[q,p+s]$ integrate
+
+$$
+\frac Bm\min\left(1,\frac{z-q}{s},\frac{p+s-z}{s}\right)
+\min\left(1,\frac{p+s-z}{y}\right).
+$$
+
+The first factor after $B/m$ is the active fraction of the step and the second is endpoint traction. Split at label samples and at $q+s,p,p+s-y$. Two-point Gauss quadrature on each interval integrates the quadratic pieces exactly. The band integral is $B[1-(y/2-s/2+s^2/(6y))/m]$. At $(64,256)$ replacing point samples by this integral reduced the largest nonzero-frequency amplitude from 0.00233073 to $2.78\times10^{-17}$ and changed the mean from 0.95110397 to **0.95110084**. At $(61,251),(160,256),(129,256),(64,1024)$ maximum disagreement with the formula stayed below $2.11\times10^{-15}$. At rate 1024 the mean was 0.95001794. The remaining bias depends on the step.
+
+**Continuous-time check.** At a step end let $X=r_x+1/2$ and measure distance $L=X-Y$ back from the front. The elastic ramp $9L/\alpha$ rises faster than either cap can change along the characteristic. With locked modes the downstream force per band is therefore
+
+$$
+B\left[\frac{9d^2}{2\alpha}+\int_d^1 c(X-L)\,dL\right],\qquad
+9d/\alpha=c(X-d).
+$$
+
+Bisect on $[0,1]$ for 55 iterations. As a check, map label cuts to $L=(1/2+\alpha X-z)/m$, clip to $[0,1]$ and integrate the ramp and cosine separately on either side of $d$. Across the five pairs above the two integrals agreed within $7.78\times10^{-16}$. Unit cap gives **0.94965278** from $\sum B(1-\alpha/18)$. Varying cap gives mean 0.94940104 and amplitude 0.01589198 at 3 with all bins outside multiples of 3 below $1.59\times10^{-16}$.
+
+With live modes, choosing lower and upper densities $2M$ and $M/4$ makes each downstream band advance one label per step. From $M=128$ to 1024 the varying-cap amplitude at 3 fell from 0.01599546 to 0.01593053 and the largest amplitude at or above 24 fell from $4.30\times10^{-6}$ to $6.58\times10^{-8}$. Synchronizing the sampling can conceal ripple. The integral controls isolate quadrature and time bias only for locked, steady, straight sliding. They give no such guarantee during seam passage or reversal.
