@@ -1881,3 +1881,44 @@ Spatial refinement changed force more than removing A. Temporal refinement chang
 | 32 | 0.002490 | 0.000450 | 0.000417 |
 
 The grid line dominated rough tangential force at $n=8$. The profile line dominated at both finer resolutions and in rough modal velocity and normal load throughout. Smooth force at 3 stayed below $1.55\times10^{-10}$. These mechanical signals distinguish a profile frequency from a moving grid artifact. The trial leaves radiation and audio fidelity untested.
+
+#### 54. Can one traction array retain both surfaces' histories across a seam?
+
+**Core idea.** Trial 50's reconstruction matched separate slider and board springs across a stiffness jump when the old pairing was retained. Clearing the patch when its center crossed the seam erased almost the entire drive force. Carrying both springs with the slider introduced energy.
+
+The scene `P2/04_seam` in `assets/sonic_bench/catalog.json` describes a wooden slider crossing a stepped wood–metal joint. The local A–D driver archives contain no poses. This dimensionless control uses a synthetic path and a flat seam to isolate tangential history. It leaves the step, normal dynamics, material calibration, task replay and sound untested.
+
+**Geometry and update.** Divide a unit slider into $n$ equal cells over a fixed board $[-2,2)$ with the same spacing. Index board cells from $-2n$ through $2n-1$. Slider stiffness is 9. Board stiffness $k$ is 9 on wood (negative indices) and 36 on metal. Start unloaded and move the center from $-1.5$ to $1.5$, back to $-1.5$, then to 0 and back to $-1.5$. Take signed steps $d=\pm1/M$. For each step with midpoint $x$, pair slider cell $u=0,\ldots,n-1$ with board cell $u+i-n/2$ where $i=\lfloor nx+1/2\rfloor$. Start with $i_{\rm old}=-3n/2$.
+
+The reference keeps signed displacements $A$ on the slider and $B$ on the board. Clip $A-B+d$ at $\pm(1/9+1/k)$ to get $s$, then set $A'=ks/(9+k)$ and $B'=-9s/(9+k)$ and clear unpaired board cells. Compare $9A'$ with the following reconstruction from the previous traction $T$ and offset. Read $j=u+i-i_{\rm old}$, taking $b=0$ outside the old patch and looking up $k_{\rm old}(j)$ at the old board partner of $j$.
+
+$$
+a=T_u/9,\qquad b=T_j/k_{\rm old}(j),\qquad
+g=9k/(9+k),\qquad T'=\operatorname{clip}(g(a+b+d),-1,1).
+$$
+
+Drive force is the patch mean of $T'$. Masking by board material before taking that same mean gives two contributions that summed to the total within $10^{-12}$. Across all resolutions the maximum cell traction discrepancy was below $4.22\times10^{-15}$ and $9A'+kB'$ vanished.
+
+**Controls at $(n,M)=(64,512)$.** Reset clears both inputs when the rounded center changes side. Switch clears them only for slider cells whose board material changes. Glued uses $j=u$ for every cell, keeping its old stiffness in the denominator. Peak and integrated absolute force errors use the reconstructed run as baseline and $|d|$ as integration weight.
+
+| History | Force before and after first center crossing | Peak error | Integrated error |
+|---|---:|---:|---:|
+| Reconstructed | 0.99316 → 0.99047 | 0 | 0 |
+| Reset | 0.99316 → 0.01143 | 0.97905 | 0.43476 |
+| Switch | 0.94223 → 0.92845 | 0.07305 | 0.15844 |
+| Glued | 1 → 1 | 0.05761 | 0.27128 |
+
+**Energy audit.** Subtract the incoming mean spring energy $\langle(9a^2+kb^2)/2\rangle$ from previous storage on each step. Accumulate positive differences as release and negative magnitudes as injection. Use trial 50's mismatch and endpoint losses, heat $\langle|a+b+d-T'/g|\rangle$, work $d\langle T'\rangle$ and storage $\langle T'^2/(2g)\rangle$. Work plus injection paid for all losses and final storage to within $3.68\times10^{-14}$ before rounding in these four runs.
+
+| History | Work | Injection | Heat | Release | Mismatch | Endpoint | Final storage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reconstructed | 7.56297 | 0 | 7.08856 | 0.31951 | 0.04197 | 0.00963 | 0.10330 |
+| Reset | 7.63930 | 0 | 6.91269 | 0.57348 | 0.03915 | 0.01068 | 0.10330 |
+| Switch | 7.42466 | 0 | 6.80478 | 0.45765 | 0.04766 | 0.01127 | 0.10330 |
+| Glued | 7.78456 | 0.25000 | 7.69444 | 0.01369 | 0.17054 | 0.04477 | 0.11111 |
+
+Glued carries a wood displacement into a stiffer metal spring without supplying the extra work. Reset and switch pass the injection check while discarding history, so that check alone cannot establish correct transport.
+
+**Resolution.** At $M=512$, successive doublings of $n$ from 16 to 256 reduced peak total force differences from 0.02718 to 0.00597. At $n=64$, doubling $M$ from 128 through 1024 changed force at common endpoints by less than $1.23\times10^{-15}$ on the aligned grid, even as endpoint loss fell from 0.03821 to 0.00482.
+
+Off grid, doubling $M$ from 150 through 300, 600 and 1200 gave successive mean absolute total force differences of 0.000692, 0.000336 and 0.000168 at common endpoints. Peak differences remained near 0.008 and each material's peak difference stayed at $1/64$. The two resolutions can assign a whole cell to different materials near a crossing. Exact agreement with the discrete reference leaves the instantaneous seam force sensitive to pairing resolution.
