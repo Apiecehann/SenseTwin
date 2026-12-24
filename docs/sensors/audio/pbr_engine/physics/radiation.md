@@ -2486,3 +2486,81 @@ $$
 At all 4,096 positive half-strip increments through $D$ these formulas matched the full partition exactly in force and release and within $3.47\times10^{-18}$ in storage. At $\ell=a$ the eight-strip merge changed $F_y$ by $-8.05\times10^{-6}$ and release by $-7.54\times10^{-7}$. At $2a$ the force matched again while release still differed.
 
 **Scope.** With $B=D/N$ the path length stays fixed. The eight-strip force discrepancy after the positive slip probe fell from $2.53\times10^{-5}$ at $N=8$ to $6.45\times10^{-9}$ at 512. Separately, keep $a$ fixed at $N=1024$ and use sorted vertical excursions drawn with NumPy's default generator, seed 42, from integers in $[2^{20},2^{21})$ divided by $2^{25}$. The 2,050 rectangles then contained 1,024 distinct strip-center transverse tractions with absolute balance residual $8.33\times10^{-17}$. The periodic formula exploits equal excursions. These tests expose a failure of this averaging rule and give no general lower bound on history storage.
+
+#### 73. Which information survives compression of the strips?
+
+Repeat trial 72 with $D=1/16$, $a=D/(2N)$ and the seed 42 sorted excursions $h_i$ from its last test, regenerating them for each $N$. For shuffled cases use NumPy's default generator with seed 43 to permute all except the last. The last excursion $b$ stays maximal, so the final bottom ramp covers all previous bottom bands. Measured inward from the right edge, pair $i$ (zero-based insertion order) has center $Du_i$ with $u_i=(N-i-1/2)/N$. Its two halves carry transverse traction $-9h_i,0$ in that order. For both orders at $N=1024$ this construction matched the rectangle replay within $2.85\times10^{-14}$ in initial force and storage, forward force, heat and work at $S=9/64$, and force, storage, release and work after separate reversals of $L=0.37D$ and $1.5a$.
+
+**Moment collision.** The histories $(2,4,3,4)/64$ and $(3,2,4,4)/64$ have identical sums of $1,u,h,u^2,u^3,h^2,uh$. Their initial forces and storage coincide. Subtracting the second response from the first gives $\Delta F=(1.2871\times10^{-5},-4.3392\times10^{-6})$ and $\Delta Q=-1.5482\times10^{-6}$ at $+S$. At $-D/2$, $\Delta F_y=-0.00102997$ and $\Delta X=-0.00011265$. These seven sums cannot predict both histories exactly.
+
+Divide $[1/32,1/16]$ into equal height bins and retain those sums per bin. Use two nodes matching the first three moments of position, regress height on position and split the fitted height equally at plus and minus the residual standard deviation. Restore both halves at each node and integrate forward with eight Gauss points per half. At $N=1024$ with 32 bins (1,792 bytes of doubles), the largest absolute force component error at $+S$ was $5.10\times10^{-12}$ sorted and $2.17\times10^{-7}$ shuffled. At $-L$ it rose to $3.27\times10^{-5}$ and $1.63\times10^{-3}$. A cut can fall between the representative positions even where it crosses many real strips.
+
+**Spatial averaging.** For dyadic $N$, the orthonormal Haar detail on each pair has squared coefficient $a(9h_i)^2/2$ in physical distance. Retaining the mean and even the best $K\le N$ individual details leaves at least $N-K$ pair details out. By orthogonality the transverse storage lost by projection is at least
+
+$$
+\frac{9(1-b)a}{2}\sum_{j=1}^{N-K} h_{(j)}^2,
+$$
+
+where the heights are in increasing order. Equal excursions attain the bound because the coarser details vanish. This concerns direct Haar projection only. In a separate scale truncation to 128 uniform cell means at $N=1024$ sorted, the storage deficit was 0.000301748 and the forward force error was $(0.00041444,-0.00038897)$.
+
+#### 74. Can local quadrature preserve storage through a nonlinear continuation?
+
+Keep up to $K$ spatial cells, initially one pair per cell. When full, sum adjacent rows and double the pair capacity per cell. Each pair contributes $(2,-h_i,h_i^2,-h_i^3)$, the sums of powers zero through three of $v=t_y/9$. For cell mean $m$, variance $V>0$ and third central moment $C$, put $d=C/(2V)$ and $p=\sqrt{d^2+V}$. Over the same interval use two transverse values $m+d\pm p$ with respective weights $(1\mp d/p)/2$. Both weights are positive. Keeping the common longitudinal ramp preserves force and storage on whole cells. Partial cuts still see the same mixture everywhere within a cell.
+
+For sorted input, integrate elastic work and exiting storage separately on the four legs of each cycle. When the bottom grows from its old height to $h_i$, the newly swept band samples the old transverse field only through its first two integrals. After advance $x$ the storage is
+
+$$
+E=9(1-h_i)\left[x^2(1-2x/3)+a\sum_{j\le i}h_j^2\right]+3h_i^3.
+$$
+
+At $N=1024$, storage 0.0329215691, release 0.0024183909 and work 0.0353399600 each agreed with rectangle replay within $5\times10^{-17}$. Shuffled runs tested the final state and probes only.
+
+**Continuation.** Sample each weighted interval at 12 Gauss points, use 12 lanes across the bottom and one core interval. Clip at each horizontal step, interpolate clipped profiles barycentrically, integrate departing material up to exit and split fresh material at yield. Advance both traction components with trial 66's law. Each chain uses its first step's resulting state. For $-L$ followed by $+S$, re-entered material exits first. The old core and bottom exit at travel $s\in[L,S]$ with elastic longitudinal trial traction $t_x+9s$ measured from the reversed state. Starting their exit integral at zero would include the wrong material.
+
+For sorted $N=1024$, independent integration of that second step gave $(F_x,F_y,E,X,Q,W)=(0.94171415,-0.01752457,0.10288066,0.01072630,0.11634698,0.21618477)$. Across sorted $N=1024,1031,4096$ and shuffled 1024, the full strip calculation at order 20 agreed within $3.90\times10^{-14}$ with independent integration through this chain and the individual probes. The opposite chain used the full strip calculation as reference. Changing full resolution quadrature from 12 to 20 changed any reported component by at most $3.34\times10^{-16}$ across both chains.
+
+At $K=32$, $N=1024$ sorted, the signed errors below compare the last step of each path with the full order 20 result. The control uses 64 cells with count and sum only, charging discarded variance separately.
+
+| Horizontal increments | Mixture $\Delta F_y$ | Mean $\Delta F_y$ | Mixture $\Delta X$ | Mixture $\Delta Q$ |
+|---|---:|---:|---:|---:|
+| $+S$ | 1.08e-6 | -3.89e-4 | 0 | -3.83e-8 |
+| $-L$ | -2.12e-6 | -1.75e-6 | -1.36e-7 | 0 |
+| $-1.5a$ | -4.13e-6 | -4.08e-6 | -2.65e-7 | 0 |
+| $-L,+S$ | -7.54e-7 | -1.75e-4 | 1.73e-18 | 8.18e-8 |
+| $+S,-(S+L)$ | -6.17e-7 | -1.29e-4 | -1.02e-7 | -4.34e-19 |
+
+Both balances closed within $5.56\times10^{-17}$. Reserving two exact newest pairs alongside 30 mixture cells brought the $1.5a$ reversal errors below $1.2\times10^{-16}$ for both orders at 1024 and 4096 cycles. At $-L$ the shuffled 4096 case still missed $F_y$ by $8.42\times10^{-6}$.
+
+**Cost and failure.** The mixture, mean control and edge variant use 1,024 bytes of row data before continuation, plus 14 stream scalars including counters and configuration. The nonlinear state allows 81 intervals of 27 doubles (two endpoints, weight and two sampled components), or 17,496 bytes. These figures exclude runtime metadata, quadrature tables and scratch arrays. Starting with 77 intervals, four successive $+1/1024$ steps filled the available slots. The guard rejected the fifth before committing a new state.
+
+Local Python cycle means for the 32-cell mixture including the sorted energy ledger were 3.93 and 3.85 µs at 1024 and 4096 cycles, against 388 and 1,437 µs for full rectangle replay in separate runs. The five nonlinear steps including initialization averaged 383 and 411 µs per step. The slot limit bounds retained profiles while it permits continuation. It provides no indefinite update rule.
+
+#### 75. How much does retaining the alternating phase help?
+
+Use trial 73's known pair spacing and loaded half first from the right. Apply trial 74's doubling schedule to 32 cells of pairs. For each loaded half accumulate $y=-9h_i$, $y^2$ and $iy$. A packed header of three 64-bit integers (capacity, pair count and cell width in pairs) and two doubles ($a,b$) brings the serialized state to **808 bytes**. At query time subtract the last pair from its cell and treat it separately using $b$. This makes the $1.5a$ cut exact even when the last cell spans many pairs.
+
+Within a cell of $m$ pairs let $j$ count from the right starting at zero. Fit $f_j=\bar y+\beta(j-(m-1)/2)$ with $\beta=-\operatorname{cov}(i,y)/V_j$, $V_j=(m^2-1)/12$, using zero slope for a singleton. Set $r=\operatorname{var}(y)-\beta^2 V_j$. The loaded half uses $f_j$ and $f_j^2+r$ for its first two moments, the other half zero. For nonlinear probes use equal weights at $f_j\pm\sqrt r$ and check that both remain inside the initial traction cap. Integrate the cut pair separately, use six discrete Gaussian nodes over surviving whole pair indices and four Gauss points along each half.
+
+**All elastic cuts.** Sum the two fitted moments over exited loaded halves, weighting a partial half by its exited fraction. Multiplication by $A=a(1-b)$ and $A/9$ gives the exited transverse force contribution and its release. Whole cells match exactly. For the single cut cell let $M=\max_j|f_j|$. The residual $e=y-f$ has zero sum and squared norm $mr$. Centering the prefix weights gives norm at most $\sqrt m/2$. For the squared response, expand $y^2-f^2-r=2fe+e^2-r$ and use $\sum fe=0$. Cauchy–Schwarz then gives
+
+$$
+|\Delta F_y|\le A m\sqrt r/2,\qquad
+|\Delta X|\le A m(M\sqrt r+r)/9.
+$$
+
+Take the largest bound over cells. Scan every loaded half endpoint to check the continuous range $0\le\ell\le D$, since errors are affine within each half and constant across unloaded halves. The table gives measured absolute peaks and bounds for trial 73's inputs.
+
+| $N$ | Order | Peak $F_y$ error | Bound | Peak release error | Bound |
+|---:|---|---:|---:|---:|---:|
+| 1024 | sorted | 1.546e-7 | 3.368e-7 | 1.466e-8 | 3.211e-8 |
+| 1031 | sorted | 3.993e-7 | 9.119e-7 | 4.822e-8 | 1.106e-7 |
+| 4096 | sorted | 8.887e-8 | 1.785e-7 | 8.160e-9 | 1.787e-8 |
+| 16384 | sorted | 4.620e-8 | 9.536e-8 | 4.306e-9 | 9.521e-9 |
+| 1024 | shuffled | 1.139e-5 | 4.364e-5 | 1.078e-6 | 5.236e-6 |
+| 1031 | shuffled | 1.515e-5 | 7.702e-5 | 1.456e-6 | 8.982e-6 |
+| 4096 | shuffled | 6.267e-6 | 3.900e-5 | 6.052e-7 | 4.677e-6 |
+| 16384 | shuffled | 3.066e-6 | 3.804e-5 | 2.944e-7 | 4.332e-6 |
+
+At the same 808 bytes, 96 unphased cell sums gave peak errors $8.39\times10^{-6}$ and $3.02\times10^{-4}$ at 1024 sorted. Keeping phase with 48 cells and dropping the mixed moment gave $1.33\times10^{-6}$ and $1.57\times10^{-7}$. The location term helped most when neighboring heights were correlated.
+
+**Slip probes.** Compare surviving strip force components and heat at $+S$ after cuts $0,1.5a,L$ with full strips using trial 72's force primitives and 16-point heat quadrature. Across the table, largest absolute discrepancies were $4.47\times10^{-8}$ sorted and $3.66\times10^{-6}$ shuffled. Increasing the discrete order to ten changed results by less than $2.8\times10^{-17}$. Local Python times ranged from 529 to 578 ns per inserted pair and 361 to 604 µs per strip probe. The bounds cover elastic cuts only. These queries exploit known phase and a maximal last excursion. They neither update a general post-slip state nor recover the loading ledger for arbitrary paths.
