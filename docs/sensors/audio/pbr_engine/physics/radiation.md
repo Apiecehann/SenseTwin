@@ -392,6 +392,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can fitted edges improve weak modes without shifting onset? | [195](radiation.md#195-can-fitted-edges-preserve-the-shell-delay) |
 | How do angular modes interact on a deformed body or between two spheres? | [196](radiation.md#196-can-a-spherical-outlet-handle-a-deformed-body), [197](radiation.md#197-how-much-do-mutual-returns-change-the-shadow) |
 | Can recursive returns reproduce echoes and preserve work? | [198](radiation.md#198-can-two-spheres-exchange-finite-histories), [199](radiation.md#199-how-much-does-deformation-change-the-pair), [200](radiation.md#200-can-a-fitted-pair-preserve-work), [201](radiation.md#201-can-deformed-bodies-return-echoes-beyond-the-stored-lags) |
+| Can current pressure drive both bodies accurately and stably? | [202](radiation.md#202-can-self-pressure-act-without-a-delay), [203](radiation.md#203-can-both-bodies-respond-in-the-current-step), [204](radiation.md#204-can-a-recursive-tail-replace-the-long-history), [205](radiation.md#205-can-exponential-integration-recover-continuous-motion) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2359,3 +2360,81 @@ After the two-unit pulse and 22 units of history, disabling exchange by setting 
 |---|---:|---:|---:|---:|
 | $[24,30)$ | 7.375e-8 | 7.366e-8 | 0.00183 | 1.79e-8 |
 | $[30,36)$ | 1.2445e-9 | 1.2447e-9 | 0.00161 | 1.14e-6 |
+
+#### 202. Can self pressure act without a delay?
+
+At $F=64$ the last 64 samples of Trial 201's unshifted periodic direct impulse contain 0.460 of its norm. Keeping only lags 0 through 1408 gives maximum absolute response error 0.248 below $k=36$. Instead fit the isolated $Zd$ at degree 48 on $k=0,0.1,\ldots,48$ with zero DC and conjugate reflection. For $z=e^{-ik/F}$ use
+
+$$
+S_0(z)=\sum_{j=0}^{12}b_j z^j+\sum_{\ell=1}^6 c_\ell z/(1-p_\ell z).
+$$
+
+Start with poles $\exp(s/F)$ for $s=-1,-1\pm2i,-2,-1\pm4i$. Six times fit $S_0-H\sum_\ell r_\ell z/(1-p_\ell z)$ to target $H$ by least squares and replace the poles with the eigenvalues of $\mathrm{diag}(p)-\mathbf1 r^\top$. Refit without the correction, add 7e-9 to $b_0$ and cascade nine real second-order sections. Current gain was 0.99777936571 and maximum pole modulus 0.984507.
+
+On a $2^{22}$-point grid the first 12288 impulse samples gave minimum real response 7.06e-9. Trial 200's interpolation bound was 2.32e-9 or less. Weighting the absolute impulse by $r^j$ with $r=e^{0.008}$ bounds the omitted response by $r^{-12288}|b_0|\prod(1+r|\mathrm{zero}|)/\prod(1-r|\mathrm{pole}|)$, below 8.74e-28. This floating-point passivity check covers only the isolated load.
+
+Against degree 112, period 64, rate 256 and $0\le k<181$, maximum absolute sampled error through 48 was 7.50e-9 and reached 0.462 through 180. For $\sin^{12}(\pi t/2)\cos(\omega(t-1))$ on $[0,2]$, carriers 14, 44, 64 and 128 gave relative errors 7.08e-9, 1.97e-8, 1.00e-5 and 0.0464 over $[0,24)$. No alignment was applied.
+
+Sampling took 0.217 s and median fitting took 4.85 ms. Median filter calls for one and 1024 samples took 14.8 and 22.3 µs. Coefficients and state occupied 432 and 144 bytes. For $2^{18}$ Gaussian samples with seed 2026, minimum cumulative work was 0.00981 and replay from sample 71 was exact.
+
+#### 203. Can both bodies respond in the current step?
+
+Keep Trial 201's degree-48 delayed rows at rate 64. Combine their returning pressure and Trial 202's filter history into $h$, so $p=h+g u$ with current gain $g$. For identical initially resting ports with mass $M=0.5$, damping $R=0.15$ and stiffness $K=98$, apply Trial 202's carrier-14 force only to the first port. Solve for midpoint velocity before updating either history.
+
+$$
+u=\frac{f-h+2MFv-Kq}{2MF+R+K/(2F)+g},\qquad
+q'=q+u/F,\qquad v'=2u-v.
+$$
+
+For a reference use Trial 199's degree-112 pressure matrix and both microphone drives at rate 256, period 64 and $0<k<96$. Add $R+i(Mw-K/w)$ to each pressure diagonal and solve for both velocities. Use $w=2F\tan(k/(2F))$ for midpoint mechanics and $w=k$ for continuous mechanics. Relative trace errors over $[0,24)$ separate the two effects. Extending the period to 96 changed each reference below 5.5e-15.
+
+| Reference | Driven speed | Other speed | Driven pressure | Other pressure | Microphone |
+|---|---:|---:|---:|---:|---:|
+| Midpoint | 9.73e-9 | 3.07e-7 | 1.00e-8 | 3.42e-7 | 9.99e-8 |
+| Continuous | 0.0386 | 0.0844 | 0.0385 | 0.0457 | 0.0381 |
+
+Radiation work $\sum u^\top p/F$ was 0.035150553549 against 0.035150553546 for midpoint mechanics. Its cumulative minimum was zero. Subtracting damping, radiation work and final mechanical energy from applied work left -1.39e-17. The symmetric and antisymmetric pressure resistances sampled at spacing $\pi/128$ had minima 1.87e-10 and 6.60e-9 at DC. Positivity between samples remains unchecked.
+
+With the first speed prescribed instead, self, cross and microphone errors were 1.44e-8, 3.01e-7 and 8.03e-8 without the former 64-sample delay. The build with saved filter took 0.702 s. Prescribed and coupled runs took 2.94 and 2.62 ms per step. Coupled model and checkpoint used 28701496 and 1104192 bytes. Replay from step 71 was exact. The output norm over $[126,128)$ was 2.78e-37 of the first 24 units.
+
+#### 204. Can a recursive tail replace the long history?
+
+Prescribe Trial 203's carrier-14 speed. Keep the first $L$ lags of the exchange, pressure and microphone rows and call the remaining blocks $T_0,T_1,\ldots$. With Gaussian projections $X,Y$ to 12 channels per side, normalized by the square root of the original dimension and seeded with 204, form $H_s=[XT_{i+j+s}Y]_{i,j=0}^{95}$. Truncate the singular value decomposition $H_0\approx U\Sigma V^\top$. For $P=\Sigma^{-1/2}U^\top$ and $Q=V\Sigma^{-1/2}$ use
+
+$$
+A=PH_1Q,\qquad B=P[XT_i]_{\rm vertical},\qquad
+C=[T_jY]_{\rm horizontal}Q,\qquad T_j\approx CA^jB.
+$$
+
+Feed each moment leaving the retained history into this recurrence. The last column divides the output norm over $[126,128)$ by that over $[0,24)$. Both late errors use Trial 201's microphone windows and Trial 199's period-64 reference.
+
+| $L$ / rank | Pole radius | Error 24–30 | Error 30–36 | Final norm ratio |
+|---|---:|---:|---:|---:|
+| 512 / 124 | 0.984508 | 2.02e-6 | 3.99e-6 | 7.92e-36 |
+| 576 / 128 | 1.016075 | 1.41e-6 | 3.33e-6 | 1.57e23 |
+
+Both fits reproduced the original tail within 5.61e-10 in absolute Frobenius norm and had peak sampled exchange radius 0.793. Neither test caught the unstable second fit. For 512 lags the first 24 units matched Trial 203's prescribed errors to three significant figures. Work was 0.16031879092 against 0.16031878923. The symmetric resistance reached -6.42e-9 on 1025 samples from DC to Nyquist, so this compression lost passivity. Zeroing the first 17 exchange and pressure lags and the first 264 and 112 respective microphone lags raised the early microphone fraction from 1.47e-9 to 6.18e-4 and the microphone error to 0.161.
+
+The 512-lag build took 1.03 s and stepping took 0.691 ms with direct filtering in a block. Model and checkpoint used 10660632 and 403536 bytes. Replay from step 701 was exact. Coupled motion with this compression remains untested.
+
+#### 205. Can exponential integration recover continuous motion?
+
+Return to Trial 203's full delayed rows. For $x=(q,v)^\top$, $A=\left[\begin{smallmatrix}0&1\\-K/M&-R/M\end{smallmatrix}\right]$, $b=(0,1/M)^\top$ and $E=\exp(A/F)$, integrate free motion exactly. Approximate the forced increment by fitting 80 real vector weights to the exact harmonic increment.
+
+$$
+x_n=Ex_{n-1}+\sum_{j=0}^{79}B_j(f-p)_{n-j},\qquad
+\sum_j B_j z^j\approx(ikI-A)^{-1}(I-zE)b.
+$$
+
+Use 1025 evenly spaced frequencies through 48, enforce DC by eliminating $B_0$ and append $10^{-7}I$ to the least-squares matrix with zero target. If $v_*$ omits the current force term, solve $(f-p)_n=(f_n-h_n-gv_*)/(1+g B_{0,v})$. The fit took 6.03 ms. Model and checkpoint used 28702776 and 1105456 bytes. Steps took 2.66–2.88 ms.
+
+| Carrier | Driven speed | Other speed | Driven pressure | Other pressure | Microphone | Absolute relative work error |
+|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 9.99e-9 | 3.30e-7 | 1.24e-8 | 2.94e-7 | 9.59e-8 | 2.29e-10 |
+| 14 | 1.00e-8 | 3.02e-7 | 9.43e-9 | 3.43e-7 | 9.84e-8 | 1.32e-9 |
+| 24 | 5.23e-9 | 2.83e-7 | 1.26e-8 | 8.14e-7 | 8.45e-7 | 4.58e-9 |
+| 32 | 4.92e-7 | 3.99e-4 | 1.06e-5 | 8.69e-4 | 0.00239 | 7.51e-9 |
+
+Errors use Trial 203's continuous reference. Period extension changed traces by less than 1.35e-14. Cumulative radiation work stayed nonnegative. The final energy residual stayed below 4.38e-11 in magnitude, but trapezoidal integration of net mechanical power gave peak transient imbalance up to 6.78e-5. At carrier 14 replay from step 71 was exact and the final norm ratio was 2.77e-37.
+
+Sampled absolute mobility error through 48 stayed below 1.64e-8, yet real mobility reached -0.0620 over the full band. For each symmetry sign the sampled product of the exchange determinant and $1+YZ_\pm$ (mobility $Y$, pressure impedance $Z_\pm$) had zero winding to roundoff and magnitude above 0.327 on the reflected grid with spacing $\pi/128$. This checks the tested coupling numerically. The fitted mechanics lack a general passivity guarantee.
