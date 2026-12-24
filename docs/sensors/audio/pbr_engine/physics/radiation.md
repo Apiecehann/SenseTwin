@@ -3021,3 +3021,125 @@ For two paths, $n_i=d_i-t_i'$ belongs to the normal cone at $t_i$ almost everywh
 Mean work rose from 26.3209 to 26.4366 against 26.4370 for RK4. Mean balances closed within 7e-13. The roughly fourfold error reduction per halving is empirical. Changing the diagnostic from 16 subdivisions and 2048 particles to 32 and 4096 gave peak differences of 9.18e-5 in work and 1.87e-6 in heat. Both runs counted 969 substeps with opposite endpoint signs of local drive velocity. A single clip can miss reversal history, and the finer diagnostic still had a 3.03e-5 peak energy defect. Joint refinement does not isolate time and spatial errors or certify a convergence order.
 
 Trials 88–91 test local laws and prescribed histories. They make no production solver change.
+
+#### 92. Which projection cancels power between unlike time bases?
+
+Trials 92–96 are numerical experiments. They leave the production solvers unchanged. Timings refer to local Python runs. Relative history errors use the Euclidean norm over all reported samples and components.
+
+Start two dimensionless oscillators at rest and integrate to time 48. For $i=1,2$ use $\dot q_i=\omega_i v_i$, $\dot v_i=-\omega_i q_i-0.2v_i+f_i$ with $\omega=(2,3.5)$ and add $\cos(2t)$ to the first acceleration. The reference coupling $(f_1,f_2)=3(-v_2,v_1)$ cancels internal power pointwise. DOP853 at relative and absolute tolerances $10^{-12},10^{-14}$ agreed with the coupled exponential within 4.15e-12 per component, including the cosine and sine drive states.
+
+On $s\in[0,1]$ within each step use columns $P=(1,s,s^2,s^3)$ and $Q=(1,\cos\alpha s,\sin\alpha s)$ with $\alpha=\pi$. Sample at 16 Gauss nodes with diagonal weights $W$. Define $G_P=P^TWP$, $G_Q=Q^TWQ$, $C=P^TWQ$ and velocity coefficients $a=G_P^{-1}P^TWv_1$, $b=G_Q^{-1}Q^TWv_2$. Set
+
+$$
+X=G_P^{-1}C,\qquad Y=G_Q^{-1}C^T,\qquad
+f_1=-3PXb,\qquad f_2=3QYa.
+$$
+
+Propagate each oscillator with its prescribed basis loads by augmenting the exponential with polynomial and harmonic generators. Since sampled velocities depend linearly on opening state and load coefficients, solve the seven simultaneous load equations by substitution. The quadrature work is $3h(-a^TCb+b^TC^Ta)=0$. This identity uses the weighted adjoint $Y$, and only covers the chosen quadrature.
+
+| Method at $h=0.5$ | Mechanical state error | Peak absolute internal work per step | Mechanical spectral radius |
+|---|---:|---:|---:|
+| Weighted adjoint | 0.001996 | 2.50e-16 | 0.9718 |
+| Replace $Y$ by $X^T$ | 1.09e76 | 2.70e153 | 6.3544 |
+| Project each opposite velocity directly into the receiving basis | 0.001010 | 1.97e-4 | 0.9718 |
+
+Independent DOP853 integration of each solved load at tolerances $10^{-13},10^{-15}$ gave peak internal work 5.12e-15 for the adjoint and confirmed the direct projection defect. At $h=1$ the adjoint error rose to 0.01756 and the second velocity's steady phase lag relative to the exact response was 0.291°. Reducing the polynomial space to two terms raised the error to 0.746 despite work cancellation. At $h=0.5$, $\alpha=0.001$ raised the trigonometric Gram condition number to 2.46e15 and the adjoint work defect to 8.45e-5. Trial 96 separates basis conditioning from lost motion.
+
+At $h=0.5$, $\alpha=\pi$ the two cached six-by-six double matrices for evolution and work used 576 bytes. Setup took 302 µs and replay with history recording took 1.71 µs per step, medians of seven warmed batches of 30 setups or 100 histories.
+
+#### 93. How much error remains after exact evolution of a radiation fit?
+
+Use the exterior test pair of independent planar triangular ports. Split the square $[5,7]\times[0,2]$ cm at $z=0$ along the diagonal from $(7,0)$ to $(5,2)$ with upward normals and no side wall. Fit the boundary element method (BEM) force impedance at 16 equally spaced frequencies from 100 to 1000 Hz with lossless source declarations. The production fit gave 118 terms. For each term with frequency $w$, damping $d$ and symmetric residue $B$, evolve
+
+$$
+\dot q=wv,\qquad \dot v=u-wq-dv,\qquad
+F=Bv,\qquad E=(q^TBq+v^TBv)/2,\qquad
+\dot E=u^TF-dv^TBv.
+$$
+
+Sum force, storage and radiation over terms. From rest prescribe $u=(\cos\Omega t,\sin\Omega t)$ m/s for 5 ms at $\Omega=2\pi\,900$ rad/s. Append $u/\Omega,\dot u/\Omega^2$ to each term and rotate that pair at $\Omega$. Cache the first two rows of its four-dimensional exponential and two four-by-four quadratic forms for integrated work and radiation using Trial 90's product evolution, contracting port indices with $B$. Mean force follows from $B\Delta q/(wh)$. The 40 doubles per term cost 37,760 bytes per duration and drive frequency, excluding fit and state. Setup took 5.85–6.52 ms after a separate warm BEM and fit run of 62.2 ms.
+
+DOP853 at tolerances $10^{-11},10^{-16}$ gave work 5.396e-6 J, radiation 4.487e-6 J and final storage 9.089e-7 J. Difference successive cumulative impulses $\sum Bq/w$ to obtain interval means. Loosening both tolerances by 100 changed the impulse history by 1.53e-8 relatively and the energy totals by at most 3.20e-10 relatively. Differencing can magnify reference error.
+
+| From rest at 48 kHz | Mean force error | Relative work error | Relative radiation error | ms per 5 ms history |
+|---|---:|---:|---:|---:|
+| Harmonic exponential | 1.37e-9 | 6.98e-14 | 8.73e-12 | 9.00 |
+| Production midpoint with midpoint speed | 1.230 | 0.00239 | 0.00252 | 41.9 |
+| Same midpoint in arrays | 1.230 | 0.00239 | 0.00252 | 2.85 |
+
+Times are medians of seven warmed histories with precomputed inputs and include copying the production state for midpoint. All three balanced within 5.52e-14 of work. With the steady harmonic initial state, compare to analytic interval means of the fitted phasor $Z(900)(1,-i)^T$. Force errors fell to 2.03e-14 and 0.00307 for exponential and midpoint respectively. Startup from rest imposes an abrupt change in speed. Even the 2 kHz exponential gave 2.18e-12 force error from rest because it knew the entire prescribed sinusoid inside each interval.
+
+**Fit error survives.** Take the larger peak relative Frobenius error for complex impedance and its real part, flooring each denominator at one millionth of its respective maximum. Training error was 0.00845 and error at integer frequencies from 101 to 999 Hz was 0.00801. Yet for opposed speeds $a=(1,-1)^T$ m/s at 101 Hz, mean power $a^T\Re(Z)a/2$ rose from 4.56e-10 W for BEM to 1.14e-7 W for the fit, a factor of 250.55. The matrix norm masks cancellation in a weakly radiating direction. The time reference tests only the fitted dynamics.
+
+#### 94. Can one tension history represent the string?
+
+Take a fixed-end string of length $L=0.65$ m, linear density $\mu=0.005$ kg/m, tension 80 N, axial stiffness $EA=20000$ N and bending stiffness $10^{-4}$ N m² without damping. Use $n=12$ sine modes each for longitudinal displacement $u$ and transverse displacement $y$. Start at rest with only $y_1=4$ mm and $y_3=0.7$ mm displaced. Apply 0.25 N to transverse mode 1 for 8 ms. Write $k_j=j\pi/L$ and define
+
+$$
+D_j[f]=-\frac{2}{\mu L}\int_0^L k_j\cos(k_j x)f(x)\,dx,\qquad
+A=EA\,y_x^2/2,\qquad S=A+EA\,u_x.
+$$
+
+Use the linear modal frequencies squared $EA\,k_j^2/\mu$ and $(80+10^{-4}k_j^2)k_j^2/\mu$. Add axial acceleration $D_j[A]$, transverse acceleration $D_j[(\Pi_p S)y_x]$ and the external force divided by modal mass $\mu L/2$ in its driven mode. Here $\Pi_p$ retains cosine orders zero through $p$ on $2n+1$ uniform spatial midpoints. Squaring the slope creates sums and differences of mode indices up to $2n$.
+
+Start each block with free motion at six Gauss times. Interpolate axial loads and apply the string propagator's Duhamel integrals to recover longitudinal motion, then update stress and transverse motion. Repeat until the largest transverse coefficient change is at most $10^{-15}$ m, allowing 32 iterations. At 160 blocks the runs needed at most four. The stress expansion uses $6(p+1)$ doubles per block, 1,200 bytes at $p=24$, excluding modal arrays and operators.
+
+Compare with DOP853 using the full modal bank forces at tolerances $2\times10^{-12},2\times10^{-18}$. Errors are peaks at block boundaries. Velocity uses spatial RMS over both directions and balance uses the bank energy change minus external work. Times are medians of three warmed histories excluding setup. The frozen comparison omits axial forcing and holds the opening mean excess tension $EA\sum_j(k_j y_j)^2/4$ during analytic propagation. The $p=0$ run still evolves axial motion and updates mean stress within each block.
+
+| 160 blocks | Velocity error (m/s) | Work error (J) | Balance defect (J) | ms |
+|---|---:|---:|---:|---:|
+| Frozen | 0.290 | 4.23e-7 | 1.50e-4 | 2.15 |
+| $p=0$ | 0.00685 | 1.42e-7 | 1.57e-5 | 9.26 |
+| $p=2$ | 0.00257 | 1.73e-8 | 2.78e-6 | 9.04 |
+| $p=6$ | 1.30e-6 | 9.15e-14 | 4.47e-12 | 9.29 |
+| $p=24$ | 7.27e-11 | 2.06e-18 | 1.98e-15 | 9.85 |
+
+Move the third-mode displacement to mode 5 at 0.42 mm, preserving its peak slope. At 160 blocks velocity errors for $p=6,10,24$ became 0.00101, 3.10e-5 and 1.26e-8 m/s. Doubling the block count left the first two errors nearly unchanged and reduced the last to 5.86e-12 m/s. Loosening reference tolerances by 100 changed this case by 8.66e-10 m/s on the 321-point grid. Even the original six- and twelve-mode references differed by up to 0.00118 m/s in individual shared axial velocity coefficients. Agreement at fixed mode count leaves continuum accuracy open.
+
+#### 95. What does a zero endpoint increment hide?
+
+Repeat 32 dimensionless steps of duration $h=0.125$ from rest with zero traction. Use 512 midpoint thresholds $x$ on $[0,1]$ weighted by $2x/512$. For normalized time $s$ prescribe $P_8(s)$ with $P_b(s)=bs-24s^2+16s^3$. Both endpoints vanish. For a trial oscillator increment $B=g\Delta q$ approximate total motion by $P_{8+B}$, freezing the feedback velocity throughout the step.
+
+Split at interior roots of $b-48s(1-s)=0$. On each monotone piece of increment $d$, set $U=\operatorname{clip}(T+d,-x,x)$ and $R=T+d-U$. Per threshold add heat $x|R|$ and work $(U^2-T^2)/2+UR$. For the time integral of traction, integrate $T+P_b(s)-P_b(s_{\mathrm{start}})$ until saturation and $U$ thereafter. Locate saturation by 48 bisections for slipping thresholds. Carry $U$ into the next piece. Let $I$ denote the weighted traction integral over the full normalized step and $W$ the weighted total work.
+
+At $B=0$ one step gave closing force 0.114044, $I=-0.018159$, work 0.197531 and heat 0.182899. A separate chain of 65,536 clips with trapezoidal force integration agreed within 9.66e-10 for all four. A straight path between the same endpoints gives zero for every quantity.
+
+For $\dot q=v$, $\dot v=-q-\gamma v-gF$ with weighted traction $F$, $g=2$ and $\gamma=0.25$, iterate from the zero-force estimate to successive differences below 2e-15 in $B$ using
+
+$$
+B=\frac{gh(2v-hq)-(gh)^2 I}{2+\gamma h+h^2/2},\qquad
+\bar v=B/(gh),\qquad q^+=q+h\bar v,\qquad v^+=2\bar v-v.
+$$
+
+Charge the drive $W-BI$ and damping $\gamma h\bar v^2$. Compare to RK4 with 1,024 subdivisions per step, clipping from each subdivision's opening traction at each stage using the actual stage displacement and prescribed path. Integrate drive power and damping with RK weights and accumulate slip heat at subdivision endpoints.
+
+| Feedback model | Final drive work | Final heat | Final velocity | Peak balance defect |
+|---|---:|---:|---:|---:|
+| Straight path | 0 | 0 | 0 | 0 |
+| Cubic with frozen feedback velocity | 7.45553 | 7.44080 | 0.001389 | 1.51e-15 |
+| Subdivided RK4 | 7.49540 | 7.48003 | 0.014054 | 3.98e-7 |
+
+Balance includes oscillator energy and weighted $T^2/2$. Event splitting recovered most heat but left a peak velocity error of 0.0477. Changing RK4 from 256 to 1,024 subdivisions changed velocity by at most 1.76e-7 and heat by 4.72e-5. Changing from 128 to 512 thresholds at the finer time resolution changed heat by up to 4.74e-4. For 512 thresholds the straight and event runs took 8.66 and 6,140 µs per step respectively over three warmed histories (median). Peak traced allocations in separate histories were 22,376 and 54,560 bytes. The event cost includes repeated bisection inside the feedback solve.
+
+#### 96. Can a stable basis still miss a direction?
+
+Repeat Trial 92 at $h=0.5$. With $\operatorname{sinc}(z)=\sin(z)/z$ continued at zero, replace the trigonometric columns by
+
+$$
+1,\qquad s\operatorname{sinc}(\alpha s),\qquad
+\tfrac12 s^2\operatorname{sinc}^2(\alpha s/2).
+$$
+
+For nonzero $\alpha$ these span the same functions. At zero they retain the quadratic limit. Propagate the three load coefficients with derivative $(c_1,c_2,-\alpha^2 c_1)$ for opening coefficients $(c_0,c_1,c_2)$ and read the first component. Use thin QR on both sample matrices scaled by $\sqrt W$. Write the orthonormal columns as $U,V$ and couple with $C=U^TV$ and $C^T$, converting solved coefficients back through the triangular factors. At $\alpha=0.001$ the coupling system condition number fell from 1.07e13 to 2.18 and peak discrete work fell to 2.40e-16.
+
+The four-by-three $C$ has a left null direction $r$ even when its three reported singular values are all close to one. Append $Ur$ to the weighted second space and repeat QR. For the first velocity moments $a=U^T\sqrt W v_1$ measure the relative loss $\|(I-CC^T)a\|/\|a\|$ over the history, recomputing $C$ after enrichment.
+
+| $\alpha$ | State error before | State error after | Moment loss before | Moment loss after |
+|---|---:|---:|---:|---:|
+| 0.001 | 0.00115 | 2.74e-5 | 0.00404 | 7.70e-16 |
+| $\pi$ | 0.00200 | 6.77e-5 | 0.0296 | 0.000120 |
+| $40\pi$ | 0.171 | 0.146 | 0.241 | 0.213 |
+
+At $\pi$ the smallest reported singular value stayed at 0.99843 while enrichment reduced the second velocity phase error from 0.00563° to 0.0000441°. In this timing run the original, QR and enriched setups took 1.35, 1.70 and 1.75 ms using Trial 92's protocol. Both QR variants retained the 576-byte cache and took 1.70–1.75 µs per step.
+
+**Quadrature aliasing.** At $40\pi$ the enriched basis oscillates through 20 cycles per step. With 16 nodes the peak discrete work was 2.31e-16, yet independent DOP853 integration of the first four solved steps found peak internal work 4.94e-4. Raising quadrature to 64 and 128 nodes reduced the audited peaks to 7.60e-10 and 3.07e-16. The corresponding full history state errors were still 0.08183 and 0.08180. Resolving the work integral leaves a separate error from the limited overlap of the two motion spaces.
