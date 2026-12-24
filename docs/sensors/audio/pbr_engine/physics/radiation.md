@@ -1579,3 +1579,96 @@ Accumulate heat as $\sum_{\rm pieces}\Delta d\sum_{i\in J}m_i u_i$. Independentl
 At 4,096 rings the smallest active rate was $3.4230072\times10^{-7}$ and the largest absolute free rate was below $4.936\times10^{-13}$. The direct and event solutions differed by at most $1.88\times10^{-11}$ in fraction and $2.53\times10^{-14}$ in either force. Summing the endpoint residual of the event solution gave heat 0.000490924129787. Compared with trial 43 the absolute errors in $F,G,H$ were below $2.31\times10^{-9},9.66\times10^{-10},3.88\times10^{-10}$ respectively. The discrete sign checks cover each linear piece on these meshes.
 
 **Return counterexample.** Separately use trial 37's numerical preload with 512 rings and 512 equal steps per leg, including preparation. Compare the evolving field at intervals of 0.01 with a single solve from that leg's start using the signed distance. Excluding each leg's first step, count transitions from a bound to a different fraction. The decrease had zero releases. Its midpoint heat was 0.000490935912 versus 0.000490936405 from accumulated slip. By return distance 0.06 there were 14 releases and the largest sampled fraction discrepancy was 0.00209814. With 1,024 steps there were 16 releases and the discrepancy was 0.00209816. At 0.08 the two methods agreed within $5.35\times10^{-10}$ in fraction for both step counts. Agreement at the endpoint therefore misses a change in the return path and cannot justify using one solve for its history or heat.
+
+#### 45. Resolving release on a drifting sine
+
+**Core Idea.** A moving spring with a circular traction cap can keep sliding through a transverse reversal. A brief release can also escape an adaptive integrator. Use the curvature of the prescribed path to locate the phases where a release becomes possible. Trials 45–47 use dimensionless independent local springs, so the ring compliance of trials 43–44 is absent.
+
+Carry the same initially unloaded springs through one cycle $r(t)=(bt,A\sin t)$, $0\le t\le2\pi$, $A=0.3$, $b=0.08$. Use $N$ midpoints $u_i=(i+1/2)/N$ with weights $2u_i/N$, extension limits $h=u_i/4$ and caps $c=6h$. Report the weighted sum of spring tractions as drive force.
+
+**Stick.** Hold the slip coordinate $s=(x,y)$ fixed, initially zero. Set $T=6(r-s)$ and hold heat fixed. Find the first outward crossing of $|r-s|-h$. For $f=|r-s|^2/2$, split at both phases for each admissible root $z=\sin t$ of $f''=b^2+A^2+Ay z-2A^2z^2=0$. Insert the sign-changing roots of $f'=b(bt-x)+A\cos t(A\sin t-y)$ on these monotone pieces. From the current phase search the resulting intervals for a right endpoint with excess radius above $10^{-14}$ and use Brent's method on that bracket (absolute tolerance $10^{-15}$). A touch without outward motion needs no sliding interval.
+
+**Slide.** Start $n=(\cos\theta,\sin\theta)=(r-s)/h$ at entry. With $v=r'$, $n_\perp=(-\sin\theta,\cos\theta)$, evolve
+
+$$
+T=6hn,\quad g=v\cdot n,\quad \theta'=v\cdot n_\perp/h,\quad H'=6hg.
+$$
+
+Stop at a downward crossing of $g=0$ and reset $s=r-hn$. There $g'=r''\cdot n+|v|^2/h$ since $v$ is tangent. Thus $g'\ge |v|^2/h-bA|\sin t|/|v|$. A negative slope at a zero requires $|v|^3<hbA|\sin t|$. When the inequality holds at $\pi/2$, end an integration segment at its equality on $(\pi/2,\pi)$ and again half a cycle later. These cuts test the end of each possible release region. Use DOP853 with relative tolerance $10^{-11}$ and absolute tolerance $10^{-13}$.
+
+Solving for zero $g$ at the first cut along continued sliding gave grazing at $h=0.099153780271$, $t=1.922632256$. Increasing $h$ by $10^{-4}$ gave release and renewed sliding at 1.910553 and 1.947472. Without cuts the solver reported uninterrupted sliding after 0.324984. Independent projection on 1,048,576 equal steps gave 1.910549 and 1.947490. Unsplit integration also missed the intervals for increases of $10^{-5}$ and $10^{-6}$. At $h=0.125$ the two releases occurred at 1.781587 and 4.938779. With $b=0.3$ the curvature test excludes releases for all $h\le0.25$.
+
+**Work and cost.** Continuous work equals heat plus the change in storage $|T|^2/12$. For each chord $d$ the discrete comparison uses projection $T'=\Pi_{|T|\le c}(T+6d)$ and slip $p=d-(T'-T)/6$. The prime on a discrete state denotes its updated value. Endpoint work satisfies
+
+$$
+T'\cdot d=c|p|+(|T'|^2-|T|^2)/12+|T'-T|^2/12.
+$$
+
+At 32 nodes the event solution gave heat 0.6153104534 and final storage 0.0937042236. Tightening relative tolerance to $3\times10^{-13}$ changed peak force components over 65 equally spaced phases by at most $1.70\times10^{-11}$. Against 256 nodes the maximum component discrepancies for 16, 32, 64 and 128 nodes were 0.001092, 0.000270, 0.0000642 and 0.0000128.
+
+| Steps at 32 nodes | Peak component error against events | Absolute heat error | Extra endpoint loss |
+|---:|---:|---:|---:|
+| 4,096 | 0.00026422 | 0.00004980 | 0.00079782 |
+| 16,384 | 0.00006611 | 0.00001246 | 0.00019952 |
+| 262,144 | 0.00000413 | 0.00000078 | 0.00001247 |
+
+The weighted work balance closed within $3.38\times10^{-13}$ across the projection runs. Median times over seven Python runs were 224 ms for events and 30.9 and 120 ms for 4,096 and 16,384 vectorized steps. The event calculation resolved timing at a higher cost than these two grids.
+
+#### 46. How much stationary surface history survives translation?
+
+**Core Idea.** Stationary springs under a disk of radius $a$ centered at $(Vt,0.5\sin 2\pi t)$ can contribute only while $|x-Vt|<a$. For $V>0$ this bounds the entire interval from first to last contact by $2a/V$ even if the transverse motion causes reentry. Reset on every exit. The bound requires prescribed motion, local springs and no surviving external state.
+
+Use $a=1$ and $M$ panels per unit period. At each time midpoint sample the disk on fixed cell centers $(i+1/2,j+1/2)/n$ with weight $w=1/(\pi n^2)$. Round the center in grid units to the nearest integer pair and retain the $2n\times2n$ square around it. Copy overlapping cells by world index and zero new cells. For distance $\rho$ from the center use $c=1.5\sqrt{\max(0,1-\rho^2)}$. Discard inactive tractions and count their storage as exit loss. Apply trial 45's projection with the full endpoint chord, even on entry. Report the reaction $F=-\sum wT'$. Crossings between samples remain unresolved.
+
+At $n=16,M=128$ compare each update with a full stationary grid using separate Cartesian components. For a fresh restart include $\lceil2M/V\rceil-1$ earlier panels before the last period.
+
+| $V$ | Periods | Cell reentries | Peak traction difference from full grid | Peak last-period force change on restart |
+|---:|---:|---:|---:|---:|
+| 0.5 | 6 | 3,824 | $8.09\times10^{-16}$ or less | 0 |
+| 2 | 3 | 344 | $9.56\times10^{-16}$ or less | 0 |
+
+For $V=0.5$ input work 8.695834 split into heat 8.304686, endpoint loss 0.275098, exit loss 0.022433 and final storage 0.093617. The maximum cumulative defect before rounding was below $6.17\times10^{-15}$. Immediately after the upper turn the mean velocity was $(0.5,-0.07709)$ and the reaction $(-0.37026,-0.92001)$. The transverse force still pointed downward. Minimum last-period drive power $-MF\cdot d$ was $-0.53071$ as the springs returned energy.
+
+For six periods at $V=0.5$ compare last-period force vectors at common midpoints. Doubling $n$ from 8 through 64 at $M=243$ gave successive peak changes 0.00588, 0.00141 and 0.000429. Tripling $M$ from 81 through 2,187 at $n=16$ gave 0.04755, 0.01610 and 0.00535. The complex traction array used 4, 16, 64 and 256 KiB at $n=8,16,32,64$. Median update costs over seven warmed batches of 256 panels were 12.5, 17.1, 36.5 and 164.9 microseconds per panel, excluding energy checks.
+
+#### 47. Reusing a translated period with modal feedback
+
+**Core Idea.** Trial 46's residence bound leaves modal memory intact. Compare consecutive periods in coordinates that follow both the contact patch and the phase of each spatial wave. A small remaining change bounds the error over a finite number of repetitions.
+
+Use $r(t)=(2t,0.42\sin 2\pi t)$ from rest with trial 46's unit disk, $n=8$ and $M=64$. Evaluate the mask and caps at each chord midpoint. Use cell centers $z$ in $[-1,3)\times[-2,2)$ in the current period's frame. Six unit masses have angular frequencies $\omega=(5,7,6,6,9,9)$ and common damping coefficient $\gamma=1$. For the two waves take $k_1=(1.1,0.4),k_2=(0.7,-1.2)$ and $e_1=(0.6,0.8),e_2=(-0.8,0.6)$. With $B_i(z)=-e_i[\cos(k_i\cdot z),\sin(k_i\cdot z)]$ the velocity trace is $G_z=[I_2,B_1,B_2]$.
+
+For panel duration $\delta=1/M$ and chord $D$ use $d_z=D+\delta G_z\bar v$ in trial 45's projection. With $h=\delta/2$, update componentwise by
+
+$$
+\bar v=\frac{v-h\omega^2 q-h\sum_z wG_z^T T'_z}{1+h\gamma+h^2\omega^2},
+\qquad q'=q+\delta\bar v,\qquad v'=2\bar v-v.
+$$
+
+Start with zero load in this formula and alternate projection and velocity updates until successive velocities differ by less than $10^{-13}$ in Euclidean norm, failing after 25 iterations. Sum drive force $\sum wT'_z$ against $D$ for work. Add modal damping $\delta\gamma|\bar v|^2$ to trial 46's losses and modal energy $(|\omega q|^2+|v|^2)/2$ to storage.
+
+**Period map $P$.** Shift the right half of the shear grid two units left and zero the vacated half. The last active disk lies entirely in the retained half. For column states apply $R^T$ to both $q,v$, where $R$ fixes the first two coordinates and rotates each wave pair by $2k_{ix}$. Indeed $G_{z+(2,0)}=G_zR^T$. Equal frequencies within each pair preserve energy. Over eight periods a laboratory calculation with traces $G_z(R^j)^T$ in period $j$ starting at zero agreed within $5.43\times10^{-16}$ in state norm and $3.34\times10^{-16}$ in force components.
+
+**Finite repetition bound.** Write $\Delta$ for differences between two solutions with identical prescribed path, masks and caps. Let $E$ denote total storage and $\|s\|=\sqrt{2E(s)}$. The slip $p=d-(T'-T)/6$ belongs to the cap disk's outward normal cone at $T'$. Monotonicity gives $\Delta T'\cdot\Delta p\ge0$. Taking the difference of the modal equations and using midpoint work cancels the contact coupling, giving the panel identity
+
+$$
+E(\Delta s)-E(\Delta s')=
+\delta\gamma|\Delta\bar v|^2+
+\sum_{\rm active}w\left[
+\Delta T'\cdot\Delta p+
+|\Delta T'-\Delta T|^2/12\right]
++\sum_{\rm exiting}w|\Delta T|^2/12.
+$$
+
+Here the active sum uses zero old traction on entry. For nonnegative damping each panel is nonexpansive and the period shift and rotation preserve the surviving energy. Thus $P$ is nonexpansive. If the cached period starts at $s$ with $\varepsilon=\|Ps-s\|$, consecutive states differ by at most $\varepsilon$. Holding $Ps$ fixed for $m$ further periods costs at most $m\varepsilon$ in state norm. For maximum active weight $W=\max_{\rm panels}\sum_{\rm active}w$, Cauchy–Schwarz bounds the force vector error by $\sqrt{6W}m\varepsilon$.
+
+For heat use $c|p|$ and $p=(I-\Pi)(T/6+d)$ with $\Pi$ projecting onto the disk of radius $c/6$. The residual map is nonexpansive. In the weighted norm $\|x\|_w^2=\sum w|x_z|^2$, old shear divided by six contributes at most $\|\Delta s\|/\sqrt6$ to the slip difference. The mean velocity difference is bounded by the incoming state difference and $\|G_z\|_2=\sqrt2$ since the polarizations are orthonormal. Hence the period heat has Lipschitz bound
+
+$$
+L_H=\sum_{\rm panels}\|c\|_w(1/\sqrt6+\delta\sqrt{2W}).
+$$
+
+Summing the errors of repeats 1 through $m$ bounds cumulative heat error by $L_Hm(m+1)\varepsilon/2$. These estimates assume exact discrete solves and arithmetic. They imply no guaranteed attraction to a periodic state.
+
+**Measured reuse.** The first gap below $10^{-11}$ was $6.355024\times10^{-12}$ at period 46. Keep its force trace and final state and add its work and loss totals 210 more times. Substituting this measured gap into the exact-solve bounds gives $1.335\times10^{-9}$ for state, $3.293\times10^{-9}$ for force and $4.115\times10^{-6}$ for cumulative heat. Directly checking every skipped period gave peak state and force component discrepancies of $4.25\times10^{-12}$ and $8.59\times10^{-13}$ or less. Total heat differed by $8.42\times10^{-12}$ or less from marching all 256 periods (heat 600.884596). Absolute work defects were below $2.07\times10^{-10}$ for reuse and $6.29\times10^{-11}$ for marching. Median times over three runs were 0.265 and 1.463 seconds, a $5.52\times$ speedup for compact output excluding setup and verification.
+
+**Failure checks.** Omitting the modal rotation yielded its own gap below $7\times10^{-16}$ at period 64 yet changed peak force components by up to 0.06609 and cumulative heat by $-2.74781$. With $\gamma=0.01$ the gap was still 0.02092 at period 64. Finally, at unit damping with 64, 128 and 256 panels the settled period heats were 2.34805, 2.36920 and 2.38124. At matching panel ends the finer force components differed from the 64-panel trace by up to 0.01525 and 0.02195 respectively. Reuse accuracy on one grid leaves time and space discretization errors unresolved.
