@@ -1745,3 +1745,84 @@ Median Python microseconds per panel at $M=128$ over five runs after warmup incl
 | 64 | Full path | 122.80 | 107.54 | 176.88 |
 
 Reusing holds saved time at both resolutions. Classifying the whole board cost more than rolling at the finer spatial resolution. The block test needs future path samples and certifies only the discrete projections. It gives no guarantee about motion between samples.
+
+#### 50. What must survive a change of contact partners?
+
+**Core Idea.** Give both surfaces local tangential springs. On trial 49's wipe, round each midpoint to the nearest grid translation for pairing only. Keep the actual chord $d$. Use cell centers $u$ on the moving unit disk A, spacing $1/n$, weight $w=1/(\pi n^2)$ and cap $c=1.5\sqrt{1-|u|^2}$. The fixed board B covers $[-2,2)^2$. Start unloaded. The stiffnesses are 9 and $k=18$, giving series stiffness $g=9k/(9+k)=6$.
+
+A common traction $T$ at the last paired cells reconstructs signed displacements $T/9$ on A and $-T/k_{\rm old}$ on B. Keep the previous translation and stiffness with the array. Recover $a=T/9$ in disk coordinates and $b=T_{\rm shifted}/k_{\rm old}$ at the new board partners, reversing B's sign for addition. Fill new sites with zero and clear departed sites. For surviving pairs use
+
+$$
+T_* = g(a+b),\qquad T'=\Pi_{|T|\le c}(T_*+gd),\qquad
+p=a+b+d-T'/g,\qquad F=-w\sum T'.
+$$
+
+At $(n,M)=(16,128)$ an independent two-displacement calculation clipped the relative displacement at $c/g$ before splitting it between springs. Across 7,943 board reentries the maximum cell traction difference was $1.83\times10^{-14}$ or less. Replacing $T_*$ by $fT+(1-f)T_{\rm shifted}$ for $f=0,1,1/3$ gave peak force errors 0.05963, 0.01708 and 0.02399. The correct constant-stiffness weight on A is $2/3$. Storing one array works here because both previous fields can be recovered.
+
+**Work balance.** First book stiffness work $\frac12(k-k_{\rm old})|b_{\rm old}|^2$ on every old board site. Charge removed spring energy at the new stiffness to release. On surviving pairs the incoming energy exceeds $|T_*|^2/(2g)$ by $|9a-kb|^2/[2(9+k)]$. This mismatch loss can occur even at zero chord. Endpoint loss is $|T'-T_*|^2/(2g)$ and slip heat is $c|p|$. Weight all sums by $w$. Summing $-F\cdot d$ gave baseline drive work of 11.210565, split into heat 10.810865, release 0.028885, mismatch 0.079995, endpoint loss 0.209697 and final storage 0.081124. Mismatch and endpoint losses describe the discrete update. Their physical dissipation has not been established.
+
+Double $k$ on $[8.5,9.5)$ and remove contact on $[9,9.5)$. Stiffening at rest added 0.031258 work, generated 0.031258 heat and left the resultant unchanged to roundoff. Mismatch and endpoint losses of 0.012503 and 0.003126 reduced storage from 0.093774 to 0.078145. Lift released the remainder. Recontact started unloaded and the last unit's peak force difference from baseline reached 0.87234. Cumulative balance defects stayed below $1.30\times10^{-13}$ across all audited runs.
+
+At $M=384$, doubling $n$ from 8 through 64 gave successive peak force differences 0.02516, 0.01362 and 0.00912. At $n=16$, tripling $M$ from 128 through 1152 gave 0.03096 and 0.01209 at common midpoints. Pairing still jumps on a fixed grid. At $M=1152$ ignoring a shift for one panel changed force by up to 0.01581. For $n=8,16,32,64$ the traction array occupied 4, 16, 64 and 256 KiB. Median Python costs were 12.3, 19.8, 43.5 and 233.9 microseconds per panel over five warmed runs at $M=128$ with precomputed paths and audits disabled.
+
+#### 51. Can nonlocal contact restart from the same compact state?
+
+**Core Idea.** Keep the wipe and disk, replace snapping with bilinear gathering $G$ from B at each translated disk center, and extend the board by one grid cell per edge. Use symmetric positive definite compliance matrices acting independently on each Cartesian component,
+
+$$
+C_{ij}=\alpha\delta_{ij}+\beta w\exp(-|u_i-u_j|^2/\ell^2),
+\qquad
+(\alpha,\beta,\ell)_A=(0.06,0.20,0.42),\quad
+(\alpha,\beta,\ell)_B=(0.04,0.12,0.63).
+$$
+
+With B's sign reversed as above, set $C=\operatorname{diag}(C_A,C_B)$, $R=[I\ G]$, $H=RCR^T$ and $y=Rs+d$ for incoming displacement $s$. Start each solve at zero and iterate $T\gets\Pi_c[T+6(y-HT)]$ until the maximum component change falls below $2\times10^{-13}$. Scatter the load $L'=R^TT$ and retain $s'=CL'$. The transpose preserves work. Zero load outside the interpolation footprint can coexist with nonzero displacement there. A saved previous traction and its **previous** gather also reconstruct both fields for these fixed operators.
+
+At $(4,32)$, 52 disk and 324 board nodes required 6,016 bytes for both displacement fields. The following peak differences in $w\sum T$ compare restarts with uninterrupted marching.
+
+| Fields retained | After 4.21875 | After 10 | Final unit after restart at 10 |
+|---|---:|---:|---:|
+| Both | 0 | 0 | 0 |
+| A | 0.18614 | 0.45179 | 0.32366 |
+| B | 0.23044 | 0.57141 | 0.44332 |
+| Neither | 0.42961 | 1.02319 | 0.89479 |
+
+All early restart differences fell below $3.75\times10^{-11}$ in the final unit. Clearing B outside each current footprint after every panel gave peak error 0.001237. Folding $Gs'_B$ into $s'_A$ and clearing B gave 0.009512. Preserving today's relative displacement fails when tomorrow's gather changes.
+
+**Checks.** A block solve retaining loads with iteration step 4.5 agreed within $1.52\times10^{-11}$ per load component. The original solve averaged 44.09 iterations and peaked at 57. Work 12.021840 split into heat $w\sum c|y-HT|$ of 11.210426, numerical loss $\frac w2\sum\Delta L\cdot\Delta s$ of 0.731877 and final storage $wL'\cdot s'/2$ of 0.079537. The maximum cumulative defect was $1.44\times10^{-12}$ or less. Tripling $M$ changed force by up to 0.11156 at common midpoints and raising $n$ to 6 by 0.03924. Median dense Python times over five marches were 721, 724 and 3,477 microseconds per panel for $(4,32),(4,96),(6,32)$. These coarse grids test restart consistency. They leave substantial discretization error.
+
+**Dynamic counterexample.** At zero translation and zero initial displacement, couple a unit mass of stiffness 25 uniformly along A's first axis. For step $h=1/32$ set $D=1+25h^2/4$. Use $y=hv_0/D$ along that axis and add $wh^2/(2D)$ to every entry of $H$ to eliminate midpoint velocity. Identical unloaded contact fields with $v_0=\pm0.2$ gave opposite first resultants $\pm0.0406366$. Oscillator energy plus storage and endpoint loss matched initial energy within $2.1\times10^{-17}$. A dynamic restart also needs the oscillator state.
+
+#### 52. Which sliding frequencies survive averaging over both profiles?
+
+**Core Idea.** Isolate normal compression with full contact, no tangential springs and no radiation model. In moving disk coordinates use $H(u,r)=A(u)+B(u+r)$, with each profile a sum of cosines $a\cos(2\pi f\cdot u+\phi)$. All quantities are dimensionless.
+
+| A frequency vector | A amplitude | A phase | B frequency vector | B amplitude | B phase |
+|---|---:|---:|---|---:|---:|
+| (1.5, 0.5) | 0.003 | 0.4 | (1.5, 0.5) | 0.004 | −0.9 |
+| (4, −0.875) | 0.002 | 1 | (4, −1) | 0.002 | 0.4 |
+| (11, 2) | 0.001 | −0.6 | (11, 2) | 0.001 | 0.5 |
+
+Average with density $1.5\sqrt{1-|u|^2}/\pi$ on the unit disk. Each cosine with wave vector $k=2\pi f$ acquires factor $3(\sin x-x\cos x)/x^3$ for $x=|k|$, with value one at zero. The three B factors were 0.025038, −0.003078 and −0.000250. Compute $m=\langle H\rangle$ and $s=\langle H^2\rangle$ by applying the same filter to each term, expanding products at sum and difference wave vectors. Matched A and B waves have a zero spatial difference vector, so their product retains its changing phase at full weight.
+
+For two unit masses starting at rest at zero, set $z=0.04-q_1-q_2$, $K=25$ and $\omega=(15,49)$. Use
+
+$$
+U=\tfrac K2(z^2+2zm+s),\qquad P=K(z+m),\qquad
+F=\nabla_r U=K(z\nabla m+\tfrac12\nabla s),\qquad
+\ddot q_i+2\dot q_i+\omega_i^2q_i=P-1.
+$$
+
+Here $P$ is normal load and $F$ is the horizontal drive force at fixed modal position. Only the latter directly samples the cross term in $s$. Integrate by implicit midpoint with endpoint averages for $m$. The exact panel input $K(\bar z\Delta m+\Delta s/2)$ supplies damping $2\Delta t|\bar v|^2$ and change in $U+\sum_i[(v_i^2+\omega_i^2q_i^2)/2+q_i]$. For $r=(2t,0)$ through time 14 at 512 panels per unit, input was $2.59843\times10^{-6}$ and damping $2.51964\times10^{-6}$. The maximum cumulative defect was below $10^{-17}$. On the wipe with 64 panels per unit, fixed-position centered differences with offset $10^{-6}$ checked both gradient components at $z=0.04$ within $9.30\times10^{-13}$.
+
+**Spectral controls.** Use twice the Fourier magnitude divided by sample count on $[12,14)$ for positive interior frequencies. On the straight path B alone and both profiles gave the same three normal amplitudes to the precision shown.
+
+| Cycles per time unit | $P$ | $F_x$ with B only | $F_x$ with both |
+|---:|---:|---:|---:|
+| 3 | 0.002991911 | 0.000943907 | 0.002305025 |
+| 8 | 0.000176090 | 0.000154700 | 0.001093765 |
+| 22 | 0.000006263 | 0.000017267 | 0.000850008 |
+
+The 22 component grew about 49-fold in horizontal force. A alone gave zero horizontal force. Keeping only the first pair left the main line at 3 and a weak harmonic at 6. Doubling speed moved the three principal lines to 6, 16 and 44. Adding $0.42\sin(2\pi t)$ transversely at speed 2 along the first axis introduced strong neighbors at 2 and 4. On trial 49's wipe, modal speed decayed from 0.000359 to 0.0000483 during the pause. Across these paths $z$ stayed above 0.03995, exceeding the total amplitude bound 0.013. Smooth profiles gave constant load, zero horizontal force and zero modal velocity throughout.
+
+**Sampling limits.** At 32 samples per unit the straight path's 22 line folded to 10 with amplitude 0.000850008. At 64 and 512 it appeared at 22. Against 512, maximum straight-path normal load errors at 32, 128 and 256 were 0.0001734, 0.0000237 and 0.00000483. Replacing analytic averages by disk midpoint sums, including the sampled weight on constant terms, gave errors of 0.007658, 0.000238 and 0.00000323 at $n=8,32,128$. Even a smooth disk translated over a fixed grid at speed 2 had a weight ripple repeating at $2n$ cycles per unit. Sampling 16 offsets per cell gave spans 0.01045 and 0.000264 at $n=8,64$. These tests distinguish geometry, grid phase and temporal aliasing in drive signals. They do not predict radiated sound levels.
