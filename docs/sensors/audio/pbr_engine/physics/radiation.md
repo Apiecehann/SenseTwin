@@ -394,6 +394,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can recursive returns reproduce echoes and preserve work? | [198](radiation.md#198-can-two-spheres-exchange-finite-histories), [199](radiation.md#199-how-much-does-deformation-change-the-pair), [200](radiation.md#200-can-a-fitted-pair-preserve-work), [201](radiation.md#201-can-deformed-bodies-return-echoes-beyond-the-stored-lags) |
 | Can current pressure drive both bodies accurately and stably? | [202](radiation.md#202-can-self-pressure-act-without-a-delay), [203](radiation.md#203-can-both-bodies-respond-in-the-current-step), [204](radiation.md#204-can-a-recursive-tail-replace-the-long-history), [205](radiation.md#205-can-exponential-integration-recover-continuous-motion) |
 | Can the coupled pair preserve passivity and late echoes? | [206](radiation.md#206-can-midpoint-motion-match-resonance-and-slope), [207](radiation.md#207-can-finite-pressure-rows-certify-passivity), [208](radiation.md#208-which-component-can-supply-unearned-work), [209](radiation.md#209-can-certified-pressure-rows-continue-indefinitely), [210](radiation.md#210-can-both-ports-share-echo-histories) |
+| How do stage timing and delay projection affect work and onset? | [211](radiation.md#211-can-gauss-stages-improve-motion-without-losing-passivity), [213](radiation.md#213-can-three-permeable-shells-exchange-delayed-pressure), [215](radiation.md#215-what-happens-when-delays-fall-inside-a-cell) |
+| Can isolated outgoing fields resolve strong coupling? | [212](radiation.md#212-can-deformed-bodies-reuse-local-outgoing-fields), [214](radiation.md#214-can-an-isolated-solve-control-near-coupling) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2538,3 +2540,109 @@ Against Trial 203's continuous reference at period 96, cross pressure and microp
 | 44 | 0.0351 | 0.0655 | 0.0352 | 0.0410 | 0.0352 | -0.0675 |
 
 Across 21 paired runs of 2048 samples the median step took 17.41 µs against 15.99 µs for Trial 208's passive finite model. Model and checkpoint fell to 92600 and 46160 bytes. The certificate covers the stored coefficients for this fixed symmetric pair in exact arithmetic. Other geometries need their own fit and passivity check. The two symmetry channels need not diagonalize an arbitrary pressure matrix.
+
+#### 211. Can Gauss stages improve motion without losing passivity?
+
+Use $s$ Gauss nodes $c_i$ on $[0,1]$, weights $b_i$ and integrated Lagrange basis $A_{ij}=\int_0^{c_i}\ell_j(t)\,dt$. At $F=64$ supply both forces at **every** $(n+c_i-1/2)/F$. Each stage has its own Trial 210 pressure history sampled once per cell. With $T=A/F$, current gain $g$ and stage histories $h$, solve for the stage velocities of each body from the common cell entrance state.
+
+$$
+[MI+(R+g)T+KT^2]u=Mv\mathbf1+T(f-h-Kq\mathbf1),\qquad p=h+gu.
+$$
+
+Advance position and velocity with the weighted stage velocities and accelerations. Since $b_i A_{ij}+b_j A_{ji}=b_i b_j$, mechanical energy changes by $\sum_i b_i u_i^\top(f_i-Ru_i-p_i)/F$ across both bodies. Positive weights preserve each bank's storage and loss inequality in the sum.
+
+Compare central stages over $[0,24)$ with Trial 210's period-96 reference. Entries give the largest relative norm error among five traces and the signed relative error in weighted radiation work.
+
+| Carrier | Three stages | Five stages |
+|---:|---:|---:|
+| 14 | 1.61e-6 / -7.20e-9 | 1.79e-9 / -4.58e-11 |
+| 32 | 3.32e-5 / -4.17e-7 | 2.08e-7 / +5.13e-10 |
+| 44 | 0.0240 / -2.51e-6 | 0.0240 / -5.76e-9 |
+
+Holding the central force across stages raised the carrier-32 trace error to 0.0180 for both orders. At carrier 44 the acoustic fit alone reproduced the large cross-pressure error above angular frequency 56. Removing that contribution across the spectrum left at most 1.25e-7 relative error in the five-stage traces.
+
+With independent standard normal forces (seed 211), the work balance residual stayed below 6.5e-15 at cuts 71, 701 and 8192. Five-stage final work 0.7956002 split into storage 0.0001432 and loss 0.7954570. Both orders replayed exactly from 3101. Across 11 paired runs of 2048 cells the three- and five-stage medians were 22.95 and 27.01 µs per cell versus about 17.6 µs for Trial 210. Checkpoints used 138416 and 230672 bytes.
+
+**The solve needs the complete cell.** Apply a unit force only at the last stage of cell zero on the first body. Times below are relative to that force. Cross pressure and microphone first appear in cells 18 and 131. Physical delays are 0.275 and 2.0375.
+
+| Stages | Output clock | Self pressure | Cross pressure | Microphone |
+|---:|---|---:|---:|---:|
+| 3 | First node | -0.012103 | 0.269147 | 2.034772 |
+| 3 | Center | -0.006052 | 0.275198 | 2.040823 |
+| 3 | Cell end | 0.001761 | 0.283011 | 2.048636 |
+| 5 | First node | -0.014159 | 0.267091 | 2.032716 |
+| 5 | Center | -0.007080 | 0.274170 | 2.039795 |
+| 5 | Cell end | 0.000733 | 0.281983 | 2.047608 |
+
+Cell end gives the release time. Assigning results to their node times gives precursors even at the center for five-stage cross pressure. The work proof permits this coupling within a cell.
+
+#### 212. Can deformed bodies reuse local outgoing fields?
+
+For Trial 199's coaxial pair with radial deformation $0.05P_2$, reuse isolated outgoing harmonics at each frequency. Recompute translated traces and far-field phases for center distance $D$. In each symmetry channel combine the local and translated pressure $P$, normal speed $V$ and far field $Y$ with the channel sign. Use surface weights $W$ and include the square root of the directional weights divided by four in $Y$.
+
+$$
+C=P^*WV,\quad H=Y^*Y+(C-C^*)/2,\quad r=P^*W\mathbf1,\quad Hx=r,\quad \Re(r^*x)=\|Yx\|^2.
+$$
+
+Half the sum and difference of channel impedances give self and mutual response. At degree 64 use 152 surface and 384 directional nodes, auditing with 311 and 448. Across $k=0.2,2,4,8,14,20,28,36$ and $D=2.15,2.375,3,5$, maximum relative errors by distance against degree 112 of Trial 199 were 4.78e-10 self, 5.89e-9 mutual and 2.85e-9 microphone. Relative power discrepancy stayed below 1.80e-14.
+
+Power agreement alone missed inadequate angular resolution. At $D=2.375$ include 48 and 64 in the boundary test. For the separate carrier-44 pulse use 1222 frequencies below 80 at period 96 and compare the microphone over $[0,24)$.
+
+| Degree | Peak weighted speed residual | Relative microphone error | Build (s) |
+|---:|---:|---:|---:|
+| 36 | 0.231 | 1.79 | 0.979 |
+| 64 | 0.0597 | 1.43e-4 | 2.65 |
+| 80 | 1.22e-4 | 1.47e-9 | 3.92 |
+
+Even degree 36 matched power within 2.61e-14. The frequency checks establish neither a causal time march nor convergence of repeated isolated solves.
+
+#### 213. Can three permeable shells exchange delayed pressure?
+
+Use uniform permeable source shells with radii $(8,10,12)/64$, center distances $(D_{12},D_{13},D_{23})=(32,40,48)/64$ and microphone distance $L=80/64$ from each center. These sources admit air on both sides. They do not enforce the impermeable scattering condition of Trial 212.
+
+Let $S_d$ delay by $d$, $q_j$ integrate source rate $u_j$ from rest and $d_{ij}=D_{ij}-a_i-a_j$. With unit density and sound speed the mean pressure and microphone are
+
+$$
+p_i=\frac{(1-S_{2a_i})u_i}{8\pi a_i^2}
++\sum_{j\ne i}\frac{S_{d_{ij}}(1-S_{2a_i})(1-S_{2a_j})q_j}{16\pi a_i a_j D_{ij}},
+\qquad m=\sum_i\frac{(S_{L-a_i}-S_{L+a_i})u_i}{8\pi L a_i}.
+$$
+
+Use two Gauss stages with $(M,K,R)=(0.5,98,0.15)$. Store the entrance primitive and both rates per shell per cell. Integrate the linear rate within each delayed cell. At $F=64$ all edges align. Driving shell one with $e^{-8(t-2)^2}\cos(k(t-2))$ first excited shells two and three in cells 14 and 20 and the microphone in cell 72.
+
+Compare both nodes over $[0,24)$ with a period-128 frequency solve using spherical form factors $\sin(ka_i)/(ka_i)$ and 64-point self integration. At carrier 14 the relative microphone error was 0.000113. Truncating the reference coupling after zero, one and three mutual interactions gave 0.111, 0.00963 and 0.000146. At carrier 44 the largest relative error among seven traces fell from 0.00263 to 0.000327 to 0.0000408 as $F$ doubled from 64 to 256. Signed work errors were -0.000706, -0.0000447 and -0.00000281.
+
+For standard normal stage drives (seed 213), independently integrate the eventual far-field energy of each zero-extended prefix. Use directional averages of squared sums of $(S_{a_i}-S_{-a_i})u_i/(2a_i)$ shifted by projected center positions, scaled by $1/(4\pi)$. Pairwise relative shifts are uniform on $[-D_{ij},D_{ij}]$. At cuts 71, 701 and 8192 the differences from radiation work were below 9e-15. Final work was 2.41199 and peak mechanical imbalance 1.03e-14 or less. Replay from 3101 was exact. At $F=64$ state used 6672 bytes and 11 runs of 2048 cells took a median 32.89 µs per cell.
+
+#### 214. Can an isolated solve control near coupling?
+
+Return to Trial 212's eight frequencies and degree 64. With isolated block $H_0$, the stationary update $x\gets x+H_0^{-1}(r-Hx)$ can amplify error. Instead factor $H_0$ once per frequency and solve $HH_0^{-1}z=r$ by GMRES, then recover $x=H_0^{-1}z$. Apply $H$ through the weighted fields without assembling it. Allow one cycle of 65 steps per sign at relative tolerance 1e-12.
+
+| Distance | Peak stationary spectral radius | Relative microphone error after 32 updates | Max GMRES steps per sign | Median direct / GMRES (ms) |
+|---:|---:|---:|---:|---:|
+| 2.15 | 1.479 | 4.91e4 | 23 | 1.09 / 3.24 |
+| 2.375 | 1.208 | 29.4 | 21 | 1.18 / 2.69 |
+| 3 | 1.016 | 0.184 | 16 | 1.28 / 2.27 |
+| 5 | 0.643 | 6.69e-8 | 11 | 1.26 / 1.88 |
+
+Both signs converged in all 32 cases. Recomputed relative residuals stayed below 8.53e-13, relative microphone differences from direct solves below 7.94e-12 and relative power defects below 1.19e-13. The nearest pair still had a 5.16e-5 boundary residual. Direct solves were faster for these small systems even with field generation and isolated factorization excluded from timings.
+
+#### 215. What happens when delays fall inside a cell?
+
+Repeat Trial 213 with radii $(129,163,195)/1024$, distances $(529,647,791)/1024$ and $L=1294/1024$. For each positive history delay $Fd=l+\alpha$ with $l\ge1$, split the receiving cell at $\alpha$. Read lag $l+1$ before the split and $l$ afterwards. Project the shifted linear rate or its quadratic primitive $v$ onto the receiving linear basis.
+
+$$
+\widehat v_i=2\int_0^1\ell_i(t)v(t)\,dt.
+$$
+
+Two Gauss points per piece integrate the products exactly. Orthogonality preserves the work against a linear receiving rate. At $F=64$ with seed 215, integrating Trial 213's far field on a refined grid at 1024 matched work within 4.89e-15 at the same cuts. Final work was 2.48788, peak mechanical imbalance 7.33e-15 or less and restart at 3101 exact. State and delay arrays used 6824 and 4224 bytes. The projected march took a median 28.74 µs per cell under Trial 213's timing procedure.
+
+Drive both first-cell nodes of shell one with unity and then stop. All prior cells were silent. The last column integrates the squared projected trace before arrival as a fraction of its squared norm **in that cell only**.
+
+| Trace | Arrival in cells | Early fraction |
+|---|---:|---:|
+| Shell two pressure | 14.8125 | 0.438 |
+| Shell three pressure | 20.1875 | 0.0206 |
+| Microphone | 72.8125 | 0.437 |
+
+Evaluating the delayed source rates directly for the **output-only microphone** kept all samples before 72.8125 silent and first responded at 73.2113. Pressure feedback retained the projection and its within-cell leakage. At carrier 44 and rates 64, 128 and 256, projected microphone errors were 0.00868, 0.00234 and 0.000839 versus 0.0182, 0.00345 and 0.00162 for direct sampling. Signed work errors fell from -0.000760 to -0.0000473 to -0.00000293. Direct sampling improved onset here at the cost of greater trace error.
