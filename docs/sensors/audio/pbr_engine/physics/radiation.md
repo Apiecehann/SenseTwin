@@ -3143,3 +3143,114 @@ The four-by-three $C$ has a left null direction $r$ even when its three reported
 At $\pi$ the smallest reported singular value stayed at 0.99843 while enrichment reduced the second velocity phase error from 0.00563° to 0.0000441°. In this timing run the original, QR and enriched setups took 1.35, 1.70 and 1.75 ms using Trial 92's protocol. Both QR variants retained the 576-byte cache and took 1.70–1.75 µs per step.
 
 **Quadrature aliasing.** At $40\pi$ the enriched basis oscillates through 20 cycles per step. With 16 nodes the peak discrete work was 2.31e-16, yet independent DOP853 integration of the first four solved steps found peak internal work 4.94e-4. Raising quadrature to 64 and 128 nodes reduced the audited peaks to 7.60e-10 and 3.07e-16. The corresponding full history state errors were still 0.08183 and 0.08180. Resolving the work integral leaves a separate error from the limited overlap of the two motion spaces.
+
+#### 97. Can the solved velocities reveal a missing harmonic?
+
+Trials 97–100 describe experimental prototypes. Production solvers are unchanged. Timings are local Python measurements.
+
+Repeat Trial 92 for 96 steps at $h=0.5$ with drive $\cos(\Omega t)$. Use 96 Gauss nodes per step and predeclare a dictionary of shifted Legendre degrees 0–10 plus sine and cosine at phase $\beta s$, $\beta=40\pi+1$. Begin with cubics on the first port and the weighted least-squares polynomial approximations to $1,\cos(\pi s),\sin(\pi s)$ on the second. Use Trial 96's QR coupling and exponential responses to the dictionary loads.
+
+Stack both solved velocity histories side by side in $H$, one column per port per step, with rows weighted by the square roots of the quadrature weights. For each weighted orthonormal basis $U$ form
+
+$$
+R_U=H-U(U^TH),\qquad e_U=\|R_U\|_F/\|H\|_F.
+$$
+
+Take the larger residual ratio, fit its leading left singular vector by least squares in the weighted dictionary, append to that port and repeat QR. Solve the whole history again. Stop below $10^{-5}$, at dictionary capacity on the selected side or after 12 passes. Compare second velocity histories against the coupled exponential by relative Euclidean error at step boundaries and separately at weighted interior nodes.
+
+| Drive $\Omega$ | Basis | Ranks | Larger residual ratio | Boundary error | Interior error |
+|---|---|---|---:|---:|---:|
+| 2 | Initial | 4, 3 | 0.0302 | 0.00183 | 0.00694 |
+| 2 | Adapted | 6, 6 | 4.99e-6 | 4.38e-9 | 4.26e-7 |
+| 7 | Adapted | 7, 7 | 7.14e-6 | 4.67e-10 | 8.78e-7 |
+| $\beta/h$ | Frozen from 2 | 6, 6 | 0.998 | 2.81e-5 | 0.993 |
+| $\beta/h$ | Shared degree 6 | 7, 7 | 0.997 | 1.74e-5 | 0.992 |
+| $\beta/h$ | Polynomial additions only | 10, 9 | 0.992 | 4.40e-7 | 0.971 |
+| $\beta/h$ | Adapted | 7, 7 | 7.56e-6 | 1.27e-5 | 4.27e-5 |
+
+The high drive adds 20 full cycles to the phase advance of the drive at 2. Boundary samples hide those cycles. Restricting additions to polynomials gave the smallest boundary error among the high-drive cases shown while missing almost all the interior motion. The successful search had the high harmonic available from the start. Its residual is a refinement signal, with no guarantee that it bounds output error.
+
+For the high drive, increasing the node count to 160 reproduced the adapted interior error to three significant figures. Independent DOP853 integration of the first four adapted steps with solved loads gave peak absolute internal work 2.71e-19. Across drives, preparing responses took 3.07–3.18 ms, learning took 14.2–18.9 ms, solving with the learned bases took 44–45 µs and applying the cached map for all 96 steps took 62–63 µs (median of seven warmed batches per operation). Learning uses the full trajectory offline.
+
+#### 98. Which feedback velocity preserves friction work?
+
+Repeat Trial 95 with $m$ equal pieces per step. On each piece of duration $d=0.125/m$, let $r$ run from zero to one, $Jf(r)=\int_0^r f(z)\,dz$ and $\Pi$ project onto the first $n$ shifted Legendre polynomials. Solve for the velocity derivative $a$ with respect to $r$ using
+
+$$
+V=v+Ja,\qquad U=\Pi V\ \text{or}\ V,\qquad Q=q+dJU,\qquad
+a=-d\Pi(Q+0.25U+2F).
+$$
+
+Use the restriction of $P_8$ to the piece plus $2(Q-q)$ for the contact path. Split at its stationary points and integrate the traction moments by polynomial primitives with Trial 95's saturation search. Iterate from zero force until the largest coefficient change falls below $10^{-15}$, allowing 32 iterations. Advance with $Q(1),V(1)$. Charge drive work $\int F\,dP_8$ and damping $0.25d\int_0^1 U^2\,dr$.
+
+For projected feedback, $\int Va=\int Ua$ and $U$ belongs to the test space, so testing the acceleration equation with $U$ recovers the kinetic energy increment and the same contact work used by the friction law. Continuous feedback carries one extra degree outside that space. Measure the endpoint gap between $U$ and $V$ at both ends of every piece. Measure peak absolute errors and Trial 95's cumulative balance defect at the 32 step boundaries.
+
+| Feedback | $n$ | $m$ | Velocity error | Heat error | Balance defect | Endpoint gap | ms/step |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Projected | 1 | 1 | 0.0477 | 0.0393 | 5.33e-15 | 0.00221 | 12.4 |
+| Projected | 4 | 1 | 9.66e-6 | 0.00175 | 1.78e-15 | 0.0120 | 15.8 |
+| Continuous | 4 | 1 | 3.33e-6 | 5.54e-5 | 2.92e-4 | 1.82e-17 | 17.5 |
+| Projected | 4 | 4 | 4.65e-8 | 2.09e-6 | 4.44e-15 | 1.80e-4 | 22.2 |
+| Continuous | 4 | 4 | 4.06e-8 | 5.58e-7 | 2.57e-7 | 6.94e-18 | 24.7 |
+
+Times are medians of three warmed histories. Trial 95's RK4 reference with 32,768 subdivisions per step took 26.8 s for the history and ended at heat 7.48009520. Refining from 8,192 subdivisions changed velocity by up to 6.63e-9 and heat by 6.68e-7. The smallest heat discrepancy falls within that observed variation. All runs used the same 512 thresholds, so this comparison isolates time discretization at fixed threshold resolution.
+
+#### 99. Can a passive fit resolve weak radiation?
+
+Use Trial 93's 16 training frequencies and test at every integer Hz from 101 through 999 except training points. Repeat with the corner $(7,2)$ moved to $(8,2)$ cm, then translate that entire enlarged triangle another 20 cm along positive $x$. Fit the inverse of force impedance with $s=if/1000$ for $f$ in Hz and area vector $b$ normalized by the first area.
+
+$$
+\widehat Z=Y^{-1},\qquad
+Y=M/s+d^2(Mb)(Mb)^T+sK+\frac{sH}{1+s\tau^2}.
+$$
+
+Use real lower triangular factors times their transposes for $M,K,H$. With $M$ positive definite, the Hermitian part of $Y$ is positive definite for $\Re s>0$ since each scalar multiplier has nonnegative real part and $1/s$ has positive real part. Inversion preserves this property by congruence with $Y^{-1}$. The rank-one damping term makes the leading low-frequency resistance proportional to $bb^T$, so opposite volume flows cancel at leading order.
+
+For BEM target $Z$, set $R=\Re Z$, $W=R^{-1/2}$ and $\Delta=\widehat Z-Z$. These samples have positive definite $R$. Minimize the sum over training frequencies of
+
+$$
+\|W\Re(\Delta)W\|_F^2+\|\Im(\Delta)\|_F^2/\|Z\|_F^2.
+$$
+
+Initialize $M=-0.1\Im Z(100)^{-1}$ and $d=\sqrt{(\Re Z(100)^{-1})_{11}}/(Mb)_1$, taking the inverse before the real or imaginary part. Start the lower triangles in row order at $(0.2,0.01,0.2)$ and $(0.6,-0.3,0.5)$ with $\tau=0.4$. Use SciPy least squares with 500 evaluations allowed, gradient and cost tolerances $10^{-11}$ and step tolerance $10^{-10}$.
+
+Report the larger peak relative Frobenius error for impedance and resistance, flooring each denominator at $10^{-6}$ of its band maximum. The all-direction error is the peak absolute eigenvalue of $W\Re(\Delta)W$, the worst relative power error over nonzero velocities. For strong $v=(1,1)$ and weak $v=(1,-b_1/b_2)$ in m/s, compare $v^TRv/2$ against the fit. Each power column gives independent peak absolute error in watts and peak relative error as a fraction.
+
+| Pair | Fit | Matrix error | All directions | Strong W / relative | Weak W / relative | Fit ms |
+|---|---|---:|---:|---:|---:|---:|
+| Equal | Production | 0.00801 | 250 | 2.82e-7 / 0.00491 | 6.84e-6 / 250 | 55.5 |
+| Equal | Inverse | 0.000465 | 0.000215 | 3.75e-7 / 0.000215 | 1.99e-11 / 4.58e-6 | 55.4 |
+| Unequal | Production | 0.0133 | 206 | 5.90e-7 / 0.00585 | 4.20e-6 / 206 | 56.2 |
+| Unequal | Inverse | 0.000521 | 0.000275 | 6.44e-7 / 0.000236 | 6.98e-11 / 9.91e-6 | 27.7 |
+| Separated | Inverse | 0.394 | 0.428 | 4.91e-4 / 0.408 | 4.81e-5 / 0.0471 | 191 |
+
+At 101 Hz the unequal weak target was 7.416e-10 W. Production predicted 1.533e-7 W and the inverse fit predicted 7.416e-10 W. The strong absolute peak increased slightly for both touching pairs. Production rejected the separated fit. The inverse fit retained positive sampled resistance there but missed strong power by up to 41%. Fit times are medians of five warmed fits excluding BEM assembly. This experiment tests frequency response only.
+
+#### 100. Does convolution close on a small string basis?
+
+Use Trial 94's full stress with $N=12,24$ modes per displacement. Keep $y_1=4$ mm and replace the other initial displacement by $y_j=2.1/j$ mm for $j=3,5,4$. Define $A\star B=\{|a\pm b|:a\in A,b\in B\}$ and $I=\{1,\ldots,N\}$. Starting from transverse support $B=\{1,j\}$, repeat until $B$ stops changing.
+
+$$
+C=B\star B,\qquad A=C\cap I,\qquad B\leftarrow(C\star B)\cap I.
+$$
+
+Here $A$ contains longitudinal modes. Keep the entire stress support $C$ including zero and orders above $N$, since their differences with transverse orders can return to the bank. With signed Fourier coefficients $p_{\pm l}=k_l y_l/2$ and $r_{\pm l}=k_l u_l/2$ and ordinary linear convolution $*$, compute
+
+$$
+S=EA(r+p*p/2),\qquad
+\ddot u_l=-2k_l S_l/\mu,\qquad
+\ddot y_l=-\frac{k_l}{\mu}\left[2(S*p)_l+(80+10^{-4}k_l^2)k_l y_l\right]
++\frac{0.25\,\delta_{l1}}{\mu L/2}.
+$$
+
+Store equally spaced signed orders using the greatest common divisor of the stress orders as stride. Compare with direct products on $2N+1$ spatial midpoints. Use DOP853 at relative and absolute tolerances $2\times10^{-12},2\times10^{-18}$ over 8 ms, sampling 321 equally spaced times. Zero-fill omitted modes and measure peak velocity difference by the Euclidean norm across both fields divided by $\sqrt2$. For refinement compare only the first 12 modes of each field.
+
+| $j$ | Active axial / transverse at 24 | Velocity difference at 24 (m/s) | Change from 12 to 24 (m/s) | Acceleration µs, convolution / grid | History ms, convolution / grid |
+|---|---|---:|---:|---:|---:|
+| 3 | Even / odd | 8.58e-14 | 1.29e-7 | 13.8 / 5.96 | 720 / 383 |
+| 5 | Even / odd | 1.41e-13 | 4.01e-4 | 13.5 / 5.86 | 1,176 / 613 |
+| 4 | All / all | 5.82e-14 | 4.03e-5 | 14.6 / 6.00 | 961 / 496 |
+
+Across both sizes, peak acceleration discrepancy divided by peak grid acceleration on the same states stayed below 1.43e-14. Peak work differences stayed below 3.69e-18 J and convolution energy balance defects below 8.89e-17 J. Agreement at fixed size leaves much larger changes visible under refinement.
+
+Without the cap the largest transverse order triples each pass. For $j=3$ it grew from 3 to 243 after four passes, with 122 possible transverse orders and 244 stress orders. At 24 modes the odd seeds halved the double-precision state from 768 to 384 bytes but required 1,128 bytes for the three signed slope, stress and flux arrays alone. The mixed seed saved no state and used 2,328 bytes for those arrays. Convolution was slower in every tested case. Times at 24 modes are medians of three warmed runs, with 3,000 calls per acceleration batch at sample index 157 and one solve per history run.
