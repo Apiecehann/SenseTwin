@@ -5063,3 +5063,144 @@ The first four result columns cover the full trace. For the gated drive every ev
 | Window 40 | 26.81 | 11.84 | 38.65 |
 
 Sum the separate medians of five setups and eleven warm marches before rounding. Most savings against paired scoring came from building fewer frames and sharing grids. Fixed 92 columns cost less overall and gave lower full errors on three drives. The window avoids sampling only silence here, but one loud block can miss a quieter component requiring a different basis. These short drives do not test sustained changes of spectrum.
+
+#### 169. How long can a local reflection clock follow a focus?
+
+Trial 165's absolute Newton residual reached one floating-point spacing, $2.274\times10^{-13}$, at flight 513, exceeding the $2\times10^{-13}$ cutoff. Write launch time as $2k+u$. Reduce the slow phase before converting to double precision, with $M=2^{112}$ and $a=2337354790035095259810903916205678$ approximating $M\sqrt2/\pi$.
+
+$$
+\theta_k=2\pi((ka)\bmod M)/M,\quad
+d_k(x)=0.04\sin(\pi x+0.53+0.36\sin(\sqrt2 x+\theta_k)),\quad
+h=d_k(1+u+h).
+$$
+
+Take five Newton steps from zero and return $u+2h$ relative to $2(k+1)$. Evaluate the gain from $d'_k$ at the encounter. Keep Trial 165's panel transport and merge guard, evaluating the drive only in the first four intervals. At flight 800 the largest local residual was 1.43e-16 or less. At $k=10^{15}$ the isolated phase error was 1.65e-17 radians against 0.513 from reducing the double product.
+
+Check four launches at 0.125, 0.625, 1.625 and 1.875 against 135-digit absolute propagation. For launch offset $H$ from an edge whose local encounter is $s$, solve $\delta-[d_k(s+\delta)-d_k(s)]=H$ with sine differences in product form and propagate $2\delta-H$. After 800 flights the nearer-edge distances ranged from 7.63e-87 to 2.01e-85. Relative errors stayed below 7.3e-15 in distance and 2.0e-15 in the return derivative.
+
+Use the high-precision edges rounded to double for Trial 165's backward trace, extending $z$ to 240 at spacing $1/256$. Increasing the cutoff from 210 to 225 to 240 gave energies 7.02241406674e84, 7.0224243278564e84 and 7.0224243278595e84. Timings are medians of five warm forward marches excluding observation.
+
+| $R,B$ | Merges | Relative trace | Relative energy bias | March (ms) |
+|---|---:|---:|---:|---:|
+| 8, 128 | 877 | 8.30e-6 | -8.63e-11 | 229 |
+| 16, 256 | 1733 | 2.55e-8 | -2.30e-13 | 358 |
+| 16, 320 | 1669 | 1.31e-8 | -2.29e-13 | 511 (single run) |
+
+At half the observation density the first two trace errors were 8.12e-6 and 2.56e-8. At $(8,96)$ the merge guard refused a pair with energy fraction 1.11e-12. Even at $(8,128)$, 618 adjacent reconstructed times failed to increase in both absolute and local coordinates. The panel densities still resolve those scales. Accumulated work overflowed at flight 2904 with the local root residual still below 1.43e-16.
+
+#### 170. Which integration variable resolves a moving layer?
+
+Set wave speed to one. Drive with $w(s)=\sin^2(\pi s/4)e^{8\pi i s}$ on $[0,4]$, zero elsewhere. Sample $t=j/256$ for $0\le j\le4096$. Compare relative complex trace norms using Gauss-Legendre integration. Times are medians over seven warm evaluations of all samples excluding rule construction.
+
+**Spherical shell.** Observe on axis at $r=3.01$ with radius $a=1+s/2$ and density $(1+0.7\mu)w(s)$ for polar cosine $\mu$. In the retarded single layer, integrate the delta function over angle first. Clip both endpoints to the drive interval.
+
+$$
+\phi(t)=\int_{(t-r-1)/1.5}^{(t-r+1)/0.5}
+\frac{a+0.7[r^2+a^2-(t-s)^2]/(2r)}{2r}w(s)\,ds.
+$$
+
+Integrate the quadratic times each of the three exponentials analytically for the reference. For material-angle integration solve $s+R(s)=t$ with $R^2=r^2+a^2-2ra\mu$ over the active angles. Divide $a^2(1+0.7\mu)w$ by $2R(1+R')$. At orders 40 and 64 the emission-time errors were 2.72e-8 and 8.93e-14 (13.3 and 19.2 ms), versus 3.07 and 0.00949 (18.0 and 27.6 ms) in angle. At order 1024 the angular error fell to 4.79e-9 with the Jacobian and stayed at 0.499 without it.
+
+For a flux check write the axial field as $F/r+G'/r+G/r^2$ with derivatives in retarded time $\tau=t-r$, $F=\int aw/2\,ds$ and $G=0.7\int[a^2-(s-\tau)^2]w/4\,ds$ on the same bounds. Integrate $4\pi(|F'|^2+|G''|^2/3)$ over $[-1,7]$ using order 64 and 16384 trapezoids to get 59.64791219. For finite radius replace the squares by $\Re[\overline{F'}(F'+F/r)]$ and $\Re[\bar p(p+G'/r+2G/r^2)]$ with $p=G''+G'/r$. At order 32 and 8192 trapezoids the finite-radius integral differed by only 7.42e-9 relatively while the axial trace error was 0.0178.
+
+**Two-dimensional line source.** Observe from the origin with source at $(1-Vs,b)$, $V=0.75$, $b=0.02$. Set $H=1-V^2$, $D=\sqrt{(1-Vt)^2+Hb^2}$, $f=\max(0,(t^2-1-b^2)/(t-V+D))$ and $g=2D/H$. The interior of the wave cone contributes
+
+$$
+\int_0^{\min(f,4)} \frac{w(s)\,ds}{2\pi\sqrt{H(f-s)(f-s+g)}}=
+\int_{u_-}^{u_+}\frac{w(f-g\sinh^2 u)}{\pi\sqrt H}\,du,
+\qquad u_\pm=\operatorname{asinh}(y_\pm/\sqrt g),
+\quad (y_-,y_+)=(\sqrt{\max(f-4,0)},\sqrt f).
+$$
+
+Compare also direct integration in $y=\sqrt{f-s}$. Independently integrate over positive axial distance $z=\sqrt{(t-s)^2-(1-Vs)^2-b^2}$ with weight $1/(2\pi\sqrt{D^2+Hz^2})$, reversing the endpoints. Doubling this reference from 256 to 512 points changed it by 4.30e-13. At order 64 the errors in $u,y,s$ were 2.52e-13, 2.55e-13 and 0.0482 in 15.2, 17.0 and 16.7 ms. Direct integration in $s$ still missed by 0.0242 at 128. After the last front at $4+\sqrt{4+b^2}$, the fraction of squared trace through time 16 was 6.47e-9 with the carrier and 0.0867 without it. A cutoff based on front arrival can discard a substantial tail.
+
+#### 171. Does a coupled A04 scrape survive time refinement?
+
+Use the first motion interval of the first candidate in the seed 42 scrape frame, lasting $1/960$ s. Retain the recorded motion, continuous contact and 729 solid coordinates. Freeze the acoustic geometry at Trial 154's coaxial A04 profiles. This omits the recorded disc's lateral offset, tilt and initial height of 4.905 mm versus 5.3 mm in the acoustic model. Place three axial microphones at 55, -45 and 155 mm.
+
+Per body keep the central gauge and average each of three rings of eight gauges. Map the resulting four speeds to normal velocity with $n_z\max(0,1-|3r/R-j|)$, $j=0,\ldots,3$, using $R=102.5,22$ mm respectively. Evaluate Trial 154's $[Z;H]$ at Laplace frequency $s=\delta(z)/\Delta t$ in place of $i\omega$ with
+
+$$
+\delta(z)=1.5-2z+0.5z^2,\qquad z_j=\eta e^{-2\pi i j/N},\qquad \eta=(10^{-7})^{1/N}.
+$$
+
+Inverse transform and divide coefficient $l$ by $\eta^l$ to obtain $K_l$. Use $(N,m,\text{azimuth order})=(128,4,96)$ at 96 kHz and $(256,4,128)$ at 192 kHz. Start with zero acoustic history. At each midpoint use imposed speeds $d$ and modal trace $T$ from the midpoint pose and opening displacement. Solve $u=d+Tv$, $[F;p]_i=\sum_{l=0}^i K_l u_{i-l}$, returning $-T^TF$ through the solid solve. Eliminate the instantaneous eight-port term within contact iteration. The refined run used up to twelve iterations with successive velocity norm difference below 1e-15.
+
+The direct 96 kHz run took 54.8 s and the refined run 35.8 s with a different contact iteration, excluding kernel construction. Summing just the 100 histories averaged 0.243 ms over 100 synthetic replays. Relative differences below use the direct 96 kHz solution as denominator, except for the final two rows which use pair-averaged 192 kHz outputs. Measure solid velocity in the mass norm.
+
+| Change | Port speed | Solid velocity | Load | Microphones |
+|---|---:|---:|---:|---:|
+| Remove interbody boundary blocks | 0.000885 | 0.672 | 0.917 | 0.791 |
+| Omit force return | 0.000891 | 0.672 | 0.0186 | 0.0124 |
+| $m=2$, order 96 | 2.66e-5 | 0.0187 | 0.0371 | 0.00861 |
+| $m=1$, order 64 | 0.000138 | 0.101 | 0.176 | 0.0371 |
+| Refine coupled solve | 0.000420 | 0.978 | 0.409 | 0.516 |
+| Repeat each prescribed coarse port speed twice | 0 | — | 0.409 | 0.515 |
+
+Removing return changed the weak second microphone by 37.4%. Time refinement changed the three channels by 48.5%, 84.7% and 68.0%, with maximum absolute difference 0.0211 Pa. The largest linear contact impulse discrepancy persisted at 1.138e-7 N s. The frozen model failed the time refinement check even with identical port input.
+
+For contact impulse $I$ the absolute step residual $|\Delta E+\Delta t\,v^TDv-v^TI+\Delta t\,(u-d)^TF|$ stayed below 3e-23 J in both direct runs. Acoustic work rose from 1.735 to 1.750 pJ and stayed cumulatively positive on this input. Yet the symmetric part of the lower triangular convolution matrix for $F$ had minimum eigenvalues -2.50e-5 and -4.64e-5 before time weighting. Both finite records admit inputs extracting energy from rest. Structural closure cannot certify this load as passive.
+
+#### 172. How does the A05 return affect a recorded pick?
+
+Combine Trial 124's prescribed seed 42 pick and zero initial state with Trial 125's vent correction and Trial 161's projected 13-state exterior. Use the fitted drive areas $S_{ii}/100$ to convert outward volume flows to wall and vent speeds $u=P v$. Integrate $\dot x=Ax+Bu$, apply $-P^T(Cx+Du)$ to the dry coordinates and track loss $\|Lx+Ju\|^2$. Eliminate the linear exterior response including feedthrough at eight Gauss stages within each of eight nonlinear updates. Use 32-point quadrature for the modal propagator integrals.
+
+Restart full-mass DOP853 at each of the eight constant-velocity segments with relative tolerance 2e-13 and absolute tolerance 2e-21. The 12.34 s reference gave contact from 2.981325 to 22.935950 ms and peak cavity pressure 0.3784 Pa. Relaxing both tolerances by 100 changed wall and vent force traces by 4.12e-12 and 9.87e-13. Compare relative endpoint trace errors at matching times. Balance is maximum absolute total energy residual divided by final pick supply. Timings exclude the fit and use medians of three warm Python runs.
+
+| Rate (kHz) | Saddle velocity | Cavity pressure | Wall force | Vent force | Balance | Setup / march (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 12 | 1.34e-5 | 2.26e-5 | 8.80e-6 | 2.24e-5 | 7.64e-7 | 5.02 / 364 |
+| 24 | 5.52e-8 | 8.87e-8 | 9.02e-8 | 8.84e-8 | 2.98e-9 | 4.90 / 701 |
+| 48 | 1.86e-9 | 1.61e-9 | 7.88e-9 | 1.91e-9 | 9.65e-11 | 5.08 / 1449 |
+
+Of 26.32 microjoules supplied, exterior work was 0.8515 nJ, leaving 0.7634 nJ stored and 0.0881 nJ dissipated. Omitting the force return in the reference changed overall state by 0.0168 yet changed saddle velocity by 0.374 and pressure by 0.748.
+
+In the 1600 endpoint samples at 48 kHz, sum squared Fourier magnitudes outside 55–935 Hz, doubling interior one-sided bins. Rectangular windows put 34.6% and 25.1% of wall and vent speed power outside the fit band, versus 1.20% and 4.48% for force. Hann windows gave 40.9% and 34.7% for speed and 0.446% and 5.24% for force. These short records are sensitive to leakage. Agreement with the integrated fit leaves its extrapolation error unresolved.
+
+#### 173. Can a second change of variable reduce oscillatory error?
+
+Compose Trial 170's line integral with a redistribution of its square-root coordinate. For Gauss nodes $x\in[0,1]$, choose $d=0.1+0.9x$, $Z=x/\sqrt d$ and $y=y_-+(y_+-y_-)Z$. Integrate
+
+$$
+\frac{(y_+-y_-)(d+0.1)w(f-y^2)}
+{2\pi\sqrt H\,d^{3/2}\sqrt{g+y^2}}.
+$$
+
+When $y_-=0$, the maximum of $\sqrt{x(1-x)}\,|(Z^2)'|$ on 100001 uniform samples fell from 0.650 for $Z=x$ to 0.538. This measures phase variation relative to node spacing. Explicit composition through $\operatorname{asinh}$ agreed within 1.84e-14 at order 48 across four cases. Use Trial 170's time grid, lifted reference and timings, with carrier $e^{2\pi i\nu s}$.
+
+| $V,b,\nu$ | Order | Hyperbolic | Square root | Composed | Composed (ms) |
+|---|---:|---:|---:|---:|---:|
+| 0.75, 0.02, 4 | 40 | 0.00234 | 0.00157 | 4.25e-8 | 10.6 |
+| 0.75, 0.02, 4 | 48 | 5.93e-7 | 2.83e-7 | 8.60e-13 | 12.4 |
+| 0.90, 0.02, 8 | 48 | 1.16 | 1.16 | 1.42 | 12.7 |
+| 0.90, 0.02, 8 | 80 | 1.74e-5 | 1.36e-5 | 3.51e-13 | 21.3 |
+| 0.75, 0.0002, 4 | 64 | 3.86e-13 | 3.90e-13 | 1.35e-12 | 16.7 |
+| 0.75, 0.02, 0 | 16 | 4.44e-14 | 1.43e-11 | 9.08e-8 | 3.72 |
+
+The uniform time grid misses $t=1/V$ for $V=0.75$. At that instant with $b=0.0002$ and $\nu=4$, the composed order-64 error was 8.46e-8 against a 512-point hyperbolic reference. Reducing $b$ to 1e-7 gave errors 2.79e-9, 0.00781 and 0.0351 respectively. As the root separation shrinks, the hyperbolic map removes a sharp amplitude factor that phase redistribution reintroduces.
+
+#### 174. What drives the A04 time discrepancy?
+
+Replay Trial 171's fixed input $u_i$ as the sum of a constant step $u_0$ from rest and the remainder $u_i-u_0$. Compare 96 kHz to pair-averaged 192 kHz. The step alone gave relative microphone and load differences 0.5151 and 0.4083. The remainder gave 0.2219 and 0.1243 against its own fine response, but its difference norms were only 0.472% and 0.547% of the full differences. The step dominates this zero-history test.
+
+Using 4096-point zero-padded transforms of all three microphone records, frequencies at or above 6 kHz carried 44.5% of fine squared amplitude and 74.9% of squared difference. At 12 kHz the fractions were 8.65% and 36.3%. Comparing the coarse trace to the early or late fine samples gave 0.467 or 0.578. Linearly interpolate the coarse trace at indices $i+x$ for $2\le i\le97$, scanning $[-2,2]$ in increments of 0.01. The best shift of one sample reduced the pair-average discrepancy from 0.513 to 0.378 on that interior. A single time shift leaves substantial error.
+
+To isolate the BDF2 time symbol, reconstruct a coarse kernel from the fine coefficients. For coarsening factor $a$ choose the branch with $q(1)=1$ so that $\delta(q)=\delta(z)/a$.
+
+$$
+q=2-\sqrt{1+2\delta(z)/a},\qquad
+K^{(a)}_i=[z^i]\sum_{j=0}^{255} K_j q^j .
+$$
+
+For $a=2$ this gives $q=2-\sqrt{1+\delta(z)}$. Use 1024 unit-circle samples and retain $200/a$ coefficients. Against the independently assembled 96 kHz replay the reconstructed microphone and load responses differed by 2.87e-8 and 7.14e-9. Dropping the final 24 fine coefficients changed them by 3.51e-6 and 2.14e-6. Reconstruction from finite history is approximate.
+
+As a counterfactual, replace the step by $u_0 x^3(10-15x+6x^2)$ with $x=\min(1,t/t_r)$ at each rate's midpoints. Compare reconstructed 48 and 96 kHz responses and then independently assembled 96 and 192 kHz responses, always averaging finer pairs.
+
+| Rise (microseconds) | Microphones 48 / 96 | Microphones 96 / 192 | Load 96 / 192 |
+|---|---:|---:|---:|
+| 1 | 0.789 | 0.515 | 0.408 |
+| 100 | 0.773 | 0.397 | 0.240 |
+| 250 | 0.667 | 0.267 | 0.113 |
+| 500 | 0.325 | 0.122 | 0.0196 |
+
+Even a pure delay $\tau=0.055/343$ s gives a BDF2 to exact ratio $\exp[(i\omega-\delta(e^{-i\omega\Delta t})/\Delta t)\tau]$ with gain 0.267 and phase lag 1.98 radians at 12 kHz sampled at 96 kHz. At 192 kHz these become 0.837 and 0.588 radians. This illustrates frequency-dependent attenuation and delay. Smoothing changes the excitation and still leaves a 12.2% microphone mismatch at the longest rise. The experiment provides no physical justification for filtering the recorded input.
