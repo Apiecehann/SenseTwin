@@ -389,6 +389,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which diffraction tails, mutual reactions and reflection times must survive reduction? | [150](radiation.md#150-what-reaches-a-receiver-in-the-shadow-of-a-half-plane)–169 |
 | Does a coupled replay survive refinement and restart? | [170](radiation.md#170-which-integration-variable-resolves-a-moving-layer)–183, with the [A04 scrape](radiation.md#171-does-a-coupled-a04-scrape-survive-time-refinement) and [A05 pick](radiation.md#172-how-does-the-a05-return-affect-a-recorded-pick) |
 | Can scattering and stored energy agree with the first arrival? | [184](radiation.md#184-does-local-scattering-recover-the-shadow-arrival)–194 |
+| Can fitted edges improve weak modes without shifting onset? | [195](radiation.md#195-can-fitted-edges-preserve-the-shell-delay) |
+| How do angular modes interact on a deformed body or between two spheres? | [196](radiation.md#196-can-a-spherical-outlet-handle-a-deformed-body), [197](radiation.md#197-how-much-do-mutual-returns-change-the-shadow) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2194,3 +2196,85 @@ At degree 64 the reference microphone peak was only 1.52e-11. Exact onset and en
 Both microphone and escaping traces were exactly zero before step $N$. Impulses first reached the microphone at indices 58, 232 and 928 at rates 32, 128 and 512 for degrees 2, 8, 16 and 32. Degrees 64 and 128 passed at rates 32 and 512, even with first pressure only 1.71e-22 at degree 128 and rate 32. For that coarse case, after four units of random input (seed 194) and eight of silence, 0.00458 of peak work remained stored, falling to 2.21e-11 at rate 512. Across pulses, impulses and random drives, peak balance defects stayed below 2.86e-14 of peak work. Checkpoints at time 3 for pulses and 2 otherwise reproduced the suffix and final state bit for bit.
 
 At degree 32 and rate 512 the local march used 22536 checkpoint bytes and 177 ms compared with Trial 191's 1024 bytes and 65.5 ms. Doubling the local rate took 44808 bytes and 495 ms. Times exclude energy reads and use medians of five after warmup. The extra radial state buys exact travel time on this matched grid. The outlet still assumes a spherical boundary with separated angular modes.
+
+#### 195. Can fitted edges preserve the shell delay?
+
+Keep Trial 194's radii and one step per edge. At $\omega=\ell+1/2$ transfer $(y,y')$ across each edge of length $h$ using $y''=[\ell(\ell+1)/r^2-\omega^2]y$. Write the transfer rows as $(A,B)$ and $(C,D)$. A degree 26 Taylor expansion agreed with the spherical Hankel basis for $A,B/h,D$ within 2.06e-12 in absolute value. With $\theta=\omega h$ fit the edge impedance and add the two endpoint weights to the respective nodes,
+
+$$
+Z=\frac{h\cos^2(\theta/2)}{B},\qquad
+(\Delta k_L,\Delta k_R)=\frac{(A-\cos\theta,D-\cos\theta)}{B}.
+$$
+
+Add one to $k_0$. Require positive impedances and nonnegative assembled weights. Degree 128 at rate 32 failed this check. In the node equations weight each incident wave and its contribution to the adjacent edge count by its own $Z$, including at the outlet. Weight the edge squares in both energies by the same $Z$. The outgoing update and Trial 194's work identity carry over.
+
+For $u=\sin^{12}(\pi t/2)\cos(\nu(t-1))$ on $[0,2]$ and zero elsewhere, compare 40 units against Trial 191's transfers. Entries give relative trace errors from Trial 194 and then the fit.
+
+| Degree | Rate | $\nu$ | Surface | Microphone | Escaping |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 128 | 14 | 0.00608 → 0.00252 | 0.168 → 0.0268 | 0.195 → 0.0170 |
+| 32 | 512 | 14 | 0.000385 → 0.000157 | 0.0102 → 0.00168 | 0.0118 → 0.00106 |
+| 64 | 128 | 14 | 0.0290 → 0.0104 | 1.44 → 0.0980 | 1.64 → 0.194 |
+| 64 | 512 | 14 | 0.00190 → 0.000646 | 0.0858 → 0.00614 | 0.100 → 0.0122 |
+| 64 | 512 | 128 | 0.00375 → 0.00158 | 0.0659 → 0.0438 | 0.0963 → 0.0741 |
+
+At degree 64 and carrier 14 the microphone peak was 1.52e-11. Tripling reference rate and extending the period from 64 to 80 changed that trace by at most 1.46e-5 relatively. The best fit depends on the output. At degree 32, rate 512 and carrier 14, fitting at $0.85\ell$ reduced microphone error to 0.000977 but raised escaping error to 0.00256.
+
+Impulse arrivals at rates 32, 128 and 512 were exactly at steps 58, 232 and 928. Across fitted pulses, impulses and random drives (seed 195), replay was bitwise exact and peak balance defects were below 1.35e-14 of peak work. At degree 64 and rate 32, eight silent units after four random units left 0.00663 of peak work stored. At degree 64 and rate 512 fitting increased setup from 0.207 to 1.25 ms and array storage from 49704 to 57128 bytes. The checkpoint stayed at 22792 bytes and the 40-unit march took 175 ms versus 200 ms (medians of five after warmup without energy reads).
+
+#### 196. Can a spherical outlet handle a deformed body?
+
+For $\mu=\cos\vartheta$ set the inner radius $a=1+0.25P_2(\mu)$ and outer radius $R=2$. An axial point source at $z=0.5$ inside the body gives an exact exterior pressure $p=e^{-ikd}/d$ with $d^2=r^2+z^2-2rz\mu$. Prescribe its inner flux density $-a^2p_r+(1-\mu^2)a'p_\mu$ per unit $\mu$ and azimuth. The exact far amplitude is $e^{ikz\mu}$.
+
+Map $r=a+bx$ with $b=R-a$ and $0\le x\le1$. Use tensor Legendre degrees $(n,L)$ in $(2x-1,\mu)$ with $n+2$ and $3(L+1)$ Gauss points. For test function $v$ integrate
+
+$$
+\frac{r^2}{b}p_xv_x+b(1-\mu^2)
+\left(p_\mu-\frac{(1-x)a'}b p_x\right)
+\left(v_\mu-\frac{(1-x)a'}b v_x\right)-k^2br^2pv.
+$$
+
+Subtract the outer modal load $R^2 k h_\ell^{(2)\prime}(kR)/h_\ell^{(2)}(kR)$ times the corresponding pressure and test traces. The inner flux supplies the right side. Check relative pressure and far amplitude errors with 192 angular Gauss points. Normalize outgoing power as $-\Im\int\bar p R^2p_r\,d\mu/(2k)$, exactly one for the source.
+
+| $k$ | $(n,L)$ | Inner | Outer | Far | Absolute power error |
+|---:|---:|---:|---:|---:|---:|
+| 4 | (8,16) | 4.80e-8 | 1.29e-9 | 1.16e-9 | 1.01e-9 |
+| 14 | (8,40) | 0.162 | 0.168 | 0.167 | 0.0784 |
+| 14 | (20,16) | 0.00106 | 0.000419 | 0.000390 | 2.67e-6 |
+| 14 | (16,32) | 8.68e-9 | 7.62e-9 | 7.65e-9 | 1.48e-9 |
+| 14 | (20,40) | 8.99e-14 | 1.19e-13 | 7.92e-14 | 3.04e-14 |
+
+At $k=14$ and $(20,40)$ doubling angular quadrature kept all three field errors below 1.67e-13. Applying the monopole load to every mode gave 0.0139 far error despite a power imbalance of only 6.22e-15. The dense matrix occupied 11.86 MB and assembly and solve took 31.6 and 33.8 ms (medians of five after warmup). This harmonic test couples angles inside a stationary axisymmetric shell and separates them only at the spherical outlet.
+
+#### 197. How much do mutual returns change the shadow?
+
+Replace Trial 184's source by a unit sphere with prescribed normal speed. Keep the other sphere rigid and both local polar axes pointing toward the opposite center. In the basis $Y_n=\sqrt{2n+1}P_n$ with measure $d\mu/2$, unit outgoing speed in mode $n$ produces
+
+$$
+p_n=a_n h_n^{(2)}(kr)Y_n(\mu),\qquad a_n=-i/h_n^{(2)\prime}(k).
+$$
+
+Project this field and $i\partial_{r_{\rm receiver}}p_n/k$ on the opposite surface with 128 Gauss points to form $P,V$. For a unit drive in each column on the first sphere, the two outgoing coefficient matrices and pressure responses are
+
+$$
+A=(I-V^2)^{-1},\quad B=-VA,\qquad
+Z_s=ZA+PB,\quad Z_c=ZB+PA,\qquad
+Z_{nn}=a_n h_n^{(2)}(k).
+$$
+
+Sum both fields at the microphone. For $k=0.2,2,4,8,14,20,28,36$ the monopole solution agreed with the closed two-monopole formula within 1.87e-14 absolutely. A single scattering at degree 48 agreed with the independent spherical expansion within 1.67e-13.
+
+With 239 check points compare the Hermitian parts of $Z_s\pm Z_c$ against far-field power for unit-normalized symmetric and antisymmetric drives. Across degrees 0, 4, 12, 24, 36, 48 and 64 relative power and transpose reciprocity defects stayed below 6.31e-12. Yet for a uniform drive the worst combined surface speed residual fell from 0.248 at degree 0 to 0.0417, 2.97e-5 and 2.49e-11 at degrees 36, 48 and 64. At degree 64 and $k=14$ the solve including projections took 6.11 ms (median of nine after warmup) and $V$ occupied 67600 bytes.
+
+Use Trial 195's carrier 14 pulse uniformly on the first sphere. Invert the transfers over period 32 at rate 128 with $0<k<80$. Compare the first 24 units against degree 80 with 176 Gauss points, period 64, rate 256 and cutoff 96. The last column measures peak microphone magnitude before Trial 184's $t_*$ divided by reference peak 0.22216.
+
+| Degree | Relative microphone error | Mean self pressure error (relative) | Mean cross pressure error (relative) | Early fraction |
+|---:|---:|---:|---:|---:|
+| 0 | 1.16 | 0.0127 | 0.143 | 0.0272 |
+| 12 | 1.20 | 0.00795 | 0.191 | 0.157 |
+| 24 | 0.0747 | 0.000303 | 0.00892 | 0.0216 |
+| 36 | 2.27e-5 | 1.26e-7 | 3.17e-6 | 1.23e-5 |
+| 48 | 4.91e-9 | 2.63e-11 | 7.21e-10 | 2.28e-9 |
+| 64 | 9.71e-10 | 2.33e-11 | 6.74e-10 | 6.25e-10 |
+
+At degree 64 building 407 frequencies took 1.56 s. Truncating successive applications of $-V$ after 1, 2, 4, 8 and 12 scatterings gave microphone errors 0.103, 0.139, 0.0246, 0.000796 and 2.59e-5. A second reflection alone made the answer worse. The full solve includes repeated returns, but finite angular resolution and band-limited inversion still allow a signal before the geometric arrival.
