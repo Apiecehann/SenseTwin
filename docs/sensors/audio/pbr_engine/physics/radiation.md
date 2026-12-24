@@ -4818,3 +4818,142 @@ Use Trial 158's work integrals with instantaneous wall speed and gain at integra
 | Clock / cubic | 512 | 3.63e-7 | 3.95e-7 | 4.11e-7 | 6.22e-15 | 5.25e-9 |
 
 The clock avoids repeated interpolation inside the recurrence. At rate 64 it repeated with drift below 6.1e-15 while closure was −0.00192. Reconstruction and work quadrature still matter. The experiment supplies the clock by construction and evaluates traces offline with two extra time units for observation. It establishes neither a clock for arbitrary motion nor real-time cost.
+
+#### 160. Can the trajectory generate its own clock?
+
+Keep Trial 158's drive and observables. Starting at launch time $u$, solve $s-L(s)=u$ by five Newton steps from $u+1$. For positive length and $|L'|<1$, the return map $F$ preserves order in exact arithmetic.
+
+$$
+F(u)=s+L(s),\qquad g=1/F'(u)=\frac{1-L'(s)}{1+L'(s)},\qquad
+a(F(u))=d(F(u))+g\,a(u).
+$$
+
+Place $\lceil NF(0)\rceil$ uniform nodes on $[0,F(0))$ with $a=d$. Advance whole blocks by $F$, retaining adjacent blocks for four-point cubic Lagrange reads on the nonuniform times. Only observations use interpolation. Check against backward rays by iterating $s=t-L(s)$ twenty times from $t-1$ at each bounce and summing the drive weighted by cumulative gain back to zero history. Both flight equations had absolute residuals below 2e-13.
+
+For $L(s)=1+0.09\sin(1.2s)+0.06\sin(\sqrt2s)$ through time 400, compare relative trace norms on 32769 uniform samples. Use Trial 159's closure with trapezoidal work at rate $N$ and 16384 spatial intervals. Reference energy was 0.9925633623 and halving the spatial resolution changed it by 2.32e-11 relative.
+
+| Rate | Nodes per block | Force | Microphone | Last ten mic | Closure |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 147 | 0.00107 | 0.00126 | 0.00133 | 1.82e-4 |
+| 128 | 294 | 6.89e-5 | 8.09e-5 | 8.66e-5 | 9.19e-6 |
+| 256 | 588 | 4.32e-6 | 5.12e-6 | 5.46e-6 | 2.02e-6 |
+| 512 | 1176 | 2.72e-7 | 3.19e-7 | 3.48e-7 | 6.29e-9 |
+
+At rate 512, doubling work resolution changed closure to -9.62e-9. At rate 256 the node gaps ranged from 0.00260 to 0.00470. Switching to $L(s)=1+0.04\sin(\pi s)$ spread gaps from 9.08e-6 to 0.7684 by the time-48 diagnostic. Over 49153 samples on $[47.7,48.3]$ the reference outgoing peak was 515.98 and relative trace error was 0.000372. Extending queries from time 24 to 48 preserved the prefix exactly. Yet wall work through 48 rose from 129.46 to 279.62782 when only the physical integration rate increased from 256 to 32768. The three-block ordering check detected a floating-point collision at block start 194. Prescribed motion and offline reads allow lookahead here. The construction gives no general sampling guarantee.
+
+#### 161. Can a reciprocal passive model retain the weak A05 channel?
+
+Use Trial 154's 2744-panel A05 system with two drives. Train on nine dense solves from 55 through 935 Hz spaced by 110 Hz. Reserve the eight midpoints for testing. Separate the raw collocation impedance $Z$, its reciprocal part $Z_r=(Z+Z^T)/2$ and its power matrix $R(Z)=(Z+Z^*)/2$, where $*$ denotes conjugate transpose. Let $S$ be diagonal with entries 100 times the integrated drive columns (3.42329452 and 0.20995401). Fit $Y^{-1}$ to $T=S^{-1}Z_rS^{-1}$ with $s=if/1000$.
+
+$$
+Y=\frac{MM^T}{s}+gg^T+\frac{sHH^T}{1+s\tau}
++sV_o^T(s^2I+sD_o^TD_o+\Omega^2)^{-1}V_o,\qquad
+\widehat Z=SY^{-1}S.
+$$
+
+Use real lower triangular $M,H,D_o$, diagonal $\Omega$, $g=\alpha MM^T\mathbf1$ and square the relaxation parameter to obtain $\tau$. For each frequency whiten the real residual on both sides by $(\Re T)^{-1/2}$ and divide the imaginary residual by $\|T\|_F$. Minimize the stacked entries by Levenberg–Marquardt. For $Q=T(55)^{-1}$ start with $MM^T=-0.055\Im Q$ by Cholesky and choose $\alpha$ so $g_1=\sqrt{\Re Q_{11}}$. Initialize the lower triangle of $H$ by $(0.35,-0.1,0.2)$, $\tau=0.4^2$, each oscillator row by $(0.5,-0.2)$, frequencies by $0.8+0.4j$ starting at $j=0$, and $D_o=I$.
+
+Five coupled oscillators reached the 800-evaluation cap at half squared residual 1.48e-8. The 14-state realization had a slow pole at -0.0004403 per second. Set the smallest absolute oscillator frequency (0.0002365) to zero and drop its decoupled position, keeping the velocity. The rightmost remaining pole had real part -2645 per second. The maximum absolute transfer discrepancy between this 13-state realization and the zeroed formula was 1.58e-14. Maximum midpoint relative Frobenius error against $Z_r$ was 0.0465 with two oscillators, 0.00012441 with five and 0.00012444 after projection.
+
+For a passivity certificate use $\dot x=Ax+Bu$, $y=Cx+Du$ in energy coordinates. With $r=2\pi\,1000$, split the unprojected state as $(p,h,q,v)$ and solve for internal effort $e$.
+
+$$
+Su=(gg^T+HH^T/\tau)e+\sqrt r(Mp-Hh/\tau+V_o^Tv),\qquad y=Se,
+$$
+$$
+\dot p=\sqrt r M^Te,\quad \dot h=(\sqrt r H^Te-rh)/\tau,\quad
+\dot q=r\Omega v,\quad \dot v=\sqrt r V_oe-r\Omega q-rD_o^TD_ov.
+$$
+
+Taking the state inner product gives $d(\|x\|^2/2)/dt=u^Ty-\|Lx+Ju\|^2$ with loss components $g^Te$, $(H^Te-\sqrt r h)/\sqrt\tau$ and $\sqrt r D_ov$. The same identity holds after deleting the isolated coordinate. Maximum absolute entries of $A+A^T+2L^TL$, $B-C^T+2L^TJ$ and $D-J^TJ$ were 1.49e-11, 2.28e-13 and 4.45e-16. Symmetry follows from the admittance formula.
+
+Independently integrate radiated power from the same boundary solution $P$. For each unit direction $n$, average $e^{ikn\cdot x}$ at the three midpoints between each panel's centroid and vertices, then multiply by panel area to form row $a_n$. With panel normals $\nu_i$ set $b_{n,i}=a_{n,i}(n\cdot\nu_i)$.
+
+$$
+h_n=\frac{ik}{4\pi}(\rho c\,a_n V+b_n P),\qquad
+G=\int h_n^*h_n\,d\Omega/(\rho c).
+$$
+
+Use 12 Gauss points in polar cosine and 24 uniform azimuths. Reducing to 8 by 16 changed worst relative power by at most 1.32e-7 over all 19 frequencies including 990 and 1320 Hz. For reference power $R_0>0$, measure worst power error by $\|R_0^{-1/2}(R(\widehat Z)-R_0)R_0^{-1/2}\|_2$. Weak error compares minimum eigenvalues. The Gram row compares only power matrices.
+
+| Midpoint reference | Max relative Frobenius | Max relative weak | Max relative power |
+|---|---:|---:|---:|
+| Reciprocal impedance | 0.00012444 | 0.00011667 | 0.00011690 |
+| Raw impedance | 0.000341 | 0.4077 | 1.1655 |
+| Far-field Gram | 0.00542 | 0.00459 | 0.00993 |
+
+At 110 Hz symmetrization alone gave 1.16565 worst relative power error against raw data. At 55 Hz the raw minimum was -8.25e-7, precluding relative whitening there. Reciprocal, fitted and far-field minima were 2.29251e-7, 2.29264e-7 and 2.29030e-7. Angular refinement shares the boundary discretization error. At 1320 Hz raw relative impedance error reached 0.0114. These checks establish continuous-time passivity and sampled agreement within this band, with no guarantee of fit optimality or extrapolation accuracy.
+
+The nine training solves took 28.25 s and fitting with realization and projection took 2.23 s. Dense state matrices $A,B,C,D$ used 1800 bytes. A 440 Hz transfer solve averaged 9.75 microseconds over 5000 calls. This measures frequency queries only.
+
+#### 162. How can two different clocks share a lossless junction?
+
+Use two manufactured return paths on unit blocks $k=0,\ldots,399$. Each path transports the same coordinate $x\in[0,1]$ from block $k-2$ to $k$. For path $i$ set physical time to $k+t_i(x)$, with $J_i=t_i'$ and
+
+$$
+t_i=x+c_i(k)\sin^2(\pi x)/\pi,\qquad
+(c_1,c_2)=(0.045\cos(2\pi k/3),0.035\sin(2\pi k/5)).
+$$
+
+Store $A_i=J_i a_i$ for outgoing trace $a_i$, starting with zero history. The incoming trace is $-A_{i,k-2}/J_{i,k}$. In physical time scatter with $S=2vv^T-I$, $v=(\sqrt{0.8},\sqrt{0.2})^T$, then add Trial 158's drive to path one. For a reference invert the current map with five Newton steps and read the previous physical trace by ten-point Lagrange interpolation. Doubling uniform intervals per block from 1024 to 2048 changed the common-grid traces by 3.83e-11 relative. Final reference energy was 0.8401468942.
+
+Use $n$ and $5n/4$ Gauss nodes on the two paths. Multiply incoming traces by $r_i=\sqrt{w_iJ_i}$ for Gauss weights $w_i$ on $[0,1]$. Form frames $U_i$ by QR with positive diagonal on the first $m$ Legendre columns at $2t_i-1$, weighted by $r_i$. Precompute all 15 block phases. For stacked weighted inputs $b$ define
+
+$$
+Q=\begin{bmatrix}v_1U_1\\v_2U_2\end{bmatrix},\qquad
+z=2Q(Q^Tb)-b.
+$$
+
+Since $Q^TQ=I$, scattering preserves the sum of squared norms, including components outside the shared frames. Add weighted drive $d_w$ to $z$, charge source work $d_w^T(2z+d_w)$ and multiply each output by $J_i/r_i$ for storage. Charge motion the difference between arriving and departing squared norms for each flight arriving through block 400. Final energy combines outgoing block 399 and incoming block 400.
+
+Reconstruct stored traces in the native Legendre basis, divide by $J_i$ and integrate physical trace errors at twice the node counts. Closure below uses native quadrature and reference energy as denominator. Setup and median of seven warm runs exclude reference and reconstruction.
+
+| $n,m$ | Relative trace | Last ten | Relative final energy error | Closure | Setup / run (ms) |
+|---|---:|---:|---:|---:|---:|
+| 32, 24 | 0.129 | 0.136 | -0.00852 | 3.07e-14 | 4.98 / 8.27 |
+| 64, 48 | 0.000954 | 0.00187 | -5.02e-7 | 2.89e-14 | 10.36 / 9.20 |
+| 96, 72 | 0.000219 | 0.000621 | -3.07e-8 | 2.67e-14 | 17.38 / 9.86 |
+| 160, 120 | 2.77e-5 | 9.66e-5 | -4.64e-9 | 1.32e-16 | 42.54 / 13.79 |
+
+At the finest setting tripling the nodes gave last-ten error 9.6580e-5. At the coarsest, recomputing motion and energy on doubled nodes gave closure 1.27e-7. As a control keep the exact diagonal entries of $S$ on all modes but transfer only cross terms through $U_iU_j^T$. At $(96,36)$ this reduced trace error from 0.00494 to 0.00390 while losing 2.62e-5 of energy in absolute units. At $(96,24)$ it lost 0.0847. Norm preservation alone cannot certify the waveform.
+
+#### 163. Is the late error accumulated timing drift?
+
+Hold Trial 162's node counts at 96 and 120. Project the reference directly onto the shared physical-time basis with 384 Gauss nodes. For 72 columns, the relative projection residual over ten-block windows beginning at 0, 90, 190, 290 and 390 grew from 7.16e-14 through 1.55e-6, 3.08e-5 and 0.000149 to 0.000419. Doubling the quadrature gave the same last value to six significant digits. The band $0.4<|2t-1|<0.8$ contained 88.3% of the last window's squared residual.
+
+Restart at block 390 by replacing both preceding blocks with sampled reference histories. The first block already had 0.000635 relative error. Over the last ten blocks, fitting one small time shift per path per block explained only 2.93e-7 of the uninterrupted squared error. Compute this fraction by summing $\langle e,y'\rangle^2/\langle y',y'\rangle$ and dividing by total squared error, using physical weights and finite differences of reference $y$. These diagnostics implicate limited local representation. The shift test covers only first-order uniform shifts within each block.
+
+Redistribute basis resolution by evaluating Legendre columns at $\cos(\theta-a\sin2\theta-b\sin4\theta)$ with $\theta=\arccos(2t-1)$. Keep transport and scattering unchanged. Trace comparisons use triple node counts. Timings are medians of nine warm runs.
+
+| Columns | $(a,b)$ | First ten | All | Last ten | Restart last ten | Run (ms) |
+|---:|---|---:|---:|---:|---:|---:|
+| 72 | (0, 0) | 1.37e-13 | 0.000219 | 0.000621 | 0.000637 | 9.49 |
+| 72 | (0.08, 0.04) | 5.36e-11 | 0.000122 | 0.000377 | 0.000383 | 9.51 |
+| 72 | (0.12, 0.06) | 1.88e-7 | 9.18e-5 | 0.000262 | 0.000280 | 9.41 |
+| 92 | (0, 0) | 5.06e-14 | 8.89e-5 | 0.000276 | 0.000284 | 9.87 |
+
+The stronger warp improved late accuracy at the expense of early accuracy. Its independently reintegrated closure was -2.97e-11. Increasing the unwarped basis gave comparable overall accuracy on this manufactured pair.
+
+#### 164. Can work be integrated through a focus?
+
+Return to Trial 160's sinusoidal focusing wall. Split each cycle into launches at $2k+x$ and $2k+2-x$ for $0\le x\le1$. Measure $x$ from the attracting endpoint. With $J$ the absolute derivative of current launch time with respect to the integration coordinate and $I$ the positive-sign return contribution, start with $I=0$. Solve for encounter offset $m$ by five Newton steps from $x$.
+
+$$
+m+0.04\sin(\pi m)=x,\quad x'=2m-x,\quad
+g=\frac{1+0.04\pi\cos(\pi m)}{1-0.04\pi\cos(\pi m)},\quad
+a=I+d(t),\quad I'=ga,\quad J'=J/g.
+$$
+
+Integrate source work density $(a^2-I^2)J$ and motion work density $(g-1)a^2J$ by trapezoids in the launch coordinate. At $T=2k+2$ include both source halves and only the first motion half of the current cycle, carrying the second motion half into the next balance. Stored energy integrates $a_2^2J_2+(g_1a_1)^2J'_1$. The identity $(ga)^2J'=ga^2J$ makes this discrete balance telescope even with inadequate quadrature.
+
+At 256 uniform intervals per half, reconstructing absolute times from offsets caused a collision in block 204. Retained offsets still had minimum gap 4.42e-25 at time 400. Four first-half rays starting at $(1,128,213,255)/256$ agreed in offset and Jacobian within 1e-14 relative with 70-digit absolute-time propagation using 50 fixed-point iterations per flight. Yet the integral of a constant over each unit half was 1.72e19. A few accurate rays and roundoff closure missed a severe quadrature failure near the repelling endpoint.
+
+Resolve both endpoints with $z\in[-80,80]$, spacing $1/N$, distance $h=1/(1+\exp|z|)$ and initial $J=h(1-h)$. For $z>0$ store distance to one, otherwise distance to zero. Advance the distance by the same offset equation with coefficient -0.04 at the one end and +0.04 at the zero end, using the same signed coefficient in the gain. Switch to distance from zero when the updated distance from one exceeds one half. This preserves small distances without forming an absolute time for transport.
+
+| Time | Energy at $N=32$ | Cumulative wall work | Largest unit-measure error so far |
+|---:|---:|---:|---:|
+| 48 | 281.524749378 | 279.628721944 | 2.22e-16 |
+| 194 | 2.88278997314e10 | 2.88278997295e10 | 1.33e-15 |
+| 400 | 5.78121612749e21 | 5.78121612749e21 | 1.72e-13 |
+
+Source work was 1.89602743393. Rates 16 through 128 agreed on the displayed energies. Independent backward rays with 32768 physical intervals per unit at time 48 gave energy 281.5247493782 and wall work 279.6287219443. At time 400 the wall supplies nearly all the energy and source work falls below floating-point resolution in the total. The late checks cover selected rays, measure and refinement. They provide no independent full physical trace at that time. The two offsets exploit known periodic attracting and repelling trajectories.
