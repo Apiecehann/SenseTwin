@@ -398,6 +398,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can isolated outgoing fields resolve strong coupling? | [212](radiation.md#212-can-deformed-bodies-reuse-local-outgoing-fields), [214](radiation.md#214-can-an-isolated-solve-control-near-coupling) |
 | What does it cost to preserve arrival times? | [216](radiation.md#216-when-do-subcells-align-all-returns), [217](radiation.md#217-how-many-distinct-arrivals-must-be-scheduled), [218](radiation.md#218-can-rounding-keep-every-path-from-arriving-early), [219](radiation.md#219-can-local-time-grids-preserve-work-and-onset), [220](radiation.md#220-does-the-capped-march-stay-bounded-online) |
 | Can we control early pressure and preserve passive work? | [221](radiation.md#221-can-local-taylor-subtraction-replace-arrival-splits), [222](radiation.md#222-can-one-sided-delays-preserve-passive-work), [223](radiation.md#223-how-much-pressure-can-arrive-early-across-all-missed-paths), [224](radiation.md#224-can-mass-compensation-recover-accuracy-at-the-passive-port) |
+| Can passive pressure stay accurate and local? | [225](radiation.md#225-can-a-conjugate-stage-transform-restore-accuracy), [226](radiation.md#226-can-a-passive-spring-cancel-the-added-inertia), [227](radiation.md#227-what-accuracy-does-fixed-cell-work-allow), [228](radiation.md#228-does-a-shared-energy-tank-preserve-propagation-delay), [229](radiation.md#229-can-delayed-energy-transfers-restore-locality) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2901,3 +2902,104 @@ Repeat Trial 222's reference comparison. Pressure columns now use the three pres
 All three pressure readings and the rates retained the ceiling arrival cells on the other shells at every doubling from 64 through 2048. The microphone also retained its ceiling arrival. Repeating the random audit at 64 and 1024 used the same state sizes and took 3.37 and 3.39 seconds with all readings. Replay was exact. Port and reconstructed block balances with their respective masses differed by less than 6.58e-16. Geometry pressure with original mass left maximum defects 0.578 and 1.29e-4.
 
 All three random prefix works stayed nonnegative, but a single cell disproves reconstructed passivity. From rest prescribe shell one's stage rates $u=(6,-3,6)^T$ with other shells silent. Set $a_{\rm stage}=(hA)^{-1}u$ using Trial 222's Gauss matrix and drive with $M'_1 a_{\rm stage}+(R+g_1+6c_1)u+KhAu$. The endpoint velocity is 24. At 64, 1024 and 2048 the port works were 12.75, 0.976 and 0.473. Subtracting $\Delta M_1\,24^2/2$ gave -81.71, -6.36 and -3.08. Compensation improved rate and microphone accuracy while leaving a substantial pressure error at the passive port. Neither alternative reading carries both its passivity guarantee and the original mechanical balance.
+
+#### 225. Can a conjugate stage transform restore accuracy?
+
+Keep the original mass and feed Trial 222's passive operator the stage rates $T_i u_i$. Return $T_i$ times its pressure to mechanics. Test both $P=I$ and the Gauss mean projection $P={\bf1}w^T$ with
+
+$$
+T_i=I+(t_i-1)P,\qquad t_i^2=\frac{2a_i g_i}{2a_i g_i+4hc_i}.
+$$
+
+This matches the leading low-frequency self inertia on constant stages. Both transforms are self-adjoint in the Gauss metric, so work agrees cell by cell. Store $t_i q_i$ at the left endpoint since $w^TT_i=t_iw^T$. Undo the transform on each delayed microphone contribution before summation.
+
+On an isolated harmonic the bare target is $Z=g_i(1-e^{-2ika_i})$. Trial 222's corrected self response $Z_c$ is scalar across stages. A conjugate transform can only multiply the response measured along the input by a nonnegative real gain. Even allowing a separate optimum $\max(0,\Re(Z/Z_c))$ at each frequency leaves absolute impedance error 0.412 on shell one at $F=2048$, $k=44$. The phase error survives.
+
+Trials 225–229 reuse Trial 222's smooth comparison with separate relative Gauss norms for rates, pressure and microphone. At 2048 both transforms gave pressure errors 0.171, 0.0409 and 0.0909 for carriers 44, 14 and 31 respectively, against 0.162, 0.0342 and 0.0998 before transformation. At 44 the rate and microphone errors rose from 0.0294 and 0.0295 to 0.0311 and 0.0313. In Trial 222's random audit the largest cell work mismatch was 4.06e-19.
+
+#### 226. Can a passive spring cancel the added inertia?
+
+Add $\kappa_i q_{\rm stage}$ to Trial 222's corrected pressure in the solve, with $\kappa_i=4hc_i k_*^2$. Its work equals the change in $\kappa_i q_i^2/2$ by Gauss integration. Its impedance $\kappa_i/(ik)$ cancels the leading $4hc_i ik$ only at the chosen positive carrier $k_*$. Compare pressure errors at $F=2048$ with Trial 224's compensated port.
+
+| Load | Carrier 14 | Carrier 44 | Unit step |
+|---|---:|---:|---:|
+| Compensated port | 0.0421 | 0.151 | 0.0455 |
+| Spring at 14 | 0.0170 | 0.145 | 0.219 |
+| Spring at $\sqrt{14\cdot44}$ | 0.0515 | 0.111 | 0.658 |
+| Spring at 44 | 0.219 | 0.0200 | 1.80 |
+
+Drive shell one with the step over $[0,2)$ and sample the split reference at 4096. Halving its rate changed the combined sampled reference by 2.36e-10. Tuning to 44 gave rate and microphone errors 0.00385 and 0.00451 at 44 but 0.333 and 0.307 at 14. The added static stiffness also raised step rate error from 4.12e-6 to 0.296.
+
+#### 227. What accuracy does fixed cell work allow?
+
+Take Trial 224's passive work in every cell as given. Weight the target rate and pressure by $\sqrt{hw}$ and normalize each by its own whole-record norm. Call the resulting cell vectors $u,p$ and divide the required cell work by the product of those norms to get $W$. Seek replacements $x,y$ with $x^Ty=W$ minimizing the root mean square of the two relative errors. For $A_\pm=\|u\pm p\|^2/2$ the sharp minimum satisfies
+
+$$
+e_{\min}^2=\frac12\sum_{\rm cells}\sup_{-1<z<1}
+z\left(2W-\frac{A_+}{1-z}+\frac{A_-}{1+z}\right).
+$$
+
+Indeed, completing squares with multiplier $2z(W-x^Ty)$ gives $x\pm y=(u\pm p)/(1\mp z)$. Bisect $A_+/(1-z)^2-A_-/(1+z)^2=2W$ for 48 steps. At a limiting endpoint the vanishing numerator leaves a free vector whose norm supplies the missing work. This relaxation allows arbitrary stage vectors. Mechanical and causal constraints can only raise the minimum.
+
+At 2048 the smooth reference floors were 0.0711 at 44 and 0.0205 at 14. Using only the total discrepancy $D=|\sum(W-u^Tp)|$ gives the much weaker Cauchy bound $\sqrt{1+D}-1$ of 2.81e-6 and 7.00e-8. Against the compensated trajectory with reconstructed pressure the cell floors were still 0.0711 and 0.0205. Trial 224's first abrupt cell against geometry pressure gave 3.01.
+
+As a control, let $S$ be cumulative port work and $J=\sum_i\Delta M_i v_i^2/2$ the kinetic subtraction. Add $(\Delta B)u/\langle u,u\rangle$ to reconstructed pressure with $B=(J-S)_+$, now using the physical cell product $\langle u,p\rangle=h\sum_i u_i^T\operatorname{diag}(w)p_i$ and zero correction at zero rate. Cumulative work becomes $(S-J)_+$. At 2048 neither smooth drive needed correction. Alternating the sign of Trial 224's prescribed stages gives endpoint speed $24n$ after $n$ cells. The ratio $S/J$ fell from 0.133 to 0.00133 in 256 cells, as bounded stage work accumulates at most linearly while $J$ grows quadratically. All 256 prefixes needed correction and pressure error against geometry reached 71.2. This control changes work on a recorded trajectory. Feeding that pressure back requires solving mechanics again.
+
+#### 228. Does a shared energy tank preserve propagation delay?
+
+Remove Trial 222's correction and keep its bare one-sided history $H$. Start with credit $E=0$. With $G=\operatorname{diag}(g_i)$ acting on shells, solve the original mechanics at pressure $p=Gu+\alpha H$. Write $u=u_0-\alpha r$ from the zero-history solve and the linear response $r$ to forcing $H$. The available balance is
+
+$$
+E+\langle u,p\rangle=c+b\alpha-Q\alpha^2,\quad
+c=E+\langle u_0,Gu_0\rangle,\quad b=\langle u_0,H-2Gr\rangle,
+$$
+$$
+Q=R\langle r,r\rangle+\tfrac M2\|hw^Td\|^2+\tfrac K2\|hw^Tr\|^2,
+$$
+
+where $d$ is the acceleration response and stage sums apply separately to each shell. The expression for $Q$ follows by taking the mechanical work of the response from zero initial state. Use $\alpha=1$ if feasible. Otherwise take the larger root in $[0,1)$ and leave zero credit. For $b<0$ use $2c/(\sqrt{b^2+4Qc}-b)$ to avoid cancellation. The accepted balance becomes the next credit, guaranteeing nonnegative prefix work.
+
+At $E=0,u=0$ the work condition alone permits every $\alpha\in[0,1]$. The coupled equations select the pressure. After the first limiter event, prescribe zero stages by choosing acceleration $-(hA)^{-1}{\bf1}v$ on each shell and force $M a_{\rm stage}+Kq+H/2$. The solve recovered $H/2$ within 8.69e-12 at 64 and 1024. A prescribed-rate rule that always takes full history at zero would miss this solution.
+
+For Trial 222's adverse cosine, construct forces from the prescribed rates using the largest feasible history fraction at each fixed rate. Replaying those forces in the coupled solve limited 4061 and 3752 of 4096 cells at 64 and 1024. Minimum prefix work exceeded -4.53e-16 and the mechanical residual divided by summed absolute stage drive work stayed below 1.82e-13. Yet adding $F$ to shell two's stage forces in the first limited cell (18 or 269) changed shell one's pressure immediately by up to 1.65 or 2.05. The shared multiplier transmits information across the gap even though the impulse test from rest passes.
+
+#### 229. Can delayed energy transfers restore locality?
+
+Give each shell its own credit and apply Trial 228's quadratic there, bisecting for 53 steps when full history is unaffordable. Collect due transfers before solving. For local work $W_i$ send $s_i=\eta\max(W_i,0)$ in equal shares to the two other shells and retain $E_i+W_i-s_i$. Each share travels for $\lceil F(D_{ij}-a_i-a_j)\rceil$ cells.
+
+```mermaid
+flowchart LR
+    H[Delayed pressure history] --> S[Local mechanical solve]
+    E[Local credit] --> S
+    S -->|Actual work| B[Settle local balance]
+    B -->|Retained credit| E
+    B -->|Share of positive work| P[Transfers in flight]
+    P -->|After gap delay| R[Receiving shell credit]
+```
+
+For $0\le\eta\le1$ both retained balances and packets stay nonnegative in exact arithmetic. Collection moves energy between accounts. Settlement increases their total by $\sum_i W_i$. Starting empty, this total equals cumulative port work. Gauss mechanics with the same pressure gives $\Delta E_{\rm mech}=\langle u,f-Ru\rangle-\sum_i W_i$ with original $M$. The implementation rounds tiny negative balances to zero after checking against -1e-13.
+
+At $\eta=0.05$ neither local nor shared limits activated on the following smooth drives. Both reproduced the bare errors.
+
+| Carrier | $F$ | Rates | Pressure | Microphone |
+|---:|---:|---:|---:|---:|
+| 44 | 64 | 0.0219 | 0.123 | 0.0260 |
+| 44 | 256 | 3.27e-5 | 1.84e-4 | 3.55e-4 |
+| 44 | 1024 | 4.61e-7 | 2.60e-6 | 3.08e-6 |
+| 44 | 2048 | 2.79e-8 | 1.58e-7 | 1.78e-7 |
+| 14 | 2048 | 2.84e-9 | 2.50e-9 | 3.85e-9 |
+
+Without transfers the initially resting receivers could supply no work and their combined rate error was 1 at 2048. At 14 a share of 0.005 still limited shell two in 406 cells and left receiver rate error 0.126. Shares of 0.05 and 0.25 reduced it to 3.60e-9. The fraction and equal split are heuristics. Credit tracks available work without identifying the physical energy carried by each acoustic path. Limiting can distort pressure and break linear superposition.
+
+At 64 and 1024 the prescribed adverse cosine gave final bare work -891 and -63.6. Local limiting gave 0.0156 and 0.0160. Separately drive shell one with forces constructed for that cosine using **bare** pressure and let all shells respond. Shell one limited 4075 and 3754 times. Minimum total prefix work was 0.0151 and 0.00245. Maximum storage discrepancies stayed below 3.16e-16 and absolute mechanical defects below 9.05e-8.
+
+Perturb shell two by $10F$ at the middle shell-one limiting event (cells 2058 and 2180). Also repeat Trial 228's exact force perturbation, where only shell one was limiting. In both tests the first changes on shells one and three and at the microphone came after $(15,28,71)$ and $(238,434,1132)$ cells respectively. Both rates and pressures met the expected fronts. The delay guarantee concerns cell boundaries with all stages available together.
+
+Across Trials 225, 226, 228 and 229 the unit first cell retained Trial 222's ceiling arrivals at every doubling from 64 to 2048. The random audits below all had exact final-block replay and nonnegative prefix work. Times include the checks performed during each march. The local run checked storage every cell. Neither tank limited during these timings, so they exclude the cost of frequent switching.
+
+| Method | State bytes at 64 / 1024 | Seconds at 64 / 1024 | Peak block mechanical defect |
+|---|---:|---:|---:|
+| All stages / mean only (time range across both) | 9368 / 143384 | 3.26–3.29 / 3.27–3.29 | 1.91e-16 |
+| Spring at 44 | 9368 / 143384 | 2.71 / 2.71 | 4.52e-16 |
+| Shared tank | 9376 / 143392 | 2.70 / 2.72 | 4.76e-16 |
+| Local transfers at 0.05 | 11720 / 179240 | 3.87 / 3.98 | 5.24e-16 |
