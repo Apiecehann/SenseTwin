@@ -3989,3 +3989,114 @@ Compare on common 24 kHz endpoints. Lower stage counts used single timings. Eigh
 Relative to Trial 129, the two reference histories differed by 0.00357 in exterior work, 0.0553 in cumulative loss and 0.309 in storage. Each passive realization balances its own energy. Agreement in work leaves room for different transient partitions.
 
 To isolate the transfer functions, apply both impedances to the same 384-sample, 48 kHz port velocity spectrum from Trial 129, weighting interior one-sided bins by $\sqrt2$. With a rectangular window the relative force difference was 0.00335 over 100–1000 Hz and 0.0311 overall. Frequencies above 1 kHz accounted for 98.86% of squared force difference but only 0.0605% of squared velocity. A Hann window changed the in-band and overall differences to 0.00325 and 0.00377, with 26.04% of squared force difference above 1 kHz. This short periodic-spectrum comparison is sensitive to endpoint leakage. It cannot assign the transient discrepancy uniquely to out-of-band response. Neither radiation test includes pick contact, and neither validates the load against a measured instrument.
+
+#### 130. When do monopole, dipole and quadrupole moments predict the far field?
+
+Use the planar baffled BEM of Trial 128 as the numerical comparator. Take $\rho=1.204$ kg/m³, $c=343$ m/s, $\omega=2\pi f$, $k=\omega/c$ and time dependence $e^{i\omega t}$. On each of 400 triangles put three equal area weights halfway from centroid to vertices. Normalize each port's weights to sum to one. Measure positions $x_j$ from the centre of the quadrature bounding box (maximum radius 142.31 mm). For port volume flows $q$, node flows $u_j=(wq)_j$ and unit observation direction $n$, the leading far pressure at range $r$ is $i\rho\omega e^{-ikr}F(n)q/(2\pi r)$, with
+
+$$
+F(n)q=\sum_j u_j e^{ikn\cdot x_j}
+= Q+ikn^\top D-\tfrac12 k^2 n^\top T n+\cdots,\qquad
+(Q,D,T)=\sum_j u_j(1,x_j,x_jx_j^\top).
+$$
+
+Net flow gives the monopole. Unit opposite wall and vent flows cancel it and leave a dipole with first moment along $y$ of −64.35 mm per unit flow. The second Cartesian moment contains both an isotropic trace and a traceless quadrupole. Taylor degree two also approximates the radial dependence of the lower orders.
+
+To isolate a four-lobed quadrupole, solve for minimum Euclidean norm wall panel velocities with weighted moments against $(1,x,y,x^2,y^2,xy)$ equal to $(0,0,0,0,0,1)$. Rescale to $\sum_j|u_j|=1$. Only $T_{xy}=T_{yx}=0.003542$ m² survives to working precision. At 25 Hz the direct sum gave opposite real amplitudes of magnitude 0.0003713 on the two in-plane diagonals and magnitudes below 5.7e-7 on the axes. The prediction $-k^2 T_{xy}n_x n_y$ gives hemisphere mean square $k^4 T_{xy}^2/15$. Including the pressure prefactor, power scales as $k^6$ at low frequency. Direct power divided by that prediction fell from 0.99964 at 25 Hz to 0.688 at 800 Hz and 0.227 at 1600 Hz.
+
+Average over the upper hemisphere with the positive half of 20-point Gauss–Legendre in polar cosine and 40 uniform azimuths. The direct Gram matrix $G=\langle F^*F\rangle$ agreed with $2\pi\,10^4 R/(\rho c k^2)$ from Trial 128's scaled BEM to 2.73e-12 in worst relative power. For each Taylor degree report maxima over frequency and port mixtures of relative angular RMS complex amplitude error and relative power error. For amplitude use $\sqrt{\lambda_{\max}(G^{-1/2}\langle\Delta F^*\Delta F\rangle G^{-1/2})}$. For power use Trial 128's metric with the Gram matrix of the approximation.
+
+| Frequency grid (Hz) | Degree | Amplitude | Power | Opposite-flow power error |
+|---|---:|---:|---:|---:|
+| 25, 50, 75 | 2 | 0.00103 | 0.00197 | 0.00197 |
+| 107–992 every 15 | 1 | 0.822 | 1.54 | 0.166 |
+| Same | 2 | 0.316 | 0.536 | 0.471 |
+| Same | 6 | 0.00410 | 0.00557 | 0.00450 |
+| Same | 10 | 1.17e-5 | 1.58e-5 | 1.20e-5 |
+| 1100–1600 every 100 | 2 | 1.66 | 4.23 | 1.91 |
+| Same | 10 | 0.00272 | 0.00318 | 0.00165 |
+
+Forming the Gram matrix retains nonnegative power. Truncating the pairwise sinc kernel itself at degree two gave minimum eigenvalue −0.0959 at 1100 Hz, versus +0.232 for the degree-two amplitude Gram matrix. For 15 frequencies from 130 through 970 Hz every 60 Hz and 400 directions, direct summation took 128 ms. Degree ten took 16.7 ms to prepare and 0.0323 ms to evaluate (Python medians of 15 after warmup). These timings cover far amplitudes only.
+
+#### 131. What changes at finite range and between nearby ports?
+
+Centre three right isosceles triangular panels of leg 1 mm at $x=(-h,0,h)$ with $h=5$ mm. Drive with volume flows $(0,1,0)$, $(-1/2,0,1/2)$ and $(1,-2,1)$. Along $n=(0.8,0,0.6)$ put $\mu=n_x$, $s=ik$ and $p_0=\rho c s e^{-sr}/(2\pi r)$. Differentiating the outgoing Green function gives the leading compact-source pressures
+
+$$
+(p_M,p_D,p_Q)=p_0\left(1,\ h\mu(s+1/r),\
+h^2[\mu^2s^2+(3\mu^2-1)(s/r+1/r^2)]\right).
+$$
+
+At 100 Hz and 0.2 m, absolute relative complex errors against BEM were 1.16e-7, 4.92e-5 and 0.000343. Dropping inverse-range terms inside the parentheses raised dipole and quadrupole errors to 0.939 and 1.09. Even at 5 m the latter errors were 0.109 and 0.159. At 20 kHz and 5 m the full expressions missed by 0.477 and 0.203 because $kh=1.83$. Large $kr$ addresses receiver distance while small $kh$ controls this source expansion.
+
+For a separate load test take triangles with vertices in centimetres $[(5,0),(7,0),(5,2)]$ and $[(7,0),(8,2),(5,2)]$. Translate the second by $g$ along $x$. Write $d$ for centroid separation, $A_i$ for areas and $b=\rho c/(2\pi)$. Infer $a_i=b A_i^2 k/\Im Z_{{\rm force},ii}$ from BEM at 1 Hz. With $D_i=1+sa_i+(sa_i)^2/3$, compare two reciprocal delay models indexed by $m=0,1$.
+
+$$
+\widehat Z_{ii}=\frac{b A_i^2s}{a_iD_i},\qquad
+\widehat Z_{12}=\frac{b A_1 A_2s\,e^{-s[d-m(a_1+a_2)]}}{d(D_1D_2)^m}.
+$$
+
+For $g=0$, $d=12.02$ mm and the corrected path was 2.83 mm. Across integer Hz from 101 to 999 excluding $100+60j$ Hz, the correction reduced worst power error from 0.295 to 0.00729. Mutual impedance still had 0.0731 maximum relative error. For $g=0.2$ m corrected worst power error was 0.00465. The 885-frequency batch took 0.0734 ms with radii supplied versus 371 ms for BEM including one receiver (warm medians of 51 and three). With 441 subtriangles per port and recalibrated radii at this gap, corrected worst power error grew from 0.00355 at 1 kHz to 0.314 at 20 kHz. Changing from 324 to 441 subtriangles changed worst power by at most 1.17e-6 over the nine test frequencies. Shrinking the original triangles about their centroids by 18 instead gave 0.00495 maximum error over 20–20000 Hz every 20 Hz.
+
+At gaps 0, 5 and 200 mm the uncorrected resistance first became indefinite at 32372, 34869 and 87702 Hz on an integer scan through 100 kHz. The corrected pairs passed this scan. Pairwise tests cannot establish multiport passivity. For six touching effective radii $x_i=ka_i=(0.2,0.2,0.05,1,0.5,0.5)$ put $t_i=2\sum_{j\le i}x_j-x_i$, $d_{ij}'=|t_i-t_j|$ and $\delta_i=\arg D_i-x_i$. The corrected resistance normalized to unit diagonal has off-diagonal entries $\sin(d_{ij}'+\delta_i+\delta_j)/d_{ij}'$. Its minimum eigenvalue was **−3.34e-6**.
+
+#### 132. How much do exact radial factors buy at fixed angular order?
+
+Keep Trial 130's panel rule and rebuild the 400-panel mesh with the vent centre moved from $(0,-72)$ to $(15,-150)$ mm. Use the total area centroid $(0,-132.627)$ mm for both expansions. At 970 Hz the maximum $kr_j$ is 2.715. Use real spherical harmonics orthonormal under spherical **mean** and retain angular degrees $\ell=0,\ldots,L$. These begin with monopole, dipole and quadrupole. Each keeps its full spherical Bessel factor $j_\ell(kr_j)$, including higher powers of $k$ omitted by a Cartesian Taylor cutoff.
+
+For node weights $w_j$ from Trial 130 divided by 100 to match Trial 128, set $a_{jm}=Y_{\ell m}(\hat x_j)w_j$ at each degree. The far row contributed by that degree is $i^\ell\sum_m Y_{\ell m}(n)\sum_j j_\ell(kr_j)a_{jm}$. For impedance sum the following pair kernel against $a_{im}^\top a_{jm}$ over nodes, harmonic indices and retained degrees. Use $r_<,r_>$ for the smaller and larger radii and $y_\ell$ for the spherical Neumann function.
+
+$$
+\frac{\rho\omega k}{2\pi}j_\ell(kr_<)
+\left[j_\ell(kr_>)-i y_\ell(kr_>)\right].
+$$
+
+Sorting by radius permits prefix sums for the two radial factors. The real part sums positive semidefinite contributions from orthogonal angular channels. With 16 polar cosine nodes and 36 azimuths at 970 Hz, the retained and omitted far-field Gram matrices summed to the direct matrix within 2.1e-19 per entry. Consequently the worst relative power deficit equals the **square** of the worst relative angular RMS amplitude error for this projection. A Taylor truncation lacks that orthogonality.
+
+For the reactive remainder, subtract the retained coefficients of $\Im Z/\omega$ through $k^2$ from the full panel estimates to obtain residual mass $M$ and coefficient $C$. Use the static BEM operator for the constant term. For the $k^2$ term integrate $-\rho |x_i-x_j|/(4\pi)$ with the scaled area weights, symmetrizing centroid-to-three-point averages and using 16-point Gauss–Legendre edge integration after radial integration on self panels. For each retained kernel the corresponding coefficients after removing $\rho/(2\pi)$ are
+
+$$
+B_\ell=\frac{r_<^\ell}{(2\ell+1)r_>^{\ell+1}},\qquad
+\frac{B_\ell}{2}\left(\frac{r_>^2}{2\ell-1}-\frac{r_<^2}{2\ell+3}\right).
+$$
+
+Compare adding $i\omega M$ with solving $C V=M V\Lambda$, $V^\top M V=I$ and adding $i\omega M V(I-k^2\Lambda)^{-1}V^\top M$. Neither correction changes the resistance. Report amplitude at 970 Hz and maxima of Trial 128's scaled relative Frobenius impedance and worst power errors over 130–970 Hz every 60 Hz.
+
+| Vent | $L$ | Amplitude | Power | Impedance with mass | With dispersion |
+|---|---:|---:|---:|---:|---:|
+| Original | 1 | 0.307 | 0.0944 | 0.0560 | 0.0171 |
+| Original | 2 | 0.0362 | 0.00131 | 0.0190 | 0.00101 |
+| Original | 4 | 0.00235 | 5.50e-6 | 0.00583 | 0.000464 |
+| Moved | 1 | 0.794 | 0.630 | 0.0218 | 0.0112 |
+| Moved | 2 | 0.0910 | 0.00828 | 0.00415 | 0.000474 |
+| Moved | 4 | 0.00518 | 2.68e-5 | 0.00188 | 0.000491 |
+
+Reusing Trial 128's unchanged fitted load after moving the vent gave 0.0391 impedance and 5.86 worst power error. The geometry calculation recomputed both residual coefficients. Origin also matters. At the midpoint of the two port centroids on the original geometry, raw $L=2$ impedance error was 0.283, falling to 0.00634 with mass and 0.000791 with dispersion. Worst power error there was 0.0109. On the moved geometry that origin gave an indefinite residual mass at $L=6$ (minimum eigenvalue −3.40e-6), so the correction stopped.
+
+At the area centroid the first lossless correction poles for $L=2$ were 3726 and 3722 Hz for original and moved vents respectively. Even over 1100–1600 Hz every 100 Hz worst power errors rose to 0.0329 and 0.0613. The poles arise from matching two coefficients. Their locations have no independent resonance validation. The test establishes neither broadband accuracy nor a stable time-stepping implementation.
+
+Across 24 frequencies (the 15 above plus Trial 130's lowest three and highest six), corrected Python evaluation including distance moments took 17–18 ms at $L=2$ and about 36 ms at $L=4$ (warm medians of seven). Static BEM preparation separately took 47–54 ms. Full BEM with one receiver took 1.36–1.38 s in single runs. These comparisons share the panel discretization and leave its spatial error unresolved.
+
+#### 133. Can the source moments select their own degree under cancellation?
+
+Use Trial 130's normalized node weights for the two ports and separately for the signed quadrupole. Bisect the longest coordinate span at its midpoint recursively into one, two, four or eight boxes. In each box retain the exact phase of its bounding-box centre and Taylor-expand only the offset. With local radii $r_j$, degree $p$ and $m=p+1$, the integral remainder for real phase bounds the directional row error for unit-norm inputs by
+
+$$
+b=\left\|\sum_j |w_j|\frac{(kr_j)^m}{m!}\right\|_2.
+$$
+
+This absolute bound remains meaningful at a directional null. On the positive half of 24 Gauss–Legendre nodes with 48 uniform azimuths, the sampled angular RMS bound is $b/\sqrt{2m+1}$ from averaging the even projected power of each offset. The rule integrates planar directional polynomials through degree 47, sufficient for the tested $p\le22$. For the direct field's Gram matrix bound the quadrature error by expanding the pair phase through degree 47. Both the integral and the positive quadrature contribute a remainder, giving $\epsilon=2\|\sum_j|w_j|\|_2^2(kD)^{48}/48!$ for diameter bound $D=2\max_j\|x_j\|$ about Trial 130's global origin.
+
+Let $\lambda$ be the smallest eigenvalue of the sampled approximate Gram matrix. For $\lambda>0$ put $t=b/\sqrt{(2m+1)\lambda}$. The triangle inequality bounds the exact continuous power divided by sampled approximate power between $\max(1-t,0)^2-\epsilon/\lambda$ and $(1+t)^2+\epsilon/\lambda$. If the lower endpoint $H$ is positive, $1/H-1$ bounds worst relative power error. Otherwise decline certification, as for identical ports with a zero eigenvalue. Select the first degree meeting both targets, or refine if none passes.
+
+Across Trial 130's 69 frequencies the direct angular sum matched scaled BEM power within 2.08e-12 for the two ports. For the signed panel control use the direct angular sum itself as comparator. The table gives independent maxima for directional row error on the grid and relative power error, with targets 0.001 and 0.01 respectively.
+
+| Source | Boxes | Degree | Direction bound | Observed | Power bound | Observed |
+|---|---:|---:|---:|---:|---:|---:|
+| Wall and vent | 1 | 13 | 0.000986 | 0.000677 | 0.00804 | 0.00197 |
+| Wall and vent | 4 | 7 | 0.000994 | 0.000421 | 0.00698 | 0.000863 |
+| Wall and vent | 8 | 6 | 0.000935 | 0.000379 | 0.00903 | 0.00133 |
+| Quadrupole | 1 | 13 | 0.000903 | 0.000337 | 0.00921 | 0.00337 |
+| Quadrupole | 8 | 5 | 0.000982 | 0.000249 | 0.00952 | 0.000959 |
+
+With only the 0.01 power target, one box reached degree 11 and still allowed observed directional error 0.00385 for the two ports. Tightening both targets to 1e-5 and 0.001 required at most degree eight with eight boxes for either source. For the original targets, two-port preparation through degree 22 took 55.3 ms for one box and 15.4 ms for eight. Median selection per frequency rose from 0.147 to 0.235 ms. Direct fields and Gram matrices for all frequencies took 850 ms. Smaller boxes reduced degree while adding phase evaluations. These bounds cover far radiation from the discrete sources. They exclude panel integration error, near pressure, reactive loading and floating-point roundoff.
