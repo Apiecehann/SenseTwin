@@ -407,6 +407,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do openings connect nested boxes? | [243](radiation.md#243-do-openings-need-a-separate-source), [248](radiation.md#248-can-analytic-maps-join-open-boxes) |
 | How do elasticity and cavity resolution affect sealed boxes? | [244](radiation.md#244-how-does-a-free-elastic-cube-radiate), [245](radiation.md#245-can-rectangular-subdomains-resolve-the-sealed-gap) |
 | What survives insertion and closure? | [246](radiation.md#246-what-does-a-sliding-shutter-trap), [247](radiation.md#247-what-does-insertion-drive), [249](radiation.md#249-does-energy-balance-determine-closure-work) |
+| How accurately can we estimate lid work? | [250](radiation.md#250-what-power-crosses-a-moving-edge), [251](radiation.md#251-what-does-a-split-mesh-predict), [252](radiation.md#252-how-sensitive-is-closure-to-aperture-weighting), [255](radiation.md#255-how-reliable-is-the-edge-fit) |
+| What transfers to other moving parts? | [253](radiation.md#253-what-work-balances-a-smooth-piston), [254](radiation.md#254-does-that-force-match-a-compressible-gas) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3433,3 +3435,82 @@ Both subtract the staggered correction $h^3(f-g)[\Delta t(p_{\rm below}-p_{\rm a
 | Scaled velocity | −0.06722 | 0 | 13.12% | 0.0406% | 6.41 |
 
 Both balanced flow and corrected energy within 3e-16 absolute. At $N=24$ reducing the time step fourfold left the first mean at −0.07053 while the charge fell from 13.81% to 13.47%. Neither balance selects a physical edge law. A fixed opening needs only connected air and field continuity. A moving lid also requires accounting for work at the advancing edge. These gravity-free trials prescribe motion or hold geometry fixed. None resolves three-dimensional insertion followed by closure with the solid reaction and surviving air field evolved together.
+
+#### 250. What power crosses a moving edge?
+
+Consider a straight, rigid, zero-thickness screen occupying $y=0,\ \xi=x-Vt<0$ in linear potential acoustics. For $|V|<c$ put $\beta=\sqrt{1-V^2/c^2}$ and $z=\xi+i\beta y$. The leading singular potential is $A\operatorname{Im}\sqrt z$. With $u=\nabla\phi$, $p=-\rho\phi_t$ and $e=(\rho |u|^2+p^2/(\rho c^2))/2$, integrate the inward energy flux on a contour moving with the edge. Substitution on $z=r e^{i\theta}$ gives power removed from the wave per unit edge length
+
+$$
+P=-\lim_{r\to0}\oint (pu-Ve\,\hat x)\cdot n\,ds
+=\frac{\pi\rho}{4}V\beta A^2.
+$$
+
+For an independent check use $\phi=\operatorname{Im}[(1.3+b(t-V\xi/(c^2\beta^2))+0.37z)\sqrt z]+0.2\xi$ at $\rho=1.2,c=1$. At time zero sum midpoint fluxes around $[-2r,r]\times[-r,r]$ with spacing $r/n$ and centered derivative offsets $r/(4n)$. For $b=0,r=0.4,n=512$ the absolute error stayed below 3.5e-8 at $V=0,\pm0.25,0.8,0.99$. The rates at $\pm0.25$ were $\pm0.3855525$. For $b=0.8,V=0.25,n=2048$, shrinking $r$ from $1/4$ to $1/4096$ reduced the error from 0.685 to 0.000650. The exact local law leaves $A$ to be determined by the surrounding field.
+
+#### 251. What does a split mesh predict?
+
+Repeat Trial 246 at $T=4$ on a half-room by symmetry. Use separate box and room meshes with trilinear elements, endpoint quadrature and lumped mass $M$. March the pressure integral $q$ with $\dot q=p,\ \dot p=Lq$ by two half kicks around a full drift. Here $L$ is the discrete Laplacian. Tie accelerations at coincident open nodes by their mass-weighted mean. Release node column $j=0,\ldots,N$ at $4jh$, retaining both states. The leapfrog energy is
+
+$$
+E=\tfrac12\left(\|p\|_M^2-\langle q,Lq\rangle_M
+-\tfrac14\Delta t^2\|Lq\|_M^2\right).
+$$
+
+Raw loss sums the changes in the last term at release. Separately, after closure apply $I-(h^2L/12)^2$ to both fields $N/2$ times and report $1-E_{\rm filtered}/E_0$. This diagnostic includes energy removed by smoothing. Each pair below gives the empty and nested results in that order.
+
+| $N$ | $\Delta t/h$ | Trapped mean pressure | Raw loss | Filtered deficit |
+|---:|---:|---:|---:|---:|
+| 96 | 1/2 | -0.047373 / -0.063898 | 2.50% / 2.87% | 12.15% / 13.89% |
+| 96 | 1/8 | -0.047380 / -0.063904 | 0.16% / 0.19% | 12.10% / 13.85% |
+| 128 | 1/2 | -0.047520 / -0.064088 | 2.48% / 2.82% | 12.41% / 14.17% |
+| 160 | 1/2 | -0.047610 / -0.064206 | 2.47% / 2.82% | 12.56% / 14.33% |
+
+At $N=160$ varying the pass count from $N/4$ to $3N/4$ moved the deficits from 11.67% to 12.79% and 13.32% to 14.58%. The pressure integral and normalized energy ledger closed within 7e-15 throughout refinement. At $N=32$ the isolated cosine mode matched its discrete solution within 2e-14 and the air volumes were 8 and 7.875. The finest runs including all filters took about 22 s each.
+
+#### 252. How sensitive is closure to aperture weighting?
+
+On the same geometry place $q$ at cell centers and use centered leapfrog with the six-neighbor Laplacian. Multiply the coupling across each lid face by $k(f)$ for midpoint open fraction $f$. A decrease $\delta k$ removes $h\,\delta k [q]^n[q]^{n+1}/2$ per face from the staggered energy, where brackets denote the jump and the two levels straddle the change. At $N=128,\Delta t=h/2$ apply Trial 251's filter after sealing.
+
+| Coupling | Trapped mean pressure | Raw loss | Filtered deficit |
+|---|---:|---:|---:|
+| Open until fully covered | -0.047988 / -0.064665 | 6.23% / 7.13% | 12.39% / 14.21% |
+| $f$ | -0.048936 / -0.065896 | 12.20% / 14.12% | 12.61% / 14.59% |
+| $f^2$ | -0.049379 / -0.066478 | 12.11% / 14.06% | 12.44% / 14.45% |
+
+Absolute work and flow residuals stayed below 7.4e-14 across 44 runs. Extrapolating means linearly in $h$ from $N=96,128$ gave -0.04810 to -0.04798 and -0.06473 to -0.06463 across these laws and a half-covered cutoff. Trial 251's last two grids give -0.04797 and -0.06467 by the same rule. Use about **-0.048 and -0.0647** as numerical pressure references for this pulse and sweep. Agreement on the mean leaves the edge work unresolved.
+
+#### 253. What work balances a smooth piston?
+
+Take unit density and wave speed to the left of $X(t)=m(t-\sin(\pi t)/\pi)/2$ for $0\le t\le1$, with $V=\dot X$. Send $a=0.06\sin^2(\pi(t-X))$ on $0\le t-X\le1$ and zero elsewhere. For a quadratic wave model impose $u=V(b+p)$, with $b=1$ for piston drive and $b=0$ for scattering alone. The reflected pressure is $r=((1-V)a-bV)/(1+V)$, so $p=a+r,\ u=a-r$. Moving-boundary energy balance gives
+
+$$
+\dot E=Ve-pu=-V\left(bp+(p^2-u^2)/2\right).
+$$
+
+At time one recover the reflected field by solving $t+X(t)=1+x$ and integrate $a^2+r^2$ from $-1$ to $X(1)$. With 65536 midpoint samples, $m=0.12,b=1$, the energy change 0.00129879 matched integrated work within 1.1e-14. The linear term alone gave 0.00116291. Imposing $u=V$ instead left a 0.000267 discrepancy against the quadratic force. For $b=0$ the wave lost 0.000157 despite zero drive term. This identity tests the chosen wave model.
+
+#### 254. Does that force match a compressible gas?
+
+Remove the incident pulse. Use initially resting isentropic gas with $P=\rho^{1.4}/1.4$ and unit ambient density. The exact left-going simple wave has $u=V$ at the piston, $\rho=(1-0.2u)^5$ and gauge pressure $F=((1-0.2u)^7-1)/1.4$. At time one invert $x=X(t)+(1.2V(t)-1)(1-t)$ before characteristics intersect. Compare excess work $-\int VF\,dt$ with the change in total gas energy plus ambient pressure times the volume change.
+
+| $m$ | Exact excess work | Quadratic model, $F=-V/(1+V)$ | Linear force, $F=-V$ |
+|---:|---:|---:|---:|
+| 0.12 | 0.00508710 | 0.00491118 | 0.00540000 |
+| -0.12 | 0.00573559 | 0.00600358 | 0.00540000 |
+
+At 65536 midpoints the exact mass and both full and excess energy balances held within 2e-16. Six halvings of $|m|$ gave approximately second-order peak force error and third-order absolute work error for both approximations. The gas has $F=-V+0.6V^2+O(V^3)$. Exact work balance in Trial 253 does not recover this coefficient. Smooth moving parts require the normal motion and traction of the chosen fluid model. Trial 250 applies only where the local moving slit and its singular field are justified.
+
+#### 255. How reliable is the edge fit?
+
+For each coupling in Trial 252 estimate $A^2$ from the potential jump across cell centers a distance $d$ behind the edge at heights $\pm h/2$. Divide the squared jump by $2(d+\sqrt{d^2+(\beta h/2)^2})$ and integrate Trial 250's power along the advancing edge and over time. Sample each trailing strip only once it exists. Normalize work by initial discrete energy.
+
+Calibrate each strip separately by marching a two-dimensional unit-amplitude square-root field with the same coupling and step. Divide by the mean squared amplitude recovered over the last 32 of 96 cell crossings. First-strip factors were 0.883, 1.216 and 1.368 respectively. The last two blocks differed by less than 2.4e-6 across the first eight strips. This corrects the response to a steady straight edge. Transients, corners and the ends of the sweep remain in the box data.
+
+Fit an intercept plus a power of $h$ separately on each of the first four strips for $N=64,80,96,112,128$. The ranges span strips and couplings.
+
+| Assumed leading error | Empty edge work | Nested edge work |
+|---|---:|---:|
+| $\sqrt h$ | 12.52–12.68% | 14.19–14.49% |
+| $h$ | 11.66–12.11% | 13.23–13.87% |
+
+Fitting $N=48,64,80,96$ predicted the held-out $N=128$ values within 0.19% relative for $\sqrt h$ and 0.63% for $h$. Halving the step for linear coupling at $N=64,96$ moved the first six calibrated estimates by less than 0.057 percentage points. The finite-grid prediction favors **about 12.6% and 14.3%** for this example. The fit exponent remains empirical. Neither the filtered deficits nor the raw grid losses establish an exact closure fraction. A different trajectory, incident field or moving part requires a new field solution.
