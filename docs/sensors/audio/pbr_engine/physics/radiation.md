@@ -5662,3 +5662,133 @@ To estimate what was discarded, regenerate moments at rate 64 with $P=2D$ and cu
 | 32 | 6.88e-13 | 1.64e-10 | 9.49e-10 |
 
 The first self impulse still differed by about 1.39e-5 relatively at 24 and 32 units. Finite memory removes recurrence by construction and loses the physical tail beyond the window. These comparisons bound neither the infinite-time tail nor the error for other geometries.
+
+#### 191. Can a real outgoing boundary store energy at higher degrees?
+
+Keep Trial 186's shell. For each spherical harmonic introduce $\ell$ real states $x_j$ starting at zero. With $d_\ell=\dot W$ and $d_{-1}=d_0=g$, use
+
+$$
+\dot x_j=d_j,\qquad d_{j+1}=d_{j-1}+(2j+1)x_j/R,\qquad 0\le j<\ell.
+$$
+
+Subtract the terms for $j=\ell-1,\ell-3,\ldots\ge0$ from $\dot W$ to recover $g$, then advance the recurrence in increasing order. The outgoing spherical Hankel recurrence gives the load $f$ replacing the parenthesis in Trial 186. Multiply each difference by $d_j$ and telescope to obtain
+
+$$
+f=d_{\ell-1}+(\ell+1)W/R,\qquad
+S=\frac{(\ell+1)W^2+\sum_j(2j+1)x_j^2}{2R},\qquad
+f\dot W=\dot S+g^2.
+$$
+
+Implicit midpoint preserves this quadratic balance with midpoint power. For Trial 186's fast drive compare 40 time units with the inverse FFT of the surface, microphone and escaping transfers, respectively. With $H=h_\ell^{(2)}$ these are
+
+$$
+\frac{-i}{H'(k)}\left(H(k),H(kR),i^{\ell+1}e^{-ikR}/k\right),\qquad k>0.
+$$
+
+Set DC to zero. Doubling period 64 and tripling the sampling rate changed the reference traces by less than 1.3e-13 relatively. At 48 Legendre functions and 512 steps per unit the relative trace errors were
+
+| Degree | Surface | Microphone | Escaping | Escaping with degree-zero load |
+|---:|---:|---:|---:|---:|
+| 2 | 5.23e-6 | 0.00248 | 0.00249 | 0.0927 |
+| 8 | 4.79e-5 | 0.00249 | 0.00257 | 0.965 |
+| 16 | 3.82e-4 | 0.00440 | 0.00469 | 1.95 |
+| 32 | 2.12e-4 | 0.0212 | 0.0230 | 0.545 |
+
+At degree 32 the microphone peak was only 0.00157. Over 12 units doubling the rate reduced microphone error to 0.00529 and the relative error in $S(3)$ from 0.0168 to 0.00421. The independent storage estimate integrated $R^2 p(R)v_r(R)-g^2$ using velocity transfer $H'(kR)/H'(k)$. Its value 7.50e-8 changed by 9.69e-6 relatively between rates 1024 and 2048.
+
+At rate 512 the matched 48-function marches took 54.0–65.5 ms over 40 units without energy reads, with 1.35–1.56 ms setup (medians of five after warmup). Checkpoints of 784–1024 bytes replayed exactly from time 3. Peak cumulative balance defects stayed below 2.13e-10 of work. Yet a single unit cell at degree 32 produced pressure up to 0.0262 before arrival. The global radial basis still couples distant points immediately.
+
+#### 192. Can a local action enforce the shell travel time?
+
+For $\ell=0,1$ match radial spacing to time step $h$, so $N=(R-1)/h$ is integral. Let $q_i=w(1+ih)$, $p_i=(q_i^+-q_i)/h$, $G_i=(q_{i+1}-q_i)/h$, and use bars for temporal midpoints. A step of the action with the exterior load applied separately is
+
+$$
+\frac h4\sum_{i<N}(p_i^2+p_{i+1}^2-G_i^2-(G_i^+)^2)
++h\left(u\bar q_0-\frac12\sum_i k_i\bar q_i^2\right).
+$$
+
+Use trapezoidal weights for $2\ell h/(1+ih)^2$ (half at both ends) and add one to $k_0$ for the inner boundary. Store rightgoing and leftgoing amplitudes $A_i,B_i$ on each edge. Starting from rest, solve at each node with missing incident waves omitted,
+
+$$
+m_i p_i=2(A_{i-1}+B_i)-k_i\bar q_i+
+\delta_{i0}u-\delta_{iN}(p_N+\ell\bar z/R^2),\qquad
+A_i^+=p_i-B_i,\quad B_i^+=p_{i+1}-A_i.
+$$
+
+Here $m_i$ counts adjacent edges. Use Trial 186's midpoint $z$ equation with $W=q_N$. The outer $W/R$ load cancels the boundary term from integrating the radial cross term by parts. The edge update preserves $G_i=B_i-A_i$. Squaring the outgoing amplitudes and subtracting the incoming squares gives Trial 186's work balance with
+
+$$
+2T=h\sum_i G_i^2+\sum_i k_i q_i^2-W^2/R,\qquad
+2V=h\sum_i(A_i+B_i)^2.
+$$
+
+For uniform random forcing (seed 192) over four units, substituting successive states in the discrete action equations including outer virtual work gave maximum absolute residual 1.90e-13 or less. Every node first responded at its own index. At rates 32, 128 and 512 a unit cell first reached the microphone at indices 58, 232 and 928 for both degrees. A lumped linear hat discretization with implicit midpoint at degree zero reached absolute pressures 0.0316, 0.0232 and 0.0159 before those indices.
+
+Against Trial 186's fast reference the dipole microphone relative error fell from 0.00197 to 0.000123 to 7.68e-6. At rate 512 both drives and degrees gave separate checkpoint energy errors below 2.56e-6 relatively. For a quarter-unit step followed by a negative unit cell at time 1, and for random signed amplitudes, relative pressure errors were below 9.60e-7 against exact held-input propagation sampled at midpoints. Across all runs the peak balance defect was below 4.95e-15 of peak work and replay was bitwise exact. At rate 512 the 12-unit marches took 43.9–47.6 ms without energy reads (medians of five after warmup) with 22280 or 22288 checkpoint bytes. Both edge count and steps per unit grow with rate.
+
+#### 193. Can outgoing sphere poles continue the two-port tail?
+
+Keep Trial 190's first $M=12/h$ taps from $P=64$ and cutoff 512, including the prescribed zeros before the first arrival cell. Continue the response with residues of the rigid unit sphere. For each degree $0\le n\le20$ take every root $s$ of
+
+$$
+(s+n+1)P_n(s)-sP_n'(s)=0,\qquad
+P_n(s)=\sum_{j=0}^n\frac{(n+j)!}{2^j j!(n-j)!}s^{n-j}.
+$$
+
+For Trial 187's opposing ports set $a_i=e^{-s(r_i-1)}P_n(sr_i)/(r_i^{n+1}P_n(s))$ and $F(z)=3j_1(z)/z$. Including the hold and average gives
+
+$$
+W_s=-\frac{h(2n+1)F(is/2)^2 e^{12s}\operatorname{sinc}^2(ish/2)}
+{1+n(n+1)/s^2}
+\begin{pmatrix}a_1^2&(-1)^n a_1a_2\\(-1)^n a_1a_2&a_2^2\end{pmatrix},
+\qquad H_{M+j}=\Re\sum_s W_s e^{jhs}.
+$$
+
+For each pole advance $q_s\gets e^{hs}q_s+u_{k-M}$ from rest and add $\Re\sum_s W_s q_s$ to the early convolution. For certification only, expand $J=40/h$ tail taps and add $\sum_s\|W_s\|_\infty |e^{hs}|^J/(1-|e^{hs}|)$ to Trial 190's shift bound. At rate 64 the largest pole modulus was 0.984496 and the remainder bound 1.56e-21. The shift 4.82e-7 left both diagonal DC gains near 4.82e-7. This certifies the computed model in exact arithmetic subject to the numerical qualifications in Trial 190. It does not bound angular truncation error.
+
+At rate 64 compare relative cross errors within each window against held impulse moments ($P=96$, cutoff 768) and Trial 187's continuous pulse reference (period 64, rate 256).
+
+| Window | Held impulse | Carrier 4 | Carrier 14 | Carrier 14 reference peak / overall peak |
+|---|---:|---:|---:|---:|
+| 0–12 | 1.07e-8 | 2.96e-4 | 7.84e-4 | 1 |
+| 12–16 | 1.04e-5 | 1.10e-4 | 2.33e-4 | 3.04e-4 |
+| 16–20 | 6.74e-7 | 2.46e-5 | 3.27e-5 | 2.04e-6 |
+| 20–24 | 1.40e-5 | 4.68e-5 | 9.43e-5 | 1.56e-7 |
+| 24–48 | 4.57e-4 | 5.51e-5 | 4.49e-5 | 3.96e-10 |
+
+Changing the pulse reference to period 80 and rate 512 changed the last window by 7.63e-7 and 3.13e-6 relatively for carriers 4 and 14. Against this finer reference the carrier 14 error over 12–16 was 0.260, 0.00953, 0.000539, 0.000233 and 0.000230 at degrees 4, 8, 16, 20 and 22. The two self impulse errors over 48 units remained near 1.39e-5.
+
+At rates 32, 64 and 128 reciprocal impulse traces agreed exactly with first cells 146, 293 and 586. Over 80 units random drives (seed 193) gave positive work at every prefix and exact replay after $32/h+3$ steps. At rate 64 construction took 0.919 s, certification including a finer grid check 0.147 s and marching 12.3 microseconds per step with 19680 state bytes and 43056 operator bytes. The cross impulse peak after time 64 was 2.95e-27 of its overall peak. The continuation retains a decaying tail, but the sphere supplies the poles and the known shortest path supplies the onset.
+
+#### 194. Does the local shell still work with the higher-degree outlet?
+
+Use Trial 192's edges with $\ell(\ell+1)$ replacing $2\ell$ in the angular weights. Couple only the last node to Trial 191. Let $D_j$ be the midpoint value of $d_j$, $a_j=(2j+1)/R$ and $b=k_N+\ell/R$. Solve
+
+$$
+D_{-1}=D_0=g,\quad D_\ell=p_N,\quad
+D_{j+1}-D_{j-1}=a_j\bar x_j,\quad
+\bar x_j=x_j+hD_j/2,\quad
+(1+hb/2)p_N+D_{\ell-1}=2A_{N-1}-bq_N.
+$$
+
+Advance $x_j^+=x_j+hD_j$. Since $\sum_{j<\ell}a_j\bar x_jD_j=p_ND_{\ell-1}-g^2$, the node work again gives $\Delta(T+V+S)=h(up_0-g^2)$. Precompute the dense map from the old ladder states and the last equation's right side to the derivatives and escaping amplitude. A tridiagonal solve for $D_0,\ldots,D_\ell$ agreed within 2.92e-13 in maximum absolute difference on one random vector per tested degree through 128. The dense map alone occupied 8976 bytes at degree 32 and 134160 at degree 128.
+
+For Trial 191's 40-unit pulse test the relative errors were
+
+| Degree | Rate | Surface | Microphone | Escaping |
+|---:|---:|---:|---:|---:|
+| 2 | 512 | 6.57e-6 | 1.41e-5 | 1.89e-5 |
+| 8 | 512 | 7.53e-5 | 1.62e-4 | 2.18e-4 |
+| 16 | 512 | 4.21e-4 | 0.00129 | 0.00155 |
+| 32 | 32 | 0.0847 | 3.37 | 3.58 |
+| 32 | 128 | 0.00608 | 0.168 | 0.195 |
+| 32 | 512 | 0.000385 | 0.0102 | 0.0118 |
+| 32 | 1024 | 9.62e-5 | 0.00254 | 0.00295 |
+| 64 | 128 | 0.0290 | 1.44 | 1.64 |
+| 64 | 512 | 0.00190 | 0.0858 | 0.100 |
+
+At degree 64 the reference microphone peak was only 1.52e-11. Exact onset and energy balance coexist with large relative errors in weak, poorly resolved modes. To check $S(3)$ independently, invert the transfers $-R i^{\ell-j}h_j^{(2)}(kR)/(kH'(k))$ for $x_j$ and for $W$ at $j=\ell$. At degrees 2, 8, 16 and 32 the reference energies changed by less than 1.6e-14 relatively between rates 1024 and 2048. At rate 512 the shell's largest relative storage error among them was 0.00197 or less.
+
+Both microphone and escaping traces were exactly zero before step $N$. Impulses first reached the microphone at indices 58, 232 and 928 at rates 32, 128 and 512 for degrees 2, 8, 16 and 32. Degrees 64 and 128 passed at rates 32 and 512, even with first pressure only 1.71e-22 at degree 128 and rate 32. For that coarse case, after four units of random input (seed 194) and eight of silence, 0.00458 of peak work remained stored, falling to 2.21e-11 at rate 512. Across pulses, impulses and random drives, peak balance defects stayed below 2.86e-14 of peak work. Checkpoints at time 3 for pulses and 2 otherwise reproduced the suffix and final state bit for bit.
+
+At degree 32 and rate 512 the local march used 22536 checkpoint bytes and 177 ms compared with Trial 191's 1024 bytes and 65.5 ms. Doubling the local rate took 44808 bytes and 495 ms. Times exclude energy reads and use medians of five after warmup. The extra radial state buys exact travel time on this matched grid. The outlet still assumes a spherical boundary with separated angular modes.
