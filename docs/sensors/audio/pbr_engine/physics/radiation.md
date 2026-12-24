@@ -3856,3 +3856,136 @@ Run Trial 117's fully projected control in C++ for 100 pair periods against the 
 The delayed and combined runs had zero measured state difference. The layout change alone gave a factor of 1.33. Using five axial-first updates with the refresh gave a further factor of 1.76 against the delayed control.
 
 In a separate seven-round sweep the combined ten-update and axial-first five-update runs gave peak state errors of 1.0751e-7% and 1.0756e-7%, energy drifts of 2.29e-12% and 6.42e-12%, and phase errors of 1.74e-10 and 1.77e-10 rad respectively. Four axial-first updates raised state error to 1.639e-7% and drift to 2.57e-9%. At eight stages both ten simultaneous and five axial-first updates gave 0.0006192% state error. The four eight- and twelve-stage comparisons at those update counts agreed with Python within 9.18e-10%. These results concern one prepared string release and the tested loop layouts. They give no end-to-end audio timing guarantee.
+
+#### 123. What does Trial 119 cost in C++?
+
+Repeat the 8 ms release with the same 68 complex coordinates and four cumulative work channels. Time initialization, stepping and output writes after warmup in 31 shuffled rounds (seed 123). Unless specified otherwise, Trials 123–129 use Trial 119's relative Euclidean errors over matching endpoints as **fractions**. State covers string, soundbox and cavity. Balance is the peak absolute total energy discrepancy including losses, normalized by initial energy for releases and final tip work for picks.
+
+| Rate (kHz) | Stages / updates | State | Pressure | Balance | Median loop ms |
+|---|---:|---:|---:|---:|---:|
+| 6 | 8 / 8 | 5.58e-6 | 1.25e-8 | 8.73e-9 | 0.615 |
+| 12 | 8 / 8 | 3.00e-9 | 4.68e-11 | 6.98e-13 | 1.229 |
+| 24 | 4 / 8 | 1.17e-7 | 3.15e-11 | 1.54e-10 | 0.982 |
+| 24 | 8 / 2 | 5.26e-4 | 8.37e-3 | 1.32e-5 | 0.609 |
+| 24 | 8 / 8 | 2.90e-13 | 1.81e-13 | 8.88e-15 | 2.454 |
+| 48 | 8 / 8 | 8.84e-15 | 1.14e-14 | 1.97e-14 | 5.206 |
+
+Across all twelve cases the state and combined work histories agreed with Python within 2.74e-15. At 24 kHz and eight stages, model and coefficients occupied 94,992 bytes. Median coefficient preparation over nine builds took another 4.20 ms. This loop includes neither contact nor exterior radiation.
+
+#### 124. Can a prescribed pick drive the lifted string?
+
+Start Trial 119's model at zero without exterior radiation. Linearly interpolate zero-based tip samples 1128 through 1136 from the seed42 fixture at 240 Hz, giving 33.33 ms. Evaluate the lifted axial and vertical displacement at $9L/13$ with zero lateral displacement. Compute contact in three dimensions and return the two active force components through the transpose of that displacement map, including the saddle lift. The tip trajectory stays prescribed.
+
+Use a 1.33 mm contact radius. For positive penetration $\delta$, elastic force is $360\delta^2/(2h)$ up to $h=40$ micrometres and $360(\delta-h/2)$ thereafter in SI units. Multiply by $\max(0,1+c v_n)$ with closing speed $v_n$ and $c=1$ s/m. Oppose tangential relative velocity $v_t$ with 0.14 times this normal load times $v_t/\sqrt{0.05^2+\|v_t\|^2}$ in SI units. Include the integral of the elastic law as stored energy and track damping and slip separately.
+
+Restart Trial 119's full-mass DOP853 reference at each tip velocity change. Contact began at 2.981325 ms and ended at 22.935919 ms. Relaxing both tolerances by 100 changed state by 5.89e-13. Peak sampled penetration and pressure were 0.381 mm and 0.399 Pa. Of 26.32047 microjoules supplied by the tip, damping and slip consumed 1.94229 and 24.34411 respectively. Only 0.01207 microjoules crossed the saddle.
+
+| Rate (kHz) / updates at eight stages | State | Pressure | Balance | Exit time error (microseconds) | Median Python ms, three runs |
+|---|---:|---:|---:|---:|---:|
+| 6 / 8 | 5.76e-4 | 4.19e-3 | 1.48e-4 | -1.347 | 141 |
+| 24 / 2 | 2.87e-2 | 5.68e-2 | 0.142 | +0.0286 | 157 |
+| 24 / 8 | 1.35e-8 | 9.29e-8 | 2.98e-9 | -0.0906 | 572 |
+| 48 / 8 | 1.19e-9 | 1.96e-9 | 1.01e-10 | -0.00634 | 1133 |
+
+Linear interpolation of endpoint gaps alone gave a -0.00634 microsecond exit error on the 48 kHz reference itself. A close exit time also survived the large energy error with two updates.
+
+#### 125. How does the exterior load feed back into a free release?
+
+Return to Trial 119's manufactured release without contact. Use a Delaunay triangulation of the planar A05 outline, interior points and a 26 mm radius vent centred at $(0,-0.072)$ m. Assign triangles by centroid to two uniform ports. Outline / rim counts of 64 / 12 and 128 / 24 with interior pitches 24 and 16 mm gave 180 and 400 panels. Sample the planar boundary element model (BEM) every 30 Hz from 100 through 1000 Hz. Fit the existing passive oscillator model on alternate samples starting at 100 Hz, reserving 130 through 970 Hz at 60 Hz spacing. The 400-panel solve took 1.69 s and fitting 118 oscillator terms took 55 ms.
+
+Assume dry damping is internal. Replace the lumped vent length $2.2+1.7(26)$ mm by $2.2+0.85(26)$ mm, rescaling its cavity coupling by the square root of the old to new length ratio. The exterior supplies the other end correction. Its vent reactance at 130 Hz corresponds to 21.98 mm at 1.204 kg/m³. Convert outward volume flows to mean velocities $u=P\dot y$ using mesh areas. Return $-P^\top F_e$ to the dry coordinates. Add exterior work $\int u^\top F_e\,dt$ to the soundbox outflow and check it against exterior storage plus cumulative radiation loss.
+
+At each update eliminate the linear Gauss stages. Write $F_e=F_0+Zu$ for the stacked stage forces and $u=u_0-TF_e$ for the velocity response including saddle inertia. Precompute the solve with $I+ZT$, of dimension twice the stage count. Reconstruct the exterior stages for energy accounting. Compare with a full-mass DOP853 integration including all oscillator states at Trial 119's tolerances. Use common 24 kHz endpoints and median Python loop times from three runs after warmup.
+
+| Rate (kHz), eight stages / ten updates | State | Wall force | Vent force | Balance | ms |
+|---|---:|---:|---:|---:|---:|
+| 24 | 2.97e-9 | 1.45e-4 | 2.33e-4 | 1.13e-14 | 177 |
+| 48 | 1.20e-9 | 1.23e-5 | 2.51e-5 | 1.81e-14 | 329 |
+| 96 | 9.30e-12 | 1.07e-7 | 1.34e-6 | 4.81e-14 | 655 |
+
+At 24 kHz direct iteration took 550 ms with 48 updates for the same rounded force errors. Ten direct updates left 0.389 vent force error. The fine reference delivered 2.74259 microjoules to the exterior, split into 2.61309 lost and 0.12950 stored. Removing feedback while still charging the exterior raised peak pressure from 15.55 to 20.51 Pa and left 0.00679 imbalance. Changing to 180 panels shifted pressure by 0.0151 in relative norm. Integration accuracy alone cannot establish physical accuracy.
+
+#### 126. Can inexpensive indicators detect bad individual steps?
+
+Restart each eight-stage interval from the reference in Trials 123 and 124. Measure endpoint state and pressure errors against their respective peak reference norms. Monitor the norm of the degree-seven Legendre contribution to the forcing increment, the norm of the change in that increment between the last two updates using all degrees, and the corresponding absolute pressure change. Scale by the same peaks and flag when the maximum exceeds tolerance. A second test multiplies the maximum by ten and also flags endpoint crossings of zero penetration or the 40 micrometre transition.
+
+| Case, eight updates | Tolerance | Intervals | Actual state failures | Flags / missed state failures | Second test flags / misses |
+|---|---:|---:|---:|---:|---:|
+| Release 12 kHz | 1e-9 | 96 | 11 | 93 / 1 | 96 / 0 |
+| Pick 6 kHz | 1e-7 | 200 | 113 | 110 / 3 | 146 / 0 |
+| Pick 24 kHz | 1e-9 | 800 | 143 | 253 / 3 | 327 / 0 |
+| Pick 48 kHz | 1e-9 | 1600 | 1 | 0 / 1 | 267 / 0 |
+
+The second test missed no state or pressure failures in the sampled sweep from 6 to 48 kHz at tolerances $10^{-5},10^{-7},10^{-9},10^{-11}$, including two-update controls at 24 kHz. At 12 kHz on the pick it flagged 111 of 400 intervals at 1e-5 despite zero failures. Computing the three indicators increased median Python time from 572 to 587 ms at 24 kHz with eight updates. The offline audit excludes retries and accumulated error.
+
+#### 127. What does the prescribed pick cost in C++?
+
+Use Trial 124's full trajectory without radiation, including tip interpolation and seven cumulative work channels. Repeat Trial 123's native timing procedure with seed 127, four rates, four or eight stages and 2, 4, 6, 8 or 12 updates.
+
+| Rate (kHz) | Stages / updates | State | Pressure | Balance | Median loop ms |
+|---|---:|---:|---:|---:|---:|
+| 24 | 4 / 8 | 4.28e-6 | 1.21e-7 | 5.47e-9 | 4.64 |
+| 24 | 8 / 8 | 1.35e-8 | 9.29e-8 | 2.98e-9 | 11.06 |
+| 48 | 4 / 8 | 3.37e-8 | 8.96e-9 | 5.66e-10 | 8.97 |
+| 48 | 8 / 8 | 1.19e-9 | 1.96e-9 | 1.01e-10 | 22.15 |
+| 48 | 8 / 12 | 1.19e-9 | 1.95e-9 | 1.01e-10 | 33.31 |
+
+All ten 48 kHz cases agreed with Python within 3.09e-15 in state and combined work. With eight stages, setup took 4.46 ms and the output buffer occupied 1,831,544 bytes. Twelve updates reached 34.31 ms in the slowest round, exceeding the simulated duration before setup. These timings cover one prescribed interaction.
+
+#### 128. Can a passive fit preserve power when wall and vent flows cancel?
+
+On Trial 125's 400-panel holdout, the 118-term fit had maximum relative Frobenius errors of 0.000816 in force impedance and 0.00170 in its real part. Yet equal and opposite volume flows gave relative power error **14.13**. The dominant radiation direction masks errors in the weak direction.
+
+Scale velocities by $S=\operatorname{diag}(100A_w,100A_v)$ with areas in square metres and forces by $S^{-1}$ to preserve work. Write $Z=S^{-1}Z_{\rm force}S^{-1}$ and $R=\Re Z$. At each frequency the largest absolute eigenvalue of $R^{-1/2}\Re(\widehat Z-Z)R^{-1/2}$ gives the worst relative power error over nonzero port directions for positive definite $R$. Fit this entire whitened residual matrix jointly with $\Im(\widehat Z-Z)/\|Z\|_F$ by nonlinear least squares on the original training grid.
+
+Fit an admittance and invert it. With $s=i f/(1000\,{\rm Hz})$, real lower triangular $M,H$, $g=\alpha MM^\top(1,1)^\top$ and $\tau>0$, use
+
+$$
+\widehat Z=\left[
+\frac{MM^\top}{s}+gg^\top+\frac{sHH^\top}{1+s\tau}
++\sum_j\frac{s v_jv_j^\top}{s^2+d_j^2s+w_j^2}
+\right]^{-1}.
+$$
+
+The rank-one conductance ties leading low-frequency loss to net flow. Initialize $MM^\top=-0.1\Im[Z(100\,{\rm Hz})^{-1}]$, matching the first diagonal conductance to the real admittance there. Start $H$ with lower entries $(0.35,-0.1,0.2)$, $\sqrt\tau=0.4$, $v_j=(0.5,-0.2)^\top$, $w_j=0.8+0.4j$ from $j=0$ and $d_j=1$. Use a squared relaxation parameter and cap the solve at 800 evaluations with gradient, cost and step tolerances of 1e-11, 1e-11 and 1e-10.
+
+| Added oscillators | Fit ms | Max scaled impedance error | Worst power error | Opposing flow power error |
+|---|---:|---:|---:|---:|
+| 0 | 6 | 0.00611 | 0.0107 | 0.00264 |
+| 1 | 40 | 0.00260 | 0.00226 | 0.000303 |
+| 2 | 98 | 0.000168 | 0.0000872 | 0.0000863 |
+| 3 | 1007 | 0.00164 | 0.000698 | 0.000301 |
+
+Three oscillators hit the evaluation limit. With two, resampling from 107 through 992 Hz every 15 Hz gave worst power error 9.86e-5. At 25, 50 and 75 Hz the maximum was 8.69e-5. From 1100 through 1600 Hz every 100 Hz it rose to 0.0266. Against 868 panels (256 outline points, 48 rim points, 11 mm pitch) the original holdout gave 0.0282 scaled impedance error and 0.00300 worst power error. The meshes alone differed by 0.0281 and 0.00300 respectively.
+
+Realize the two integrators, two relaxation states and two oscillator pairs in energy coordinates. Eliminate the admittance input using the inverse of $gg^\top+HH^\top/\tau$, restore physical port scaling and convert rates by $2\pi\,1000$ per second. For $\dot x=Ax+Bu$, $F_e=Cx+Du$, require
+
+$$
+u^\top F_e=\frac{d}{dt}\frac{x^\top x}{2}+\|Lx+Ju\|^2 .
+$$
+
+On the 400-panel fit, maximum absolute entries of $A+A^\top+2L^\top L$, $B-C^\top+2L^\top J$ and $D-J^\top J$ were 7.28e-12, 1.66e-13 and 3.56e-15. The largest pole real part was -4804 per second. Reconstructed force impedance agreed with the inverse formula within 1.07e-14 in maximum absolute entry across the sampled grid.
+
+#### 129. Does the eight-state load close the time-domain energy balance?
+
+Repeat Trial 125's 8 ms free release with Trial 128's eight states initially zero. Include $D$ in the condensed stage impedance and in the endpoint force. The direct term alone had 1.198 times the full force norm in the fine reference. Accumulate the squared loss output at Gauss stages and track endpoint storage independently. The full-mass DOP853 reference took 2.05 s. Relaxing tolerances by 100 changed state by 1.10e-13. Peak cavity pressure was 15.58 Pa and peak wall and vent forces were 0.1204 and 0.01732 N.
+
+| Rate (kHz) / stages, ten updates | State | Wall force | Vent force | Radiation loss | Balance | Python loop ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 / 3 | 2.66e-6 | 3.71e-8 | 5.09e-8 | 1.15e-9 | 1.01e-8 | 109 |
+| 24 / 4 | 1.17e-7 | 1.54e-9 | 4.90e-10 | 2.64e-11 | 1.54e-10 | 111 |
+| 24 / 6 | 1.28e-10 | 1.29e-12 | 2.21e-13 | 9.80e-15 | 1.03e-13 | 126 |
+| 24 / 8 | 2.90e-13 | 3.69e-15 | 4.58e-15 | 3.62e-15 | 9.43e-15 | 137 |
+| 48 / 8 | 9.80e-15 | 1.19e-14 | 1.31e-14 | 1.82e-14 | 1.91e-14 | 268 |
+| 96 / 8 | 1.94e-14 | 1.29e-14 | 1.32e-14 | 1.68e-14 | 4.64e-14 | 542 |
+
+Compare on common 24 kHz endpoints. Lower stage counts used single timings. Eight-stage timings are medians of three after warmup, excluding 4.52–5.09 ms preparation. At 24 kHz and eight stages the exterior balance residual peaked at 2.58e-18 of initial energy. Disabling feedback raised pressure error to 1.261 and total imbalance to 0.00671. Refitting on 180 panels changed pressure by 0.0154 and vent force by 0.0247.
+
+| Fine reference | Exterior work (microjoules) | Radiation loss (microjoules) | Stored (microjoules) |
+|---|---:|---:|---:|
+| Trial 125 | 2.74259 | 2.61309 | 0.12950 |
+| Trial 129 | 2.75276 | 2.72160 | 0.03117 |
+
+Relative to Trial 129, the two reference histories differed by 0.00357 in exterior work, 0.0553 in cumulative loss and 0.309 in storage. Each passive realization balances its own energy. Agreement in work leaves room for different transient partitions.
+
+To isolate the transfer functions, apply both impedances to the same 384-sample, 48 kHz port velocity spectrum from Trial 129, weighting interior one-sided bins by $\sqrt2$. With a rectangular window the relative force difference was 0.00335 over 100–1000 Hz and 0.0311 overall. Frequencies above 1 kHz accounted for 98.86% of squared force difference but only 0.0605% of squared velocity. A Hann window changed the in-band and overall differences to 0.00325 and 0.00377, with 26.04% of squared force difference above 1 kHz. This short periodic-spectrum comparison is sensitive to endpoint leakage. It cannot assign the transient discrepancy uniquely to out-of-band response. Neither radiation test includes pick contact, and neither validates the load against a measured instrument.
