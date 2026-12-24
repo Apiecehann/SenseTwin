@@ -396,6 +396,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can the coupled pair preserve passivity and late echoes? | [206](radiation.md#206-can-midpoint-motion-match-resonance-and-slope), [207](radiation.md#207-can-finite-pressure-rows-certify-passivity), [208](radiation.md#208-which-component-can-supply-unearned-work), [209](radiation.md#209-can-certified-pressure-rows-continue-indefinitely), [210](radiation.md#210-can-both-ports-share-echo-histories) |
 | How do stage timing and delay projection affect work and onset? | [211](radiation.md#211-can-gauss-stages-improve-motion-without-losing-passivity), [213](radiation.md#213-can-three-permeable-shells-exchange-delayed-pressure), [215](radiation.md#215-what-happens-when-delays-fall-inside-a-cell) |
 | Can isolated outgoing fields resolve strong coupling? | [212](radiation.md#212-can-deformed-bodies-reuse-local-outgoing-fields), [214](radiation.md#214-can-an-isolated-solve-control-near-coupling) |
+| What does it cost to preserve arrival times? | [216](radiation.md#216-when-do-subcells-align-all-returns), [217](radiation.md#217-how-many-distinct-arrivals-must-be-scheduled), [218](radiation.md#218-can-rounding-keep-every-path-from-arriving-early), [219](radiation.md#219-can-local-time-grids-preserve-work-and-onset), [220](radiation.md#220-does-the-capped-march-stay-bounded-online) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -2646,3 +2647,101 @@ Drive both first-cell nodes of shell one with unity and then stop. All prior cel
 | Microphone | 72.8125 | 0.437 |
 
 Evaluating the delayed source rates directly for the **output-only microphone** kept all samples before 72.8125 silent and first responded at 73.2113. Pressure feedback retained the projection and its within-cell leakage. At carrier 44 and rates 64, 128 and 256, projected microphone errors were 0.00868, 0.00234 and 0.000839 versus 0.0182, 0.00345 and 0.00162 for direct sampling. Signed work errors fell from -0.000760 to -0.0000473 to -0.00000293. Direct sampling improved onset here at the cost of greater trace error.
+
+#### 216. When do subcells align all returns?
+
+Divide each Trial 215 cell at $F=64$ into 16 equal subcells. Every delay in Trial 213's permeable shell equations is then an integer number of subcells. Advance the Gauss stages at 1024, sampling the force on this finer grid. A rate polynomial of degree $s-1$ has a primitive of degree $s$, so $s$ Gauss points integrate its product with a receiving rate exactly.
+
+With three stages, drive each shell separately at unity for 16 subcells. The first nonzero pressure and rate intervals for pairs 12, 13 and 23 started at subcells 237, 323 and 433. Removing the corresponding incoming coupling isolated returns at 474, 646 and 866. Microphone responses began in subcells 1165, 1131 and 1099 by source. Earlier intervals were silent and shifts of 1 through 15 subcells reproduced all traces exactly. This covers grid-aligned changes. A solve uses all stage forces within a subcell.
+
+For Trial 213's carrier 44 compare all stages over $[0,24)$ against the period-128 reference. Report the largest Gauss-weighted relative norm error among seven traces and medians over 11 runs of 2048 subcells.
+
+| Stages | Largest error | Signed relative work error | State (bytes) | Microseconds per subcell |
+|---:|---:|---:|---:|---:|
+| 2 | 6.37e-7 | -1.09e-8 | 107264 | 31.50 |
+| 3 | 1.61e-9 | -1.43e-13 | 143000 | 32.07 |
+| 4 | 3.43e-12 | -8.55e-15 | 178736 | 31.49 |
+
+At 2048 the three-stage error fell to 1.01e-10. At 1024 the three-stage cost was about 513 microseconds per original cell. Repeating Trial 213's random audit with seed 216 across all orders gave nonnegative prefix work, mechanical imbalance below 4.86e-17, far-field discrepancies below 2.26e-17 and exact replay from 3101.
+
+#### 217. How many distinct arrivals must be scheduled?
+
+Use ticks of $1/1024$ and base cells of 16 ticks. Trial 215's diameters and gaps in pair order 12, 13, 23 are $(258,326,390,237,323,433)$. For a generic case add $\sqrt{p}/100$ ticks respectively for $p=(2,3,5,7,11,13)$. Start on shell one at zero, or inject one change in each cell $n$ at offset
+
+$$
+\left(\sqrt{17}+\frac{n^2\bmod379}{10}+\frac{n}{10^5}\right)\bmod16
+$$
+
+in ticks. Count distinct (shell, time) pairs before the horizon, including injections. On the lattice propagate each occupied pair through its diameter and the four delay terms per neighbor. For generic delays enumerate the three mutual crossing counts that admit a connected Euler walk from shell one. Its parity fixes the endpoint. Add arbitrary diameter counts on visited shells. These six counts capture all delay sums since the shortest mutual term is always available. Rational independence separates distinct vectors. Rounding radicals down to $10^{-11}$ tick resolution with accumulated error bounds left all horizon tests unchanged. Direct enumeration at 128 cells gave 7514 walks and 454 generic pairs for one onset.
+
+| Cells | Lattice, once | Generic, once | Lattice, repeated | Generic, repeated |
+|---:|---:|---:|---:|---:|
+| 128 | 445 | 454 | 11710 | 11799 |
+| 256 | 5206 | 12708 | 324773 | 545789 |
+| 512 | 17494 | 517100 | 3230803 | 41135283 |
+| 1024 | 42070 | 25442705 | 18480317 | 3902819450 |
+
+Over $N$ cells lattice occupancy is $O(N)$ for one onset and $O(N^2)$ with distinct phases. Generic single-onset growth is $\Theta(N^6)$ since a fixed fraction of the six-dimensional simplex satisfies connectivity and parity. Repeated independent phases can give $\Theta(N^7)$ while sums remain distinct. The finite jitter sequence tests 1024 cells. The last 72 cells alone contained 2904789 lattice and 1502420968 generic pairs with repeated inputs. These counts describe a schedule before amplitude evaluation. They measure neither required solver storage nor elapsed time.
+
+#### 218. Can rounding keep every path from arriving early?
+
+Use Trial 217's generic geometry with $L$ increased from Trial 215 by $\sqrt{17}/100$ ticks. In physical time let $C(x)=\lceil Fx\rceil/F$. Set
+
+$$
+r_i=C(a_i),\quad D'_{ij}=r_i+r_j+C(d_{ij}),\quad
+L'=C(L+\max_i(r_i-a_i)).
+$$
+
+Recompute all gains for this geometry. The Gram matrix with entries $L'^2-(D'_{ij})^2/2$ was positive definite in the tests. Each mutual delay adds a rounded gap and up to two rounded diameters. Both microphone edges also move later or stay fixed. Each edge gains less than five steps, so a path of $m$ edges starting on the grid can slip by up to $5m/F$. At 256 the first pair took 600 steps for ten crossings versus 592.566 physically.
+
+Compare the three-stage march with period-128 references for both geometries at carrier 44. Sample the central stage every $F/128$ steps over $[0,24)$. Each error is the largest relative norm error among seven traces.
+
+| Rate | Against rounded geometry | Against original geometry | Original microphone error from time 8 | State (bytes) |
+|---:|---:|---:|---:|---:|
+| 256 | 4.57e-7 | 0.366 | 1.84 | 35960 |
+| 512 | 2.88e-8 | 0.153 | 1.13 | 71672 |
+| 1024 | 1.80e-9 | 0.153 | 1.14 | 143288 |
+| 2048 | 1.13e-10 | 0.0763 | 0.567 | 286232 |
+| 4096 | 7.04e-12 | 0.0373 | 0.274 | 572120 |
+
+The same rounded geometry at 512 and 1024 explains the plateau. At 1024 the state remained 143288 bytes through 65536 steps. Median step times at 256 and 1024 were 29.97 and 30.49 microseconds under Trial 216's procedure. Both passed its energy and replay checks. Rounding bounds history at fixed rate but changes the physical response.
+
+#### 219. Can local time grids preserve work and onset?
+
+Use Trial 217's generic delays to $10^{-11}$ tick resolution. Split each shell's grid at its own scheduled arrivals. For each receiving interval $I$ of length $h$, translate each source segment $J$ by its delay $d$. Project the delayed rate for self terms or its integrated primitive for mutual terms onto the three receiving Gauss basis functions with weights $w_i$.
+
+$$
+\widehat v_i=\frac{1}{h w_i}\sum_J\int_{I\cap(J+d)}
+\ell_i((t-\inf I)/h)v(t-d)\,dt.
+$$
+
+Three Gauss points on each overlap integrate degree five exactly. Multiplying by $h w_i u_i$ and summing recovers the exact delayed work against any quadratic receiving rate. At a common cut, zero-extend the rates and apply Trial 213's nonnegative far-field identity. The Gauss mechanical update preserves quadratic work balance. This argument needs consistent gains and complete overlaps, even when some arrival splits are omitted. Every positive delay here exceeds the base step. Random and step drives at 64 with weighted caps 9 and 4 over 2 and 32 time units respectively gave nonnegative work at common cuts and imbalance below 5.56e-16 (seed 219).
+
+Limit the cost of scheduling a split to one per self traversal and two per mutual traversal, retaining all pressure terms. With cap 6 and a single initial split on shell one, the carrier-44 solve added 77, 141 and 141 intervals over $[0,12)$. Compare with the period-128 reference on the same nodes.
+
+| Rate | Combined weighted rate and pressure error | Common endpoint velocity error |
+|---:|---:|---:|
+| 64 | 3.33e-4 | 8.45e-6 |
+| 128 | 4.74e-5 | 1.61e-7 |
+| 256 | 6.10e-6 | 4.88e-8 |
+| 512 | 1.38e-7 | 3.41e-10 |
+| 1024 | 2.22e-8 | 4.14e-11 |
+
+For a step at $\sqrt{17}$ ticks and rate 64, allowing nine traversals gave exact interval starts for both direct and return pressures and rates, four isolated alternating crossings of pair 12 and six isolated self returns. With weighted cap 4 the third alternating pressure began 0.700 cells early and the fifth self return 0.887 cells early. With cap 6 the fourth alternating pressure still began 0.514 cells early, with first peak 7.93e-18. Projection can spread a missed front across its receiving interval. Accuracy and energy balance alone cannot certify strict onset.
+
+#### 220. Does the capped march stay bounded online?
+
+At 64 supply one change on shell one per cell using Trial 217's offsets repeated every 1024 cells and levels $(-1)^n$ from rest. Each push receives the whole cell's event. Enqueue the 11 or 73 distinct offsets for weighted cap 2 or 4. Split at due times, clip the overlap integrals to available history, then retain only segments intersecting the maximum delay window. Fixed event density, finite offset range and fixed cap bound both queues and history independently of elapsed time.
+
+The first 192 cells matched the offline capped grids and all stage and state outputs exactly. Restoring before cell 93 reproduced subsequent outputs and work exactly. Wall times include energy checks for each indicated block. Checkpoints are serialized bytes at block end.
+
+| Cap | Cells in block | Wall time (s) | Checkpoint (bytes) |
+|---:|---:|---:|---:|
+| 2 | 512–1023 | 0.737 | 47794 |
+| 2 | 1024–2047 | 1.463 | 47794 |
+| 2 | 2048–4095 | 2.943 | 47794 |
+| 4 | 512–1023 | 1.367 | 320179 |
+| 4 | 1024–2047 | 2.729 | 320179 |
+| 4 | 2048–4095 | 5.429 | 320179 |
+
+Across 4096 cells, caps 2 and 4 peaked at 20 and 87 local steps per cell, 276 and 1323 overlaps per cell, 1011 and 5474 retained segments and 346 and 5250 pending splits. Prefix work stayed nonnegative with mechanical imbalance below 2.12e-15. The measured cost grew roughly linearly with duration. This bounded implementation inherits Trial 219's early returns beyond the scheduled fronts and assumes the current input event is known before advancing the cell.
