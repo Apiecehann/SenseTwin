@@ -404,6 +404,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How far do exact arrivals and energy accounting extend? | [236](radiation.md#236-can-exact-paths-protect-the-first-return), [237](radiation.md#237-can-higher-orders-separate-storage-from-escape) |
 | How do sealed boxes transmit pressure? | [238](radiation.md#238-what-does-sealing-a-cube-change), [239](radiation.md#239-how-does-sound-cross-two-sealed-boxes), [242](radiation.md#242-can-boundary-panels-recover-the-gap-response) |
 | What changes with shared duct radiation or patch motion? | [240](radiation.md#240-how-do-neighboring-duct-mouths-shift-resonances), [241](radiation.md#241-what-changes-when-both-patches-move-together) |
+| How do openings connect nested boxes? | [243](radiation.md#243-do-openings-need-a-separate-source), [248](radiation.md#248-can-analytic-maps-join-open-boxes) |
+| How do elasticity and cavity resolution affect sealed boxes? | [244](radiation.md#244-how-does-a-free-elastic-cube-radiate), [245](radiation.md#245-can-rectangular-subdomains-resolve-the-sealed-gap) |
+| What survives insertion and closure? | [246](radiation.md#246-what-does-a-sliding-shutter-trap), [247](radiation.md#247-what-does-insertion-drive), [249](radiation.md#249-does-energy-balance-determine-closure-work) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3306,3 +3309,127 @@ Constant-panel collocation left spurious resistance and unequal mutual entries. 
 At $N=32$ setup took 0.892 s. The maximum relative input balance defect fell from 0.414% to 4.75e-16 after projection. This enforces the assumed gap physics algebraically. The independent far-power discrepancy still reached 0.674%. Raising quadrature orders to 18 and six changed the projected trace by 5.61e-10 or less on every fourth frequency.
 
 The projected peak was 0.4701 at 2.45 against 0.4712 for the volume calculation. The last panel refinement changed the trace by 1.16% and the last volume refinement by 2.40%. Their closer mutual agreement is a cross-check of the gap alone. Neither discretization establishes the continuum error.
+
+#### 243. Do openings need a separate source?
+
+Give both rigid cubes of Trial 239 a centered square opening of side 0.25 in the top face. A hole is geometry. Its two sides share pressure and normal flow measured in the same direction. A unit volume source distributed uniformly in the core drives the entire connected field.
+
+```mermaid
+flowchart LR
+    S[Volume source] --> C[Core]
+    C <-->|Inner opening| G[Gap]
+    G <-->|Outer opening| E[Outgoing exterior]
+    E --> M[Microphone]
+```
+
+Keep ordinary finite volume neighbors across the inner opening. For source weights $b$ summing to one and area injection matrix $Q$ at the outer opening, solve
+
+$$
+(K-k^2M)p=ik(b-Qv),\qquad p_{\rm top}-ikv/(2N)=Z_e v.
+$$
+
+Use Trial 238's exterior with one velocity per independent open panel. With the outer wall sealed, opening the inner wall reduced the number of constant pressure modes from two to one. With only the outer hole open, core injection at $k=1$ gave zero microphone pressure. Driving the gap instead gave a pole at $0.56959+0.003590i$ for $N=32$.
+
+With both holes open, locate zeros of $1/(b^Tp)$ starting at 0.55 and 1.6. Time both solves together per frequency on $0.2,0.3,\ldots,2$ plus the two pole real parts, excluding setup.
+
+| $N$ | Lower pole | Upper pole | Median (ms) |
+|---:|---:|---:|---:|
+| 16 | 0.52336 + 0.002915i | 1.57854 + 0.000395i | 15.4 |
+| 24 | 0.53527 + 0.003198i | 1.62895 + 0.000500i | 81.9 |
+| 32 | 0.54131 + 0.003349i | 1.65454 + 0.000570i | 329 |
+
+At $N=32$ the gap to core mean pressure ratios were approximately 1.082 and −0.126 at the two poles. The regions can oscillate in opposition despite local continuity. At $k=1$ the RMS mismatch of linear pressure extrapolations from either side of the inner opening fell from 15.2% to 7.39% of the mean pressure difference from $N=16$ to 32. On the finest grid both opening powers agreed with input within 1.72e-13 relative, while far power differed by up to 0.3023%.
+
+#### 244. How does a free elastic cube radiate?
+
+Suspend a unit cube freely in zero gravity with no supports. Apply uniform unit harmonic traction upward on top. Compare a solid with a cube containing a sealed central cavity of side 0.5. Use solid density and both Lamé constants equal to four. In the symmetry sector of the load, integrate vector Legendre polynomials through total degree 18 by 19-point Gauss quadrature per axis, subtracting the void. Keep 128 mass-normalized modes including vertical translation. Affine strain, translation mass and cavity overlap checks passed.
+
+For squared elastic frequencies $d$, exterior normal traces $Q$, area weights $W$, projected load $f$ and overlaps $C$ with rigid cavity cosine modes of squared frequencies $\lambda$, solve
+
+$$
+\left[\operatorname{diag}\left(0.03d/k+i(k-d/k)\right)+Q^TWZ_eQ+
+ikC^T\operatorname{diag}((\lambda-k^2)^{-1})C\right]v=f.
+$$
+
+Use 20 cavity modes per axis for the hollow case and omit the last term for the solid. Evaluate Trial 238's exterior on all six faces at Trial 239's frequencies and panel resolution. Geometry stays linearized about rest.
+
+| Cube | First positive dry frequency in sector | Microphone peak | Radiated share there | Median solve after exterior (ms) |
+|---|---:|---:|---:|---:|
+| Solid | 4.4395 | 0.1125 at 4.40 | 80.5% | 1.72 |
+| Hollow | 3.1506 | 0.1377 at 2.65 | 74.9% | 8.19 |
+
+Exterior maps took a median 31.7 ms per frequency. Relative input balance errors stayed below 1.43e-15 and far power discrepancies reached 1.16%. Reducing degree to 16 changed the complex microphone traces by 0.717% and 5.60% respectively. Removing cavity air alone changed the hollow trace by 29.5%. The hollow response remains sensitive to structural resolution.
+
+#### 245. Can rectangular subdomains resolve the sealed gap?
+
+Repeat Trial 239 with a quarter of the gap split into four blocks above, four below and three beside the core. Use a horizontal spacing of 0.25. On each shared face expand signed normal velocity in $m$ normalized cosines per axis with opposite outward signs. Match projected pressure by eliminating shared velocities. For transverse eigenvalue $\lambda_t$, $r=\sqrt{\lambda_t-k^2}$ and depth $L$, the Neumann maps before multiplication by $ik$ are
+
+$$
+G_{\rm same}=\coth(rL)/r,\qquad G_{\rm opposite}=1/(r\sinh(rL)).
+$$
+
+For perpendicular faces multiply the two normalized endpoint factors of each compatible box cosine mode and divide by its full eigenvalue minus $k^2$. These block integrals are analytic. Interface expansions remain finite.
+
+| $m$ | Shared unknowns | Peak at 2.45 | Median including mechanics, excluding exterior (ms) |
+|---:|---:|---:|---:|
+| 4 | 132 | 0.47008 | 0.511 |
+| 8 | 520 | 0.46489 | 4.43 |
+| 12 | 1164 | 0.46358 | 29.4 |
+| 16 | 2064 | 0.46302 | 138 |
+
+Splitting the side blocks at midheight changed the order 12 microphone trace by 5.01e-6 relative. Raising order from 12 to 16 changed it by 0.181%. Order 16 differed by 2.85% from Trial 239's finest grid and 2.36% from Trial 242's projected panels. The close agreement at order four disappears under refinement. At order 16 the gap was purely reactive, with relative asymmetry below 3.07e-14 and relative input imbalance below 3.77e-15.
+
+#### 246. What does a sliding shutter trap?
+
+Place the unit box in a concentric reflecting room of side two, with or without the sealed half-unit cube already suspended inside. Open the entire top. Start at zero centered velocity with $p=\sin^2(4\pi(z+0.5))$ in the bottom quarter of the box and zero elsewhere. Use staggered leapfrog with $h=1/N$, $\Delta t=h/2$ and unit air density and wave speed. Prescribe a sweep along positive $x$ over time $T$, abruptly zeroing normal speed on each strip as the edge clears it.
+
+The last strip disconnects room and box. Preserve cell pressures and all remaining velocities. For each removed face with half-step speeds $v^\pm$, the discrete energy lost is $h^3v^-v^+/2$, the centered kinetic energy less $h^3(v^+-v^-)^2/8$. This measures deleted grid energy. The imposed shutter has no resolved edge forces.
+
+At $T=4,N=40$ the initial pressure integral was 0.125. Without the inner cube the net outflow was 0.17289 and the trapped mean was −0.04789. With the cube these became 0.18163 and −0.06472. After one more time unit the respective spatial standard deviations were 0.1312 and 0.1374. The runs took 6.53 and 6.64 s. Across runs the flow balance, sealed integral drift and corrected energy errors were below 3e-16 absolute. The sealed core stayed silent. At $N=24$ shortening the nested sweep from four to two changed the trapped mean from −0.06473 to −0.00620.
+
+#### 247. What does insertion drive?
+
+Reduce the box and exterior to a unit-area guide on $[0,2]$ with a rigid floor at zero, an initially open cut at one and outgoing $p=u$ at two. Start from rest. Block one quarter of the area over length 0.5 with quintic smoothstep transitions of width $1/16$. Prescribe the lower end at $1.25-S(\min(t/T,1))$ with $S(s)=10s^3-15s^4+6s^5$. The final excluded volume below the cut is $1/8$.
+
+For open area $A$ use $\partial_t[A(1+p)]=-\partial_x(Au)$ and $\partial_t u=-\partial_x p$. Integrate area over pressure cells and staggered velocity cells. Use midpoint pressure, velocity and face area for the flux update with $\Delta t=h/2$. Before closure, net outward flux integrated at one plus stored $\int_0^1 Ap\,dx$ equals displaced volume. Include changing kinetic and compression weights in the imposed motion work.
+
+At $T=20,N=256$ per unit length the peak flow was 0.02445 and the net outflow at insertion end was 0.125423. Work was 6.417e-6 and 6.105e-6 had escaped at the outlet. Absolute mass and energy discrepancies through time 28 were below 1.06e-15 and 1.67e-18. A stationary insert gave silence.
+
+For separate instantaneous closures discard the cut face kinetic energy and propagate the remaining rigid-ended guide modes for four units, sampling at 512 per unit. The table excludes the constant mode from the floor peak.
+
+| Wait after insertion | Trapped mean | Discarded energy | Peak floor oscillation |
+|---:|---:|---:|---:|
+| 0 | −4.84e-4 | 3.32e-10 | 7.42e-4 |
+| 2 | 4.11e-5 | 5.95e-12 | 8.48e-5 |
+| 8 | −1.18e-8 | 8.30e-19 | 6.27e-8 |
+
+At $N=128$ the immediate peak was 7.26e-4. The late peak was 1.33e-7, so the small residual is poorly resolved. The guide omits transverse flow and three-dimensional scattering. No runtime was recorded.
+
+#### 248. Can analytic maps join open boxes?
+
+Replace Trial 243's interior by Trial 245's blocks and a half-unit-deep core. Use constant normal velocities on square hole panels. Integrate each cosine over each panel for velocity projection and use the transpose for pressure work. Use 128 modes per transverse axis on parallel faces at the holes and order eight on internal cuts. For outer and inner velocities $v,q$, quarter-opening area weights $a$ and reduced interior impedance $Z$, solve
+
+$$
+\left[Z+\operatorname{diag}(\operatorname{diag}(a)Z_e,0)\right]
+\binom{v}{q}=-\frac{8i}{k}\binom{0}{a}.
+$$
+
+The right side is the sealed core response to unit volume injection. Opposite signs on either side of each opening enforce pressure continuity in the panel averages. At $N=32$ the two radiating poles were $0.55095+0.003592i$ and $1.71020+0.000758i$. Increasing internal order to 12 moved each by less than 1e-5 in magnitude of the complex difference. At $k=1$ the microphone read $-0.01423+0.001108i$. Over Trial 243's sampling rule the maximum relative opening work defect was 1.05e-13 and the far discrepancy reached 0.303%. Median interior and total solves took 9.28 and 317 ms.
+
+Closing only the outer hole isolates the interior error. For $N=64,96,128$ and parallel cutoff 256 the first positive resonance was 1.70626, 1.70977 and 1.71158. Trial 243's volume method gave 1.66805 and 1.68046 at 48 and 64. The disagreement persists even without exterior radiation. Internal order alone cannot establish accuracy near the rim.
+
+#### 249. Does energy balance determine closure work?
+
+Repeat Trial 246 with each strip's open fraction $f$ sampled at step midpoints during its traversal. Multiply the pressure difference and the return flux by $\sqrt f$ in the staggered updates. Let $q$ be the centered scaled velocity so that flux per full area is $\sqrt f\,q$. Compare two updates at a change from $f$ to $g$.
+
+* Preserve the time integral $u$ of the pressure drop per unit length. Set $q=\sqrt g\,u$ and charge $h^3(f-g)u^2/2$ to closure.
+* Preserve $q$. At zero opening its kinetic energy remains in a disconnected variable that cannot affect the field.
+
+Both subtract the staggered correction $h^3(f-g)[\Delta t(p_{\rm below}-p_{\rm above})/h]^2/8$ from the energy removed. For the nested case at $N=40,T=4$ the following fractions use initial discrete energy.
+
+| Preserved quantity | Trapped mean | Closure charge | Disconnected energy | Correction | Run (s) |
+|---|---:|---:|---:|---:|---:|
+| Pressure drop integral | −0.06837 | 13.92% | 0 | 0.0562% | 6.50 |
+| Scaled velocity | −0.06722 | 0 | 13.12% | 0.0406% | 6.41 |
+
+Both balanced flow and corrected energy within 3e-16 absolute. At $N=24$ reducing the time step fourfold left the first mean at −0.07053 while the charge fell from 13.81% to 13.47%. Neither balance selects a physical edge law. A fixed opening needs only connected air and field continuity. A moving lid also requires accounting for work at the advancing edge. These gravity-free trials prescribe motion or hold geometry fixed. None resolves three-dimensional insertion followed by closure with the solid reaction and surviving air field evolved together.
