@@ -4431,3 +4431,111 @@ Compare the smallest tested total points per interval giving relative grid norm 
 | $(1.999,2)$ | 480 | 48 / 34.39 | 96 / 72.52 | 12 / 6.56 | 8 / 4.45 |
 
 Moving the lower edge to 0.01 from the origin raised the order-8 quadratic error to 1.62e-5. At order 24 cosine and quadratic timing interquartile ranges overlapped at 12.84–15.03 and 12.98–14.64 ms. In the last case the perpendicular foot lies 0.001 from a vertex. The order-8 quadratic grid error was 2.08e-7, yet the larger relative error at 1e-5 and 0.001 samples after onset was 3.52e-6. All rules matched the grid support, gave zero 1e-5 before onset and positive values at both later probes. At the exact last-case front some evaluations left residuals up to 4.65e-55. A grid norm target alone cannot certify the first amplitude or an exact zero at the continuous front.
+
+#### 147. Can stationary rings be found without a sign change?
+
+For an axisymmetric polynomial height $z(q)$ set $q=r^2/6$ on $[0,16]$, $s^2=6q+z^2$ and use the causal cubic B-spline $B$ with knots 0 through 4. With unit wave speed and the azimuthal constant removed, evaluate
+
+$$
+p(t)=\int_0^{16}\frac{\sqrt{9+6qz'(q)^2}}{s(q)}B'(t-s(q))\,dq.
+$$
+
+A root of multiplicity $m$ in $(s^2)'$ gives a local distance density proportional to $|s-s_*|^{-m/(m+1)}$ for positive stationary distance $s_*$. A double root keeps the same slope sign on both sides. Isolate all real roots with rational coefficients (SymPy 1.14, interval width at most 1e-18), then invert the translated spline knots on each monotone piece by Brent's method. Integrating in $q$ avoids the singular density. For each phase $l/32$ with $0\le l<32$, scatter to the four affected derivative taps among 20 integer shifts.
+
+Compare eight Gauss points per resulting interval against 256 per phase without cuts. The reference integrates in radius with adaptive vector quadrature and a library spline derivative. Tightening relative tolerance from 1e-7 to 1e-10 changed the vectors by at most 8.05e-11 in relative Euclidean norm. Reintegrating the first positive taps after scaling each to unit size on 128 initial panels at tolerance 1e-11 changed individual values by up to 3.05e-9. Use those refined taps below. Times are medians of 11 warm runs for the whole grid.
+
+| Height | Stationary $q$ (multiplicity) | Intervals | Unsplit / split relative norm error | Worst split relative first-tap error | Setup / split evaluation (ms) |
+|---|---|---:|---:|---:|---:|
+| $9-4q+q^2/4$ | 2.32306, 8.88162, 12.79532 (each 1) | 664 | 4.16e-5 / 1.19e-8 | 3.05e-12 | 10.34 / 0.187 |
+| $33/4-q/4-q^2/48$ | 6 (2) | 115 | 1.02e-7 / 7.39e-12 | 7.99e-12 | 1.73 / 0.053 |
+| $69/8-7q/16+q^2/96-q^3/576$ | 6 (3) | 123 | 2.59e-7 / 1.28e-9 | 1.97e-9 | 1.88 / 0.067 |
+
+All three split grids preserved onset and support. Subtracting 1e-12 from the second height removed its stationary ring. Adding 1e-12 produced two simple roots near $6\pm0.000004$ with identical double-precision distances. Exact polynomial isolation distinguishes those roots even when sorting by rounded arrival time cannot. This sensitivity limits what the experiment establishes for measured surfaces.
+
+#### 148. Which terms matter when the triangle spins or changes area?
+
+Take vertices $(-2,-1,3),(6,-1,3),(-2,6,3)$ with material strengths $(1,0.25,1.5)$ interpolated linearly. For emission time $s\in[0,4]$ rotate about the line parallel to $y$ through $(0,0,3)$ by $0.09s$ radians, then translate by $s(0.1,-0.15,-0.23)$. In the separate deformation test shift the original vertices by $(4,2,0)$ and give them constant velocities $(0.1,-0.15,-0.23),(-0.2,0.2,0.15),(0.15,0.1,-0.35)$.
+
+At the origin intersect the current triangle with the sphere of radius $R=t-s$. For material position $X$, velocity $V$, acceleration $A$, interpolated strength $q$, area ratio $J$ and $D=R+X\cdot V$, integrate the following pressure over the retained azimuths and emission times in unit-speed coordinates.
+
+$$
+p(t)=\int ds\int d\phi\,q\left[
+\frac{R}{D}\left(B'(s)+B(s)\frac{J'}{J}\right)
+-B(s)\frac{X\cdot V+R(V\cdot V+X\cdot A)}{D^2}
+\right].
+$$
+
+Bisect $s+\operatorname{dist}(0,F(s))=t$ for each vertex, closed edge and face, then split at those events and spline knots. Map Gauss nodes by $(1-\cos\pi u)/2$ in each emission interval and integrate in angle between consecutive circle intersections inside the triangle. Subsonic motion makes the arrival time monotone at each material point. The calculation assumes a nondegenerate face and positive $D$.
+
+Compare 16 emission and 24 angular nodes with 32 and 40 using the same kernel on grids starting at zero with spacing 1/32. Times are warm medians of five full grids. The omission tests remove only $X\cdot A$ for rotation or $J'/J$ for deformation.
+
+| Motion | Support | Samples / intervals | Relative norm error | Without cosine map | With term omitted | Cuts / integration (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| Rotation | 3 to 10.251391 | 384 / 1174 | 2.54e-9 | 5.22e-6 | 0.00855 | 45.4 / 206.9 |
+| Deformation | $\sqrt{14}$ to 14.041912 | 512 / 1253 | 1.83e-10 | 1.06e-5 | 0.00367 | 52.8 / 171.0 |
+
+Independently solve $s+|X(s)|=t$ at initial area nodes by seven clipped Newton iterations. Integrate $qJB(s)/D$ over initial area and differentiate in reception time with a centered five-point stencil of spacing 0.00025. Sampling every 32nd active grid point gave eight and eleven checks. Increasing tensor Gauss order from 96 to 384 reduced relative discrepancies against the fine arc calculation from 5.03e-6 to 4.30e-8 and 5.44e-6 to 4.07e-8 respectively. These sparse checks do not resolve the smaller full-grid refinement errors.
+
+Both arc grids matched support. For delays $\delta=10^{-5},10^{-3}$ past onset, restrict the independent area check to a box enclosing the emerging patch through $1.02\delta$, use order 192 and stencil spacing $\delta/100$. Relative differences from the 16 by 24 rule stayed below 1.10e-8 even for the deforming vertex's 1.65e-21 first probe. Both arc probes at onset and 1e-5 earlier gave zero.
+
+#### 149. Can two mechanical ports share one outgoing field?
+
+Use three uniformly driven spherical shells with radii $(1,1.25,1.5)$ and collinear centers at $(0,3.125,7.0625)$ in unit-speed coordinates. Map two velocities to shell strengths with the rows $(1,0),(0.5,1),(0,-1)$ of $W$ and return forces through $W^T$. This preserves the work pairing. A negative contribution from one port can reduce total radiation through interference.
+
+For shell radius $a$ use the self reaction $(\delta_0-\delta_{2a})/(2a^2)$. For distinct shells of radii $a,b$ at separation $d>a+b$, use density $1/(4abd)$ on $[d-a-b,d-|a-b|]$ and its negative on $[d+|a-b|,d+a+b]$, zero elsewhere. Project the symmetric kernel through $W^T$ and $W$. Apply Trial 142's discontinuous cubic Galerkin method to both ports together. Split delays at slab boundaries and use four Gauss nodes each for delay and overlapping time. Solve all eight current velocity coefficients together, retaining history through delay 9.5625.
+
+Start from rest with mass 1.25, stiffness 0.36 and damping 0.1 per port. Drive with $(1,\pm1)\sum_{j=0}^7 v_j B(t-j)$ using the first column of NumPy default_rng(135).normal(size=(8,2)). Independently solve the continuous frequency equations with $S_i=\sin(\omega a_i)/(\omega a_i)$ and center distances $d_{ij}$.
+
+$$
+K_{ii}=S_i e^{-i\omega a_i}/a_i,\qquad
+K_{ij}=S_iS_j e^{-i\omega d_{ij}}/d_{ij}\quad(i\ne j),\qquad
+Z=i\omega W^T K W.
+$$
+
+Add $0.1+i(1.25\omega-0.36/\omega)$ to both diagonal entries of $Z$ before inversion. Reconstruct velocity and radiation reaction by inverse Fourier transform at 512 midpoints per time unit through time 128. Doubling period 1024 and angular cutoff $128\pi$ together changed the joint reference by at most 3.12e-12 relative. Compare the larger relative norm error across the two drives after projecting reaction loads back to functions with the inverse slab mass matrix. Build and march times are separate medians of 15 warm runs with the positive drive prepared in advance.
+
+| Step | Velocity | Reaction | Relative work error through 128 | Build / march (ms) |
+|---:|---:|---:|---:|---:|
+| 1 | 1.36e-3 | 1.28e-3 | 2.67e-6 | 1.53 / 1.18 |
+| 0.5 | 8.83e-5 | 8.53e-5 | 3.85e-8 | 1.57 / 2.26 |
+| 0.25 | 5.59e-6 | 5.45e-6 | 3.37e-10 | 1.73 / 4.13 |
+| 0.125 | 3.50e-7 | 3.43e-7 | 2.67e-12 | 2.07 / 8.73 |
+
+For a separate work calculation use the angular Gram matrix $G_{ij}=\operatorname{sinc}(\omega d_{ij})$ with unnormalized sinc and $F=\omega\operatorname{diag}(S)W$. The identity $\operatorname{Re} Z=F^T G F$ gives nonnegative continuous radiation work. Integrating this quadratic form over the reference spectrum gave $5.7237815+2.6151969=8.3389784$ for equal drives and $19.3649903-11.9756039=7.3893864$ for opposite drives, grouping the port diagonals and cross terms. These full-period totals agreed with spectral reaction work within 3e-13 before rounding. Work through 128 was 8.338966 and 7.389363.
+
+At every slab end, cumulative input equaled radiation, damping, velocity jump loss and stored energy combined within 7.23e-14. Cumulative radiation stayed positive. Minimum Hermitian eigenvalues of the discrete radiation symbol on an 8192-point Fourier grid were at least -1.39e-16 and the four unforced state spectral radii ranged from 0.9557 to 0.9944. Those discrete tests cover the specified steps and geometry. The shell model prescribes spatial profiles and omits scattering by solid obstacles.
+
+#### 150. What reaches a receiver in the shadow of a half-plane?
+
+Test an ideal stationary half-plane with an infinite straight edge in three dimensions. Use unit speed, omit the common $1/(4\pi)$ and place source and receiver at radii $r=3,R=5$ from the edge with axial separation $z=2$. Measure angles in multiples of $\pi$ from one face. For receiver angle $\theta$ add the Sommerfeld branches at $u=\theta-0.2$ and $\theta+0.2$ with respective weights 1 and $\sigma$. Use $\sigma=+1$ for a rigid face and $-1$ for pressure release. [A Polyakov Formula for Sectors, Section 6](https://pmc.ncbi.nlm.nih.gov/articles/PMC6294191/) gives background on the sector heat kernel. The wave response and numerical checks below concern this experiment.
+
+Set $E=\sqrt{(r+R)^2+z^2}$, $a=2\sqrt{rR}\cos(\pi u/2)$, $d=\sqrt{E^2-a^2}$ and $s=\sqrt{E^2+x^2}$. Each branch has a geometric arrival and a continuum starting at $E=8.246211$.
+
+$$
+p_u(t)=\frac{H(a)}{d}B'(t-d)
+-\int_0^\infty\frac{a B'(t-s)}{\pi s(a^2+x^2)}\,dx.
+$$
+
+At $a=0$ take half the atom and zero integral. Combine signed amplitudes before squaring. At pressure release the ratio of squared norm to the sum of separate squared norms was zero on the face and 0.000454 at angle 0.001.
+
+Check the underlying delay measure independently by replacing $B'(t-s)$ with $s\exp(-s^2/(4\tau))$ at every delay including the atom. Use 256 Gauss points with $x=|a|\tan\psi$ for $0\le\psi<\pi/2$. Compare with the angular mode expansion
+
+$$
+e^{-((r-R)^2+z^2)/(4\tau)}
+\sum_{n=0}^{160}{}' e^{-b} I_{n/2}(b)\cos(n\pi u/2),
+\qquad b=rR/(2\tau),
+$$
+
+where the prime halves the constant mode. Maximum absolute discrepancy was 2.11e-15 over $u=0.15,0.55,1,1.4,1.8$ and $\tau=0.5,2,8,32,128$. This tests transformed values. For the time samples compare directly against adaptive integration of the same branch formula in $x$ at relative tolerance 1e-10.
+
+Build 64 taps for each of 32 phases spaced by 1/32. Split at translated spline knots in $y=\log(1+x/|a|)$ and scatter the derivative weights. Times are medians of 11 warm builds. The last three columns use eight Gauss points per interval.
+
+| Receiver / sign | Atom-only relative norm error | Full relative norm error | Worst relative first-tap error | Build (ms) |
+|---|---:|---:|---:|---:|
+| 0.35 / + | 0.103 | 4.59e-13 | 2.13e-16 | 1.10 |
+| 1.6 / + | 1 | 1.54e-11 | 2.97e-9 | 1.08 |
+| 1.2001 / − | 1 | 0.00167 | 0.00277 | 1.09 |
+
+Both shadow cases lost all 32 onsets with atoms alone. The full calculation recovered every onset. Near the shadow boundary small $|a|$ stretches the first transformed interval. Dividing each interval into equal panels of width at most one reduced the last case's order-eight norm and first-tap discrepancies to 1.76e-9 and 3.09e-9 in 1.20 ms against a single-panel order-64 calculation. This comparison measures quadrature refinement only.
+
+Diffraction extends to arbitrarily late times. For angle 1.6, positive sign and phase zero, truncate an order-16 response of length 1024. Retaining 16, 64 and 256 taps left relative coefficient norm differences of 0.0253, 7.42e-5 and 5.11e-7 against that finite reference. Streaming 16,384 standard normal samples (NumPy seed 150) in 128 equal blocks with filter state carried forward took 1.44, 1.49 and 1.76 ms respectively as warm medians of 11 runs. Agreement within 2.2e-16 relative to direct convolution with the same taps verifies block continuity. A bounded FIR still approximates the infinite tail, and these coefficient comparisons give no bound on the omitted response beyond tap 1023.
