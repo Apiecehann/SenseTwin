@@ -1,0 +1,2094 @@
+# Distributed contact history trials
+
+[Radiation experiment index](radiation.md#radiation-experiments)
+
+These tests isolate contact assumptions behind the [coupled A04 scrape](radiation.md#171-does-a-coupled-a04-scrape-survive-time-refinement). A compact restart that reproduces one prescribed path can still lose information needed after reversal or a change of partner.
+
+| Trials | What to reuse |
+|---|---|
+| [24](radiation_contact_trials.md#24-retaining-hertzmindlin-pressure-differences)–38 | The missed slide in [25](radiation_contact_trials.md#25-keeping-one-slip-front-per-cell) limits single-front reconstructions. Later ring tests separate integrated power from local slip. |
+| [39](radiation_contact_trials.md#39-carrying-shear-history-across-a-moving-disk)–64 | Translation, reversals and partner changes test which surface carries the history. See [50](radiation_contact_trials.md#50-what-must-survive-a-change-of-contact-partners) for the seam case. |
+| [65](radiation_contact_trials.md#65-which-cuts-should-carry-traction-history-across-a-seam)–80 | Compare exact footprint cuts with traction transport. The next chord in [72](radiation_contact_trials.md#72-can-a-fixed-number-of-rectangles-preserve-the-response-to-the-next-chord) exposes the limits of averaging. |
+| [81](radiation_contact_trials.md#81-does-a-coarse-release-predict-where-the-nonlocal-solve-needs-rings)–89 | Use the nonlocal and feedback comparisons to distinguish compression error from time discretization bias. |
+
+#### 24. Retaining Hertz–Mindlin pressure differences
+
+**Core Idea.** One slope per interval of a reduced elastic foundation determines the shear traction across the disc. Cached integrals make total force and energy cheaper to update than a single local traction is to reconstruct for long histories.
+
+Follow [Willert, equations 1–12 and 19](https://arxiv.org/pdf/2104.02436) for fixed indentation, one tangential direction and no elastic coupling or lateral displacement. Normalize radius, displacement, traction and force by contact radius, displacement to gross sliding from rest, peak friction limit and gross sliding force respectively. Energy uses the force times displacement scales. At foundation coordinate $0\le x\le1$ set $h=1-x^2$. Start at $u=y=0$ and for each monotone move set $y'=\operatorname{clip}(y+\Delta u,-h,h)$. On each interval $[a,b]$ in $x$, store $z=y-u$ linear in $h$ with slope $d$. At physical radius $r$ the traction is $\tau(r)=\sum d[p_b(r)-p_a(r)]$ with $p_b(r)=\sqrt{\max(b^2-r^2,0)}$.
+
+Write $\langle g\rangle=1.5\int_0^1g\,dx$. Force $F=\langle y'\rangle$, storage $E=\langle (y')^2/2\rangle$, panel heat $H=\langle h|y+\Delta u-y'|\rangle$ and work $W=\Delta E+H$ follow from prefix integrals of $z,z^2,hz$. Binary search locates the suffix replaced by saturation. With $B$ preallocated pieces this costs $O(\log B)$ per update and $48B$ array bytes. A traction query sums up to $B$ terms.
+
+For $N=1024$ alternate targets $+0.91,-0.91$ or draw $N$ uniform targets in $[-1.1,1.1]$ with NumPy default generator seed 43. For nested reversals first reach 1 then add $2(-1)^i(1-i/(N+1))$ for $i=1,\ldots,N$. Also test a ramp from 0 to 1 in 16 equal moves and targets $0.75,0.125,0.375,-0.875,0.5,1.5,-1.5,0.25$. Gross sliding on the ramp gave $(F,E,W_{\rm total},H_{\rm total})=(1,0.4,0.6,0.2)$.
+
+Compare direct clipping at midpoints of 4,096 then 65,536 uniform $x$ intervals. Across all paths the largest absolute panel error among $F,E,W,H$ fell from $2.55\times10^{-7}$ to $9.35\times10^{-10}$. Reconstructing final traction from endpoint secants at 513 equally spaced $r^2$ values gave peak differences of 0.01045 and 0.002261. Independently, integrating the nested stack's traction back to $y$ via Willert's forward Abel transform at 33 strip midpoints agreed with direct clipping within $2.1\times10^{-16}$ using 12 Gauss points per strip after a quadratic endpoint substitution.
+
+At $B=64$, 131,072 cyclic and random moves used at most 2 and 12 pieces respectively. Nested move 65 exceeded capacity before mutation. Each nested reversal adds a distinct slope interval. For $B=N+1$ at $N=1024$ and 16,384, update / traction query / reset to $u=-3$ took 12.56 / 11.06 / 22.6 and 14.67 / 46.12 / 25.2 µs respectively (nine-run medians, last 64 updates and 1,024 uniformly spaced radii).
+
+#### 25. Keeping one slip front per cell
+
+**Core Idea.** Bounding the number of slope changes preserves the elastic state at grid nodes. Erasing one reversal between nodes can move a later slip front across a query point.
+
+Use trial 24's law and set $q=1-r^2$. The strict sliding region is $q<f$, where $f$ ends the prefix in $h$ satisfying $\operatorname{sign}(\Delta u)(y+\Delta u)>h$. Keep $M+1$ uniform nodes in $h$ and the latest surviving front in each cell. Remove overwritten fronts and interpolate linearly. Two double arrays need at most $16(2M+1)$ bytes. Both update and traction query cost $O(M)$.
+
+Split at all knots and the new front. Apply three-point Gauss integration in $x$ per interval, exact for these quartics. Before compression integrate $y\Delta u+((\Delta u)^2-s^2)/2$ for work and $h|s|$ for heat with $s=y+\Delta u-y'$. Measure force and storage after compression. With all fronts retained, peak panel imbalance was below $5\times10^{-16}$ and strict flags matched direct clipping at 1,024 uniform $q$ samples (NumPy seed 2814) on trial 24's cyclic, random and nested paths.
+
+At $M=64$ (2,064 bytes), cyclic results agreed to roundoff. Errors below are relative to retaining all fronts, in absolute normalized units with signed cumulative differences.
+
+| Path | Peak traction / force error | Peak storage error | Total work / heat difference | Peak panel imbalance |
+|---|---:|---:|---:|---:|
+| Random | 0.08563 / 0.00006010 | 0.00003192 | −0.00022076 / +0.00004737 | 0.00003192 |
+| Nested | 0.03222 / 0.00048501 | 0.00024917 | −0.00371277 / below $10^{-14}$ | 0.00006094 |
+
+At $M=16,64,256$ peak nested traction errors were 0.03185, 0.03222 and 0.03173. The random path had 31, 0 and 0 sampled strict mismatches. Bounding $y$ from each enclosing node by its value plus or minus distance in $h$ and intersecting the bounds left 2,983, 204 and 11 ambiguous random decisions, including all 31 mismatches. Nested update / query times were 61.69 / 5.13, 73.43 / 5.38 and 123.05 / 6.50 µs (seven-run medians, last 64 updates and 1,024 queries at $q=0.946$).
+
+For any even $M$, let $\delta=1/M$ and $(A,B,C)=(0.5,0.5,0.5)+\delta(0.625,0.25,0.375)$. Apply increments $1,-2A,2B,-2C$. The third move discards $A$. The fourth front shifts from $0.5+0.75\delta$ to $0.5+0.5\delta$. At $q=A$ the lower-limit margin $y-2C+q$ changes from $-\delta/4$ to $+\delta/8$, missing a strict slide. This held at $M=16,64,256,1024$.
+
+#### 26. Projecting a Hertz patch onto modes
+
+**Core Idea.** A centered radial load acts through its resultant on affine mode shapes because its first moment vanishes. Curved shapes can resolve the pressure distribution even when the resultant is unchanged.
+
+Use the [A04 reference assembly](../../../../../sensetwin/envs/sim2real_bench/aud04_graph.py) with parallel identity frames. Fit $1,x,y$ to each [face's modal traces](../../../../../sensetwin/envs/sim2real_bench/aud04_continuous_geometry.py) at 25 gauges across 729 modes. Relative Frobenius residuals were below $2.58\times10^{-16}$ in both tangential components and 0.9055 / 0.9037 in the disc / source normal components. The interpolation reproduces affine fields, so the tangential reduction also applies to signed sums of concentric pressure differences in this frame.
+
+Center a synthetic unit Hertz load at $(4,-2)$ and $(37,-19)$ mm respectively. Compare disc minus source modal loads at the centers against integration with $n=48$ Gauss–Jacobi points in squared fractional radius $t$, weight $\sqrt{1-t}$ and $4n$ uniform angles. At radii 1, 5 and 16 mm, relative vector errors stayed below $4.27\times10^{-16}$ tangentially but reached 0.003604, 0.10214 and 0.95155 normally. At 16 mm, $n=2,4,8,16$ reduced normal error to 0.02032, 0.000711, $3.43\times10^{-7}$ and $3.72\times10^{-13}$. Assembly and traces took 12.10 s excluding imports. All three components took 45.29 µs at the centers and 78.55, 188.75, 637.80 and 2,436 µs with cached quadrature respectively.
+
+For a separate synthetic Fourier basis, trial 24's $p_1-p_c$ is half the projected thickness of a spherical shell. Normalize its area integral by $2\pi/3$. For center $X$, wave vector $k$, $K=|k|$, $c=\sqrt{1-u}$, $m=(1+c)/2$ and half-width $h=u/[2(1+c)]$, direct integration gives
+
+$$
+P(u)=6h e^{i k\cdot X}\left[m^2\operatorname{sinc}(Km)\operatorname{sinc}(Kh)+h^2\cos(Km)\frac{j_1(Kh)}{Kh}\right].
+$$
+
+Use $\operatorname{sinc}(z)=\sin(z)/z$ and spherical Bessel $j_1$ with $j_1(z)/z\to1/3$. At $X=(0.41,-0.73)$, direction $(0.6,0.8)$, $K=0,10^{-10},10^{-4},0.1,1,6,20,100,250,500$ and $u=10^{-18},10^{-12},10^{-6},0.2,0.91,1$, compare against the transverse chord density $0.75\min(u,1-x^2)$ integrated by 384-point Gauss quadrature on each side of $c$ on the positive half-axis and mirrored. Peak complex error divided by zero-frequency force was below $2.69\times10^{-14}$. Reversing from 0.91 to −0.37 gives $P(0.91)-2P(0.64)$ with resultant −0.595. Virtual work for standard normal cosine and sine increments (NumPy seed 2814) was 0.161854462607898 analytically and 0.161854462607882 by quadrature.
+
+For 256 equally spaced magnitudes starting at zero and angles $2.4i$ radians starting at $i=0$, setup took 11.12 µs. At $u=0.64$ up to $K=20$, the formula took 51.72 µs versus 35.37 / 58.96 µs for cached 8 / 16-point rules with normalized errors $1.33\times10^{-6}$ / $2.06\times10^{-15}$. Up to $K=500$, it took 46.21 µs versus 224.05 / 361.10 µs for 64 / 128 points with errors 0.281 / $2.60\times10^{-14}$. Rule setup added 86.72 / 261.38 µs for the latter pair. Times are seven-run Python medians with one OpenBLAS thread.
+
+Translation by phase prescribes the moving load. Rotation can mix normal and tangential traces. These tests establish neither a Hertz law for the flat contact nor a fixed memory bound for arbitrary reversals or coupled motion.
+
+#### 27. Reusing radial moments across A04 patch sizes
+
+**Core Idea.** Average the interpolation weights around each circle once. Integrating their polynomial interpolant against the Hertz profile then gives a polynomial in squared patch radius. The same coefficients serve all concentric terms of a reversal.
+
+Use trial 26's A04 faces, centers and 48-point radial reference. Let $R=16$ mm and $A(t)$ be the 25 mean gauge weights on a circle of radius $R\sqrt t$ on one face. For $s=(r/R)^2$ the unit-load weights are
+
+$$
+B(s)=\tfrac32\int_0^1 A(st)\sqrt{1-t}\,dt.
+$$
+
+Sample $A$ at $t_j=(1+\cos(\pi(j+1/2)/n))/2$, $0\le j<n$, with $4n$ uniform angles starting at zero. Interpolate in shifted Chebyshev polynomials. For each sample $s=t_j$, interpolate the resulting polynomial $A(st)$ in $t$ on the same nodes and integrate each $T_k(2t-1)$ with moment $\tfrac38(-1)^k[0.5/(0.25-k^2)+1.5/(2.25-k^2)]$. Transform the samples of $B$ back to Chebyshev coefficients. This linear map sent each monomial $t^k$, $0\le k<n$, to $s^k\prod_{i=1}^k i/(i+1.5)$ within $1.29\times10^{-14}$ at the nodes.
+
+Multiply the two sets of weights by their respective traces. Rotate the disc result by $25^\circ$ about $y$ before subtracting the source, giving $G(r)$. This tests component mixing with unchanged sampling geometry. At 1, 5 and 16 mm, center sampling gave relative $x$ load errors of 0.002370, 0.06476 and 0.4740. The $y$ component stayed affine. Test the signed combination $-G(16)+2(0.36)^{3/2}G(9.6)-(0.09)^{3/2}G(4.8)$ with radii in mm. The reference $x$ vector dotted with 729 standard normal increments (NumPy default generator seed 2814) gave 0.8234127418831543.
+
+| $n$ | Peak relative $x$ error over five radii | Relative $x$ error on reversal | Fit / evaluate / reversal work (µs) | Direct quadrature at 16 mm (µs) |
+|---:|---:|---:|---:|---:|
+| 4 | 0.01857 | 0.003854 | 184 / 19.65 / 63.48 | 221 |
+| 8 | 0.000550 | 0.00001451 | 717 / 21.12 / 62.30 | 727 |
+| 16 | $2.05\times10^{-7}$ | $3.29\times10^{-9}$ | 2,682 / 20.10 / 62.29 | 2,717 |
+| 32 | $2.25\times10^{-13}$ | $1.74\times10^{-14}$ | 16,440 / 21.66 / 66.01 | 15,931 |
+
+Fit times exclude face assembly (12.95 s), the polynomial map and sampling offsets. Evaluation uses 5 mm. At $n=16$ direct quadrature gave relative $x$ error $1.85\times10^{-13}$ at 16 mm versus $2.09\times10^{-9}$ for the fit. Reuse saves repeated spatial integration at a fixed center. Translation changes the circular averages.
+
+#### 28. Moving a patch across linear triangles
+
+**Core Idea.** Each linear triangle needs only the mass and first moment of the load it intercepts. Integrating along its edges accounts for changes of slope inside the patch.
+
+Use NumPy's default generator with seed 2814. Jitter each coordinate of the integer grid $[-4,4]^2$ independently and uniformly by up to 0.21, with $x$ varying fastest. Triangulate by SciPy Delaunay. Draw 81 by 256 standard normal nodal traces then 256 standard normal modal speeds. Move a unit Hertz load of radius $R=0.83$ through 65 equally spaced centers $X$ from node 39 to 41 inclusive, counting from zero.
+
+For each triangle whose bounding box overlaps the patch box, use coordinates $p=(x-X)/R$, $z=\sqrt{\max(1-|p|^2,0)}$. On each counterclockwise edge let $n$ be the outward unit normal, $d=n\cdot p$ and $t$ the coordinate along the edge measured from the perpendicular foot. The divergence theorem gives mass and centered moment for density $3z/(2\pi)$ as
+
+$$
+M=\frac1{2\pi}\sum_e\int_e d\frac{1-z^3}{d^2+t^2}\,dt,\qquad
+J=-\frac1{2\pi}\sum_e n\int_e z^3\,dt.
+$$
+
+Use the continuous limit at the origin. Inside the circle the mass integrand is $d[z+1/(1+z)]$. Substitute $t=\sqrt{1-d^2}\sin\theta$ for the interior primitives and use the swept angle outside. Multiply the row $(XM+RJ,M)$ by the inverse matrix of triangle vertex rows $(x_i,y_i,1)$ and accumulate at the three nodes.
+
+Independently integrate vertical chords clipped to each triangle and the circle. Split at vertex and edge-circle intersection abscissae, map each interval by midpoint plus half-width times $\sin\theta$, and use 96 Gauss-Legendre points over $[-\pi/2,\pi/2]$. Integrate $z$ and $yz$ analytically along each chord. Peak relative modal load error was $2.43\times10^{-15}$. Modal power agreed with chord weights applied to nodal velocities within $1.51\times10^{-14}$. Total weight and center coordinates agreed within $4.45\times10^{-16}$. Center sampling and trial 26's polar rules with $n=16,32$ gave peak relative modal errors of 121%, 0.0432% and 0.00775% against 48-point chords. Seven-run median times per center including modal projection were 103 µs for edges and 13, 72 and 220 µs for these controls.
+
+For trial 26's shell subtract $c^3$ times the weights at radius $cR$ from those at $R$. At $u=10^{-6},10^{-12},10^{-18}$ peak relative resultant errors rose from $2.41\times10^{-10}$ to 0.000293 to 1. Instead compute $1-c^3$ as $-\operatorname{expm1}(1.5\operatorname{log1p}(-u))$ and multiply by the outer spherical surface weights. These use density $1/(2\pi z)$ inside the circle and replace $z^3$ by $z$ in both edge integrals. Peak absolute surface weight discrepancy against 192-point chords was $8.22\times10^{-13}$. Relative resultant error stayed below $4.45\times10^{-16}$.
+
+The surface approximation moves each projected shell point at most $Ru/(1+c)$. For a continuous nodal basis function with gradient norm bounded by $L$, the absolute weight error divided by shell force is therefore at most $LRu/(1+c)$, with $L=1.799$ rounded up over the local triangles. This bound assumes full coverage. At corner node 0 only 0.256951 of the unit Hertz load lay on the mesh. Extending boundary basis functions by zero can introduce a jump.
+
+#### 29. Feeding modal velocity back into friction
+
+**Core Idea.** Use the same moving patch weights to distribute force and read velocity. A scalar implicit solve then accounts for both bodies' response during the panel.
+
+Use two synthetic banks of 32 unit-mass oscillators at rest. For $i=0,\ldots,63$ let $b=\lfloor i/32\rfloor$, $K=12(i\bmod32)/31$, $\omega=3+1.4K+b$ and damping $D=0.04\omega$. Prescribe $X(t)=0.75\sin(4t)$ on $[0,2\pi]$. For a unit-radius Hertz patch use
+
+$$
+g_i=(2b-1)\frac{3j_1(K)}K\cos[0.73i+(1-b)K\cos(2.4i)X(t)]
+$$
+
+with the amplitude factor set to 1 at $K=0$. Use midpoint $g$, panel duration $2h$ and mean drive speed $U=\Delta X/(2h)$. With componentwise division set $A=1+hD+h^2\omega^2$, $a=(v-h\omega^2q)/A$ and $r=hg/A$. Solve
+
+$$
+F=\operatorname{clip}\left(\frac{U+g^Ta}{1/4+g^Tr},-1,1\right),\qquad
+\bar v=a-rF,\qquad S=U+g^T\bar v.
+$$
+
+Advance $q$ by $2h\bar v$ and set $v'=2\bar v-v$. At 4,096 panels, $F$ saturated on 85.64% of panels and agreed with $\operatorname{clip}(4S,-1,1)$ within $4.45\times10^{-15}$. Input work from $FU$ totaled 11.69125335, divided among heat from $FS$ (7.32467573), damping from $\sum D_i\bar v_i^2$ (1.93598776) and final oscillator energy (2.43058986). Peak cumulative imbalance was $5.33\times10^{-13}$.
+
+Compare at 513 equally spaced times including endpoints, recomputing force with instantaneous drive speed and state. Peak absolute velocity feedback was 2.418. Against the analytic amplitudes at 4,096 panels, trial 26's polar integration of the complex plane waves with $n=2,4,8,16$ gave peak absolute force errors 0.28015, 0.00033352, $6.84\times10^{-14}$ and $6.67\times10^{-15}$. At $n=16$ peak modal velocity error was $2.11\times10^{-15}$. Using unit amplitudes for center sampling gave force error 1.67315 and heat 2.19684406.
+
+| Panels | Peak absolute force error against 65,536 panels | Peak absolute modal velocity error |
+|---:|---:|---:|
+| 1,024 | 0.002682 | 0.001004 |
+| 2,048 | 0.000836 | 0.000247 |
+| 4,096 | 0.000197 | 0.0000609 |
+| 8,192 | 0.00004766 | 0.0000148 |
+
+With analytic amplitudes, time refinement still changed the trajectory despite the small energy imbalance. Analytic and $n=16$ quadrature setup took 32.1 and 1,995.6 µs respectively. With amplitudes cached, seven-run medians were 13.81 and 13.68 µs per panel. This test couples velocities through a memoryless friction law. The patch path and radius remain prescribed, and the test does not resolve local stick and slip histories.
+
+#### 30. Subtracting concentric Hertz loads at each edge
+
+**Core Idea.** Subtract the two analytic primitives before rounding their values. This preserves the finite shell thickness even when the inner radius rounds to the outer radius. Trial 28's surface approximation instead places the whole shell on the outer sphere.
+
+Use trial 28's geometry and assembly. For $0<u\le1$ set $c=\sqrt{1-u}$, $b=u/(1+c)$ and resultant $N=b(1+c+c^2)=1-c^3$. At a point with $a=1-|p|^2>u$, the difference in heights is $u/(\sqrt a+\sqrt{a-u})$. Elsewhere it is $\sqrt{\max(a,0)}$. The same rationalization works inside the edge integrals.
+
+Write $d,t$ for the absolute values of trial 28's signed edge coordinates $D,T$. For radius $s$ in outer-radius units put $a_s=(s^2-d^2)_+$, $z_s=\sqrt{(a_s-t^2)_+}$, $\theta_s=\operatorname{atan2}(t,z_s)$ and $\phi=\operatorname{atan2}(t,d)$. Integrating trial 28's edge terms from zero to $t>0$ gives, for $s>d$,
+
+$$
+\begin{aligned}
+M_s&=s^3[\arctan(dz_s/(st))-\arctan(d/t)]
++d[(s^2+a_s/2)\theta_s+tz_s/2],\\
+F_s&=-[3a_s^2\theta_s+tz_s(5a_s-2t^2)]/8.
+\end{aligned}
+$$
+
+For $s\le d$ use $(s^3\phi,0)$. Seek $(M,F)=(M_1-M_c,F_1-F_c)$ before the common $1/(2\pi)$. Return zero for $T=0$ and $(N\phi,0)$ for $d\ge1$ before restoring signs. Multiply mass by $\operatorname{sign}(DT)$ and the first moment by $\operatorname{sign}(T)$, then take end minus start on each edge.
+
+For $d<1$ write $a=(1-d)(1+d)$, $\delta=\min(a,u)$, $z=z_1$, $w=z_c$, $\ell=\max(d,c)$ and $h=\min(z^2,u)/(z+w)$ with $h=0$ if $z=0$. Use the radicand directly for $z^2$. Split the radius interval at $\ell$ so the part below $d$ contributes only swept angle. The angle subtraction identity gives $\theta_1-\theta_c=\arctan x$ with
+
+$$
+P=t^2+zw,\quad x=th/P,\quad Q=t^2+d^2zw+dx^2P,\quad
+e=(1-d)(dzw-t^2)/Q,\quad k=(1-d)^2(1+d/2).
+$$
+
+Similarly $\arctan(dz/t)-\arctan(dw/t)-\arctan x=\arctan(ex)$. Collect the changes involving $h$ as
+
+$$
+m=\arctan(ex)+k\arctan x+dth/2,\qquad
+f=th(5a-2t^2)-3a^2\arctan x.
+$$
+
+Near grazing, even these terms can cancel. When $x,|ex|<0.1$, collect linear terms using $a-P=zh$ and evaluate $L(y)=\arctan y-y$ by its alternating series from $-y^3/3$ through $y^{17}/17$.
+
+$$
+\begin{aligned}
+g&=(1-d)d[(1+d)zw+x^2P]/Q,\\
+m&=L(ex)+(g-dzh/2)x+kL(x),\\
+f&=(2Pz^2-3azh)x-3a^2L(x).
+\end{aligned}
+$$
+
+For $w>0$ rationalize the inner angle and separate the change in its radius factor using
+
+$$
+A=\operatorname{atan2}(-dt(d^2+t^2),(d^2w+ct^2)(c+w)),\qquad
+B=\operatorname{atan2}(-bdtw,ct^2+d^2w^2).
+$$
+
+For $w=0$ use $A=-\arctan(d/t)$ and $B=0$. Factoring $1-\ell^3$ and $\ell^3-c^3$ gives
+
+$$
+\begin{aligned}
+M&=m+\delta\frac{1+\ell+\ell^2}{1+\ell}A+B
++\tfrac32d\delta\theta_c+(u-a)_+\frac{d^2+dc+c^2}{d+c}\phi,\\
+F&=-[f+\delta(3(2a-\delta)\theta_c+5tw)]/8.
+\end{aligned}
+$$
+
+Omit the last mass term when $u\le a$.
+
+Test $u=1,0.64,10^{-6},10^{-12},10^{-18}$. Continue trial 28's generator after drawing speeds. Draw 300 uniform $d$ on $[0,1)$ and put $v=\sqrt{1-d^2}$. Pair each $d$ with $v,v(1-u/2),v(1-u)$ and each $2d$ with a fresh uniform ordinate per trial value of $u$. For 64 logarithmically spaced $r$ from $10^{-18}$ to 0.1 add $(1-r,r),(r,r),(r,v)$ using the first 64 values of $v$. Against direct subtraction at 72 decimal digits on the same rounded inputs, peak absolute errors divided by $N$ over 1,392 endpoints per thickness were at most $4.82\times10^{-16}$ for mass and $4.24\times10^{-16}$ for first moment before division by $2\pi$.
+
+Over all 65 interior centers, nodal weights divided by $N$ summed to one within $4.45\times10^{-16}$, reproduced each center coordinate within $5.56\times10^{-16}$ and had minimum at least $-1.36\times10^{-16}$. At $u=10^{-18}$ assembly and projection onto 256 modes took 173 to 254 $\mu$s per center across measurements (seven-run Python medians, one OpenBLAS thread).
+
+Repeat the high-precision comparison through triangle assembly at every eighth center including both ends, corner node 0 and that node plus $(0.1,-0.13)$. Across all five thicknesses the peak absolute nodal discrepancy divided by $N$ was $2.78\times10^{-16}$ and peak relative Euclidean modal error was $1.66\times10^{-15}$ rounded up. The offset patch retained 0.23338568 of the load at $u=1$ and 0.24398284 at $10^{-18}$ without renormalization. The reference shares the rounded geometry and analytic primitives, so this checks cancellation and assembly accuracy on this mesh. It does not bound geometry errors or establish a physical rule for contact beyond the mesh.
+
+Small absolute error can still erase a sliver of contact. At $u=1$, the triangle $(d,2),(d,-2),(3,0)$ with $d=1-10^{-10}$ intercepted the cap to the right of $d$. Integrating the chord load $3(1-x^2)/4$ from $d$ to 1 gives $(1-d)^2(2+d)/4\approx7.5\times10^{-21}$. The edge sum returned zero through cancellation.
+
+#### 31. Closing the loop with a uniform displacement history
+
+**Core Idea.** Trial 24 gives the work of a monotone move before committing it. Divide by the move to obtain the mean force for trial 29's implicit panel. One scalar history suffices when every point sees the same displacement increment.
+
+Keep trial 29's oscillators and drive but fix $g_i=(2b-1)\cos(0.73i)$. Start from rest with zero contact state. Write $\delta$ for panel duration and use trial 29's $a,r$ with half-step $\delta/2$. Iterate
+
+$$
+\Delta u=\Delta X+\delta g^T(a-r\bar F),\qquad
+\bar F=(\Delta E+H)/\Delta u.
+$$
+
+Initialize with the old force. Use that force for a zero move and clamp the quotient between the two endpoint forces against roundoff. Stop when successive displacement estimates differ by less than $2\times10^{-14}$, rejecting failure after 12 iterations. Commit once and advance with $\bar v=a-r\bar F$. Input work is $\bar F\Delta X$.
+
+Separately project the endpoint traction onto nonaffine modes. Cache a vector per stack prefix. When a new front at $h=f$ replaces slope $d$ by $\sigma=\operatorname{sign}(\Delta u)$, add $(\sigma-d)P(f)$ to the surviving prefix using trial 26 at zero center and all 64 wave numbers. For full replacement use $d=0,f=1$ and an empty prefix. Multiply componentwise by $g$ for output. Only $g\bar F$ drives the oscillators. Feeding this diagnostic projection back would require a matching spatial velocity law.
+
+At 4,096 panels the maximum was three iterations and six pieces. The arrays for 64 pieces including projections occupied 35,840 bytes. Trial 24's nested path rejected piece 65 without changing state. Seven-run Python median time including diagnostics was 117.51 $\mu$s per panel with one OpenBLAS thread. Input work 1.67515467 split into heat 0.27209109, damping 0.60840545, modal energy 0.78583944 and contact storage 0.00881869. Peak cumulative imbalance was $2.87\times10^{-13}$.
+
+Compare 512 equally spaced panel endpoints excluding time zero. Direct clipping at 8,192 uniform $x$ midpoints with diagnostic loads $g_i\langle y\cos(K_i x)\rangle$ gave peak absolute differences of $1.05\times10^{-8}$ in force and $1.22\times10^{-8}$ in projected load. Replacing that projection by $gF$ gave 0.82825 load error. Against the stack at 32,768 panels, peak absolute force and modal velocity differences were 0.00002203 and 0.00003027. Exact integration of each piece still leaves time discretization error.
+
+#### 32. Feeding spatially varying triangle velocities into sliders
+
+**Core Idea.** Use the same matrix to sample modal velocities and return slider forces by transposition. This balances power for either of two slider laws. Their traction distributions and heat differ.
+
+Fix trial 28's patch at center index 32. Let $\Phi$ contain the first 64 nodal traces with the first 32 negated. Use trial 29's drive and oscillators from rest. For $u_j=j/M$, $j=1,\ldots,M$, let $\Delta$ denote current minus previous grid value starting from $u_0=0$. Construct limits $h_j$, stiffness weights $w_j$ and rows $G_j$ as follows.
+
+- **Reduced foundation (MDR).** Let $S(u)$ be trial 30's vector of shell weights with $S(0)=0$. Set $B_j=M\Delta S_j$, $k_j=-M\Delta(1-u_j)^{3/2}$ and append zero to both sequences. Use $h_j=u_j$, $w_j=k_j-k_{j+1}$ and $G_j=(B_j-B_{j+1})\Phi/w_j$. The differences project a piecewise linear foundation state through its changes in slope.
+- **Independent physical annuli.** In normalized patch coordinates set $u=1-r^2$. Let $L_j$ integrate trial 28's nodal basis against $3\sqrt u/(2\pi)$ on $u_{j-1}<u\le u_j$. Difference concentric disks cut from the same outer Hertz profile. In trial 28's edge integrals for the disk $u\ge u_j$, replace $z^3$ by $\max(z^3,u_j^{3/2})$ in mass and by $(z^3-u_j^{3/2})_+$ in moment. Use $m_j=\Delta u_j^{3/2}$, $w_j=1.5/M$, $h_j=m_j/w_j$ and $G_j=L_j\Phi/m_j$. Each ring carries a constant fraction $y_j/h_j$ of its local Hertz limit.
+
+For either law start at $y=0$. From trial 29's free velocity $a$, iterate componentwise clipping and modal feedback with panel duration $\delta$,
+
+$$
+\begin{aligned}
+l&=\Delta X+\delta G\bar v,\qquad y'=\operatorname{clip}(y+l,-h,h),\qquad p=y+l-y',\\
+\bar y&=y+(l-p^2/l)/2,\qquad
+\bar v=a-\frac{\delta}{2A}G^T(w\bar y).
+\end{aligned}
+$$
+
+Take $p^2/l=0$ at zero increment. Require maximum velocity change below $10^{-14}$ within 20 iterations. Advance as in trial 29. Endpoint force is $w^Ty'$, storage $w^T(y')^2/2$, panel heat $w^T(h|p|)$ and work $(w^T\bar y)\Delta X$.
+
+| Law at $M=64$, 4,096 panels | Work | Heat | Damping | Modal energy | Storage | Peak cumulative imbalance |
+|---|---:|---:|---:|---:|---:|---:|
+| MDR | 2.38396999 | 0.86493279 | 0.52348038 | 0.94619853 | 0.04935829 | $1.77\times10^{-12}$ |
+| Independent annuli | 2.29646717 | 0.64954525 | 0.58334168 | 1.01728078 | 0.04629945 | $9.84\times10^{-13}$ |
+
+At trial 31's sample times compare peak absolute differences in force / modal velocity. Reassemble the weights independently using trial 28's 96-point chord quadrature, clipping the chord to each disk for the annuli. Compare separately with each law's own $M=512$ solution. Timings are seven-run Python medians with one OpenBLAS thread, using 2,048 panels for timing and omitting traction monitoring.
+
+| Law at $M=64$ | Chord comparison | Grid comparison | Setup | Per panel |
+|---|---:|---:|---:|---:|
+| MDR | $1.41\times10^{-14}$ / $3.06\times10^{-15}$ | 0.00009569 / 0.0001582 | 11.73 ms | 58.75 $\mu$s |
+| Independent annuli | $1.45\times10^{-15}$ / $3.22\times10^{-15}$ | 0.0006085 / 0.0001467 | 8.06 ms | 59.58 $\mu$s |
+
+Reconstruct trial 24's traction with slopes $M(y_j-y_{j-1})$ and $y_0=0$. Across panel endpoints and nonzero knots $u_j$, peak $|\tau|/\sqrt{u_j}$ reached 1.00228031 at $M=64$ and 1.00234146 at 512. Clipping foundation values therefore failed to enforce the physical Coulomb bound. Independent annuli enforce it by construction but omit elastic coupling between rings.
+
+#### 33. Releasing a preloaded patch into one radial mode
+
+**Core Idea.** A passive release can violate the Coulomb bound even with continuous time and exact spatial integration. Constraining the physical traction changes the heat released.
+
+Use the radial mode shape $r^2$ and start at full positive traction with stored energy 0.4. Release into a unit oscillator at rest on $0\le t\le1$ with no external work. In trial 24's foundation coordinates the corresponding velocity weight is $2x^2$. For increasing oscillator displacement $s$,
+
+$$
+y=\max(-h,h-2sx^2),\qquad
+s''+0.04s'+s=G=\langle 2x^2y\rangle=-0.4+0.8(1+s)^{-3/2}.
+$$
+
+The slope changes at $x=(1+s)^{-1/2}$. Trial 24's reconstruction gives center traction $2\sqrt{1+s}-1$, above the unit limit for every $s>0$. Integrate with DOP853, absolute tolerance $10^{-14}$ and relative tolerance $10^{-12}$, accumulating $0.04(s')^2$ for damping. Apply 12-point Gauss integration on each side of the break for storage and heat $\langle h(y-h+2sx^2)\rangle$. At time 1, $s=0.16521306$, center traction was 1.1589006974 and heat was 0.0008618262. Storage, heat, oscillator energy and damping summed to 0.4 within $1.23\times10^{-15}$.
+
+For comparison couple physical rings through a dense compliance matrix. On $t_j=j/M$ in squared radius let $\alpha_j$ be the signed fraction of the Hertz limit in ring $j$, initially one. Define $z_j=\operatorname{clip}((t_j-x^2)/h,0,1)$ and difference across ring edges,
+
+$$
+B_j=\frac{2h}{\pi}\Delta[\arcsin\sqrt{z_j}+\sqrt{z_j(1-z_j)}],\quad
+K_{ij}=\langle B_iB_j\rangle,\quad
+g_j=-\Delta(1-t_j)^{3/2}+0.6\Delta(1-t_j)^{5/2}.
+$$
+
+Use 24 Gauss points per interval between successive $\sqrt{t_j}$ for $K$. Unlike trial 32's independent annuli, changing one fraction now changes elastic displacements on other rings. With step $\delta$, velocity $v$ and $d=1+0.04\delta+\delta^2$, solve
+
+$$
+L=K+\delta^2gg^T/d,\quad f=K\alpha-\delta g(v-\delta s)/d,\quad
+\alpha'=\arg\min_{|a_j|\le1}\left(a^TLa/2-f^Ta\right).
+$$
+
+Fix active fractions at their limits and solve the free linear system. Update the active set from components of $\alpha'+(f-L\alpha')/\operatorname{diag}(L)$ exceeding $1+10^{-12}$ in magnitude until unchanged. Advance $v'=[v+\delta(g^T\alpha'-s)]/d$, $s'=s+\delta v'$ where primes here denote the next step. Accumulate heat $\|f-L\alpha'\|_1$ and damping $0.04\delta(v')^2$. Backward Euler also removes
+
+$$
+\frac12[(\Delta\alpha)^TK\Delta\alpha+(\Delta v)^2+(\Delta s)^2]
+$$
+
+per step. Track this loss separately from heat. At 256 rings and 1,024 steps, the final center fraction was one, heat was 0.0308768085 and numerical loss was 0.00007393987. Including that loss, final storage $\alpha^TK\alpha/2$, oscillator energy, heat and damping closed the initial balance within $6.44\times10^{-15}$. At 128 rings and 4,096 steps heat was 0.0308727072. The box constraint bounds traction throughout each ring. The residual tests slip against ring averages, so it cannot establish the pointwise slip law inside a ring.
+
+#### 34. Coupling physical rings to 64 radial modes through eight reversals
+
+**Core Idea.** Trial 33's active set can enforce the friction law on ring averages during reversals. A separate reconstruction tests how much slip inside each ring this averaging hides.
+
+Start trial 29's drive and oscillators with zero contact state. Write $\kappa_i$ for its wave numbers and $c_i=(2b-1)\cos(0.73i)$ for the signed amplitudes. Fix the patch and use radial traces $\phi_i(r)=c_iJ_0(\kappa_i r)$. With trial 33's basis and compliance set $m_j=-\Delta(1-t_j)^{3/2}$ and $G_{ji}=\langle B_j c_i\cos(\kappa_i x)\rangle$. Integrate on each foundation interval with 16 Gauss points mapped from $z\in[-1,1]$ to fractional position $(1+\sin(\pi z/2))/2$.
+
+For duration $\delta=2h$ use trial 29's $A,a$. Solve trial 33's box problem with
+
+$$
+R=h^2G\operatorname{diag}(1/A)G^T,\quad L=K+R,\quad
+f=(K-R)\alpha+m\Delta X+\delta Ga.
+$$
+
+Reuse the free Cholesky factor while the active set stays fixed. With $\bar\alpha=(\alpha+\alpha')/2$ advance as in trial 29 using $\bar v=a-h(G^T\bar\alpha)/A$. The slip residual $p=f-L\alpha'$ equals $m\Delta X+\delta G\bar v-K\Delta\alpha$. Midpoint work $(m^T\bar\alpha)\Delta X$ therefore charges $\bar\alpha^Tp$ to heat. The endpoint law instead gives $(\alpha')^Tp=\|p\|_1$.
+
+At 64 rings and 4,096 panels, work 2.92237873 split into midpoint heat 0.99947017, damping 0.78725751, modal energy 1.10068668 and storage 0.03496437. Peak cumulative imbalance was $2.83\times10^{-13}$. Midpoint heat fell short of the endpoint sum by $7.02\times10^{-6}$, down from $2.85\times10^{-5}$ at 2,048 panels. The solve took at most six iterations. Without monitoring, seven-run Python medians were 2.65 ms for setup and 45.7 $\mu$s per panel over 2,048 panels.
+
+The peak ring gap $(|p_j|-\alpha'_jp_j)/(m_j\delta)$ was $4.43\times10^{-13}$. To test locally, replace $p_j/m_j$ by
+
+$$
+l(r)=\Delta X+\delta\phi(r)^T\bar v-
+\frac2\pi\int_0^{\pi/2}B(r\sin\theta)^T\Delta\alpha\,d\theta.
+$$
+
+Split at ring boundaries in foundation coordinates and use the same mapping with 12 Gauss points. At four uniform squared-radius midpoints per ring the peak $(|l|-\alpha'_jl)/\delta$ was 0.07893. Doubling quadrature order changed it by less than $4\times10^{-13}$, but using 16 probes per ring raised it to 0.08064. With four probes the peak fell from 0.16464 at 16 rings to 0.03956 at 256. These samples give no upper bound between probes.
+
+Direct integration of $\phi$ against Hertz load with 24 points per ring in $\sqrt{1-r^2}$ reproduced $G$ within $2.43\times10^{-16}$. At trial 31's sample times compare peak absolute endpoint force and velocity differences and the absolute final midpoint heat difference.
+
+| Change from 64 rings and 4,096 panels unless indicated | Force | Velocity | Heat |
+|---|---:|---:|---:|
+| Bounded least squares on the Cholesky factor, both at 512 panels | $3.94\times10^{-14}$ | $3.63\times10^{-14}$ | $1.97\times10^{-13}$ |
+| 32 Gauss points | $4.89\times10^{-15}$ | $3.34\times10^{-15}$ | $5.45\times10^{-15}$ |
+| 65,536 panels | 0.00001047 | 0.00003588 | 0.00002177 |
+| 512 rings | 0.00008130 | 0.00002016 | 0.00011062 |
+
+#### 35. Testing momentum, power and local friction on two free planar bodies
+
+**Core Idea.** Applying equal and opposite tractions at common points preserves momentum even with an incorrect friction law. Test the traction limit and slip direction separately.
+
+Use a fixed unit disk with independent shear springs of stiffness 6, initially unloaded. Keep their history at fixed spatial points as the bodies move. In planar position and angle coordinates start with
+
+$$
+x=(-0.5,0.18,0.2,0.37,-0.33,-0.6),\quad
+v=(0.61,-0.14,1.15,-0.21,0.31,-0.49),\quad
+M=\operatorname{diag}(1,1,0.56,1.4,1.4,0.81).
+$$
+
+Use $n$ uniform midpoints in $u=\sqrt{1-r^2}$ and $4n$ uniform angular midpoints around the disk. Each point $z$ has normalized area weight $w=2u/(4n^2)$ and traction limit $c=1.5u$. Let $J$ rotate by a positive quarter turn. At midpoint centers $x_A,x_B$ define $B_z\bar v$ as the difference A minus B of point velocities $\bar v_i^{\rm lin}+\bar\omega_i J(z-x_i)$. For uniform panels on $[0,1]$ solve
+
+$$
+d_z=\delta B_z\bar v,\quad T'_z=\operatorname{proj}_{\|T\|\le c}(T_z+6d_z),\quad
+P=\sum_z w B_z^TT'_z,\quad v'=v-\delta M^{-1}P.
+$$
+
+Start with $\bar v=v$, recompute midpoint positions from $x+\delta\bar v/2$ and iterate $\bar v=(v+v')/2$ to maximum change below $10^{-14}$ within 25 iterations. Advance $x$ by $\delta\bar v$. With $p=d-\Delta T/6$, spring storage is $\sum w\|T'\|^2/12$, panel heat is $\sum w T'\cdot p$ and the endpoint traction removes another $\sum w\|\Delta T\|^2/12$ numerically.
+
+At $n=8$ and 256 panels the peak linear momentum change was below $5.0\times10^{-16}$ and angular momentum change below $4.45\times10^{-15}$ about each of $(0,0),(3.2,-7.1),(-8.4,0.31)$. Peak power discrepancy between $P^T\bar v$ and $\sum w T'\cdot d/\delta$ was $4.45\times10^{-16}$ rounded up. All three projections below balanced energy within $1.23\times10^{-15}$ including numerical loss. Evaluate the peak gap $|c\|p\|-T'\cdot p|/\delta$ against the original limit throughout.
+
+| Projection | Peak traction ratio | Peak gap | Heat | Numerical loss |
+|---|---:|---:|---:|---:|
+| Disk | 1 | $1.35\times10^{-14}$ | 0.587511 | 0.002335 |
+| Clip each component to $[-c,c]$ | $\sqrt2$ | 0.72474 | 0.554003 | 0.002844 |
+| Disk of radius $0.65c$ | 0.65 | 0.76084 | 0.522156 | 0.001542 |
+
+With the original disk, 4,096 panels reduced numerical loss to 0.000147 and gave heat 0.589290. At 256 panels compare 64 evenly spaced endpoints with $n=64$. Raising $n$ from 8 to 32 reduced peak velocity error from 0.00433 to 0.000206 and force error from 0.01042 to 0.000753.
+
+Move the probes to quarter cells in $u$ and three-quarter cells in angle, preserving each spring's traction fraction. The peak gap was 0.23057 at $n=8$ and 0.11826 at 32. Instead replay each body's midpoint motion with fresh histories on a separate $n=48$ grid at angular cell fraction 0.427. The gap stayed below $1.53\times10^{-14}$, but the replayed forces and moments differed from those driving the bodies. Peak power discrepancy fell from 0.00885 to 0.000569 as the driving grid grew from 8 to 32. Local consistency under replay leaves a quadrature error in the feedback. This test omits patch transport and elastic coupling between springs.
+
+#### 36. Following two slip fronts during passive release
+
+**Core Idea.** In trial 33's release, positive slip near the center accounts for most of the heat. Test a self-similar sticking annulus between that core and a rim slipping in the opposite direction.
+
+Write $t=r^2$ for squared radius and use dots for time derivatives. Normalize traction $\tau$ to limits $\pm\sqrt{1-t}$, initially at the positive limit. Assume the sticking interval is $ab<t<b$ with constant $a$ and $b=e^{-w}$ decreasing from one. Seek the traction decrease per unit oscillator displacement $s$ as
+
+$$
+-\partial_s\tau(t)=\sqrt b\,Q(t/b),\qquad
+Q(z)=\frac{h(X(z))}{\sqrt{1-X(z)^2}},\qquad
+X(z)=\frac{z-a}{\ell}-1,\quad \ell=(1-a)/2,
+$$
+
+with $Q=0$ outside $(a,1)$. For $z(\theta)=a+\ell(1+\cos\theta)$ the elastic displacement decrease per unit $s$ at $t=by$ is $bV(y)$, where
+
+$$
+V(y)=\frac{4\ell}{\pi^2}\int_0^\pi
+\frac{\mathcal K(1-m)}{U}h(\cos\theta)\,d\theta,\qquad
+U=\sqrt y+\sqrt{z(\theta)},\quad m=\left(\frac{y-z(\theta)}{U^2}\right)^2.
+$$
+
+Here $\mathcal K$ is the complete elliptic integral of the first kind with parameter argument. Sticking requires $V(y)=y$ on $[a,1]$. The inner front leaves the traction at its initial limit, so cancel the inner singularity with $h(-1)=0$.
+
+**Logarithmic collocation.** Use $x_i=\cos(\pi(i+1/2)/n)$, $i=0,\ldots,n-1$. At $y_i=a+\ell(1+x_i)$ and source $y_j$, form $U,m$ as above. Split the kernel with $B=2\mathcal K(m)/\pi$, $C=\mathcal K(1-m)+B\log\sqrt m$, setting $B=1,C=\log4$ on the diagonal. Integrate the logarithm against Chebyshev polynomials $T_k$ using
+
+$$
+L_{ij}=\log2+2\sum_{k=1}^{n-1}T_k(x_i)T_k(x_j)/k,\qquad
+A_{ij}=\frac{4\ell}{\pi n U}\left[C+B\left(L_{ij}+\log(U^2/\ell)\right)\right].
+$$
+
+Solve $A h_{\rm nodes}=y$, interpolate $h=\sum_{k=0}^{n-1}h_kT_k$ and find the zero of $h(-1)$ by Brent's method on $[0.1,0.8]$ with absolute tolerance $10^{-14}$. At $n=16$ this gave $a=0.708873778742067$. Integrating the tangent against unity and squared radius gives total and modal force slopes
+
+$$
+\frac{dF}{ds}=-C_F b^{3/2},\quad C_F=\frac{3\pi\ell}{2}h_0=1.13448596487950,\qquad
+\frac{dG}{ds}=-C_G b^{5/2},\quad C_G=\frac{3\pi\ell}{2}[(1-\ell)h_0+\ell h_1/2]=1.05626016432021.
+$$
+
+**Front motion.** At the outer front the accumulated decrease must equal twice the initial limit. For $S=ds/dw$ this gives a Volterra equation on $0<w\le0.16<-\log a$,
+
+$$
+\int_0^w e^{u/2}Q(e^{-u})S(w-u)\,du=2\sqrt{e^w-1}.
+$$
+
+Substitute $u=wp^2$, divide by $2\sqrt w$ and integrate over $0<p<1$ with $k$ Gauss points. Solve for the degree $n-1$ Chebyshev expansion of $S$ by collocating at $w_i=0.08(1+x_i)$. At $(n,k)=(16,96)$, checking 513 equally spaced positive $w$ values with 80 Gauss points gave minimum $S=1.06626$ and maximum relative saturation residual $1.67\times10^{-15}$.
+
+**Heat and motion.** The signed slip per unit $s$ is $b[V(y)-y]$. Weight it by the positive limit across the core to obtain $I$ and across the entire patch to obtain $J$. The rim contributes $I-J$ to heat because its traction is negative.
+
+$$
+I=\frac32 b^2\int_0^a\sqrt{1-by}\,[V(y)-y]\,dy,\quad
+J=C_F b^{3/2}-C_G b^{5/2}/2-0.4,\quad
+\dot H=(2I-J)v.
+$$
+
+Use $y=a(1-p^2)$ for $I$. To evaluate $V$, split the angle interval at $\theta_*=\arccos(\operatorname{clip}(X(y),-1,1))$ and map $\theta=\theta_*+(\theta_{\rm end}-\theta_*)p^4$ toward either end. Use $k$ Gauss points per integral on $[0,1]$. Integrate trial 33's oscillator and damping with the same DOP853 tolerances, $\dot w=v/S(w)$, $\dot s=v$, $\dot G=-C_G b^{5/2}v$ and $G(0)=0.4$.
+
+At time one, $w=0.14356382$, $ab=0.61407291$, $b=0.86626552$, $s=0.16702951$, $v=0.27718842$ and $G=0.25253402$. Of heat 0.030871525117844, the core supplied 0.030136076623480. Changing $(n,k)$ to $(8,24)$ or $(24,128)$ changed heat by less than $2\times10^{-14}$. Direct rim integration using $y=1+(1/b-1)p^2$ gave a less accurate check of $J$. The final absolute signed rate discrepancy fell from $6.32\times10^{-7}$ at 24 points to $1.03\times10^{-8}$ at 96.
+
+**Independent checks.** Recover $\tau(t)=\sqrt{1-t}-\int_0^w e^{-u/2}Q(te^u)S(u)\,du$. At 1,025 equally spaced points across the final sticking annulus the traction fraction decreased from one to within $5\times10^{-12}$ of minus one. On 512 uniform samples on each side excluding the fronts, $V(y)-y$ was positive on $[0,a)$ and negative on $(1,e^{0.16}]$.
+
+Reconstruct the foundation state $Y(x)=(2/\pi)\int_{x^2}^1\tau(t)/\sqrt{t-x^2}\,dt$. Integrate the initial state analytically as $1-x^2$. For the decrease integrate history up to $\min(w,-\log x^2)$, splitting where $x^2e^u=a$. In the inner Abel integral use $t=e^{-u}z(\theta)$ and $\theta=\arccos(\operatorname{clip}(X(x^2e^u),-1,1))(1-p^2)$. Split the final $x$ integral at $\sqrt{ab},\sqrt a,\sqrt b$ and use 48 Gauss points per interval with fractional position $\sin^2(\pi p/2)$ for $x$, history and $p$. This gave $E=\langle Y^2\rangle/2=0.3153683088091276$ and $\langle2x^2Y\rangle$ within $1.12\times10^{-16}$ of $G$. With damping $D=0.001394026747707$, the absolute balance error $|E+H+D+(s^2+v^2)/2-0.4|$ was $2.67\times10^{-15}$ rounded up.
+
+Trial 33's independent 512-ring solve gave heat 0.03087422824174 and 0.03087290254394 at 2,048 and 4,096 panels. First-order time extrapolation gave 0.03087157684613, about $5.17\times10^{-8}$ above the moving-front result. These numerical checks support the assumed branch for this monotone release. They neither prove the inequalities everywhere nor establish that the fronts retain this form after a reversal.
+
+#### 37. When nested reversals restore the traction field
+
+**Core Idea.** A reversal can move an interior slip front as well as the rim. Test a formula that tracks only rim slip against two different initial fields.
+
+Prescribe $s$ in trial 33's ring problem. Use trial 34's 16-point quadrature and masses, $L=K$, $f=K\alpha-g\Delta s$, $F=m^T\alpha$, $G=g^T\alpha$ and midpoint heat $\bar\alpha^T(f-K\alpha')$. If the active set fails to settle in 100 iterations, use bounded least squares on the Cholesky factor with tolerance $10^{-14}$ and restart the active set.
+
+**Reversing trial 36.** Start at the positive limit and advance from zero to $s_*=0.16702951$, then to $s_*-0.08$ and back to $s_*$. With 512 rings and 1,024 equal steps per leg, two intervals reached the positive limit at the turn, $0.412109375<t<0.712890625$ and $0.92578125<t<1$. Relative to the first visit to $s_*$, the return gave
+
+$$
+\Delta F=-0.000888517109,\quad \Delta G=0.00005133661,\quad
+H_{\rm loop}=0.0011362747843,\quad \max|\Delta\alpha|=0.11590.
+$$
+
+Halving the step count changed each of the first three quantities by less than $3.1\times10^{-9}$. The ring edges approximate the fronts. At $t=0.60$ trial 36 still has $\alpha=1$, so adding the rim solution below for $d=0.08$ would give the impossible fraction 1.05023.
+
+**A field with room for the reversal.** Manufacture $\alpha_0(t)=\operatorname{clip}(4-8t,-1,1)$. Alternate decreases and increases of $s$ starting at zero, with successive widths $(0.08,0.06,0.04,0.02,0.02,0.04,0.06,0.08)$. For distance $d$ traveled on a leg set $b=1/(1+d)$ and add the following traction increment on a decrease, subtracting it on an increase.
+
+$$
+D(t,d)=2\left[\sqrt{1-t}-\frac{\sqrt{(b-t)_+}}{b}\right],\qquad
+\partial_d D=\begin{cases}(2t-b)/\sqrt{b-t}&t<b,\\0&t>b.\end{cases}
+$$
+
+Trial 36's Abel integral of this derivative gives $2x^2$ for $x^2<b$ and zero beyond. Thus the elastic displacement rate on a decrease is
+
+$$
+e(t)=\frac{4t}{\pi}\int_0^{\arcsin\sqrt{\min(1,b/t)}}\sin^2\theta\,d\theta.
+$$
+
+The slip rate $t-e(t)$ vanishes inside and is positive on the rim. Both rates reverse sign on an increase.
+
+To check the bound throughout each leg, cancel adjacent equal widths. The remaining widths decrease, so their alternating sum of $D$ integrates $\partial_dD$ over disjoint intervals in $[0,0.08]$. For $b_{\min}=1/1.08$ and $t\le0.625$ this gives
+
+$$
+|\alpha-\alpha_0|\le\frac{0.08}{\sqrt{(b_{\min}-0.625)(1-0.625)}}<0.239.
+$$
+
+The increment is nonpositive below $b_{\min}/2$ and nonnegative above $0.5$. Between those points the initial fraction lies between zero and 0.30. For $t>0.625$ the initial fraction is $-1$ and the derivative is nonnegative, with total available increment at most $2\sqrt{1-t}$. On the current slipping rim every preceding uncancelled width also saturates $D$, giving exactly the required alternating fraction $+1,-1$.
+
+Integrating $D$ against $3/2$ and $3t/2$ gives the two load increments. Weighting the slip magnitude by $3\sqrt{1-t}/2$ gives heat rate $0.4-b^{3/2}+0.6b^{5/2}$. Hence
+
+$$
+F_d=2(1-\sqrt b),\quad G_d=0.8(1-b^{3/2}),\quad H_d=0.4d-F_d+G_d/2.
+$$
+
+Cancel load increments in pairs but add heat on every leg. The exact cycle heat $2\sum_{d\in\{0.02,0.04,0.06,0.08\}}H_d$ is approximately 0.000354939060198. At 4,096 midpoints in $t$ and 32 equal advances per leg, 16-point Gauss integration gave peak fraction magnitude one and slip gap below $2.23\times10^{-16}$.
+
+With midpoint samples of $\alpha_0$, 512 rings and 128 steps per leg, peak turn errors in $F,G,H$ relative to the initial state were $5.74\times10^{-7},1.12\times10^{-6},1.27\times10^{-8}$ rounded up. Separately, loading from the positive limit to $s=0.75$ before the sequence with 512 steps per leg gave loop heat 0.000354967822 and both return load errors below $3.24\times10^{-14}$. This second preparation has only numerical support.
+
+A stack of four widths emptied after each of 10,000 cycles, accumulating heat 3.549390602. Attempting a fifth nested width of 0.01 after the first four left the stack and heat unchanged and raised overflow. This representation requires space for the deepest open nesting and covers only the tested class of nested strokes.
+
+#### 38. Refining rings where their averaged slip hides a violation
+
+**Core Idea.** Solve trial 34 on groups of rings and test the individual rings before accepting each panel. Compare accuracy at similar running time as well as similar numbers of unknowns.
+
+Start with $M$ uniform parents in squared radius, each covering four fine rings. Let $P$ repeat each group fraction on its constituent rings. With trial 34's fine matrices solve the box problem for $a$ using $P^TLP,P^Tf$ and form
+
+$$
+\alpha'=Pa,\quad p=f-L\alpha',\quad
+\eta_j=\frac{|p_j|-\alpha'_jp_j}{m_j\delta}.
+$$
+
+Split every unsplit parent with any $\eta_j>0.16/M$ and repeat the panel until no further split is requested. For the next panel merge only siblings all at the same signed limit. Both operations preserve the old fine fractions exactly. Rebuild the grouped matrix on changes and initialize active signs from those limits.
+
+Use 4,096 panels and a uniform 512-ring reference. Compare peak absolute component errors at 512 equally spaced endpoints and the final midpoint heat error. Sample trial 34's local gap at four midpoints per fine ring. Timings are seven-run Python medians without monitoring.
+
+| Mesh | Mean unknowns | Setup (ms) | Panel ($\mu$s) | Local gap | Force error | Velocity error | Heat error |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Uniform 74 | 74 | 2.47 | 36.40 | 0.07426 | 0.00006471 | 0.00001229 | 0.00001639 |
+| 64 parents | 74.07 | 51.37 | 129.68 | 0.03938 | 0.00001877 | 0.00000652 | 0.00003032 |
+| Uniform 208 | 208 | 34.84 | 126.59 | 0.04384 | 0.00001079 | 0.00000161 | 0.00000106 |
+| Uniform 256 | 256 | 52.74 | 182.13 | 0.03956 | 0.00000484 | 0.00000072 | 0.00000229 |
+
+The 64-parent solve peaked at 82 unknowns with 773 assemblies. Transfer changed storage by at most $1.12\times10^{-16}$ and peak cumulative imbalance was below $3.08\times10^{-13}$. On accepted groups use $P^Tp$ and $P^Tm$ in the gap and sum $\|P^Tp\|_1$ for endpoint heat. The peak group gap was $4.88\times10^{-13}$ and endpoint heat exceeded midpoint heat 0.999389862 by $6.93\times10^{-6}$. Taking absolute values before grouping counts opposing residuals within one group separately.
+
+For 32 parents the peak fine-ring gap was 0.00499982. Changing the local probes to fractions $(j+0.37)/12$, $j=0,\ldots,11$, with 16-point quadrature raised the sampled local gap from 0.05570 to 0.05724. Tightening the split tolerance from 0.005 to 0.001 with the original probes gave 0.05600 at 61.43 mean unknowns. Refinement controls averages and leaves variation within the finest rings unresolved. Dense fine matrices still require quadratic storage. At similar panel cost the adaptive run improved the sampled local gap over 208 uniform rings while losing accuracy on all three integrated comparisons.
+
+#### 39. Carrying shear history across a moving disk
+
+**Core Idea.** Attach trial 35's springs to body A and move the contact disk across them. Test whether rotating the observer changes the load and how much energy interpolation removes from the springs.
+
+Label A's material points by their initial positions $q$. At panel midpoint time $u$ let $r=q-(0.75u,0)$ and retain $\|r\|<1$ with limit $1.5\sqrt{1-\|r\|^2}$. Let $R$ rotate through A's change of angle since the start. Evaluate trial 35's relative velocity at the common world point $z=x_A+R(q-x_A(0))$. Use midpoint centers and angles and apply the spring update in A's axes with $d=\delta R^TB_z\bar v$. Rotate the updated traction back by $R$ for both bodies' loads. Keep trial 35's iteration and initial conditions.
+
+**Two ways to carry the state.** On a fixed material lattice take square midpoints of spacing $1/n$ over the swept region $[-1,1.75]\times[-1,1]$ with weights $1/(\pi n^2)$. Start entrants unloaded, charge departing springs' stored energy to exit and clear them.
+
+Alternatively use $2n$ midpoint angles $\theta$ on $[-\pi/2,\pi/2]$. At $r_y=\sin\theta$ use $2n$ midpoint samples across the chord with spacing $a=\cos\theta/n$ and weight $a^2/2$. Read the previous row at index $j+0.75\delta/a$, extending by zero. For bracketing tractions $L,U$ and fractional index $\lambda$ set
+
+$$
+T_0=(1-\lambda)L+\lambda U,\qquad
+C=(1-\lambda)\|L\|^2+\lambda\|U\|^2.
+$$
+
+With $T$ the previous array, charge $\sum w(\|T\|^2-C)/12$ to exit and $\sum w(C-\|T_0\|^2)/12$ to interpolation loss. The latter is the weighted sum of $\lambda(1-\lambda)\|U-L\|^2/12$. Use $T_0$ as the old traction in trial 35's heat and endpoint loss.
+
+| Method at 256 panels | Heat | Endpoint loss | Exit | Interpolation loss |
+|---|---:|---:|---:|---:|
+| Material 96 | 0.436088 | 0.003914 | 0.000201 | 0 |
+| Material 16 | 0.436389 | 0.003924 | 0.000197 | 0 |
+| Chord 16 | 0.419919 | 0.003568 | 0.003588 | 0.017205 |
+| Chord 64 | 0.432068 | 0.003729 | 0.000918 | 0.004536 |
+
+All four balanced energy within $1.67\times10^{-15}$ including these charges. Against material 96 at 64 equally spaced endpoints, peak component differences in velocity, A's force and A's moment were 0.000422, 0.001512 and 0.001807 for material 16 versus 0.004749, 0.012135 and 0.010586 for chord 16. Seven-run median panel times at $n=16$ were 231 and 242 $\mu$s respectively. At 4,096 panels material 16 gave heat 0.438616 and exit 0.0000131. For chord 8, raising the count from 256 to 4,096 reduced endpoint loss from 0.003486 to 0.000220 while interpolation loss rose from 0.029686 to 0.030477.
+
+**Observer replay.** Replay the same midpoint motions with positions transformed by $z\mapsto Q(u)z+u(0.17,-0.24)$ for rotations of angle $\Omega u$, $\Omega=0,3.7$. Differentiate this map for velocities and add $\Omega$ to both spins. Store shear in observer axes and rotate its remapped history by A's intervening rotation including observer spin before projecting. Undo $Q$ on A's force and compare the two observers' forces and moments.
+
+At $n=8$ and 256 panels the peak discrepancy was below $6.11\times10^{-16}$ on the moving chords. Omitting history rotation raised it to 0.93616 despite a unit peak traction ratio and gap below $1.52\times10^{-14}$. With zero disk speed and trial 35's polar grid attached to A, the corresponding discrepancies were below $2.78\times10^{-16}$ and 0.54532. This checks the contact update under replay. The prescribed footprint, choice of A as history carrier, independent springs and disposal of exit energy remain assumptions. The experiment does not determine where released energy goes in a deformable body.
+
+#### 40. Coupling an analytic rim to interior rings during reversal
+
+**Core Idea.** Let the rim advance by an unknown distance on each leg of trial 37's first loop. The interior can then slip independently while both regions contribute to one elastic displacement.
+
+Split at $T=0.89$ in squared radius. Initialize $M$ uniform interior rings with the Hertz-weighted averages of trial 36's recovered fractions at $s_*=0.16702951$, clipped to $[-1,1]$. Use its $(16,96)$ front solve, 48 Gauss points for history and trial 34's mapped rule with 12 points per ring for averaging. On $T<t<1$ start at the negative limit. Use trial 37's $D$ with $\sigma=+1$ on the decrease and $-1$ on the return. Reset $q=0$ each leg and set
+
+$$
+\tau_{\rm rim}(t)=-\sqrt{1-t}+\mathbf1_{\sigma<0}D(t,q_{\rm turn})+\sigma D(t,q).
+$$
+
+Here $q_{\rm turn}$ is the first leg's final $q$. Restrict trial 33's $B,K,g$ to the interior rings. Let $Y$ be trial 36's Abel transform of the rim alone and $U=B^T\alpha+Y$. To evaluate $Y$, the transform of $\mathbf1_{t>T}\sqrt{(b-t)_+}$ for $b=1/(1+q)>T$ is $(b-z)_+$ at $z=x^2\ge T$. Below $T$ it is
+
+$$
+(b-z)\left(1-\frac2\pi\arcsin\sqrt{\frac{T-z}{b-z}}\right)-\frac2\pi\sqrt{(T-z)(b-T)}.
+$$
+
+For $h=-\Delta s=\sigma\,0.08/N$ take $A=\sigma\partial_qY$ at the predicted midpoint of $q$, using the preceding advance or $|h|$ initially. With $c=\langle BA\rangle$, $k=\langle A^2\rangle$ and $j=\langle2x^2 A\rangle$, solve
+
+$$
+p=hg-K\Delta\alpha-cd,\qquad c^T\Delta\alpha+kd=hj,\qquad q'=q+\sigma d.
+$$
+
+Apply trial 33's box condition to $\alpha'$ and $p$, eliminating the scalar $d$ with two solves on each free set. For $c,k,j$ use 16 mapped points per interior foundation interval and integrate the outer polynomials exactly. Interpolate these coefficients at 20 Chebyshev roots over $[0,0.088]$. At 33 evenly spaced checks through 0.081 the largest absolute interpolation error for 64 rings was below $1.59\times10^{-13}$.
+
+**Local check.** At each step use trial 34's angular reconstruction of $\Delta U$ to get elastic displacement $e$. Set $l=(ht-e)/|h|$ and test $|l|-\alpha'l$ with the endpoint fraction in each region. Compare the peak gap in each region and the peak integral weighted by $1.5\sqrt{1-t}$. Use four midpoints per ring and 256 extra midpoints for the analytic rim, with 12-point angular quadrature. The uniform control uses four per full-disk ring and trial 37's numerical preload. Timings are seven-run Python medians for the loop excluding preparation and probes.
+
+| Method at 256 steps per leg | Step ($\mu$s) | Interior | Rim | Weighted |
+|---|---:|---:|---:|---:|
+| Interior 64 and analytic rim | 65.83 | 0.01504 | 0.0008613 | 0.00015259 |
+| Uniform 160 | 64.21 | 0.004993 | 0.067511 | 0.00005818 |
+
+The hybrid kept the sampled fraction magnitude at most one. The peak ring gap $(|p_j|-\alpha'_jp_j)/(m_j|h|)$ was below $6.48\times10^{-16}$ for the linearized solve. Replacing $cd$ by $\langle B\Delta Y\rangle$ gave $1.9152\times10^{-5}$, falling to $7.28\times10^{-6}$ at 512 steps per leg. With 12 interior probes per ring and 16-point quadrature the peak interior point gap grew to 0.02470 at 256 steps and 0.04913 at 512. The peak is sensitive to both sampling and step size.
+
+**Loop check.** Estimate heat as $\sum hG_{\rm mid}-\Delta\langle U^2\rangle/2$, using mean ring fractions and the actual midpoint in $q$ for the rim. At 64 rings and 256 steps per leg the fitted distances were 0.08057353 and 0.07980368. Heat was 0.001132850 versus 0.001141448 from independently summing the weighted probe values of $|l||h|$. At 128 rings these gave 0.001135146 and 0.001137923.
+
+At 256 and 512 interior rings the return $\Delta G$ was 0.000048617 and 0.000048631 respectively, still below trial 37's uniform 512-ring value 0.000051337. At 512 interior rings $\Delta F=-0.000890408$ and heat was 0.001136596. The rim formula alone would give fraction 1.05023 at $t=0.60$ on the turn. Coupling corrects that overshoot, but the remaining load difference and local gaps limit the evidence for a single rim coordinate.
+
+#### 41. Interpolating bounded traction fractions across rings
+
+**Core Idea.** A convex combination of bounded coefficients respects the traction limit. Test how much the choice of weights restricts slip in trial 34.
+
+On a cell $[a,b]$ in squared radius interpolate adjacent coefficients with weights $(r,1-r)$. Use $r=(b-t)/(b-a)$ for linear interpolation and
+
+$$
+r=\sqrt{\frac{(b-t)(1-a)}{(b-a)(1-t)}}
+$$
+
+for the local square-root basis. Hold the last cell constant. For the quadratic variant use $(r^2,2r(1-r),(1-r)^2)$ with the square-root coordinate, sharing endpoints and again holding the last cell constant. This gives $2M-1$ coefficients on $M$ cells. For a global alternative take differences across consecutive knots $b$ of $\sqrt{(b-t)_+/(1-t)}$. Its support extends inward to the center.
+
+For each weight $P_j(t)$ use trial 36's Abel transform of $P_j(t)\sqrt{1-t}$ as $B_j$. Use $m_j=\langle B_j\rangle$ with trial 34's $K,G$ and box solve. Reconstruct the fraction as $P^T\alpha'$ at the probes. For the global basis the foundation weights are differences of $(b-x^2)_+$. Direct integration of $m,G$ with 32 mapped points per physical interval exposed an inconsistent global probe reconstruction. With the square root applied before differencing, both direct checks agreed within $4.52\times10^{-17}$ at 128 cells. The corrected peak gap occurred at $t=0.73486328125$.
+
+Use trial 38's 4,096 panels, 512-ring reference and error measures. Sample the local gap at the same 1,024 uniform midpoints for every row. For grading, map uniform knots by linear interpolation from $(0,0.05,0.13,0.28,0.65,0.84,1)$ to $(0,0.2,0.3,0.4,0.65,0.8,1)$. Timings are seven-run Python medians without monitoring.
+
+| Basis and cells | Setup (ms) | Panel ($\mu$s) | Gap | Force error | Velocity error | Heat error |
+|---|---:|---:|---:|---:|---:|---:|
+| Constant 128 | 12.27 | 54.87 | 0.05781 | 0.00002390 | 0.00000575 | 0.000000409 |
+| Local 128 | 22.59 | 55.42 | 0.07219 | 0.00002260 | 0.00000718 | 0.000000382 |
+| Graded local 128 | 22.36 | 57.18 | 0.06056 | 0.00003244 | 0.00000401 | 0.000005094 |
+| Linear 128 | 22.94 | 57.06 | 0.06920 | 0.00001921 | 0.00000338 | 0.000004523 |
+| Quadratic 64 | 6.03 | 58.52 | 0.10664 | 0.00004082 | 0.00000719 | 0.000047043 |
+| Global 128 | 5.67 | 93.12 | 0.05274 | 0.00811991 | 0.00623096 | 0.024739258 |
+
+The local gap fell from 0.10334 through 0.07219 to 0.05910 at 64, 128 and 192 cells. Clustering knots at the rim with $t=1-(1-u)^2$ raised the 128-cell gap to 0.08810. At uniform knots, shifting probes to $(j+0.37)/1536$ for $j=0,\ldots,1535$ with 16-point angular quadrature gave 0.07377. Doubling assembly order from 16 to 32 changed sampled loads, velocities and heat by less than $4.0\times10^{-15}$ for local 128.
+
+For local 128, work 2.92228738 supplied midpoint heat 0.99935916, damping 0.78726335, oscillator energy 1.10069508 and contact storage 0.03496979. Across the table the peak imbalance was below $3.17\times10^{-13}$ and the peak coefficient gap below $7.10\times10^{-13}$. The global basis gave the smallest sampled maximum but a peak spatial mean gap of 0.009274 versus 0.000258 for constant rings. Its shared coefficients constrain widely separated points together. A small peak alone misses the resulting errors in the integrated response.
+
+#### 42. Summing sticking springs and packing moving-disk history
+
+**Core Idea.** Trial 39's relative motion gives the same translation and spin coefficients to every material point. Sum the contribution of points guaranteed to stick during midpoint iteration and retain the full vector projection elsewhere.
+
+In A's axes set $z_q=J(q-x_A(0))$, $C_q=[I\ \ z_q]$ and $b=R^TJ(x_A-x_B)$ at the midpoint. The unprojected traction is $T_q+C_q a$ with
+
+$$
+a=6\delta\begin{bmatrix}
+R^T(\bar v_A^{\rm lin}-\bar v_B^{\rm lin})-\bar\omega_B b\\
+\bar\omega_A-\bar\omega_B
+\end{bmatrix}.
+$$
+
+Using the initial velocity guess, compute $a_0$ and retain as candidates all points with $\|T_q+C_q a_0\|\ge c_q-32\delta^2$. On the remaining points accumulate $\sum C_q^TT_q$ and $\sum C_q^TC_q$ once. Add the first sum and the second times $a$ to the candidates' projected force and moment sum in A's axes, then apply the common area weight. For local force $f$ and moment $M$, the world loads are $(Rf,M)$ and $(-Rf,-M-b^Tf)$.
+
+Check $\|z_q\|<3$ on the lattice and require $\|(a-a_0)_{1:2}\|+3|(a-a_0)_3|\le32\delta^2$ at every iteration. This bounds the change of every trial traction by the reserved margin. Abort on a failed check or failure to converge within 25 iterations. The margin was sufficient on these runs. Other motions may require rebuilding the candidate set.
+
+**History.** Store one byte per swept lattice point. Distinguish inactive points, projected points carrying one angle, points sticking continuously from the first panel carrying no individual value, and other sticking points carrying two components. Reconstruct the projected vector from the previous midpoint limit and angle. Reconstruct continuous stick with $C_q\sum a$ using three accumulated coefficients. Later entrants start at zero and need their own pair if sticking. A full array uses two doubles per lattice point.
+
+| $n$ at 256 panels | Mean norm tests, direct | Mean norm tests, summed | Full bytes | Packed bytes, mean / peak | Direct / summed / packed ($\mu$s per panel) |
+|---|---:|---:|---:|---:|---:|
+| 16 | 3,434 | 2,415 | 22,528 | 7,614 / 10,928 | 237 / 294 / 378 |
+| 64 | 54,799 | 38,542 | 360,448 | 121,306 / 172,992 | 2,090 / 2,044 / 2,616 |
+
+Count one full candidate scan and reuse its norms for the first projection. Bytes cover persistent history payload only, excluding scratch arrays, geometry and object overhead. The packed run still expands the vectors each panel. Seven-run Python medians exclude setup and monitoring. The summed method saved about 30% of norm tests, with a small timing gain only at $n=64$. Packing increased time at both sizes.
+
+**Checks.** At $n=16$ raising the panel count from 256 to 1,024 changed heat from 0.436389 to 0.438151, endpoint loss from 0.003924 to 0.001022 and exit from 0.0001973 to 0.0000487. At $n=64$ and 256 panels these were 0.436096, 0.003908 and 0.0002085. Across all three packed runs the peak energy imbalance was below $2.34\times10^{-15}$, traction ratio at most one, gap rate below $7.29\times10^{-14}$ and absolute power discrepancy below $1.18\times10^{-14}$. Packing changed individual traction components by at most $1.45\times10^{-15}$ and storage by less than $5.51\times10^{-18}$ per transfer.
+
+Against direct projection at 64 equally spaced endpoints, peak component differences in velocity, A's force and moment were below $5.0\times10^{-16}$, $1.39\times10^{-14}$ and $1.71\times10^{-15}$ respectively. Final heat differed by at most $2.23\times10^{-16}$. Trial 39's rotating observer replay at $\Omega=3.7$ reproduced A's loads within $1.81\times10^{-14}$. These comparisons check the same prescribed material lattice and exit rule.
+
+#### 43. Solving for three slip fronts on the first reversal
+
+**Core Idea.** In trial 37's first loop, decrease $s$ by $d$ from $s_*=0.16702951$. Solve directly for the two bands sliding at positive traction, $a<t<c$ and $b<t<1$, in squared radius $t$. The intervening sticking annulus couples all three fronts. This removes trial 40's fixed interface and leaves the return leg open.
+
+**Preload.** Write $A,B$ for trial 36's $a,b$ at $s_*$. Use its $(16,96)$ solve and find $W=-\log B$ by integrating $S$ to $s_*$ with 48 Gauss points and Brent's method on $[0.12,0.16]$. This gives $AB=0.61407291201783$, $B=0.86626551924030$ and initial loads $(F_0,G_0)=(0.83005457825889,0.25253402005521)$. Let $L(t)$ be the accumulated traction decrease from trial 36. Below $AB$ it vanishes, above $B$ it equals $2\sqrt{1-t}$, and between them integrate the history from $\max(0,\log(A/t))$ to $W$ with 48 Gauss points at fractional position $\sin^2(\pi p/2)$ for $0<p<1$.
+
+**Eliminate the inner sticking disk.** Set $d_b=1/b-1$, $\delta=d-d_b$ and $\Delta\tau=D(t,d_b)+q(t)$ using trial 37. On $[a,c]$ prescribe $q=L-D$ to reach the positive limit. Set $q=0$ beyond $b$, where $D$ alone reaches that limit because $b>B$. Inside $a$, trial 36's Abel transform must satisfy $Y_q(x)=2\delta x^2$ for $x^2<a$. Inverting there gives
+
+$$
+q(t)=\sqrt{a-t}\left[-2\delta+\frac1\pi\int_a^b
+\frac{q(z)}{(z-t)\sqrt{z-a}}\,dz\right],\qquad t<a.
+$$
+
+For $t\ge a$ put $\theta_t=\arccos\sqrt{a/t}$ and $P_a(t)=2t(\theta_t+\sin\theta_t\cos\theta_t)/\pi$. Removing the foundation interval $x^2<a$ from trial 36's kernel leaves
+
+$$
+R_a(t,z)=\frac4{\pi^2}\left[
+\frac{\mathcal K(1-m)}{U}
+-\frac{\mathcal F(\arcsin\sqrt{a/l}\mid l/r)}{\sqrt r}\right],
+\quad l=\min(t,z),\quad r=\max(t,z),
+\quad U=\sqrt t+\sqrt z,\quad m=((t-z)/U^2)^2.
+$$
+
+Here $\mathcal F$ is the incomplete elliptic integral of the first kind. Zero slip on $c<t<b$ requires $\int_a^b R_a(t,z)q(z)\,dz=\delta P_a(t)$. Write $q=E+h(X)/\sqrt{1-X^2}$ there, with $X=2(t-c)/(b-c)-1$. The cubic Hermite interpolant $E$ matches $L-D$ and its slope at $c$ and vanishes with zero slope at $b$. Use a centered slope with offset $10^{-6}$. Cancel the two inverse square root terms and match the inner Abel value at $a$ by solving
+
+$$
+h(-1)=h(1)=0,\qquad a\delta-\frac1\pi\int_a^b\frac{q(z)}{\sqrt{z-a}}\,dz=0.
+$$
+
+**Numerical solve.** For each candidate triple, move the known integrals to the right and use trial 36's $n$-node logarithmic matrix on $[c,b]$ for $h$. Subtract the incomplete term with weight $\pi(b-c)/(2n)$ per source. Use $k$ Gauss points with the preload mapping for smooth integrals, splitting $[a,c]$ at $AB$ and at $A$ when interior. For the complete kernel against $E$, integrate from the observation point toward each endpoint at fractional distance $\sin^8(\pi p/2)$. Interpolate the solved nodal values in Chebyshev polynomials. At $d=0.08$ use the Powell hybrid method from $(0.412,0.712,0.926)$ with tolerance $10^{-11}$ on the three scalar conditions.
+
+Integrating the reconstructed increment gives
+
+$$
+\begin{aligned}
+F-F_0&=2(1-\sqrt b)+a^{3/2}\delta+\frac3\pi\int_a^b q(z)\theta_z\,dz,\\
+G-G_0&=0.8(1-b^{3/2})+1.2a^{5/2}\delta+
+\frac3\pi\int_a^b q(z)[z\theta_z+\sqrt{a(z-a)}]\,dz,\\
+H&=0.4d-(F-F_0)+(G-G_0)/2.
+\end{aligned}
+$$
+
+The heat identity weights accumulated slip by the positive limit. It requires positive sliding with no subsequent release on this leg. At $(96,96)$ the ten residual evaluations gave $(a,c,b)=(0.411326754087866,0.712253729618758,0.925475421919949)$ and $(F,G,H)=(0.905052457468925,0.339511627509747,0.000490924517229485)$. Doubling both orders moved the fronts by less than $3.84\times10^{-11}$ and either force by less than $3\times10^{-16}$.
+
+**Independent quadrature.** Evaluate the same restricted kernel directly as $4\mathcal F(\arctan\sqrt{(l-a)r/[a(r-l)]}\mid l/r)/(\pi^2\sqrt r)$. Split at the observation point and the preceding source breaks, including $c$. Use 80 Gauss points mapped by $p^4/[p^4+(1-p)^4]$. With $\beta=\arccos\sqrt{\min(1,b/t)}$ the accumulated slip for $t\ge a$ is
+
+$$
+u(t)=\delta P_a(t)-\int_a^b R_a(t,z)q(z)\,dz+
+\frac2\pi\left[\frac tb(\beta+\sin\beta\cos\beta)-2\beta\right].
+$$
+
+At 128 uniform midpoints per region the two sticking fractions ranged over $[0.92211,0.99559]$ and $[-0.43294,0.98212]$ rounded outward. The minimum slips in the two sliding bands were $2.2441\times10^{-6}$ and $4.7237\times10^{-6}$. Integrating $1.5\sqrt{1-t}\,u(t)$ over both bands with 48 mapped points per smooth interval agreed with $H$ within $2.24\times10^{-17}$. Seven-run Python medians cover one turn solve including load recovery, excluding preload and checks.
+
+| $(n,k)$ | Maximum sampled absolute slip on $(c,b)$ | Turn solve (ms) |
+|---|---:|---:|
+| (12,48) | $1.07\times10^{-8}$ | 11.75 |
+| (24,48) | $1.72\times10^{-10}$ | 15.72 |
+| (48,64) | $2.31\times10^{-12}$ | 31.80 |
+| (96,96) | $4.71\times10^{-14}$ | 89.08 |
+
+**Direction of motion.** At $d=0.005j$, $j=1,\ldots,16$, use $(32,48)$ from $(0.457-0.56d,0.625+1.08d,1-0.94d)$. Between samples $a,b$ decreased and $c$ increased. For unit advance the traction rate vanishes on both sliding bands. Solve $\int_c^b R_a(t,z)\rho(z)\,dz=P_a(t)$ on the sticking annulus with the same 32-node weighted basis. On the sliding bands evaluate the right side minus this integral using 512 Chebyshev nodes. At 128 midpoints per band the minimum rates of slip were $8.52\times10^{-5}$ and $0.00561$. These sampled signs support the assumed motion without proving continuous nesting.
+
+#### 44. Checking when one ring solve can replace a stroke
+
+**Core Idea.** If every sliding ring stays at the positive limit, its accumulated slip keeps the required sign. Summing the incremental equations then gives the same box variational inequality as a single advance from the initial field. Test this condition at every activation on trial 43's stroke and look for releases on the return.
+
+Use trial 37's $K,m,g$ on uniform rings in $t$. Average trial 43's initial fractions with weight $\sqrt{1-t}$ using trial 34's 12-point mapped rule. Split the quadrature at $AB,B,A$ as well as ring edges and combine the subintervals within each ring. At 4,096 rings omitting those three cuts gave turn force 0.905052305681369. With the cuts the integrated preload matched both continuum loads within $5\times10^{-15}$ and the turn force rose to 0.905052455165635. The force increment changed by less than $6\times10^{-14}$, so comparing only increments would hide the preload error.
+
+**Follow each activation.** Identify the initial sliding set $J$ by a trial advance of $10^{-7}$ and verify that these fractions already equal one. Restart from $\alpha_0$ at zero advance. On each piece set $v_J=0$, solve $K_{II}v_I=g_I$ on the remaining rings $I$, and compute the slip rate $u_i=(g-Kv)_i/m_i$. Check $u_J>0$ and $u_I\simeq0$. Advance $\alpha$ by $v$ times the smaller of the distance left and the first nonnegative bound hit $(\operatorname{sign}v_i-\alpha_i)/v_i$ for nonzero $v_i$. Check that the hit is positive in direction. Move that ring $i$ to $J$ and update the free inverse $R$ by subtracting $R_{:i}R_{i:}/R_{ii}$ before dropping its row and column.
+
+Accumulate heat as $\sum_{\rm pieces}\Delta d\sum_{i\in J}m_i u_i$. Independently solve once with $f=K\alpha_0+0.08g$. For this nested path heat equals $\mathbf1^T[0.08g-K(\alpha-\alpha_0)]$ since only rings at the positive limit slip.
+
+| Rings | Pieces | $F$ | $G$ | Event heat |
+|---:|---:|---:|---:|---:|
+| 512 | 115 | 0.905052292758 | 0.339511620728 | 0.000490877461 |
+| 1,024 | 229 | 0.905052437697 | 0.339511670478 | 0.000490915751 |
+| 2,048 | 456 | 0.905052498164 | 0.339511715611 | 0.000490915278 |
+| 4,096 | 910 | 0.905052455165635 | 0.339511628474898 | 0.000490924129798 |
+
+At 4,096 rings the smallest active rate was $3.4230072\times10^{-7}$ and the largest absolute free rate was below $4.936\times10^{-13}$. The direct and event solutions differed by at most $1.88\times10^{-11}$ in fraction and $2.53\times10^{-14}$ in either force. Summing the endpoint residual of the event solution gave heat 0.000490924129787. Compared with trial 43 the absolute errors in $F,G,H$ were below $2.31\times10^{-9},9.66\times10^{-10},3.88\times10^{-10}$ respectively. The discrete sign checks cover each linear piece on these meshes.
+
+**Return counterexample.** Separately use trial 37's numerical preload with 512 rings and 512 equal steps per leg, including preparation. Compare the evolving field at intervals of 0.01 with a single solve from that leg's start using the signed distance. Excluding each leg's first step, count transitions from a bound to a different fraction. The decrease had zero releases. Its midpoint heat was 0.000490935912 versus 0.000490936405 from accumulated slip. By return distance 0.06 there were 14 releases and the largest sampled fraction discrepancy was 0.00209814. With 1,024 steps there were 16 releases and the discrepancy was 0.00209816. At 0.08 the two methods agreed within $5.35\times10^{-10}$ in fraction for both step counts. Agreement at the endpoint therefore misses a change in the return path and cannot justify using one solve for its history or heat.
+
+#### 45. Resolving release on a drifting sine
+
+**Core Idea.** A moving spring with a circular traction cap can keep sliding through a transverse reversal. A brief release can also escape an adaptive integrator. Use the curvature of the prescribed path to locate the phases where a release becomes possible. Trials 45–47 use dimensionless independent local springs, so the ring compliance of trials 43–44 is absent.
+
+Carry the same initially unloaded springs through one cycle $r(t)=(bt,A\sin t)$, $0\le t\le2\pi$, $A=0.3$, $b=0.08$. Use $N$ midpoints $u_i=(i+1/2)/N$ with weights $2u_i/N$, extension limits $h=u_i/4$ and caps $c=6h$. Report the weighted sum of spring tractions as drive force.
+
+**Stick.** Hold the slip coordinate $s=(x,y)$ fixed, initially zero. Set $T=6(r-s)$ and hold heat fixed. Find the first outward crossing of $|r-s|-h$. For $f=|r-s|^2/2$, split at both phases for each admissible root $z=\sin t$ of $f''=b^2+A^2+Ay z-2A^2z^2=0$. Insert the sign-changing roots of $f'=b(bt-x)+A\cos t(A\sin t-y)$ on these monotone pieces. From the current phase search the resulting intervals for a right endpoint with excess radius above $10^{-14}$ and use Brent's method on that bracket (absolute tolerance $10^{-15}$). A touch without outward motion needs no sliding interval.
+
+**Slide.** Start $n=(\cos\theta,\sin\theta)=(r-s)/h$ at entry. With $v=r'$, $n_\perp=(-\sin\theta,\cos\theta)$, evolve
+
+$$
+T=6hn,\quad g=v\cdot n,\quad \theta'=v\cdot n_\perp/h,\quad H'=6hg.
+$$
+
+Stop at a downward crossing of $g=0$ and reset $s=r-hn$. There $g'=r''\cdot n+|v|^2/h$ since $v$ is tangent. Thus $g'\ge |v|^2/h-bA|\sin t|/|v|$. A negative slope at a zero requires $|v|^3<hbA|\sin t|$. When the inequality holds at $\pi/2$, end an integration segment at its equality on $(\pi/2,\pi)$ and again half a cycle later. These cuts test the end of each possible release region. Use DOP853 with relative tolerance $10^{-11}$ and absolute tolerance $10^{-13}$.
+
+Solving for zero $g$ at the first cut along continued sliding gave grazing at $h=0.099153780271$, $t=1.922632256$. Increasing $h$ by $10^{-4}$ gave release and renewed sliding at 1.910553 and 1.947472. Without cuts the solver reported uninterrupted sliding after 0.324984. Independent projection on 1,048,576 equal steps gave 1.910549 and 1.947490. Unsplit integration also missed the intervals for increases of $10^{-5}$ and $10^{-6}$. At $h=0.125$ the two releases occurred at 1.781587 and 4.938779. With $b=0.3$ the curvature test excludes releases for all $h\le0.25$.
+
+**Work and cost.** Continuous work equals heat plus the change in storage $|T|^2/12$. For each chord $d$ the discrete comparison uses projection $T'=\Pi_{|T|\le c}(T+6d)$ and slip $p=d-(T'-T)/6$. The prime on a discrete state denotes its updated value. Endpoint work satisfies
+
+$$
+T'\cdot d=c|p|+(|T'|^2-|T|^2)/12+|T'-T|^2/12.
+$$
+
+At 32 nodes the event solution gave heat 0.6153104534 and final storage 0.0937042236. Tightening relative tolerance to $3\times10^{-13}$ changed peak force components over 65 equally spaced phases by at most $1.70\times10^{-11}$. Against 256 nodes the maximum component discrepancies for 16, 32, 64 and 128 nodes were 0.001092, 0.000270, 0.0000642 and 0.0000128.
+
+| Steps at 32 nodes | Peak component error against events | Absolute heat error | Extra endpoint loss |
+|---:|---:|---:|---:|
+| 4,096 | 0.00026422 | 0.00004980 | 0.00079782 |
+| 16,384 | 0.00006611 | 0.00001246 | 0.00019952 |
+| 262,144 | 0.00000413 | 0.00000078 | 0.00001247 |
+
+The weighted work balance closed within $3.38\times10^{-13}$ across the projection runs. Median times over seven Python runs were 224 ms for events and 30.9 and 120 ms for 4,096 and 16,384 vectorized steps. The event calculation resolved timing at a higher cost than these two grids.
+
+#### 46. How much stationary surface history survives translation?
+
+**Core Idea.** Stationary springs under a disk of radius $a$ centered at $(Vt,0.5\sin 2\pi t)$ can contribute only while $|x-Vt|<a$. For $V>0$ this bounds the entire interval from first to last contact by $2a/V$ even if the transverse motion causes reentry. Reset on every exit. The bound requires prescribed motion, local springs and no surviving external state.
+
+Use $a=1$ and $M$ panels per unit period. At each time midpoint sample the disk on fixed cell centers $(i+1/2,j+1/2)/n$ with weight $w=1/(\pi n^2)$. Round the center in grid units to the nearest integer pair and retain the $2n\times2n$ square around it. Copy overlapping cells by world index and zero new cells. For distance $\rho$ from the center use $c=1.5\sqrt{\max(0,1-\rho^2)}$. Discard inactive tractions and count their storage as exit loss. Apply trial 45's projection with the full endpoint chord, even on entry. Report the reaction $F=-\sum wT'$. Crossings between samples remain unresolved.
+
+At $n=16,M=128$ compare each update with a full stationary grid using separate Cartesian components. For a fresh restart include $\lceil2M/V\rceil-1$ earlier panels before the last period.
+
+| $V$ | Periods | Cell reentries | Peak traction difference from full grid | Peak last-period force change on restart |
+|---:|---:|---:|---:|---:|
+| 0.5 | 6 | 3,824 | $8.09\times10^{-16}$ or less | 0 |
+| 2 | 3 | 344 | $9.56\times10^{-16}$ or less | 0 |
+
+For $V=0.5$ input work 8.695834 split into heat 8.304686, endpoint loss 0.275098, exit loss 0.022433 and final storage 0.093617. The maximum cumulative defect before rounding was below $6.17\times10^{-15}$. Immediately after the upper turn the mean velocity was $(0.5,-0.07709)$ and the reaction $(-0.37026,-0.92001)$. The transverse force still pointed downward. Minimum last-period drive power $-MF\cdot d$ was $-0.53071$ as the springs returned energy.
+
+For six periods at $V=0.5$ compare last-period force vectors at common midpoints. Doubling $n$ from 8 through 64 at $M=243$ gave successive peak changes 0.00588, 0.00141 and 0.000429. Tripling $M$ from 81 through 2,187 at $n=16$ gave 0.04755, 0.01610 and 0.00535. The complex traction array used 4, 16, 64 and 256 KiB at $n=8,16,32,64$. Median update costs over seven warmed batches of 256 panels were 12.5, 17.1, 36.5 and 164.9 microseconds per panel, excluding energy checks.
+
+#### 47. Reusing a translated period with modal feedback
+
+**Core Idea.** Trial 46's residence bound leaves modal memory intact. Compare consecutive periods in coordinates that follow both the contact patch and the phase of each spatial wave. A small remaining change bounds the error over a finite number of repetitions.
+
+Use $r(t)=(2t,0.42\sin 2\pi t)$ from rest with trial 46's unit disk, $n=8$ and $M=64$. Evaluate the mask and caps at each chord midpoint. Use cell centers $z$ in $[-1,3)\times[-2,2)$ in the current period's frame. Six unit masses have angular frequencies $\omega=(5,7,6,6,9,9)$ and common damping coefficient $\gamma=1$. For the two waves take $k_1=(1.1,0.4),k_2=(0.7,-1.2)$ and $e_1=(0.6,0.8),e_2=(-0.8,0.6)$. With $B_i(z)=-e_i[\cos(k_i\cdot z),\sin(k_i\cdot z)]$ the velocity trace is $G_z=[I_2,B_1,B_2]$.
+
+For panel duration $\delta=1/M$ and chord $D$ use $d_z=D+\delta G_z\bar v$ in trial 45's projection. With $h=\delta/2$, update componentwise by
+
+$$
+\bar v=\frac{v-h\omega^2 q-h\sum_z wG_z^T T'_z}{1+h\gamma+h^2\omega^2},
+\qquad q'=q+\delta\bar v,\qquad v'=2\bar v-v.
+$$
+
+Start with zero load in this formula and alternate projection and velocity updates until successive velocities differ by less than $10^{-13}$ in Euclidean norm, failing after 25 iterations. Sum drive force $\sum wT'_z$ against $D$ for work. Add modal damping $\delta\gamma|\bar v|^2$ to trial 46's losses and modal energy $(|\omega q|^2+|v|^2)/2$ to storage.
+
+**Period map $P$.** Shift the right half of the shear grid two units left and zero the vacated half. The last active disk lies entirely in the retained half. For column states apply $R^T$ to both $q,v$, where $R$ fixes the first two coordinates and rotates each wave pair by $2k_{ix}$. Indeed $G_{z+(2,0)}=G_zR^T$. Equal frequencies within each pair preserve energy. Over eight periods a laboratory calculation with traces $G_z(R^j)^T$ in period $j$ starting at zero agreed within $5.43\times10^{-16}$ in state norm and $3.34\times10^{-16}$ in force components.
+
+**Finite repetition bound.** Write $\Delta$ for differences between two solutions with identical prescribed path, masks and caps. Let $E$ denote total storage and $\|s\|=\sqrt{2E(s)}$. The slip $p=d-(T'-T)/6$ belongs to the cap disk's outward normal cone at $T'$. Monotonicity gives $\Delta T'\cdot\Delta p\ge0$. Taking the difference of the modal equations and using midpoint work cancels the contact coupling, giving the panel identity
+
+$$
+E(\Delta s)-E(\Delta s')=
+\delta\gamma|\Delta\bar v|^2+
+\sum_{\rm active}w\left[
+\Delta T'\cdot\Delta p+
+|\Delta T'-\Delta T|^2/12\right]
++\sum_{\rm exiting}w|\Delta T|^2/12.
+$$
+
+Here the active sum uses zero old traction on entry. For nonnegative damping each panel is nonexpansive and the period shift and rotation preserve the surviving energy. Thus $P$ is nonexpansive. If the cached period starts at $s$ with $\varepsilon=\|Ps-s\|$, consecutive states differ by at most $\varepsilon$. Holding $Ps$ fixed for $m$ further periods costs at most $m\varepsilon$ in state norm. For maximum active weight $W=\max_{\rm panels}\sum_{\rm active}w$, Cauchy–Schwarz bounds the force vector error by $\sqrt{6W}m\varepsilon$.
+
+For heat use $c|p|$ and $p=(I-\Pi)(T/6+d)$ with $\Pi$ projecting onto the disk of radius $c/6$. The residual map is nonexpansive. In the weighted norm $\|x\|_w^2=\sum w|x_z|^2$, old shear divided by six contributes at most $\|\Delta s\|/\sqrt6$ to the slip difference. The mean velocity difference is bounded by the incoming state difference and $\|G_z\|_2=\sqrt2$ since the polarizations are orthonormal. Hence the period heat has Lipschitz bound
+
+$$
+L_H=\sum_{\rm panels}\|c\|_w(1/\sqrt6+\delta\sqrt{2W}).
+$$
+
+Summing the errors of repeats 1 through $m$ bounds cumulative heat error by $L_Hm(m+1)\varepsilon/2$. These estimates assume exact discrete solves and arithmetic. They imply no guaranteed attraction to a periodic state.
+
+**Measured reuse.** The first gap below $10^{-11}$ was $6.355024\times10^{-12}$ at period 46. Keep its force trace and final state and add its work and loss totals 210 more times. Substituting this measured gap into the exact-solve bounds gives $1.335\times10^{-9}$ for state, $3.293\times10^{-9}$ for force and $4.115\times10^{-6}$ for cumulative heat. Directly checking every skipped period gave peak state and force component discrepancies of $4.25\times10^{-12}$ and $8.59\times10^{-13}$ or less. Total heat differed by $8.42\times10^{-12}$ or less from marching all 256 periods (heat 600.884596). Absolute work defects were below $2.07\times10^{-10}$ for reuse and $6.29\times10^{-11}$ for marching. Median times over three runs were 0.265 and 1.463 seconds, a $5.52\times$ speedup for compact output excluding setup and verification.
+
+**Failure checks.** Omitting the modal rotation yielded its own gap below $7\times10^{-16}$ at period 64 yet changed peak force components by up to 0.06609 and cumulative heat by $-2.74781$. With $\gamma=0.01$ the gap was still 0.02092 at period 64. Finally, at unit damping with 64, 128 and 256 panels the settled period heats were 2.34805, 2.36920 and 2.38124. At matching panel ends the finer force components differed from the 64-panel trace by up to 0.01525 and 0.02195 respectively. Reuse accuracy on one grid leaves time and space discretization errors unresolved.
+
+#### 48. What stays constant during straight sliding?
+
+**Core Idea.** Translate trial 46's unit disk at constant velocity $(2,0)$ on an unloaded, homogeneous plane. First suppress all modal feedback. In disk coordinates the half chord at height $y$ is $a=\sqrt{1-y^2}$. A stationary spring has travelled $s=a-x$ from the leading edge. The steady longitudinal traction and its first yield point are
+
+$$
+T(s)=\min\{6s,1.5\sqrt{s(2a-s)}\},\qquad s_y=2a/17.
+$$
+
+After yield the cap grows more slowly than the spring trial and then decreases. A spring initially inside the disk has traction $\min(12t,T(s))$ while it remains inside, since the concave cap cannot produce a smaller intermediate bound. New arrivals follow the steady profile. The cap never exceeds 1.5, so the whole profile has settled by $t=0.125$ even though a diameter takes one time unit to traverse. Integrating over the disk with weight $1/\pi$, write $u=2/17$ and $\theta=\arccos(1-u)$. The required drive force is
+
+$$
+F_x=1+\frac{4}{3\pi}\left[3u^2-\frac34\left(\theta-\frac{\sin 2\theta}{2}\right)\right]
+=0.99383462686.
+$$
+
+**Coupled steady state.** Restore trial 47's modes and use $\delta=1/(2n)$. The disk advances one cell per panel. In its frame use cell centers in $[-1,1)^2$ and rotate both updated modal columns by $R_\delta^T$, where $R_t$ rotates the wave pairs by $2tk_{ix}$ and fixes the first two components. For a guessed generalized load $L$, trial 47's modal step with that load followed by rotation is affine, $m'=Am+b(L)$ for $m=(q,v)$. Solve the twelve scalar equations $(I-A)m=b(L)$. Then $\bar v=(v+R_\delta v)/2$. Sweep each row from positive to negative $x$, starting with zero traction and passing each result to the next cell.
+
+$$
+T_z=\Pi_{|T|\le c_z}\left(T_{\rm previous}+6\delta[(2,0)+G_z\bar v]\right),
+\qquad L_{\rm new}=\sum_z wG_z^T T_z.
+$$
+
+Start at zero load and replace it until $|L_{\rm new}-L|<10^{-12}$, with a limit of 80 iterations. Each coupled case took seven. Check by independently shifting the shear one cell toward negative $x$, clearing exits and advancing one coupled panel. The largest state gap in trial 47's norm was below $1.51\times10^{-13}$. Times are single Python solves excluding setup and this check.
+
+| $n$ | Uncoupled drive $F_x$ | Coupled drive $F_x$ | Coupled drive $F_y$ | Coupled solve (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 1.007881 | 1.007856 | −0.002973 | 1.44 |
+| 16 | 1.001638 | 1.001581 | −0.003012 | 2.39 |
+| 32 | 0.998050 | 0.997891 | −0.003028 | 3.82 |
+| 64 | 0.996530 | 0.996335 | −0.003036 | 9.84 |
+| 128 | 0.995051 | 0.994835 | −0.003037 | 32.82 |
+| 256 | 0.994490 | 0.994268 | −0.003039 | 121.20 |
+
+At $n=256$ the coupled drive power 1.98853528 split into heat 1.98280785, endpoint loss 0.00353413, damping 0.00146278 and exit loss 0.00073052. Steady power defects stayed below $4.4\times10^{-14}$ before rounding. Starting unloaded at $n=16$, the uncoupled state matched by $t=0.125$. The coupled state gaps at $t=0.125,8,32$ were 0.23373, 0.00403 and $2.48\times10^{-8}$. Including final storage, the coupled startup work defect through 32 was below $4.43\times10^{-13}$.
+
+**Observation frame and negative control.** Recover laboratory modes by applying $R_t$ to each fixed column. At $n=64$ sample the wave part of $-G_z$ against laboratory displacement and velocity every panel for 20 time units. At $z=(0,0)$ the horizontal peak-to-peak spans were 0.03317 and 0.06122. At $z=(2t,0)$ both were below $1.3\times10^{-17}$. The velocity here samples the local material velocity. A constant drive can coexist with a varying signal at a fixed point.
+
+One cell per panel always samples the same grid phase. Repeat with four panels per cell, evaluating caps and traces at offsets $j/(4n)$ for $j=0,1,2,3$ along the drive and shifting the grid after each group. After $64n$ groups from rest the last two groups agreed within $2.57\times10^{-10}$ per force component. Yet the within-group longitudinal spans at $n=8,16,32$ were 0.007959, 0.002007 and 0.000210. This repeating ripple on a homogeneous plane is a control for grid artifacts. Neither observation frame establishes acoustic silence in a real sliding contact.
+
+#### 49. Can a nonperiodic wipe be restarted after a pause?
+
+**Core Idea.** Trial 46's residence bound depends on forward progress. A pause preserves loaded springs and a small subsequent motion can leave most of that load intact. Test the uncoupled unit disk with a smooth deterministic path. Represent planar vectors by complex numbers and use $E(u)=u^3(10-15u+6u^2)$. Start at $p=-0.77$. On each unit interval $j=0,\ldots,7$ take $v=E(t-j)$ and
+
+$$
+q_j=(-1)^j(0.76+0.11\cos(2.4j))+0.19i\sin(1.9j),
+\qquad r=p+(q_j-p)v+0.21i\sin[\pi v(1+j\bmod 3)].
+$$
+
+Set $p=q_j$ after each stroke. Hold at $p$ from 8 to 10. Through time 14 use $b=6\pi E((t-10)/4)$ and $r=p+0.018\sin b+0.012i\sin(\sqrt2 b)$. Use $M$ equal panels per time unit, chord midpoints for masks and caps, and full chords for projection. Compare trial 46's rolling window with a fixed board of cell centers in $[-2,2)\times[-1.5,1.5)$.
+
+At $(n,M)=(16,128)$ the board counted 6,332 cell reentries. Work 11.22868657 split into heat 10.85067848, endpoint loss 0.26924596, exit loss 0.02619395 and storage 0.08256818. The peak reaction magnitude was 0.99818. Starting unloaded at either 8 or 10 gave a peak vector discrepancy over the final unit of 0.87379. Restarting at 12 gave 0.90552. Doubling $n$ changed the full trace by at most 0.001964 and tripling $M$ alone changed it by 0.02730 at common panel midpoints. The restart at 10 still gave errors of 0.87348 and 0.87417 respectively.
+
+**Exact skips on this grid.** Process the first stationary panel. Its midpoint differs from the previous moving midpoint, changing the reaction by $3.63\times10^{-6}$ at the base resolution. Subsequent identical stationary panels project the same feasible traction and can reuse the reaction $(0.76834,-0.62504)$. Across all three grids this shortcut agreed with the board within $4.48\times10^{-16}$ in reaction norm. Evolving modes would invalidate the argument.
+
+For a known prescribed block of 16 panels let $c_j$ denote centers, $d_j$ chords, $D_j=\sum_{\ell\le j}d_\ell$, $B=\max_j|c_j-c_1|$ and $A=\max_j|D_j|$. For a cell at $z$ with incoming traction $T$ set $\rho=|z-c_1|$. The triangle inequality guarantees sticking throughout the sampled block if
+
+$$
+(\rho+B)^2+\left(\frac{|T|+6A}{1.5}\right)^2<1-10^{-14}.
+$$
+
+Sum certified tractions as $\sum T+6ND_j$ for $N$ such cells, update them once at the end and count endpoint loss $3wN\sum_j|d_j|^2$. Clear cells with $\rho>1+B+10^{-14}$ and book their incoming storage as exit loss. Resolve all remaining cells panel by panel. At base resolution an average of 155 cells qualified for sticking and 868 needed individual updates per panel. Across the three grids the peak reaction, final cell traction and individual energy total discrepancies from direct marching were below $1.15\times10^{-15}$, $2.28\times10^{-15}$ and $4.30\times10^{-14}$. Direct work defects stayed below $3.40\times10^{-14}$.
+
+Median Python microseconds per panel at $M=128$ over five runs after warmup include copying the starting state and producing every force sample. Paths were precomputed and detailed loss checks disabled.
+
+| $n$ | Interval | Rolling | Reuse holds | Board with 16-panel blocks |
+|---:|---|---:|---:|---:|
+| 16 | Pause | 17.86 | 0.64 | 12.17 |
+| 16 | Full path | 18.24 | 16.40 | 16.82 |
+| 64 | Pause | 99.95 | 0.88 | 74.97 |
+| 64 | Full path | 122.80 | 107.54 | 176.88 |
+
+Reusing holds saved time at both resolutions. Classifying the whole board cost more than rolling at the finer spatial resolution. The block test needs future path samples and certifies only the discrete projections. It gives no guarantee about motion between samples.
+
+#### 50. What must survive a change of contact partners?
+
+**Core Idea.** Give both surfaces local tangential springs. On trial 49's wipe, round each midpoint to the nearest grid translation for pairing only. Keep the actual chord $d$. Use cell centers $u$ on the moving unit disk A, spacing $1/n$, weight $w=1/(\pi n^2)$ and cap $c=1.5\sqrt{1-|u|^2}$. The fixed board B covers $[-2,2)^2$. Start unloaded. The stiffnesses are 9 and $k=18$, giving series stiffness $g=9k/(9+k)=6$.
+
+A common traction $T$ at the last paired cells reconstructs signed displacements $T/9$ on A and $-T/k_{\rm old}$ on B. Keep the previous translation and stiffness with the array. Recover $a=T/9$ in disk coordinates and $b=T_{\rm shifted}/k_{\rm old}$ at the new board partners, reversing B's sign for addition. Fill new sites with zero and clear departed sites. For surviving pairs use
+
+$$
+T_* = g(a+b),\qquad T'=\Pi_{|T|\le c}(T_*+gd),\qquad
+p=a+b+d-T'/g,\qquad F=-w\sum T'.
+$$
+
+At $(n,M)=(16,128)$ an independent two-displacement calculation clipped the relative displacement at $c/g$ before splitting it between springs. Across 7,943 board reentries the maximum cell traction difference was $1.83\times10^{-14}$ or less. Replacing $T_*$ by $fT+(1-f)T_{\rm shifted}$ for $f=0,1,1/3$ gave peak force errors 0.05963, 0.01708 and 0.02399. The correct constant-stiffness weight on A is $2/3$. Storing one array works here because both previous fields can be recovered.
+
+**Work balance.** First book stiffness work $\frac12(k-k_{\rm old})|b_{\rm old}|^2$ on every old board site. Charge removed spring energy at the new stiffness to release. On surviving pairs the incoming energy exceeds $|T_*|^2/(2g)$ by $|9a-kb|^2/[2(9+k)]$. This mismatch loss can occur even at zero chord. Endpoint loss is $|T'-T_*|^2/(2g)$ and slip heat is $c|p|$. Weight all sums by $w$. Summing $-F\cdot d$ gave baseline drive work of 11.210565, split into heat 10.810865, release 0.028885, mismatch 0.079995, endpoint loss 0.209697 and final storage 0.081124. Mismatch and endpoint losses describe the discrete update. Their physical dissipation has not been established.
+
+Double $k$ on $[8.5,9.5)$ and remove contact on $[9,9.5)$. Stiffening at rest added 0.031258 work, generated 0.031258 heat and left the resultant unchanged to roundoff. Mismatch and endpoint losses of 0.012503 and 0.003126 reduced storage from 0.093774 to 0.078145. Lift released the remainder. Recontact started unloaded and the last unit's peak force difference from baseline reached 0.87234. Cumulative balance defects stayed below $1.30\times10^{-13}$ across all audited runs.
+
+At $M=384$, doubling $n$ from 8 through 64 gave successive peak force differences 0.02516, 0.01362 and 0.00912. At $n=16$, tripling $M$ from 128 through 1152 gave 0.03096 and 0.01209 at common midpoints. Pairing still jumps on a fixed grid. At $M=1152$ ignoring a shift for one panel changed force by up to 0.01581. For $n=8,16,32,64$ the traction array occupied 4, 16, 64 and 256 KiB. Median Python costs were 12.3, 19.8, 43.5 and 233.9 microseconds per panel over five warmed runs at $M=128$ with precomputed paths and audits disabled.
+
+#### 51. Can nonlocal contact restart from the same compact state?
+
+**Core Idea.** Keep the wipe and disk, replace snapping with bilinear gathering $G$ from B at each translated disk center, and extend the board by one grid cell per edge. Use symmetric positive definite compliance matrices acting independently on each Cartesian component,
+
+$$
+C_{ij}=\alpha\delta_{ij}+\beta w\exp(-|u_i-u_j|^2/\ell^2),
+\qquad
+(\alpha,\beta,\ell)_A=(0.06,0.20,0.42),\quad
+(\alpha,\beta,\ell)_B=(0.04,0.12,0.63).
+$$
+
+With B's sign reversed as above, set $C=\operatorname{diag}(C_A,C_B)$, $R=[I\ G]$, $H=RCR^T$ and $y=Rs+d$ for incoming displacement $s$. Start each solve at zero and iterate $T\gets\Pi_c[T+6(y-HT)]$ until the maximum component change falls below $2\times10^{-13}$. Scatter the load $L'=R^TT$ and retain $s'=CL'$. The transpose preserves work. Zero load outside the interpolation footprint can coexist with nonzero displacement there. A saved previous traction and its **previous** gather also reconstruct both fields for these fixed operators.
+
+At $(4,32)$, 52 disk and 324 board nodes required 6,016 bytes for both displacement fields. The following peak differences in $w\sum T$ compare restarts with uninterrupted marching.
+
+| Fields retained | After 4.21875 | After 10 | Final unit after restart at 10 |
+|---|---:|---:|---:|
+| Both | 0 | 0 | 0 |
+| A | 0.18614 | 0.45179 | 0.32366 |
+| B | 0.23044 | 0.57141 | 0.44332 |
+| Neither | 0.42961 | 1.02319 | 0.89479 |
+
+All early restart differences fell below $3.75\times10^{-11}$ in the final unit. Clearing B outside each current footprint after every panel gave peak error 0.001237. Folding $Gs'_B$ into $s'_A$ and clearing B gave 0.009512. Preserving today's relative displacement fails when tomorrow's gather changes.
+
+**Checks.** A block solve retaining loads with iteration step 4.5 agreed within $1.52\times10^{-11}$ per load component. The original solve averaged 44.09 iterations and peaked at 57. Work 12.021840 split into heat $w\sum c|y-HT|$ of 11.210426, numerical loss $\frac w2\sum\Delta L\cdot\Delta s$ of 0.731877 and final storage $wL'\cdot s'/2$ of 0.079537. The maximum cumulative defect was $1.44\times10^{-12}$ or less. Tripling $M$ changed force by up to 0.11156 at common midpoints and raising $n$ to 6 by 0.03924. Median dense Python times over five marches were 721, 724 and 3,477 microseconds per panel for $(4,32),(4,96),(6,32)$. These coarse grids test restart consistency. They leave substantial discretization error.
+
+**Dynamic counterexample.** At zero translation and zero initial displacement, couple a unit mass of stiffness 25 uniformly along A's first axis. For step $h=1/32$ set $D=1+25h^2/4$. Use $y=hv_0/D$ along that axis and add $wh^2/(2D)$ to every entry of $H$ to eliminate midpoint velocity. Identical unloaded contact fields with $v_0=\pm0.2$ gave opposite first resultants $\pm0.0406366$. Oscillator energy plus storage and endpoint loss matched initial energy within $2.1\times10^{-17}$. A dynamic restart also needs the oscillator state.
+
+#### 52. Which sliding frequencies survive averaging over both profiles?
+
+**Core Idea.** Isolate normal compression with full contact, no tangential springs and no radiation model. In moving disk coordinates use $H(u,r)=A(u)+B(u+r)$, with each profile a sum of cosines $a\cos(2\pi f\cdot u+\phi)$. All quantities are dimensionless.
+
+| A frequency vector | A amplitude | A phase | B frequency vector | B amplitude | B phase |
+|---|---:|---:|---|---:|---:|
+| (1.5, 0.5) | 0.003 | 0.4 | (1.5, 0.5) | 0.004 | −0.9 |
+| (4, −0.875) | 0.002 | 1 | (4, −1) | 0.002 | 0.4 |
+| (11, 2) | 0.001 | −0.6 | (11, 2) | 0.001 | 0.5 |
+
+Average with density $1.5\sqrt{1-|u|^2}/\pi$ on the unit disk. Each cosine with wave vector $k=2\pi f$ acquires factor $3(\sin x-x\cos x)/x^3$ for $x=|k|$, with value one at zero. The three B factors were 0.025038, −0.003078 and −0.000250. Compute $m=\langle H\rangle$ and $s=\langle H^2\rangle$ by applying the same filter to each term, expanding products at sum and difference wave vectors. Matched A and B waves have a zero spatial difference vector, so their product retains its changing phase at full weight.
+
+For two unit masses starting at rest at zero, set $z=0.04-q_1-q_2$, $K=25$ and $\omega=(15,49)$. Use
+
+$$
+U=\tfrac K2(z^2+2zm+s),\qquad P=K(z+m),\qquad
+F=\nabla_r U=K(z\nabla m+\tfrac12\nabla s),\qquad
+\ddot q_i+2\dot q_i+\omega_i^2q_i=P-1.
+$$
+
+Here $P$ is normal load and $F$ is the horizontal drive force at fixed modal position. Only the latter directly samples the cross term in $s$. Integrate by implicit midpoint with endpoint averages for $m$. The exact panel input $K(\bar z\Delta m+\Delta s/2)$ supplies damping $2\Delta t|\bar v|^2$ and change in $U+\sum_i[(v_i^2+\omega_i^2q_i^2)/2+q_i]$. For $r=(2t,0)$ through time 14 at 512 panels per unit, input was $2.59843\times10^{-6}$ and damping $2.51964\times10^{-6}$. The maximum cumulative defect was below $10^{-17}$. On the wipe with 64 panels per unit, fixed-position centered differences with offset $10^{-6}$ checked both gradient components at $z=0.04$ within $9.30\times10^{-13}$.
+
+**Spectral controls.** Use twice the Fourier magnitude divided by sample count on $[12,14)$ for positive interior frequencies. On the straight path B alone and both profiles gave the same three normal amplitudes to the precision shown.
+
+| Cycles per time unit | $P$ | $F_x$ with B only | $F_x$ with both |
+|---:|---:|---:|---:|
+| 3 | 0.002991911 | 0.000943907 | 0.002305025 |
+| 8 | 0.000176090 | 0.000154700 | 0.001093765 |
+| 22 | 0.000006263 | 0.000017267 | 0.000850008 |
+
+The 22 component grew about 49-fold in horizontal force. A alone gave zero horizontal force. Keeping only the first pair left the main line at 3 and a weak harmonic at 6. Doubling speed moved the three principal lines to 6, 16 and 44. Adding $0.42\sin(2\pi t)$ transversely at speed 2 along the first axis introduced strong neighbors at 2 and 4. On trial 49's wipe, modal speed decayed from 0.000359 to 0.0000483 during the pause. Across these paths $z$ stayed above 0.03995, exceeding the total amplitude bound 0.013. Smooth profiles gave constant load, zero horizontal force and zero modal velocity throughout.
+
+**Sampling limits.** At 32 samples per unit the straight path's 22 line folded to 10 with amplitude 0.000850008. At 64 and 512 it appeared at 22. Against 512, maximum straight-path normal load errors at 32, 128 and 256 were 0.0001734, 0.0000237 and 0.00000483. Replacing analytic averages by disk midpoint sums, including the sampled weight on constant terms, gave errors of 0.007658, 0.000238 and 0.00000323 at $n=8,32,128$. Even a smooth disk translated over a fixed grid at speed 2 had a weight ripple repeating at $2n$ cycles per unit. Sampling 16 offsets per cell gave spans 0.01045 and 0.000264 at $n=8,64$. These tests distinguish geometry, grid phase and temporal aliasing in drive signals. They do not predict radiated sound levels.
+
+#### 53. Can paired contact restart with roughness and modal feedback?
+
+**Core Idea.** On trial 49's wipe, combine trial 50's paired springs with trial 52's two profiles and one tangential mode. The roughness sets the friction cap. The mode changes slip and feels the opposing traction. All quantities remain dimensionless.
+
+```mermaid
+flowchart LR
+    Path[Path endpoints] -->|Profile heights| Cap[Normal load and cap]
+    Path -->|Midpoint translation| Pair[Recover A and B displacements]
+    Path -->|Chord| Project[Project traction]
+    Prior[Previous traction and offset] --> Pair
+    Pair --> Project
+    Cap --> Project
+    Project -->|Axial reaction| Mode[Midpoint mode solve]
+    Mode -->|Axial displacement| Project
+```
+
+Use trial 50's grid and weight. For endpoints $r,r'$ let $d=r'-r$, $z=0.04+A(u)+B(u+r)$ and $z'$ use $r'$. With $K=37.5\sqrt{\max(0,1-|u|^2)}$, set $c=K(z+z')/2$ and $P=w\sum c$. Only pairing uses the rounded offset $s=\lfloor n(r+r')/2+0.5\rfloor$ componentwise. Recover $a=T/9$ and $b=T_{\rm shifted}/18$ by reading the old array for B at index increment $s-s_{\rm old}$, zero outside the array or disk. Start with zero traction, offset, position $q$ and velocity $v$.
+
+Write $e$ for the first axis, $\Delta t=1/M$, $h=\Delta t/2$ and $D=1+h+25h^2$. Here $F$ is the tangential drive resultant, opposite to trial 50's reaction. Starting with $F=0$ on each panel, alternate
+
+$$
+\bar v=(v-25hq-hF_x)/D,\qquad
+T'=\Pi_c[6(a+b+d+\Delta t\,\bar v e)],\qquad F=w\sum T'.
+$$
+
+Stop when the next midpoint velocity differs by less than $10^{-13}$, failing after 25 iterations. Advance $q'=q+\Delta t\,\bar v$ and $v'=2\bar v-v$. The normal compression is prescribed independently of this mode.
+
+**Work balance.** Use trial 50's release, mismatch and endpoint losses with fixed stiffness 18 on B. For heat use $p=a+b+d+\Delta t\,\bar v e-T'/6$. Panel input is $F\cdot d+w\sum c(z'-z)$. The geometric term exactly supplies the change in $w\sum Kz^2/2$. The modal exchange cancels internally, leaving damping $\Delta t\,\bar v^2$ and modal energy $(25q^2+v^2)/2$.
+
+At $(n,M)=(16,128)$ the geometric input was 0.00025045. Tangential work 10.653379 split into heat 9.945905, release 0.027958, mismatch 0.118174, endpoint loss 0.253436, damping 0.223043 and final shear and modal energies 0.077653 and 0.007210. Across the base and both refined wipes, the maximum cumulative balance defect was below $5.73\times10^{-12}$ and the largest cell defect $\left|p\cdot T'-c|p|\right|$ was below $2.06\times10^{-16}$.
+
+**Restart and resolution.** At time 10, saving the $32\times32$ complex double traction array (16 KiB), previous offset, $q$ and $v$ reproduced every subsequent $F,v,P$ sample exactly with the same path and profiles. Clearing only $a$ or only $b$ on the first resumed panel changed peak force discrepancies to 0.55127 and 0.27563 respectively. Over the last unit they still reached 0.46328 and 0.21957. Both controls left $P$ unchanged. The repeat run took a median 47.54 microseconds per panel in Python with NumPy over five full wipes after warmup, excluding setup, path generation and audits.
+
+Peak absolute differences from the base wipe compare force and load at common panel midpoints. For tripled $M$ the selected fine panel's endpoint velocity precedes the coarse endpoint by one fine step.
+
+| Change | Tangential force | Modal velocity | Normal load |
+|---|---:|---:|---:|
+| Remove both profiles | 0.02151 | 0.001558 | 0.004115 |
+| Remove A only | 0.00941 | 0.000927 | 0.001520 |
+| Remove B only | 0.02063 | 0.001290 | 0.002595 |
+| Double $n$ | 0.01997 | 0.001930 | 0.001740 |
+| Triple $M$ | 0.02976 | 0.005341 | 0.000038 |
+
+Spatial refinement changed force more than removing A. Temporal refinement changed it more than removing both profiles. Exact restart therefore leaves the size of the roughness effect uncertain.
+
+**Straight slide.** Use $r=(2t,0)$ through time 24 at $M=256$ and trial 52's Fourier normalization on the final two units. The first moving profile wave gives $2\times1.5=3$ cycles per unit. Pairing steps occur at $2n$ even on smooth surfaces.
+
+| $n$ | Rough $F_x$ at 3 | Rough $F_x$ at $2n$ | Smooth $F_x$ at $2n$ |
+|---:|---:|---:|---:|
+| 8 | 0.001905 | 0.003399 | 0.002346 |
+| 16 | 0.002353 | 0.001590 | 0.001061 |
+| 32 | 0.002490 | 0.000450 | 0.000417 |
+
+The grid line dominated rough tangential force at $n=8$. The profile line dominated at both finer resolutions and in rough modal velocity and normal load throughout. Smooth force at 3 stayed below $1.55\times10^{-10}$. These mechanical signals distinguish a profile frequency from a moving grid artifact. The trial leaves radiation and audio fidelity untested.
+
+#### 54. Can one traction array retain both surfaces' histories across a seam?
+
+**Core idea.** Trial 50's reconstruction matched separate slider and board springs across a stiffness jump when the old pairing was retained. Clearing the patch when its center crossed the seam erased almost the entire drive force. Carrying both springs with the slider introduced energy.
+
+The scene `P2/04_seam` in `assets/sonic_bench/catalog.json` describes a wooden slider crossing a stepped wood–metal joint. The local A–D driver archives contain no poses. This dimensionless control uses a synthetic path and a flat seam to isolate tangential history. It leaves the step, normal dynamics, material calibration, task replay and sound untested.
+
+**Geometry and update.** Divide a unit slider into $n$ equal cells over a fixed board $[-2,2)$ with the same spacing. Index board cells from $-2n$ through $2n-1$. Slider stiffness is 9. Board stiffness $k$ is 9 on wood (negative indices) and 36 on metal. Start unloaded and move the center from $-1.5$ to $1.5$, back to $-1.5$, then to 0 and back to $-1.5$. Take signed steps $d=\pm1/M$. For each step with midpoint $x$, pair slider cell $u=0,\ldots,n-1$ with board cell $u+i-n/2$ where $i=\lfloor nx+1/2\rfloor$. Start with $i_{\rm old}=-3n/2$.
+
+The reference keeps signed displacements $A$ on the slider and $B$ on the board. Clip $A-B+d$ at $\pm(1/9+1/k)$ to get $s$, then set $A'=ks/(9+k)$ and $B'=-9s/(9+k)$ and clear unpaired board cells. Compare $9A'$ with the following reconstruction from the previous traction $T$ and offset. Read $j=u+i-i_{\rm old}$, taking $b=0$ outside the old patch and looking up $k_{\rm old}(j)$ at the old board partner of $j$.
+
+$$
+a=T_u/9,\qquad b=T_j/k_{\rm old}(j),\qquad
+g=9k/(9+k),\qquad T'=\operatorname{clip}(g(a+b+d),-1,1).
+$$
+
+Drive force is the patch mean of $T'$. Masking by board material before taking that same mean gives two contributions that summed to the total within $10^{-12}$. Across all resolutions the maximum cell traction discrepancy was below $4.22\times10^{-15}$ and $9A'+kB'$ vanished.
+
+**Controls at $(n,M)=(64,512)$.** Reset clears both inputs when the rounded center changes side. Switch clears them only for slider cells whose board material changes. Glued uses $j=u$ for every cell, keeping its old stiffness in the denominator. Peak and integrated absolute force errors use the reconstructed run as baseline and $|d|$ as integration weight.
+
+| History | Force before and after first center crossing | Peak error | Integrated error |
+|---|---:|---:|---:|
+| Reconstructed | 0.99316 → 0.99047 | 0 | 0 |
+| Reset | 0.99316 → 0.01143 | 0.97905 | 0.43476 |
+| Switch | 0.94223 → 0.92845 | 0.07305 | 0.15844 |
+| Glued | 1 → 1 | 0.05761 | 0.27128 |
+
+**Energy audit.** Subtract the incoming mean spring energy $\langle(9a^2+kb^2)/2\rangle$ from previous storage on each step. Accumulate positive differences as release and negative magnitudes as injection. Use trial 50's mismatch and endpoint losses, heat $\langle|a+b+d-T'/g|\rangle$, work $d\langle T'\rangle$ and storage $\langle T'^2/(2g)\rangle$. Work plus injection paid for all losses and final storage to within $3.68\times10^{-14}$ before rounding in these four runs.
+
+| History | Work | Injection | Heat | Release | Mismatch | Endpoint | Final storage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reconstructed | 7.56297 | 0 | 7.08856 | 0.31951 | 0.04197 | 0.00963 | 0.10330 |
+| Reset | 7.63930 | 0 | 6.91269 | 0.57348 | 0.03915 | 0.01068 | 0.10330 |
+| Switch | 7.42466 | 0 | 6.80478 | 0.45765 | 0.04766 | 0.01127 | 0.10330 |
+| Glued | 7.78456 | 0.25000 | 7.69444 | 0.01369 | 0.17054 | 0.04477 | 0.11111 |
+
+Glued carries a wood displacement into a stiffer metal spring without supplying the extra work. Reset and switch pass the injection check while discarding history, so that check alone cannot establish correct transport.
+
+**Resolution.** At $M=512$, successive doublings of $n$ from 16 to 256 reduced peak total force differences from 0.02718 to 0.00597. At $n=64$, doubling $M$ from 128 through 1024 changed force at common endpoints by less than $1.23\times10^{-15}$ on the aligned grid, even as endpoint loss fell from 0.03821 to 0.00482.
+
+Off grid, doubling $M$ from 150 through 300, 600 and 1200 gave successive mean absolute total force differences of 0.000692, 0.000336 and 0.000168 at common endpoints. Peak differences remained near 0.008 and each material's peak difference stayed at $1/64$. The two resolutions can assign a whole cell to different materials near a crossing. Exact agreement with the discrete reference leaves the instantaneous seam force sensitive to pairing resolution.
+
+#### 55. Does resolving partial overlaps smooth the seam force?
+
+Repeat trial 54 with the same midpoint geometry and signed displacement $d$. Write $nx=i+f$ with $i=\lfloor nx\rfloor$. Split each slider cell between its partners at offsets $i$ and $i+1$ in proportions $1-f$ and $f$. The board stiffness stays sharp. Store a separate traction on each piece and retain the previous cut.
+
+**Transfer.** Reconstruct $a=T/9$ in slider coordinates and $b=T/k$ in board coordinates, extending the board field by zero outside the old patch. On each new piece $I$, average each field separately in its own coordinates using weights $|I\cap J|/|I|$ for old pieces $J$. Skip empty pieces. Apply trial 54's clipped update to these means and integrate by piece length. This resolves the instantaneous overlap exactly but discards variation within each new piece.
+
+With 10 cells and $M=24$, explicitly subdividing each cell into 48 equal parts and averaging over each new piece reproduced total force within $3.34\times10^{-16}$. With $(n,M)=(64,32)$ every midpoint aligned and both pairing methods gave identical force traces.
+
+**First crossing.** For $(64,512)$ take the largest absolute difference between adjacent samples while the midpoint lies in $(-0.5,0.5)$ on the outward pass. This measures variation anywhere along the joint, including changes away from the center.
+
+| Pairing | Total | Wood | Metal | Total over the entire path |
+|---|---:|---:|---:|---:|
+| Rounded | 0.005988 | 0.015625 | 0.013843 | 0.017172 |
+| Overlap | 0.001138 | 0.001953 | 0.002977 | 0.014255 |
+
+At $n=64$, doubling $M$ from 150 through 300, 600 and 1200 gave successive peak total force differences at common endpoints of 0.001624, 0.000825 and 0.000414 with overlap. Mean absolute differences were 0.000614, 0.000307 and 0.000154. The rounded peaks stayed near 0.008.
+
+**Spatial check.** Hold $M$ fixed and solve trial 54's separate springs on $2M$ cells. Every midpoint shift and the material boundary then lie on cell edges. This isolates spatial error for the chosen steps. At $n=2M$ overlap matched all three reference traces within $1.56\times10^{-15}$.
+
+| $M$ | Peak total error, rounded $n=64$ | Overlap $n=16$ | 32 | 64 | 128 | 256 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 512 | 0.016193 | 0.033593 | 0.022173 | 0.012832 | 0.006685 | 0.002630 |
+| 600 | 0.016920 | 0.034037 | 0.022633 | 0.013296 | 0.007156 | 0.003089 |
+
+**Losses.** Charge the outgoing board spring energy to release. On the retained area, averaging costs $\sum_I |I|(9\operatorname{Var}_I a+k\operatorname{Var}_I b)/2$. Rebalancing the two means then costs $\sum_I |I|(9\bar a-k\bar b)^2/[2(9+k)]$. Keep trial 54's heat, endpoint loss and storage.
+
+At $(64,512)$ work 7.562622 paid for heat 7.088375, release 0.319330, variance 0.028819, mismatch 0.013121, endpoint loss 0.009626 and storage 0.103350. Peak cumulative imbalance was below $1.31\times10^{-13}$. Variance plus mismatch was 0.041940, close to the rounded mismatch of 0.041966. Smoother force shifted where energy was lost. The overlap update took 18.29 microseconds per panel in Python with NumPy, median of five runs after warmup excluding setup, path generation and audits.
+
+#### 56. Does a fractional board shift remove the disk's grid frequency?
+
+Repeat trial 53's straight slide through time 24. Here the disk keeps one traction per cell. For successive midpoint positions $x_{\rm old},x$ starting from zero, take $\delta=n(x-x_{\rm old})\in[0,1]$. Let $U$ read the next axial row of old traction $T$ with zero extension. On active cells use
+
+$$
+a=T/9,\qquad B=(1-\delta)T+\delta U,\qquad b=B/18.
+$$
+
+Set $B=0$ outside the disk. Keep the cap, mode solve and force sampling unchanged. For $M=256$ the final two units gave the following axial force amplitudes. The last column uses the rough slide over the same interval.
+
+| $n$ | Smooth rounded at $2n$ | Smooth fractional at $2n$ | Rough fractional at $2n$ | Rough fractional at 3 | Peak $\lvert F_x-P\rvert$ |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0.002346 | 0 | 0 | 0.002115 | $4.45\times10^{-16}$ or less |
+| 16 | 0.001061 | $5.56\times10^{-17}$ or less | 0 | 0.002395 | $4.45\times10^{-16}$ or less |
+| 32 | 0.000417 | 0 | 0 | 0.002472 | $4.45\times10^{-16}$ or less |
+
+These tails are consistent with full forward sliding. Since $T'_x\le c$ in every cell, equality of the positive weighted sums puts the cells at the forward cap to numerical precision. The surviving profile line at 3 follows the prescribed normal load. It gives little evidence about history accuracy. At $n=64$ the rough force departed from load by up to $1.47\times10^{-6}$ and the grid amplitude was $2.52\times10^{-10}$ with the Nyquist bin counted once.
+
+**Energy check.** Split the board loss $w\sum(|T|^2-|B|^2)/36$ into variance $w\delta(1-\delta)\sum_{\rm active}|T-U|^2/36$ and edge release. The latter counts the fraction $\delta$ of old board energy shifted outside the active mask, including the dropped first row.
+
+For the rough $(16,256)$ run, drive work 48.072895 and negligible net geometric work supplied heat 47.273374, edge release 0.070466, variance 0.453358, mismatch 0.043177, endpoint loss 0.097134, damping 0.019630 and final shear and modal storage 0.095622 and 0.020133. Peak cumulative imbalance was below $3.05\times10^{-13}$. Variance fell from 0.691525 to 0.280949 as $n$ rose from 8 to 32 at $M=256$, yet rose from 0.384172 to 0.498350 as $M$ rose from 128 to 768 at $n=16$. Removing the grid line leaves appreciable numerical mixing.
+
+At $(16,256)$ the rough slide took 34.74 microseconds per panel with fractional shift and 36.77 with rounding under trial 55's timing convention. This test covers positive axial motion only. It leaves general wipes, acoustic radiation and audibility open.
+
+#### 57. Can the flat seam advance directly between reversals?
+
+**Why test continuous transport?** On a periodic unit strip with stiffnesses 9 and 18, initialize $T=0.75\cos(18\pi u)$ at 135 cell centers. Advance a distance $1/8$ in $m$ steps $d=1/(8m)$ with cap 2. No clipping occurs. For a board shift multiplier $H$ the nonconstant mode retains a fraction $|(2+H)/3|^{2m}$ of its original energy. Trial 56's interpolation uses $H=1+135d(\exp(18\pi i/135)-1)$ and exact Fourier translation uses $H=\exp(18\pi i d)$. Increasing $m$ from 256 to 4096 changed retention from 0.38558 to 0.37856 for interpolation and from 0.95755 to 0.99729 for Fourier translation. Even an exact shift loses energy when the springs rebalance at finite steps. This smooth periodic control has neither a seam nor an edge.
+
+**Continuous model.** Return to trial 54's flat slider, fixed scalar stiffnesses, unit cap, prescribed translation and unloaded start. Let $r$ be the center, $u\in[-1/2,1/2]$ the slider coordinate and $y=r+u$ the board coordinate. Write $\alpha(y)=9/k(y)$, equal to 1 on wood and $1/4$ on metal. Inside either material the unclipped update reads the slider traction at $u$ and the old board traction at $u+\Delta r$. Expanding to first order along a monotone leg gives
+
+$$
+T_{\rm trial}=\frac{T(u,r)+\alpha T(u+\Delta r,r)+9\Delta r}{1+\alpha},
+\qquad
+(1+\alpha)\partial_r T-\alpha\partial_u T=9.
+$$
+
+Thus $du/dr=-\alpha/(1+\alpha)$ and $dy/dr=1/(1+\alpha)$. Continue traction across the zero-width joint without an impulse. The label $z=u+\alpha(y)y$ stays constant because $\alpha(y)y$ is continuous at zero. Inverting gives $y=(z+r)/(1+\alpha(z+r))$. Along a characteristic the elastic increment is $9\Delta y$, where $\Delta y$ measures only the part in contact. The prescribed slider increment $\Delta r$ generally differs from $\Delta y$.
+
+**Edges and reversals.** For a leg from $r$ to $q$ set $s=\operatorname{sign}(q-r)$, $e=s/2$ and $Z(u,r)=u+\alpha(r+u)(r+u)$. Process the entire interval swept by the active labels $[Z(-1/2,r),Z(1/2,r)]$.
+
+- Entry occurs when $s[z-Z(e,r)]>0$. Start unloaded at $y_0=(z-e)/\alpha(z-e)$. Otherwise use the old traction and the inverse at $r$.
+- Exit occurs when $s[z-Z(-e,q)]<0$. Stop at $y_1=(z+e)/\alpha(z+e)$. Otherwise use the inverse at $q$ and retain the new traction.
+- Apply both tests independently. A label that enters and exits contributes work and losses even though it appears in neither endpoint state.
+
+With $\Delta y=y_1-y_0$, set $T_1=\operatorname{clip}(T_0+9\Delta y,-1,1)$. Monotonicity permits one clip per leg. Split at every reversal.
+
+**Work and storage.** At fixed $r$, $du=dz/(1+\alpha)$, so force is $\int T\,dz/(1+\alpha)$ and spring energy is $\int T^2\,dz/18$ over active labels. For work, $T\,du\,dr=T\,dz\,dy$. Integrate the elastic ramp and the remaining saturated travel separately. Per unit label length,
+
+$$
+L=\min(|\Delta y|,(1-sT_0)/9),\qquad
+W=sL(T_0+T_1)/2+|\Delta y|-L,\qquad
+Q=\left|\Delta y-(T_1-T_0)/9\right|.
+$$
+
+Then $W-Q=(T_1^2-T_0^2)/18$. Charge $T_1^2/18$ to release on exit. Using endpoint force times $\Delta r$ would approximate the ramp and miss the work of labels that already left.
+
+**Force reference.** Use midpoint quadrature on $[-2.5,1]$ with $N$ labels per unit. At $M=512$, increasing $N$ from 2048 to 8192 changed total force by at most $3.66\times10^{-7}$ across all 4608 endpoints. Compare both discrete schemes with $N=8192$ at these endpoints. Their pairing uses midpoint geometry, so the discrepancies include that timing difference.
+
+| $n$ | Rounded peak | Overlap peak | Rounded mean absolute | Overlap mean absolute |
+|---:|---:|---:|---:|---:|
+| 16 | 0.049447 | 0.038819 | 0.012735 | 0.012979 |
+| 64 | 0.021792 | 0.018539 | 0.004910 | 0.004868 |
+| 256 | 0.009120 | 0.008443 | 0.001699 | 0.001689 |
+| 512 | 0.006219 | 0.005833 | 0.001107 | 0.001085 |
+
+Overlap reduced peaks on these grids. Mean errors were similar and even favored rounding at $n=16$. Trial 55's fixed-step reference still has finite-step error.
+
+**Four legs.** At $N=8192$, advancing once per leg gave the following cumulative results. Each of the first two legs contained 2048 labels that entered and exited within that leg. Neither shorter leg contained any.
+
+| Center | Total force | Wood | Metal | Work | Heat | Release | Storage |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.5 | 0.986111 | 0 | 0.986111 | 2.810314 | 2.625386 | 0.116770 | 0.068158 |
+| -1.5 | -0.944444 | -0.944444 | 0 | 5.417438 | 5.117670 | 0.196888 | 0.102881 |
+| 0 | 0.986111 | 0.500000 | 0.486111 | 6.448174 | 6.099537 | 0.259645 | 0.088992 |
+| -1.5 | -0.944444 | -0.944444 | 0 | 7.513632 | 7.091821 | 0.318930 | 0.102881 |
+
+Compared with 4608 characteristic panels on the same labels, the four terminal traction arrays differed by at most $2.23\times10^{-16}$. Terminal forces and storage agreed exactly and cumulative work, heat and release differed by less than $7.70\times10^{-13}$. Peak balance defect was below $1.53\times10^{-15}$ for the four legs and $4.61\times10^{-13}$ for the panel audit.
+
+Python with NumPy took 137.90 microseconds per leg at $N=2048$ and 976.03 at $N=8192$, median of seven batches of 20 paths after warmup. Timing includes clearing traction between paths, edge handling, energy terms and endpoint forces, excluding grid setup. Four advances supply only four terminal states. They do not produce the intervening force trace needed for modal feedback or audio. The derivation assumes a fixed footprint and scalar monotone loading between turns. Its applicability to changing caps, curved paths and coupled motion remains untested.
+
+#### 58. Can one characteristic cross an arbitrary sequence of panels?
+
+Keep trial 57's prescribed motion, continuous traction and unit cap. Tile $[-2,2]$ with disjoint interiors and finite positive stiffness $k_i$ on each interval. Joining the local expressions $\alpha_i y$ at a seam $b$ would introduce a label jump $(\alpha_{i+1}-\alpha_i)b$. Instead accumulate each panel's width times $\alpha_i=9/k_i$ and interpolate linearly between boundaries.
+
+$$
+A(y)=\int_0^y\alpha(x)\,dx,\qquad B(y)=y+A(y),\qquad z=u+A(y).
+$$
+
+Both maps increase strictly. Along trial 57's characteristic $dz/dr=du/dr+\alpha\,dy/dr=0$, including continuity at each seam. At center $r$ use $y=B^{-1}(z+r)$. Replace the edge map by $Z(u,r)=u+A(r+u)$ and use $A^{-1}(z-e)$ at entry and $A^{-1}(z+e)$ at exit. Process all swept labels, including those absent at both ends. The same ramp, heat and release formulas apply since $y$ stays monotone. Integrate endpoint force over each panel with weight $dz/(1+\alpha_i)$ and storage with weight $dz/18$ on $T^2$.
+
+**Reproduction.** Start unloaded and visit centers $-1.5,1.5,-1.5,0,-1.5$. Use midpoints $z=(j+1/2)/N$ for integer $j$, with left-closed, right-open intervals. In order of increasing panel count use interior boundaries and stiffnesses
+
+- $0$ with $(9,36)$.
+- $(-0.18,0.28)$ with $(9,36,6)$.
+- $(-0.35,-0.11,0.27)$ with $(9,36,6,18)$.
+- For 128 panels use NumPy's default generator seeded with 57. Draw 128 uniform widths on $[0.5,1.5)$, rescale their sum to 4 and accumulate from $-2$. Draw 128 uniform stiffnesses on $[5,40)$ from the same stream.
+
+At $N=8192$ the first two legs each had the through counts below. Neither shorter leg had any. Force errors are maximum absolute differences over four endpoints against $N=262144$, with the panel column also maximized over panels.
+
+| Panels | Through per long leg | Loaded at center 0 | Force at 0 | Total error | Panel error | Panel error at $N=32768$ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 2048 | 2 | 0.986111 | 3.39e-8 | 3.39e-8 | 5.27e-10 |
+| 3 | 8315 | 3 | 0.919983 | 2.18e-5 | 3.66e-5 | 1.22e-5 |
+| 4 | 5284 | 4 | 0.972185 | 3.73e-5 | 5.80e-5 | 1.53e-5 |
+| 128 | 2516 | 33 | 0.969260 | 8.16e-5 | 7.94e-5 | 2.46e-5 |
+
+**Subdivision checks.** At fixed $N=8192$, replacing four advances by 4608 equal-distance steps changed endpoint traction by less than $3.11\times10^{-15}$ and each cumulative energy term by less than $7.70\times10^{-13}$. Peak balance defect stayed below $4.61\times10^{-13}$. Splitting every panel at 43% of its width while preserving stiffness leaves both maps unchanged. After summing child forces, the maximum difference across forces, traction and energy terms was below $5.22\times10^{-14}$.
+
+These checks preserve the label grid. A panel whose active image in $z$ is narrower than $1/N$ can miss every midpoint. In the 128-panel case the peak panel error at $N=2048$ was $3.39\times10^{-4}$. Refining the time step cannot recover that spatial detail. The dense comparison itself is a quadrature estimate.
+
+#### 59. What loads appear at a T-junction or a four-way crossing?
+
+Translate a unit square along the same axis without rotation or transverse motion. Cut the board into rows at every transverse boundary. Each row of height $h$ follows trial 58 independently with $A(-2)=0$, midpoints starting at $-1/2+1/(2N)$ and all integrals weighted by $h$. The constant shift in $A$ moves the label origin. Assign force by final position. Assign heat by intersecting the saturated path from $y_0+sL$ to $y_1$ with each panel and multiplying its overlap length by $h\,dz$. This counts sliding on panels already left.
+
+Start from the two-panel seam. For the T, split the right side at transverse coordinate $0.125$ within $[-0.5,0.5]$, keeping stiffness 36 below and using 4.5 above. For the crossing also split the left side there, keeping 9 below and using 18 above. From rest with zero traction prescribe centers $-1.5,-0.375,0,0.375,0.1875,-0.125$. At $N=8192$ the first return to $0.1875$ gave the following signed loads. Columns follow lower left, lower right, upper right, upper left, with an unsplit side reported once.
+
+| Geometry | Left | Right | Upper right | Upper left | Total | Cumulative heat |
+|---|---:|---:|---:|---:|---:|---:|
+| Seam | −0.029102 | −0.240625 | — | — | −0.269727 | 1.531636 |
+| T | −0.015259 | −0.150391 | +0.104818 | — | −0.060832 | 1.480999 |
+| Crossing | −0.018188 | −0.150391 | +0.104818 | −0.011556 | −0.075317 | 1.519799 |
+
+At the crossing the upper right still pushes forward while three panels push backward. A single resultant loses these opposing loads. At the final center the four accumulated heats were $(0.772027,0.288930,0.083370,0.500832)$, totaling 1.645158 before rounding. On a fresh pass ending exactly at $-0.5$ both right forces were zero. Advancing the endpoint by $1/8192$ gave $6.03\times10^{-8}$ and $2.51\times10^{-8}$.
+
+**Controls.** Quartering each rectangle at its midlines and regrouping by original owner changed reported forces and energy terms by less than $4.45\times10^{-16}$. Sixteen equal steps per leg changed them by less than $2.89\times10^{-15}$ at matched endpoints. Balance defects stayed below $4.67\times10^{-15}$ and panel heat sums agreed with total heat within $10^{-11}$.
+
+For an independent first-leg check, trace physical midpoints $x$ at density 65536 backward from $q=-0.375$. Begin with remaining center travel $D=q+1.5$ and leading-edge gap $g=q+0.5-x$. From $y=x$ walk left through panels with left edge $b$, taking $d=\min(y-b,D/(1+\alpha),g/\alpha)$ and subtracting $d,(1+\alpha)d,\alpha d$ from $y,D,g$ respectively. Integrating $\min(1,9(x-y))$ gave panel forces within $1.37\times10^{-9}$ of the forward calculation. This check covers collinear passage with disjoint prescribed contact areas. It does not test transverse transport or feedback.
+
+#### 60. Can separate contacts solve independently on a mobile slider?
+
+**Separate experiment.** Hold two, three or four unit pads fixed in contact topology for four dimensionless time units. There is no moving seam or entry and exit here. Each pad $j$ (starting at zero) contacts a different mobile support. Give each body one translation $x$ and one mode $w$. The incidence matrix $G$ measures relative motion, with one slider $s$ shared by all rows.
+
+$$
+(Gq)_j=x_s-x_j+(0.8-0.5j)w_s-0.6w_j,\quad
+C_{ij}=(0.10+0.01j)\delta_{ij}+\beta\exp[-((i-j)/2)^2],\quad
+c_j=0.7+0.1j.
+$$
+
+Use $\beta=0.04$ for the shared compliance, diagonal mass $M$ and stiffness $K$. Translation masses are 0.55 and $0.8+0.2j$ with zero stiffness. Mode masses are 0.25 with stiffnesses 6 and $4+j$ respectively. Start at zero displacement, mode velocity and traction, with translation velocities $1.1$ and $0.55(-1)^j$.
+
+**Coupled step.** For step $h$, $a=h/2$, set $D=(M+a^2K)^{-1}$ and $v_f=D(Mv-aKq)$. Let $d=0$ for free motion. Solve the box variational inequality for new traction $z$ from old traction $t$.
+
+$$
+H=C+haGDG^\top,\quad y=Ct+hGv_f+d,\qquad
+|z|\le c,\quad (p-z)^\top(Hz-y)\ge0\quad\text{for all } |p|\le c.
+$$
+
+Starting at $t$, repeatedly project $z+(y-Hz)/\lambda_{\max}(H)$ onto the box until the largest component change is below $2\times10^{-14}$, allowing 150 iterations. Advance with
+
+$$
+v_m=v_f-aDG^\top z,\qquad v'=2v_m-v,\qquad q'=q+hv_m,\qquad
+\ell=hGv_m+d-C(z-t)=y-Hz.
+$$
+
+Translation reactions cancel because each row has opposite translation coefficients. The transpose returns the same power, $z^\top Gv_m=v_m^\top G^\top z$. With $E=(v^\top Mv+q^\top Kq+t^\top Ct)/2$, the step satisfies
+
+$$
+E'-E=z^\top d-\underbrace{c^\top|\ell|}_{\text{sliding heat}}
+-\underbrace{(z-t)^\top C(z-t)/2}_{\text{numerical loss}}.
+$$
+
+The inequality gives $z^\top\ell=c^\top|\ell|$. Evaluating shear work with the new traction produces the extra quadratic loss. Counting it as friction overstates heat.
+
+**Checks.** At 32 steps per unit, enumerate lower, free and upper status for each pad, solve the free block and accept a unit-step projection residual below $10^{-12}$. Peak traction disagreement with this independent solve was below $1.98\times10^{-14}$. Across the free shared runs at 32, 64 and 128 steps per unit, maximum momentum drift was below $4.16\times10^{-14}$, power mismatch below $1.34\times10^{-15}$ and cumulative energy defect below $1.28\times10^{-12}$. No cap was exceeded.
+
+The first two error columns compare altered models to the coupled solution at 32 steps per unit. The last two compare the coupled solution at matching times. All entries are maximum absolute traction differences across pads and time.
+
+| Pads | Diagonal solve | Copied sliders | 32 to 64 | 64 to 128 |
+|---:|---:|---:|---:|---:|
+| 2 | 1.148871 | 0.885444 | 0.054943 | 0.037034 |
+| 3 | 1.600000 | 1.600000 | 0.097959 | 0.073515 |
+| 4 | 1.788951 | 1.631967 | 0.074142 | 0.050033 |
+
+For four pads at rate 32, initial energy 0.998250 ended as body energy 0.201283, stored shear 0.063331, numerical loss 0.111487 and heat 0.622149. At rate 128 loss fell to 0.033946 and heat rose to 0.677195. Even a balanced step leaves measurable time discretization error.
+
+**Counterexamples.** Using only the diagonal of $H$ in the solve while retaining the full history and body update already changed four-pad traction by 0.118574 on step one. Momentum still balanced within $1.74\times10^{-14}$ but the energy defect reached 15.3691. Giving each pad a separate slider mass and mode and replacing the Gaussian kernel by the identity balances a different system. It doubles the four-pad initial energy to 1.996500.
+
+To isolate the coupling, set $\beta=0$. Slider copies still changed free four-pad traction by up to 1.844010. Now remove both slider columns from the contact response and prescribe $d_j=1.1h$, accounting for drive work $z^\top d$ and external impulse $h\sum_j z_j$. With local compliance the copied and shared traces agreed within $3.00\times10^{-15}$. Restoring $\beta=0.04$ under prescribed drive raised the difference to 0.394190. Disjoint areas permit independent solves here only when both compliance and motion response decouple. Combining shared mobile feedback with the moving footprint of trials 58–59 remains untested.
+
+#### 61. What changes when a moving square drives several modes?
+
+Translate a unit square without rotation along $r(t)=(-0.82\cos(\pi t/2),0.36\sin(\pi t))$ for $0\le t\le4$. Start unloaded at rest. Take $M$ steps per unit time, $h=1/M$, center each footprint halfway between successive prescribed positions and use their difference $d$ as drive. Intersect slider and board squares of pitch $1/n$ in both directions. The slider grid starts at $(-0.5,-0.5)$ in slider coordinates and the board grid passes through the origin. Use multiples of eight for $n$. Split at board coordinates $x=0,y=0.125$. In lower left, lower right, upper right, upper left order the board stiffnesses are $k=(9,36,4.5,18)$.
+
+**History.** For each new rectangle of area $w$ average the previous vector traction twice by exact overlap, once in slider coordinates ($A$) and once in board coordinates ($B$). Divide by the full new area, counting uncovered board as zero. Put $s=A/9+B/k$ and $C=1/9+1/k$. Each rectangle has one board owner $j$.
+
+**Response.** Use a common planar slider mode and one independent planar mode per owner. In that order use masses $m=(0.55,0.8,1,1.2,1.4)$, stiffnesses $K=(25,16,20,24,28)$ and unit damping. For $a=h/2$, $D=(m+a+a^2K)^{-1}$ componentwise, start at $v_f=D(mv-aKq)$ and iterate
+
+$$
+z=\operatorname{proj}_{\|\cdot\|\le c}[(s+d+h(\bar v_0-\bar v_j))/C],\quad
+P_j=\sum_{i\in j}w_i z_i,\quad F=\sum_jP_j,\quad
+\bar v=v_f-aD(F,-P_1,\ldots,-P_4).
+$$
+
+Here $i\in j$ indexes rectangles belonging to owner $j$. Use $c=1$ unless specified. Stop at maximum component change below $2\times10^{-14}$ within 100 iterations. Set $q'=q+h\bar v$, $v'=2\bar v-v$ and retain $z$ with its footprint. The slider and board reactions cancel. At $(n,M)=(16,64)$ local and modal reaction powers agreed within $5.0\times10^{-16}$. Substituting the free slider velocity only in the traction solve changed total force by up to 0.005128 and broke cumulative energy balance by 0.013714.
+
+**Energy.** Write $\ell=s+d+h(\bar v_0-\bar v_j)-Cz$. Stored energy combines modal kinetic and potential energies with $\sum w C\|z\|^2/2$. Subtract board energy over departing area from old shear energy to obtain $R$. The step balance is
+
+$$
+F\cdot d=\Delta E+\sum w c\|\ell\|+h\sum_i\|\bar v_i\|^2+
+E_{\rm exit}+V+J+L,
+$$
+
+$$
+V=R-\tfrac12\sum w(\|A\|^2/9+\|B\|^2/k),\qquad
+J=\tfrac12\sum w\|A-B\|^2/(9+k),\qquad
+L=\tfrac12\sum w\|Cz-s\|^2/C.
+$$
+
+Averaging discards within-rectangle variance $V$. Equilibrating the two averages costs $J$. Endpoint traction introduces numerical loss $L$. Only the slip term counts as heat. Work 3.774209 supplied heat 2.914681, damping 0.223231, exit energy 0.274383, $V=0.057250$, $J=0.040125$, $L=0.052847$ and final energy 0.211692. Peak cumulative defect was below $3.14\times10^{-15}$.
+
+**Controls.** At $t=1$ the four loads were $(0.27618,-0.12510)$, $(0.25838,-0.15314)$, $(0.14082,-0.07448)$ and $(0.17544,-0.08688)$. With all board stiffnesses 9, replacing one owner by four changed total force by up to 0.199082. Restoring mixed stiffness with four owners changed it by 0.169888. Separately, subgrouping the same rectangles by whether $|x|$ and $|y-0.125|$ exceed or equal 0.25 and summing back to each owner before every response update changed recorded quantities by less than $5.56\times10^{-15}$ across the single uniform and four mixed cases. This tests summation order only. It leaves the mesh and degrees of freedom intact.
+
+For an independent check use $(8,32)$, round prescribed positions through time 2 to multiples of $1/32$ and retrace them. Store the two spring extensions separately on pitch $1/64$, clear departed board cells, average their sum by slider and board cell pair and solve the ten real modal equations with a root solver to residual below $10^{-13}$. Maximum force, displacement and velocity differences were below $2.26\times10^{-14},9.84\times10^{-16},4.40\times10^{-15}$ respectively. For the original path, doubling $(8,32)$ three times gave successive peak force differences 0.033733, 0.022245 and 0.014182 at matched times.
+
+**Geometry remains prescribed.** Modal velocities affect slip while overlap follows $r$ alone. Peak relative displacement 0.11771 exceeded the 0.0625 cell pitch. Multiplying all modal masses, damping and stiffnesses by 100 reduced it to 0.001196. Against a factor of $10^{12}$ the respective peak force differences were 0.232093 and 0.002346. These runs leave the effect of moving the actual contact boundaries with the modes open.
+
+#### 62. Can the square pause and restart at a crossing?
+
+Use trial 61 with $n=16$ and prescribe a traction cap $c=1+0.1\cos(3\pi x-0.9)$ at each rectangle's board midpoint. This varies the friction limit directly. No surface height or normal response is solved. Move linearly from $(-1.25,-0.25)$ to $p=(0.125,0.0625)$ in one time unit, hold for two, then follow $p+(0.018\sin(3\pi t),0.012\sin(3\sqrt2\pi t))$ for two with time reset at restart.
+
+At $M=128$ the first and last hold forces were $(0.910009,0.206820)$ and $(0.831372,0.188948)$. Freezing the first force throughout would miss a peak change of 0.110792. The modes continue to move. Copying the full state at the end of the hold reproduced all total and owner forces exactly at both rates. The table gives peak total force differences after one change at restart. Omitting one average affects only the first transfer directly.
+
+| Omission | $M=64$ | $M=128$ | Last time unit at 128 |
+|---|---:|---:|---:|
+| Slider average | 0.506013 | 0.506932 | 0.368989 |
+| Board average | 0.343998 | 0.344821 | 0.253407 |
+| Previous traction | 0.850012 | 0.851753 | 0.645102 |
+| Modal displacement | 0.283600 | 0.285122 | 0.195227 |
+| Modal velocity | 0.005305 | 0.005753 | 0.005547 |
+
+**Separate seam check.** Restore unit cap and move along $y=0$ from $-1.5$ to $1.5$ at unit speed. At $n=16$ and $M=50,100,200,400$, maximum successive total force changes during passage across the seam (step starts from $-0.5$ through $0.5$) were 0.002596, 0.001640, 0.000993 and 0.000531. Across the full path, successive rate doublings changed matched forces by at most 0.002354, 0.001226 and 0.000612. At rate 400 doubling $n$ from 8 to 16 and then 32 still changed forces by 0.014270 and 0.008533. With owners and modes retained, setting all stiffnesses to 9 changed the crossing force by up to 0.015475 at $n=16$ and 0.015905 at 32. Small time increments alone do not resolve this spatial error.
+
+#### 63. Which force ripple follows the grid?
+
+Use one owner of stiffness 9 at $r(t)=(2t-0.25,0)$, $M=256$. Take the last two time units of 24 with live modes. For each frequency report twice the magnitude of the unwindowed longitudinal force Fourier coefficient divided by sample count. Trial 62's cap passes at 3 cycles per time unit. Board grid lines pass at $2n$. Compare trial 61's intersected cells with fixed slider cells that still average board history in board coordinates but omit the extra cuts at board grid lines.
+
+| $n$ | Unit cap, grid amplitude | Varying cap, amplitude at 3 | Fixed cells, amplitude at 3 with varying cap | Unit cap mean | Fixed cells, unit cap mean |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0.003289 | 0.021416 | 0.022418 | 0.973625 | 1.000000 |
+| 16 | 0.000840 | 0.019846 | 0.020616 | 0.960802 | 0.972656 |
+| 32 | 0.000222 | 0.018994 | 0.019296 | 0.953844 | 0.958984 |
+
+With unit cap the component at 3 stayed below $2.10\times10^{-10}$ and the fixed-cell grid component below $1.46\times10^{-11}$. The fixed-cell refinement collapses identical transverse rows. The full square at $n=16$ reproduced the displayed fixed-cell results.
+
+**Isolate the cause.** Lock all modes, use unit cap and $n=16$, run for four time units and analyze the last two. The grid amplitude remained 0.00084028. Adding $1/(4n)$ to the longitudinal offset used only to locate board cuts advanced the Fourier phase from $-0.96167$ to $0.60913$ radians with unchanged amplitude. A half-cell shift gave $2.17992$. Fixed slider cells gave zero grid amplitude, yet raised the mean from 0.960802 to 0.972656. At board stiffness 18 the corresponding means were 0.991234 and 1. The changing subdivision can generate a line without vibration or cap variation. Removing the line changes the mean and leaves its continuum accuracy open. The fixed-cell control covers a uniform owner, so it does not establish how to transfer history across a material seam.
+
+#### 64. Does endpoint traction enforce the local law on physical rings?
+
+**Separate fixed disk.** Apply trial 60's endpoint work convention to trial 34's dense radial compliance, mapped quadrature and modal traces. No square or moving owners enter this test. Use trial 33's active set for fractions $z$ starting from $\alpha$. For time step $\delta$, $a=\delta/2$, unit modal masses, damping $c$, stiffness $k$, let $D=\operatorname{diag}(1/(1+ac+a^2 k))$ and $v_f=D(v-akq)$ with componentwise products. Solve the box problem and advance with
+
+$$
+L=K+\delta aGDG^T,\quad f=K\alpha+m\Delta X+\delta Gv_f,\quad
+\bar v=v_f-aDG^Tz,\quad q'=q+\delta\bar v,\quad v'=2\bar v-v.
+$$
+
+Charge $(m^Tz)\Delta X$ as work, $\|p\|_1$ for $p=f-Lz$ as heat, $\delta\sum c_i\bar v_i^2$ as damping and $(z-\alpha)^TK(z-\alpha)/2$ as numerical loss. Replace $\alpha$ by $z$.
+
+**Passive release.** Use trial 33's initial conditions and $G=-g$, $\Delta X=0$, $c=0.04$, $k=1$. Its foundation equation gives $s=0.16521306$ at time one. With $b=(1+s)^{-1/2}$, center fraction $2/b-1=1.158901$ exceeds the limit and heat $3\int_b^1(1-x^2)((1+s)x^2-1)\,dx=0.000861826$. Trial 36's moving-front reference instead gives $s=0.16702951$ and heat 0.030871525. At 512 rings, increasing steps from 4096 to 16384 moved $s$ from 0.16702339 to 0.16702799 and heat from 0.030870528 to 0.030871311. Numerical loss fell from $3.64\times10^{-6}$ to $9.11\times10^{-7}$. Both balances closed within $2.61\times10^{-13}$ of 0.4. The small foundation heat accompanies an inadmissible traction field.
+
+**Local slip.** Separately drive trial 34's 64 modes from zero with $X=0.75\sin(4t)$ over $[0,2\pi]$. Compare the peak ring gap $(|p_j|-z_jp_j)/(m_j\delta)$ with $(|\ell|-z_j\ell)/\delta$ using trial 34's reconstructed slip at four squared-radius midpoints per ring. For release replace the imposed and modal motion in that reconstruction by $-\delta\bar v r^2$. With 4096 steps the following maxima show the effect of spatial averaging.
+
+| Rings | Release ring | Release sampled | Driven ring | Driven sampled |
+|---:|---:|---:|---:|---:|
+| 64 | 1.66e-12 | 0.00886 | 3.89e-13 | 0.07967 |
+| 512 | 4.28e-12 | 0.00303 | 7.34e-13 | 0.02680 |
+
+At 64 rings increasing to 32768 driven steps reduced numerical loss from 0.021757 to 0.002724 while the sampled peak reached 0.08172. At 4096 steps doubling probe quadrature order from 12 to 24 preserved 0.07967, whereas 16 probes per ring found 0.08139. The ring residual certifies only the averaged solve. Samples give no bound between probes.
+
+**Missed return history.** Repeat trial 44's prescribed reversal on 512 rings from $\alpha=1$ with signed increments totaling $0.16702951,-0.08,0.08$, each in 4096 steps. Set $L=K$, $f=K\alpha-g\Delta s$. After the first return step count transitions from $|\alpha_j|=1$ to $|z_j|<1-10^{-10}$. By return distance 0.06 there were 15 such transitions back into stick. One solve from the turn missed a peak fraction difference of 0.00209825 and gave heat 0.0000970725 against accumulated 0.0000972247, although the modal load differed by only $1.39\times10^{-9}$. With 1024 steps per leg the count was 16 and the fraction difference 0.00209816. At 0.08 the 4096-step field agreed with the direct solve within $1.59\times10^{-9}$. The count depends on sampling, and final agreement hides intermediate resticking. These radial checks leave nonlocal coupling across changing contact partners untested.
+
+#### 65. Which cuts should carry traction history across a seam?
+
+Repeat trial 61 with the same slider grid, four owners, unit cap and live modes. Keep only physical board boundaries. At each step let $b$ be the prescribed footprint center at midstep. Insert $-b_x$ and $0.125-b_y$ into the respective slider edge lists when inside $(-0.5,0.5)$ and farther than $10^{-13}$ from an existing edge. Store one traction per resulting rectangle. Translate both edge lists by $b$ for the board average and continue to compute both overlap averages on every step. This keeps each rectangle within one owner while removing the intermediate board grid lines.
+
+**Cuts versus grouping.** At $(n,M)=(16,128)$ the peak Euclidean difference in total force from trial 61's full grid was 0.027738. Regrouping the same rectangles before summing each owner's load as in trial 61 changed total force by less than $10^{-15}$. To isolate subdivision, use a single board owner with stiffness 9 and the first board mode everywhere. Starting from uncut slider cells, insert the two seam lines as fictitious boundaries with identical properties and the same mode on both sides. Peak force difference was 0.004988 against less than $1.46\times10^{-15}$ for regrouping alone. A cut changes which tractions are averaged together on the next transfer.
+
+**Refinement.** For the four physical owners on trial 61's curved path, compare each run with its successor at matching step ends. Entries give peak total force difference followed by the largest individual owner force difference over all owners and times.
+
+| Refinement | First doubling | Second | Third | Fourth |
+|---|---:|---:|---:|---:|
+| $n=8$ to 64, $M=128$ | 0.03417 / 0.03068 | 0.02514 / 0.02108 | 0.01619 / 0.01280 | — |
+| $M=32$ to 512, $n=16$ | 0.01871 / 0.01859 | 0.00980 / 0.00971 | 0.00501 / 0.00497 | 0.00254 / 0.00252 |
+| $n=8$ to 64, $M=4n$ | 0.04044 / 0.03616 | 0.02894 / 0.02031 | 0.01746 / 0.01241 | — |
+
+At fixed $n=16$, doubling the rate four times reduced endpoint loss $L$ from 0.10139 to 0.00658 while mixing loss $V$ rose from 0.08340 to 0.14999. At fixed $M=128$, refining space reduced $V$ from 0.19670 to 0.03621.
+
+**Sustained sliding.** Prescribe $r(t)=(2t-1.25,0)$ for 24 time units at $(16,256)$. The square crosses the vertical seam and continues to straddle the horizontal seam between board stiffnesses 36 and 4.5. Use trial 63's longitudinal spectrum and mean over the last two time units, with trial 62's midpoint sampling for the varying cap. Report $V$ over all 24 units.
+
+| Board cuts | Cap | Amplitude at 32 | Amplitude at 3 | Mean force | $V$ |
+|---|---|---:|---:|---:|---:|
+| Full grid | Unit | 0.0008442 | 4.50e-9 | 0.962486 | 0.38715 |
+| Physical seams only | Unit | 3.07e-10 | 3.99e-9 | 0.969238 | 0.82243 |
+| Full grid | Varying | 0.0005941 | 0.016572 | 0.962221 | 0.40746 |
+| Physical seams only | Varying | 1.69e-8 | 0.017182 | 0.969235 | 0.87661 |
+
+The last two time units differed from the preceding two by at most $4.87\times10^{-7}$ pointwise. Removing the intermediate cuts suppressed the grid line while retaining the imposed cap response. With unit cap the mean rose by 0.006752 and mixing loss more than doubled. Peak cumulative energy defect stayed below $3.75\times10^{-14}$ across these runs with $V$ charged separately from slip heat. Balance accounts for discarded history variance but cannot establish which mean is more accurate. As in trial 61, modal motion changes slip while the prescribed path alone determines contact geometry.
+
+#### 66. Can a moving square carry history without averaging it at each step?
+
+Lock the modes on trial 61's polygonal approximation to the curved path. Use the unit cap and an unbounded board. Write $Y$ for board position, $u=Y-r$ for slider position, $T$ for traction, $\alpha=9/k$ and $m=1+\alpha$. In the sticking interior the slider extension $T/9$ changes following the slider and the board extension $T/k$ changes at fixed $Y$. Equating the sum of their rates to the imposed velocity gives
+
+$$
+m\partial_t T+\dot r\cdot\nabla_Y T=9\dot r,\qquad
+\dot Y=\dot r/m,\qquad \dot u=-\alpha\dot r/m.
+$$
+
+The density $m$ has flux $m\dot Y=\dot r$ on both sides of every stationary seam. Carry continuous traction and constant mass $w=m\,dA$ along each characteristic. Split travel at the seams, using the new speed immediately. An increment $dY$ consumes $m\,dY$ of the drive and moves the slider coordinate by $-\alpha\,dY$. The current contributions to area, owner force and elastic energy are $w/m$, $wT/m$ and $w\|T\|^2/18$. Relative to the moving square the mass flux is $-\alpha\dot r$. Inject zero traction on leading faces with mass $\alpha$ times swept area. Stop at the first trailing face and charge the remaining elastic energy there as release. A stationary chord changes nothing.
+
+**Vector slip.** Resolve the incoming traction as $(x,y)$ along and perpendicular to the chord. For board travel length $l$ set $p=\sqrt{1-y^2}$, $b=\min(9l,\max(0,p-x))$ and $H=9l-b$. The elastic part ends at $(x+b,y)$. When $H>0$, remove the outward normal component of the unit drive on the yield circle. The parallel component then obeys $dx/dH=1-x^2$ from $p$, so with $D=\cosh H+p\sinh H$ the endpoint, heat and work per unit mass are
+
+$$
+T'=\left(\frac{p+\tanh H}{1+p\tanh H},\frac yD\right),\qquad
+Q=\frac{\log D}{9},\qquad W=\frac{(x+b/2)b}{9}+Q.
+$$
+
+For $H=0$ use the elastic endpoint and zero heat. For $(1,0)$ driven upward through $l=1/9$ the result in fixed axes was $(0.64805427,0.76159416)$ with heat 0.04819787. One endpoint projection missed the vector by 0.08035. Splitting the drive into 65,536 equal projections reduced this to $2.15\times10^{-6}$.
+
+**Sampling.** Let $g(i)$ be the fractional part of $(i+1/2)(\sqrt5-1)/2$. Start with $n^2$ unloaded samples at $u=(i+g(j),j+g(i))/n-(1/2,1/2)$ with mass $m/n^2$, indices from 0 through $n-1$. Accumulate $n$ times the inward normal travel separately for each face, retaining the counter through reversals. On each half-open counter interval emit a sample whenever it contains $j+g(i)$ for integer $j$ and row $i$. Interpolate the entry time, use tangent coordinate $(i+g(j))/n-1/2$ along the positive axis rotated a quarter turn from the corresponding unsigned normal axis, and assign mass $\alpha(Y_{\rm entry})/n^2$. Restarting midpoint sampling on each chord with $n$ rows and $\lceil n|\Delta r_{\rm normal}|\rceil$ columns instead gave 58,874 peak live samples and 0.00436 peak area error at $n=M=128$.
+
+The table uses persistent counters. Differences compare matched endpoints against the preceding row. Timings are local Python/NumPy medians over three paths after warmup.
+
+| $n=M$ | Peak area error | Peak total / owner force difference | Peak live samples | µs per chord |
+|---:|---:|---:|---:|---:|
+| 16 | 0.025911 | – | 545 | 252 |
+| 32 | 0.011743 | 0.029027 / 0.030963 | 2,157 | 400 |
+| 64 | 0.002559 | 0.012342 / 0.011302 | 8,668 | 1,495 |
+| 128 | 0.001270 | 0.002495 / 0.003125 | 34,678 | 4,471 |
+
+At 128, work 3.896926 supplied heat 3.525842, exit energy 0.274270 and final storage 0.096814. Peak cumulative defect was below $9.65\times10^{-15}$. Trapezoidal integration of endpoint forces differed from accumulated work by up to 0.000173. Halving only $n$ changed total force by up to 0.002489, halving only $M$ by 0.000389. Against this same reference trial 65's remap with masses scaled by $10^{30}$ and $M=2n$ gave peak differences 0.12151, 0.07960, 0.04725 and 0.02855 for $n=8,16,32,64$. Merging the two left regions at stiffness 9 to form a T junction gave 0.12626, 0.07536, 0.04560 and 0.02860 against its own characteristic reference. These comparisons do not establish a common limit.
+
+**Drift and capacity.** At $(64,16)$ splitting every existing chord into 16 equal pieces changed matched total and owner forces by less than $4.29\times10^{-15}$. At $n=M=32$ repeating the original loop 16 times increased peak area error from 0.01174 to 0.01641 and peak population from 2,157 to 2,262. At $n=32$ take 4,096 round trips from $(0.125,0.0625)$ by $\delta(1,0.75)$ and back. For $\delta=1/4096,1/65536$ peak populations were 1,026 and 1,025 with zero heat. Exact sample energy accounting leaves area drift possible. The test rejects chords with any component above 4 in magnitude and aborts above $4n^2$ survivors after a step. These guards give no bound on temporary storage or long-run drift.
+
+#### 67. How much does moving the footprint with the modes change the force?
+
+Return to trial 65's two overlap averages. Give all four materials **one shared board translation** so their seams stay joined. Use trial 61's first two modes for slider and board, unit cap and the curved drive. Clip the slider to the board rectangle $[-1,1]\times[-0.75,0.75]$ in board coordinates. Start with the actual initial footprint and zero traction. For each trial midpoint velocity rebuild the clipped mesh and both averages from the last accepted state using
+
+$$
+b=\tfrac12(r_0+r_1)+q_s-q_b+\tfrac h2(\bar v_s-\bar v_b),\qquad
+d_{\rm rel}=r_1-r_0+h(\bar v_s-\bar v_b).
+$$
+
+Use $b$ for the center, project $(s+d_{\rm rel})/C$ and iterate trial 61's midpoint response with loads $(-F,F)$ and its original stopping rule. Commit geometry and traction only on convergence. The control drops the modal terms from $b$ alone. At $(64,256)$ peak force differences from the control were 0.06328 on a uniform board of stiffness 9 without edge crossings, 0.05458 with seams alone and 0.13848 with seams and finite edges. Even a uniform board changes which history enters the board average. The finite case changed area by up to 0.15046.
+
+**Both surfaces can leave.** Integrate old $\|T\|^2/18$ over lost slider area and old $\|T\|^2/(2k)$ over lost board area separately in their respective coordinates. Deduct both from old shear energy before computing trial 61's $V$. At $(16,128)$ external work 3.377070 supplied slider and board exits 0.030653 and 0.191096, $V=0.126728$, $J=0.009976$, $L=0.020641$, heat 2.668332, damping 0.203990 and final storage 0.125654. Peak cumulative imbalance was below $8.47\times10^{-15}$. For $r=(-0.82+3\sin(\pi t/4),0.36\sin(\pi t))$ at $(16,64)$ all 112 empty steps gave zero force and the balance through reentry closed within $4.67\times10^{-15}$.
+
+**Checks.** At $(8,32)$ a separate calculation formed every pairwise rectangle intersection and solved the two force components by root finding, rebuilding geometry from the mean of actual endpoint positions. Peak force, displacement and velocity discrepancies were below $2.34\times10^{-14},1.36\times10^{-15},4.47\times10^{-15}$. Doubling $(8,32)$ three times gave successive peak force differences 0.03441, 0.03131 and 0.01764 at matching step ends. At fixed $M=128$ the spatial doublings gave 0.02658, 0.02906 and 0.01525. At fixed $n=16$ doubling $M$ from 32 through 512 gave 0.01675, 0.00900, 0.00465 and 0.00236. Local mean time per step was 1.16 ms at $(16,64)$ and 3.28 ms at $(64,256)$.
+
+Scaling both modal masses, damping and stiffnesses together by 1, 100 and $10^{12}$ at $(16,128)$ reduced peak force differences from prescribed geometry to 0.14527, 0.001956 and $1.97\times10^{-13}$. At scale 0.01 and $n=16$ the first step exhausted 100 iterations for $M=4,8,16$. Rates 32 and 64 completed with maxima of 52 and 17 iterations. The fixed point has no demonstrated uniform convergence guarantee. Independent material translations would require a new rule for gaps and overlaps.
+
+#### 68. Does following characteristics remove force lines in steady sliding?
+
+Use trial 65's straight 24-unit drive and trial 61's five modes. Geometry follows the prescribed motion alone. Collapse identical rows into lower and upper bands of heights $B=0.625,0.375$. For board abscissa $Y$, slider abscissa $u=Y-r_x$ and $\alpha=9/k$ the label
+
+$$
+z=u+\int_0^Y\alpha(\xi)\,d\xi=u+\alpha(Y)Y
+$$
+
+is continuous across the vertical seam and constant along trial 66's characteristics. At fixed time $dz=m\,dY$. Sample $z=(i+\phi)/N$ with $\phi=1/2$ in each band, mass $w=B/N$. Over each step enumerate labels from the initial trailing edge inclusive to the final leading edge exclusive. Invert $Y=(r_x+z)/m$ using the sign of $r_x+z$, clip to entry and exit at $u=\pm1/2$ and split at $Y=0$. Carry traction through the split, initialize new labels at zero and discard departing labels after their last contribution.
+
+**Step forces.** For each segment of length $\Delta Y$ put $\tau=\Delta Y/2$. For owner $j$ project
+
+$$
+U=T+9\tau[(2,0)+\bar v_0-\bar v_j],\qquad T'=\operatorname{proj}_{\|\cdot\|\le c}U
+$$
+
+using unit cap or trial 62's cap at the segment endpoint. Accumulate $w(\tau/h)T'$ to the owner and its opposite to the slider. Iterate all segments from the old state at each midpoint velocity guess as in trial 61. Per segment charge heat $wc\|U-T'\|/9$ and endpoint loss $w\|T'-T\|^2/18$. Assign $w\|T'\|^2/18$ to storage or exit at the last segment. With live modes and unit cap at $(N,M)=(64,256)$ work 45.562668 supplied heat 42.903393, endpoint loss 0.073173, exit 2.401165, damping 0.059173 and final energy 0.125765. Peak cumulative defect was below $1.21\times10^{-13}$. The run processed up to 274 labels per step in 185 µs per step on average. At $(512,256)$ these rose to 2,185 and 617 µs.
+
+**A moving line.** Use trial 63's spectrum, counting Nyquist once. With live modes at $(64,256)$ the unit-cap amplitude at 32 was 0.00233077. With varying cap it was 0.00239710 and the amplitude at 3 was 0.01596279. Locking the modes with unit cap retained 0.00233073 at 32. Changing $\phi$ from 0.5 to 0.75 shifted its phase from $-1.14422$ to $-2.71502$ radians with unchanged amplitude. The leading edge passes labels at $2\alpha N$ cycles per time unit. Downstream this gives $N/2$ and $4N$. At $M=256$, increasing $N$ to 128, 160 and 256 moved the dominant line to 64, 80 and 128 with amplitudes 0.001305, 0.000814 and 0.000482. At $N=512$ both rates alias to DC. The constant sampled signal still had mean 0.95109760.
+
+**Hold the time rule fixed.** In steady downstream sliding with locked modes and unit cap, write $p=1/2+\alpha(r_x+1/2)$ for the leading label at step start, $q=p-m$, $s=2\alpha/M$ and $y=\alpha m/9$. Here $s<y$ in both bands. Over $[q,p+s]$ integrate
+
+$$
+\frac Bm\min\left(1,\frac{z-q}{s},\frac{p+s-z}{s}\right)
+\min\left(1,\frac{p+s-z}{y}\right).
+$$
+
+The first factor after $B/m$ is the active fraction of the step and the second is endpoint traction. Split at label samples and at $q+s,p,p+s-y$. Two-point Gauss quadrature on each interval integrates the quadratic pieces exactly. The band integral is $B[1-(y/2-s/2+s^2/(6y))/m]$. At $(64,256)$ replacing point samples by this integral reduced the largest nonzero-frequency amplitude from 0.00233073 to $2.78\times10^{-17}$ and changed the mean from 0.95110397 to **0.95110084**. At $(61,251),(160,256),(129,256),(64,1024)$ maximum disagreement with the formula stayed below $2.11\times10^{-15}$. At rate 1024 the mean was 0.95001794. The remaining bias depends on the step.
+
+**Continuous-time check.** At a step end let $X=r_x+1/2$ and measure distance $L=X-Y$ back from the front. The elastic ramp $9L/\alpha$ rises faster than either cap can change along the characteristic. With locked modes the downstream force per band is therefore
+
+$$
+B\left[\frac{9d^2}{2\alpha}+\int_d^1 c(X-L)\,dL\right],\qquad
+9d/\alpha=c(X-d).
+$$
+
+Bisect on $[0,1]$ for 55 iterations. As a check, map label cuts to $L=(1/2+\alpha X-z)/m$, clip to $[0,1]$ and integrate the ramp and cosine separately on either side of $d$. Across the five pairs above the two integrals agreed within $7.78\times10^{-16}$. Unit cap gives **0.94965278** from $\sum B(1-\alpha/18)$. Varying cap gives mean 0.94940104 and amplitude 0.01589198 at 3 with all bins outside multiples of 3 below $1.59\times10^{-16}$.
+
+With live modes, choosing lower and upper densities $2M$ and $M/4$ makes each downstream band advance one label per step. From $M=128$ to 1024 the varying-cap amplitude at 3 fell from 0.01599546 to 0.01593053 and the largest amplitude at or above 24 fell from $4.30\times10^{-6}$ to $6.58\times10^{-8}$. Synchronizing the sampling can conceal ripple. The integral controls isolate quadrature and time bias only for locked, steady, straight sliding. They give no such guarantee during seam passage or reversal.
+
+#### 69. Can the same characteristic motion set both the footprint and the modal load?
+
+Use trial 66's unbounded four-region board, unit cap, initial samples and persistent face counters. Follow trial 61's curved path for $4M$ chords of duration $h=1/M$. Start at rest with trial 67's slider and shared board modes. For each midpoint velocity guess use the actual starting center $R$ and relative chord $d$ for **both** transport and traction.
+
+$$
+R=r_0+q_s-q_b,\qquad d=r_1-r_0+h(\bar v_s-\bar v_b).
+$$
+
+**Average force.** For $L=\|d\|>0$ let $e=d/L$ and rotate it a quarter turn counterclockwise to get $e_\perp$. For each sample take trial 66's $(x,y),p,b,H$ over its active board travel $l$, including any seam crossings and stopping at exit. The mass density cancels from the time integral since $dt/h=m\,dl/L$ and instantaneous force is $wT/m$. With $s=y/(1+p)$ the two integrals of traction over board distance give
+
+$$
+\begin{aligned}
+Q &= \big[H+\log(1+\tfrac12(1-p)(e^{-2H}-1))\big]/9,\\
+I_\parallel &= (x+b/2)b/9+Q,\\
+I_\perp &= \big[yb+2\operatorname{atan2}\big(s(1-e^{-H}),1+s^2e^{-H}\big)\big]/9,\\
+\bar F &= L^{-1}\sum_i w_i(I_{\parallel,i}e+I_{\perp,i}e_\perp).
+\end{aligned}
+$$
+
+The transverse slip term integrates the sine of the traction angle as its half-angle tangent falls from $s$ to $se^{-H}$. Evaluate the small exponential and logarithmic differences with `expm1` and `log1p`. For $L=0$ retain the cloud and use its instantaneous force.
+
+**Trial state.** Start at trial 61's free midpoint velocity. Rebuild entries, travel, traction, exits and face counters from the same accepted snapshot for every guess. Count an exit when more than $10^{-13}$ of the step remains after travel. Apply $(-\bar F,\bar F)$ in the midpoint update. Accept the evaluated guess and its snapshot when the largest planar velocity correction across the two modes is below $2\times10^{-14}$. Commit positions, velocities, surviving samples, counters and energy charges together. Endpoint forces sum $wT'/m$ by current owner over survivors alone.
+
+**Controls.** At $n=M=32$ scaling both masses, stiffnesses and damping by $10^{30}$ held the modes fixed. Total and owner endpoint forces matched trial 66 exactly, work differed by $4.44\times10^{-16}$ and heat and release matched. From that final snapshot independently integrate trial 66's pointwise traction by 24-point Gauss–Legendre quadrature on each elastic and sliding interval, retaining the same travel calculation. For $d=(0.17,-0.36)$ with 538 exits and $d=(10^{-16},10^{-16})$ with none, mean force discrepancies were $2.08\times10^{-17}$ and $1.24\times10^{-16}$. Zero travel reproduced the endpoint force exactly and $d=(0,10^{-16})$ differed from it by $1.24\times10^{-16}$. Restoring the original modes changed mean step loads by up to 0.34659 and endpoint totals by 0.34742. Relative modal displacement peaked at 0.15462.
+
+**Refinement.** Compare each of the first four rows with the next doubling of both resolutions. Compare the last two directly with $(128,128)$. Average fine loads over each coarse step and match endpoint totals, individual owner forces and relative modal displacements at common times. Differences are peak vector norms. Timings are local Python/NumPy means over one path per row, excluding initialization.
+
+| $(n,M)$ | Load difference | Endpoint total / owner difference | Displacement difference | Peak area error | Peak live samples | Peak iterations | ms per step |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8, 8 | 0.040580 | 0.049614 / 0.056602 | 0.013524 | 0.041667 | 132 | 11 | 1.55 |
+| 16, 16 | 0.021284 | 0.024590 / 0.024837 | 0.002946 | 0.022038 | 523 | 8 | 1.43 |
+| 32, 32 | 0.005664 | 0.006855 / 0.009316 | 0.000569 | 0.005176 | 2,101 | 6 | 1.85 |
+| 64, 64 | 0.002243 | 0.002915 / 0.003747 | 0.000230 | 0.002920 | 8,379 | 5 | 7.15 |
+| 128, 128 | — | — | — | 0.001193 | 33,514 | 5 | 16.50 |
+| 64, 128 | 0.002853 | 0.003103 / 0.003938 | 0.000223 | 0.003418 | 8,378 | 5 | 3.92 |
+| 128, 64 | 0.000398 | 0.000457 / 0.000453 | 0.000139 | 0.000998 | 33,509 | 5 | 19.08 |
+
+**Balance.** At $(128,128)$ accumulated prescribed work $\sum\bar F\cdot(r_1-r_0)=3.511584$ supplied slip heat 2.857561, exit energy 0.218900, midpoint damping 0.264295 and final modal plus sample energy 0.170828. Charge $wQ$ for each active sample and $w\|T'\|^2/18$ to release on exit or storage on survival. Across the table the peak cumulative defect stayed below $1.51\times10^{-13}$, owner sums matched total endpoint force within $1.78\times10^{-13}$ and no step had negative heat, release or damping. Halving spatial resolution alone changed loads more than halving the step rate. Balance leaves spatial sampling error unresolved.
+
+**Stops and scope.** Reject $L>4$ before transport and more than $4n^2$ survivors before commit. At $(8,32)$ a reduced limit of $n^2$ with drive $(0.7,0.31)$ and the usual limit with drive $(0,5)$ triggered the respective capacity and length stops. Both left the initial counters and modal positions unchanged. At modal scale 0.01 and $n=16$, rates 4, 8 and 16 exhausted 100 iterations on the first step. Rates 32 and 64 completed in at most 33 and 15 iterations per step. These tests establish neither uniform convergence nor a bound on temporary storage. Finite board edges, independent board motions, varying caps and steady sliding spectra remain outside this check.
+
+#### 70. Does cutting the footprint exactly also preserve traction?
+
+Lock the modes as in trial 66. Start with $n^2$ unloaded squares. For each chord from $r$ by $d$, sweep each leading face in $n$ tangent rows and $\max(1,\operatorname{round}(n|d_{\rm normal}|))$ equal time slices. Cut initial and incoming polygons at the board seams. Each vertex carries board position $Y$, elapsed step fraction $s$ (zero for survivors from the previous chord) and traction $T$ (zero at entry).
+
+**First event.** In one material advance by $(\Delta Y,\Delta s)=(\lambda d,m\lambda)$. For each moving axis $i$ consider the next forward seam at $C_i$ and the trailing slider face. The candidate values are
+
+$$
+\lambda_{\rm end}=(1-s)/m,\qquad
+\lambda_{\rm seam}=(C_i-Y_i)/d_i,\qquad
+\lambda_{\rm exit}=\big[(Y_i-r_i+\operatorname{sgn}(d_i)/2)/d_i-s\big]/\alpha.
+$$
+
+Cut on pairwise differences to retain the earliest event on each piece. The cuts are exact in real arithmetic because the times are affine in the polygon parameters. Interpolate all vertex data at each cut, discard exits and apply trial 66's vector law to each remaining vertex over $\lambda\|d\|$. Continue across seams and reset $s$ at chord end. Keep stationary polygons unchanged. At the endpoint fan each polygon from its first vertex and multiply each triangle's area by the mean of its three tractions. This integrates the linear interpolant. Nonlinear slip between vertices and changes in triangulation can alter the force.
+
+**Subdivision control.** Go from $A=(-0.2,0.04)$ to $B=(0.38,0.24)$ and back on the four-region board. Compare the two endpoints with 16 equal subdivisions per leg. At $n=1$ peak total and individual owner force differences were 0.114922 and 0.066080. At $n=8$ they were 0.010289 and 0.004530. Peak area error stayed below $6.56\times10^{-15}$. At $n=1$ the subdivided path reached 713 pieces while 128 repetitions of the unsplit round trip peaked at 20.
+
+**Independent sampling control.** Compare matched endpoints with trial 66's persistent samples at density 128 on the same chords. The reversal path visits $A,B,A,B,B,(0,-0.2),A$. The curved path uses trial 61 with $4M$ chords. Times are local Python means per chord.
+
+| Path | $n$ | Peak total / owner difference | Peak polygons | ms |
+|---|---:|---:|---:|---:|
+| Reversal | 1 | 0.115418 / 0.066211 | 62 | 1.25 |
+| Reversal | 8 | 0.010780 / 0.004656 | 287 | 7.85 |
+| Reversal | 16 | 0.003330 / 0.002317 | 718 | 21.81 |
+| Curve, $M=16$, T junction | 8 | 0.003095 / 0.003006 | 1,646 | 15.15 |
+| Curve, $M=16$, four regions | 8 | 0.002734 / 0.002739 | 2,160 | 21.07 |
+| Curve, $M=32$, four regions | 8 | 0.001484 / 0.001340 | 6,610 | 50.68 |
+
+For the last path the reference took 4.55 ms per chord. Halving its density changed total and owner forces by up to 0.002036 and 0.003657. The reference itself has sampling error. These endpoint comparisons establish neither energy balance nor convergence.
+
+**Limits.** Ignore axis motion up to $10^{-15}$, use $10^{-13}$ cut tolerance and omit pieces of area at most $10^{-18}$ from the next state. Stop above chord length 4, two seam crossings per branch, 64 vertices per retained polygon or 20,000 retained polygons. Reducing the polygon limit to two at $n=2$ for a chord from the origin by $(0.3,0.2)$ triggered the stop and left the input unchanged. The limits do not bound intermediate cuts.
+
+#### 71. Which steady lines survive spatial integration with live feedback?
+
+Use trial 69's two modes from rest in one dimension. Set $r_*= -1.25$, $r=r_*+2t+q_s-q_b$ and $d=h(2+\bar v_s-\bar v_b)$ with $h=1/M$. Require **positive advance** at every guess. Use trial 68's two bands with $(B,\alpha_L,\alpha_R)=(0.625,1,0.25),(0.375,0.5,2)$ and $c(Y)=1+b\cos(3\pi Y-0.9)$ for $b=0,0.1$.
+
+**Spatial integral.** For $Y\in[r-1/2,r+1/2]$ put $z=mY-r$ and $z_* = 1/2+\alpha_L(r_*+1/2)$. Reconstruct the unloaded origin and current traction directly from the label.
+
+$$
+Y_0=\begin{cases}
+(z+r_*)/(1+\alpha_L)&z<z_*,\\
+(z-1/2)/\alpha_L&z_*\le z<1/2,\\
+(z-1/2)/\alpha_R&z\ge1/2,
+\end{cases}
+\qquad T=\min(9(Y-Y_0),c(Y)).
+$$
+
+Along each forward characteristic the ramp rises faster than the cap. Split at $Y=0$, $z=z_*,1/2$ and ramp intersections with the cap. For flat ramps invert the cosine. For sloped ramps with opposite endpoint signs start at the secant estimate and take five Newton steps. Integrate the linear or cosine pieces and their squares analytically. Sum over bands with weight $B$. The force and storage integrands are $T$ and $mT^2/18$. Per unit advance the trailing edge releases $\alpha T^2/18$ and each saturated interval $[l,u]$ produces heat $\int_l^u c\,dY-[c(u)^2-c(l)^2]/18$. At 257 equally spaced centers from $r_*$ to 2.75 with $b=0.1$, midpoint sums with 65,536 points per band differed in force and storage by at most $7.80\times10^{-10}$ and $1.27\times10^{-10}$. The live runs reached ten intervals across both bands. This is an observed peak.
+
+**Time integral.** Average force and integrate heat and release over the advance by three-point Gauss-Legendre quadrature. Bisect when the absolute difference between contact work and the sum of heat, release and storage change reaches $5\times10^{-14}$. At depth 42 accept the estimate regardless. This balance test alone cannot bound force error. Start each midpoint solve with zero load, recompute the advance and integrals for each guess and apply opposite mean loads as in trial 69. Reject nonpositive advance (tested at $-0.01$) or failure to reduce both velocity corrections below $2\times10^{-14}$ in 100 iterations.
+
+At $M=256$, $b=0.1$ over 24 time units, speed stayed above 1.5889 and quadrature depth and iteration count peaked at 27 and 4. Prescribed work 45.485693 supplied heat 42.888119, release 2.409143, damping 0.046006 and final energy 0.142425. Peak cumulative defect was below $4.30\times10^{-13}$. Doubling $M$ changed matched mean loads by up to 0.00001652 and endpoints by 0.00000771. Locking the modes as in trial 69 instead changed them by 0.027335 and 0.027391. Local Python means at 256 were 132 µs per live step with varying cap and 83 µs with unit cap.
+
+**Settling.** Use the final two units at $M=256$ and trial 68's spectrum. With unit cap the live mean load was 0.94965278 with zero AC. For varying cap the largest mean-load amplitude outside multiples of 3 fell from $2.17\times10^{-9}$ at duration 24 to $7.29\times10^{-16}$ at duration 48. At 48 the mean was 0.94940211, amplitudes at 3 and 32 were 0.01588826 and $9.55\times10^{-17}$, and the largest amplitude at or above 24 was $3.18\times10^{-9}$. Endpoint amplitude at 3 was 0.01589185.
+
+**Matched replay.** Freeze the last 512 accepted $(r,d)$ pairs of each 48-unit run. In each downstream band take $z=(i+1/2)/N$ and clip $[(z+r)/m,(z+r+d)/m]$ to $[(z-1/2)/\alpha,(z+1/2)/\alpha]$. Sum $B\int T\,dY/(Nd)$ over nonempty intervals, splitting at yield. The table gives the dominant AC component of sampled minus integrated mean load. The sampled forces never fed back into the modes.
+
+| $N$ | Frequency | Unit cap | Varying cap |
+|---:|---:|---:|---:|
+| 64 | 32 | 0.00219310 | 0.00226799 |
+| 128 | 64 | 0.00097277 | 0.00098473 |
+| 160 | 80 | 0.00084929 | 0.00083728 |
+| 256 | 128 | 0.00004146 | 0.00004978 |
+
+The moving line returns with label sampling even when the trajectory and within-step law agree. The reconstruction depends on straight forward motion and loses its justification at reversal.
+
+#### 72. Can a fixed number of rectangles preserve the response to the next chord?
+
+Use a uniform board with $\alpha=1$, unit cap and locked modes. In label coordinates $z=u+(1/2,1/2)+r/2$ the footprint is $q+[0,1]^2$ with $q=r/2$. Start unloaded at $q=0$. Set $D=B=1/16$, $a=D/(2N)$ and repeat the four increments of **$q$** given by $(a,0),(0,B),(a,0),(0,-B)$ for $N$ cycles. Total horizontal advance is fixed. Vertical travel grows as $2NB$.
+
+**Exact elastic control.** Clip rectangles at the trailing edge and increase traction by nine times the active increment of $q$. New strips start unloaded and have traction gradient $-9$ along the moving axis. Integrate the affine field through exit. For area $A$, center traction $t$, diagonal slopes $g_i$ and widths $w_i$, force is $At$ and storage is $A(\|t\|^2+\sum_i(g_iw_i)^2/12)/9$. Work on each elastic portion equals its storage change up to survival or release.
+
+After each complete cycle at horizontal advance $x$, the bottom strip of height $B$ has a vertical ramp. Above it a uniform core of width $1-x$ borders strips of width $a$ with a common horizontal ramp and alternating vertical tractions $0,-9B$ from left to right. Thus
+
+$$
+F=9(1-B)(x-x^2/2,-Bx/2)-(0,9B^2/2),\qquad
+E=9(1-B)[x^2(1-2x/3)+B^2x/2]+3B^3.
+$$
+
+At $N=1024$ the explicit partition ended with **2,050 rectangles**. Work 0.0358897000 less release 0.0025416165 matched storage. Peak cycle-end force error and balance residual were zero in the run. A guard allowing 64 alternating strips rejected cycle 33 before changing the 66 rectangles. Local Python means were 101 µs per increment for the full run and 75 µs with eight strips retained.
+
+**Merging.** After each cycle merge the adjacent strip pair of least combined width, breaking ties from the left, until within budget. Keep the common slopes and area-average the center tractions. Charge the drop in storage separately. Budgets of 2, 8, 32 and 128 all preserved cycle-end force at $N=1024$ and removed 0.0005149841 of storage. Accounting for this loss closed the balance.
+
+Advance $q$ by $(9/64,0)$ to drive survivors into slip. Integrate trial 66's law over survivors, partial exits and new entries, splitting at yield. With 24-point Gauss-Legendre quadrature the unmerged endpoint was $(0.94161730,-0.01958359)$ with heat 0.15783701 and work 0.24066526. Changing to 12 points changed all four quantities by less than $2.23\times10^{-16}$. Independently integrating the strip slip components with the half-angle variable $k=y\exp(p-9S-t_x)/(1+p)$ for $S=9/64$, $p=\sqrt{1-y^2}$ and transverse traction $y$ gives primitives $t_x+\log(1+k^2),-2\arctan k$ in initial longitudinal traction $t_x$. With 40-point quadrature across the bottom ramp this reproduced force within $3.4\times10^{-16}$ per component. All four budgets changed force by $(0.00057166,-0.00072337)$, heat by $-0.00034292$ and work by $0.00017207$.
+
+**Partial exits without merging.** From the same cycle endpoint reverse horizontally by $\ell\in[0,D]$ in $q$. The right edge first loses a strip with transverse traction $-9B$. Its cumulative exited width and remaining loaded width are
+
+$$
+P=a\lfloor\ell/(2a)\rfloor+\min(a,\ell\bmod 2a),\qquad p=D/2-P.
+$$
+
+With $h=D-\ell$ the periodic pattern gives force, remaining storage and release during reversal directly.
+
+$$
+\begin{aligned}
+F_x/9&=(1-B)[(1-D)h+h^2/2]-B(1-\ell)\ell-\ell^2/2,\\
+F_y/9&=-(1-B)Bp-B^2(1-\ell)/2,\\
+E&=3\ell^3+9B(1-\ell)(\ell^2+B^2/3)
++9(1-B)[(1-D)h^2+h^3/3+B^2p],\\
+X&=3B\ell^3+3\ell B^3+9(1-B)B^2P.
+\end{aligned}
+$$
+
+At all 4,096 positive half-strip increments through $D$ these formulas matched the full partition exactly in force and release and within $3.47\times10^{-18}$ in storage. At $\ell=a$ the eight-strip merge changed $F_y$ by $-8.05\times10^{-6}$ and release by $-7.54\times10^{-7}$. At $2a$ the force matched again while release still differed.
+
+**Scope.** With $B=D/N$ the path length stays fixed. The eight-strip force discrepancy after the positive slip probe fell from $2.53\times10^{-5}$ at $N=8$ to $6.45\times10^{-9}$ at 512. Separately, keep $a$ fixed at $N=1024$ and use sorted vertical excursions drawn with NumPy's default generator, seed 42, from integers in $[2^{20},2^{21})$ divided by $2^{25}$. The 2,050 rectangles then contained 1,024 distinct strip-center transverse tractions with absolute balance residual $8.33\times10^{-17}$. The periodic formula exploits equal excursions. These tests expose a failure of this averaging rule and give no general lower bound on history storage.
+
+#### 73. Which information survives compression of the strips?
+
+Repeat trial 72 with $D=1/16$, $a=D/(2N)$ and the seed 42 sorted excursions $h_i$ from its last test, regenerating them for each $N$. For shuffled cases use NumPy's default generator with seed 43 to permute all except the last. The last excursion $b$ stays maximal, so the final bottom ramp covers all previous bottom bands. Measured inward from the right edge, pair $i$ (zero-based insertion order) has center $Du_i$ with $u_i=(N-i-1/2)/N$. Its two halves carry transverse traction $-9h_i,0$ in that order. For both orders at $N=1024$ this construction matched the rectangle replay within $2.85\times10^{-14}$ in initial force and storage, forward force, heat and work at $S=9/64$, and force, storage, release and work after separate reversals of $L=0.37D$ and $1.5a$.
+
+**Moment collision.** The histories $(2,4,3,4)/64$ and $(3,2,4,4)/64$ have identical sums of $1,u,h,u^2,u^3,h^2,uh$. Their initial forces and storage coincide. Subtracting the second response from the first gives $\Delta F=(1.2871\times10^{-5},-4.3392\times10^{-6})$ and $\Delta Q=-1.5482\times10^{-6}$ at $+S$. At $-D/2$, $\Delta F_y=-0.00102997$ and $\Delta X=-0.00011265$. These seven sums cannot predict both histories exactly.
+
+Divide $[1/32,1/16]$ into equal height bins and retain those sums per bin. Use two nodes matching the first three moments of position, regress height on position and split the fitted height equally at plus and minus the residual standard deviation. Restore both halves at each node and integrate forward with eight Gauss points per half. At $N=1024$ with 32 bins (1,792 bytes of doubles), the largest absolute force component error at $+S$ was $5.10\times10^{-12}$ sorted and $2.17\times10^{-7}$ shuffled. At $-L$ it rose to $3.27\times10^{-5}$ and $1.63\times10^{-3}$. A cut can fall between the representative positions even where it crosses many real strips.
+
+**Spatial averaging.** For dyadic $N$, the orthonormal Haar detail on each pair has squared coefficient $a(9h_i)^2/2$ in physical distance. Retaining the mean and even the best $K\le N$ individual details leaves at least $N-K$ pair details out. By orthogonality the transverse storage lost by projection is at least
+
+$$
+\frac{9(1-b)a}{2}\sum_{j=1}^{N-K} h_{(j)}^2,
+$$
+
+where the heights are in increasing order. Equal excursions attain the bound because the coarser details vanish. This concerns direct Haar projection only. In a separate scale truncation to 128 uniform cell means at $N=1024$ sorted, the storage deficit was 0.000301748 and the forward force error was $(0.00041444,-0.00038897)$.
+
+#### 74. Can local quadrature preserve storage through a nonlinear continuation?
+
+Keep up to $K$ spatial cells, initially one pair per cell. When full, sum adjacent rows and double the pair capacity per cell. Each pair contributes $(2,-h_i,h_i^2,-h_i^3)$, the sums of powers zero through three of $v=t_y/9$. For cell mean $m$, variance $V>0$ and third central moment $C$, put $d=C/(2V)$ and $p=\sqrt{d^2+V}$. Over the same interval use two transverse values $m+d\pm p$ with respective weights $(1\mp d/p)/2$. Both weights are positive. Keeping the common longitudinal ramp preserves force and storage on whole cells. Partial cuts still see the same mixture everywhere within a cell.
+
+For sorted input, integrate elastic work and exiting storage separately on the four legs of each cycle. When the bottom grows from its old height to $h_i$, the newly swept band samples the old transverse field only through its first two integrals. After advance $x$ the storage is
+
+$$
+E=9(1-h_i)\left[x^2(1-2x/3)+a\sum_{j\le i}h_j^2\right]+3h_i^3.
+$$
+
+At $N=1024$, storage 0.0329215691, release 0.0024183909 and work 0.0353399600 each agreed with rectangle replay within $5\times10^{-17}$. Shuffled runs tested the final state and probes only.
+
+**Continuation.** Sample each weighted interval at 12 Gauss points, use 12 lanes across the bottom and one core interval. Clip at each horizontal step, interpolate clipped profiles barycentrically, integrate departing material up to exit and split fresh material at yield. Advance both traction components with trial 66's law. Each chain uses its first step's resulting state. For $-L$ followed by $+S$, re-entered material exits first. The old core and bottom exit at travel $s\in[L,S]$ with elastic longitudinal trial traction $t_x+9s$ measured from the reversed state. Starting their exit integral at zero would include the wrong material.
+
+For sorted $N=1024$, independent integration of that second step gave $(F_x,F_y,E,X,Q,W)=(0.94171415,-0.01752457,0.10288066,0.01072630,0.11634698,0.21618477)$. Across sorted $N=1024,1031,4096$ and shuffled 1024, the full strip calculation at order 20 agreed within $3.90\times10^{-14}$ with independent integration through this chain and the individual probes. The opposite chain used the full strip calculation as reference. Changing full resolution quadrature from 12 to 20 changed any reported component by at most $3.34\times10^{-16}$ across both chains.
+
+At $K=32$, $N=1024$ sorted, the signed errors below compare the last step of each path with the full order 20 result. The control uses 64 cells with count and sum only, charging discarded variance separately.
+
+| Horizontal increments | Mixture $\Delta F_y$ | Mean $\Delta F_y$ | Mixture $\Delta X$ | Mixture $\Delta Q$ |
+|---|---:|---:|---:|---:|
+| $+S$ | 1.08e-6 | -3.89e-4 | 0 | -3.83e-8 |
+| $-L$ | -2.12e-6 | -1.75e-6 | -1.36e-7 | 0 |
+| $-1.5a$ | -4.13e-6 | -4.08e-6 | -2.65e-7 | 0 |
+| $-L,+S$ | -7.54e-7 | -1.75e-4 | 1.73e-18 | 8.18e-8 |
+| $+S,-(S+L)$ | -6.17e-7 | -1.29e-4 | -1.02e-7 | -4.34e-19 |
+
+Both balances closed within $5.56\times10^{-17}$. Reserving two exact newest pairs alongside 30 mixture cells brought the $1.5a$ reversal errors below $1.2\times10^{-16}$ for both orders at 1024 and 4096 cycles. At $-L$ the shuffled 4096 case still missed $F_y$ by $8.42\times10^{-6}$.
+
+**Cost and failure.** The mixture, mean control and edge variant use 1,024 bytes of row data before continuation, plus 14 stream scalars including counters and configuration. The nonlinear state allows 81 intervals of 27 doubles (two endpoints, weight and two sampled components), or 17,496 bytes. These figures exclude runtime metadata, quadrature tables and scratch arrays. Starting with 77 intervals, four successive $+1/1024$ steps filled the available slots. The guard rejected the fifth before committing a new state.
+
+Local Python cycle means for the 32-cell mixture including the sorted energy ledger were 3.93 and 3.85 µs at 1024 and 4096 cycles, against 388 and 1,437 µs for full rectangle replay in separate runs. The five nonlinear steps including initialization averaged 383 and 411 µs per step. The slot limit bounds retained profiles while it permits continuation. It provides no indefinite update rule.
+
+#### 75. How much does retaining the alternating phase help?
+
+Use trial 73's known pair spacing and loaded half first from the right. Apply trial 74's doubling schedule to 32 cells of pairs. For each loaded half accumulate $y=-9h_i$, $y^2$ and $iy$. A packed header of three 64-bit integers (capacity, pair count and cell width in pairs) and two doubles ($a,b$) brings the serialized state to **808 bytes**. At query time subtract the last pair from its cell and treat it separately using $b$. This makes the $1.5a$ cut exact even when the last cell spans many pairs.
+
+Within a cell of $m$ pairs let $j$ count from the right starting at zero. Fit $f_j=\bar y+\beta(j-(m-1)/2)$ with $\beta=-\operatorname{cov}(i,y)/V_j$, $V_j=(m^2-1)/12$, using zero slope for a singleton. Set $r=\operatorname{var}(y)-\beta^2 V_j$. The loaded half uses $f_j$ and $f_j^2+r$ for its first two moments, the other half zero. For nonlinear probes use equal weights at $f_j\pm\sqrt r$ and check that both remain inside the initial traction cap. Integrate the cut pair separately, use six discrete Gaussian nodes over surviving whole pair indices and four Gauss points along each half.
+
+**All elastic cuts.** Sum the two fitted moments over exited loaded halves, weighting a partial half by its exited fraction. Multiplication by $A=a(1-b)$ and $A/9$ gives the exited transverse force contribution and its release. Whole cells match exactly. For the single cut cell let $M=\max_j|f_j|$. The residual $e=y-f$ has zero sum and squared norm $mr$. Centering the prefix weights gives norm at most $\sqrt m/2$. For the squared response, expand $y^2-f^2-r=2fe+e^2-r$ and use $\sum fe=0$. Cauchy–Schwarz then gives
+
+$$
+|\Delta F_y|\le A m\sqrt r/2,\qquad
+|\Delta X|\le A m(M\sqrt r+r)/9.
+$$
+
+Take the largest bound over cells. Scan every loaded half endpoint to check the continuous range $0\le\ell\le D$, since errors are affine within each half and constant across unloaded halves. The table gives measured absolute peaks and bounds for trial 73's inputs.
+
+| $N$ | Order | Peak $F_y$ error | Bound | Peak release error | Bound |
+|---:|---|---:|---:|---:|---:|
+| 1024 | sorted | 1.546e-7 | 3.368e-7 | 1.466e-8 | 3.211e-8 |
+| 1031 | sorted | 3.993e-7 | 9.119e-7 | 4.822e-8 | 1.106e-7 |
+| 4096 | sorted | 8.887e-8 | 1.785e-7 | 8.160e-9 | 1.787e-8 |
+| 16384 | sorted | 4.620e-8 | 9.536e-8 | 4.306e-9 | 9.521e-9 |
+| 1024 | shuffled | 1.139e-5 | 4.364e-5 | 1.078e-6 | 5.236e-6 |
+| 1031 | shuffled | 1.515e-5 | 7.702e-5 | 1.456e-6 | 8.982e-6 |
+| 4096 | shuffled | 6.267e-6 | 3.900e-5 | 6.052e-7 | 4.677e-6 |
+| 16384 | shuffled | 3.066e-6 | 3.804e-5 | 2.944e-7 | 4.332e-6 |
+
+At the same 808 bytes, 96 unphased cell sums gave peak errors $8.39\times10^{-6}$ and $3.02\times10^{-4}$ at 1024 sorted. Keeping phase with 48 cells and dropping the mixed moment gave $1.33\times10^{-6}$ and $1.57\times10^{-7}$. The location term helped most when neighboring heights were correlated.
+
+**Slip probes.** Compare surviving strip force components and heat at $+S$ after cuts $0,1.5a,L$ with full strips using trial 72's force primitives and 16-point heat quadrature. Across the table, largest absolute discrepancies were $4.47\times10^{-8}$ sorted and $3.66\times10^{-6}$ shuffled. Increasing the discrete order to ten changed results by less than $2.8\times10^{-17}$. Local Python times ranged from 529 to 578 ns per inserted pair and 361 to 604 µs per strip probe. The bounds cover elastic cuts only. These queries exploit known phase and a maximal last excursion. They neither update a general post-slip state nor recover the loading ledger for arbitrary paths.
+
+#### 76. Can six evaluations resolve a moving slip front?
+
+On a unit disk let $t=r^2$ so normalized area is $dt$. Use independent scalar springs of unit stiffness with Hertz cap $x=\sqrt{1-t}$. Reverse from $+x$ by $s=2(k+0.37)/257$ for $k=0,\ldots,256$. Then $T=\max(x-s,-x)$ slips for $x<s/2$. Changing variables reverses the limits and gives positive weight $2x\,dx$ on $[0,1]$. With $v=s^2/4$, the area averages are
+
+$$
+\begin{aligned}
+F&=\langle T\rangle=2/3-s+sv/3, &
+G&=\langle tT\rangle=4/15-s/2+sv/3-sv^2/10,\\
+E&=\langle T^2/2\rangle=1/4-2s/3+s^2/2-s^2v/6, &
+K&=-dF/ds=1-v,\\
+Q&=\langle x(s-2x)_+\rangle=s^4/48, &
+dQ/ds&=2v^{3/2}/3 .
+\end{aligned}
+$$
+
+Integrate with three Gauss points per panel. Split at either the coordinate midpoint or the front ($v$ in $1-t$, $s/2$ in $x$), with equal panel counts on each side. In $x$ each weighted integrand has degree at most four on either side of the front. Check $E-1/4+Q$ against work $-2s/3+s^2/2-s^4/48$. Separately interpolate nodal traction linearly in the chosen coordinate and test 2,049 equally spaced values of $1-t$ plus the front. Entries are maximum absolute errors.
+
+| Coordinate | Split | Evaluations | $F$ | $K$ | $dQ/ds$ | Balance | Local traction |
+|---|---|---:|---:|---:|---:|---:|---:|
+| $1-t$ | midpoint | 6 | 9.38e-3 | 0.111 | 0.0949 | 1.77e-3 | 0.373 |
+| $x$ | midpoint | 6 | 0.0126 | 0.172 | 0.140 | 6.86e-4 | 0.250 |
+| $1-t$ | front | 6 | 2.51e-3 | 1.11e-16 | 2.49e-3 | 4.98e-3 | 0.249 |
+| $x$ | front | 6 | 2.22e-16 | 2.22e-16 | 2.22e-16 | 1.67e-16 | 1.67e-16 |
+| $1-t$ | midpoint | 192 | 4.34e-5 | 3.45e-3 | 2.94e-3 | 9.80e-6 | 0.0660 |
+
+With the front in $x$, all six averages or derivatives, balance and interpolation errors stayed below $4\times10^{-16}$ for 2, 4, 8, 16, 32 and 64 panels. Local NumPy integration took 0.303 microseconds per reversal sample for six evaluations versus 12.7 for 192 uniform-area evaluations (median of five batches of 20 sweeps). This assumes a known front and excludes local reconstruction.
+
+**History transfer.** Start instead at $T_0=x^2$. Advance the front through $f=0.8731j/J$ for $j=1,\ldots,J$, reversing by total $d=f^2+f$. With half the panels uniform on each side, evaluating $\max(-x,x^2-d)$ directly at Gauss points matched integrated force and storage within $2\times10^{-15}$ for 16, 32 and 64 panels and $J=8,64,512$.
+
+At 32 panels, linearly transferring the previous nodal profile to each new grid, subtracting the increment in $d$ and clipping at $-x$ raised peak force error from 0.00128 at eight steps to 0.00566 at 512. At 512 steps peak storage and local Gauss-point errors were 0.00196 and 0.0152. Interpolating the original uniform grid once per query and applying total $d$ gave errors $(0.000776,0.000348,0.00119)$ in force, storage and local traction. Even sampling the exact solution at moving nodes and interpolating to Gauss points gave $(0.000649,0.000323,0.000973)$. Following the front resolves the integration break. Repeated interpolation still changes the stored curvature.
+
+#### 77. Where should the 32 spatial cells go?
+
+Keep trial 75's 808 bytes, phase, fit, exact last pair and cap check. Vary only the cell edges in insertion order. If final travel $D$ is known, round $Dg(u)/(2a)$ to the nearest pair for $u=0,1/32,\ldots,1$. Test uniform $g=u$, clustering at both ends $g=\sin^2(\pi u/2)$ and clustering at the newest end $g=1-(1-u)^2$. A fourth grid uses $u/(18a)$ rounded to pairs, spanning longitudinal travel $1/9$ at unit cap. Transverse loading can exhaust the cap earlier.
+
+For unknown final travel compare trial 75's doubling rule with a second online rule. Start with capacity $C=96$ pairs. Give eight equal cells to the first half and 24 to the second. On doubling $C$, the new first eight cells span the old grid exactly. Sum whole rows at their shared boundaries. Newer cells can remain unused when loading stops. Weight every occupied interval by its actual pair count.
+
+Use trial 73's sorted and shuffled inputs at $N=1024,1031,1536,4096,16384$. Scan all elastic cuts as in trial 75. The table reports absolute peaks at 1024. The near-edge column restricts sorted force errors to the first eight loaded endpoints. The slip column takes the maximum over sorted surviving force components and heat at $+S$ after cuts at every multiple of $a$ through $D$ and at $1.5a,2.5a,7.5a,L$.
+
+| Grid | Sorted $F_y$ | Sorted $X$ | Near-edge $F_y$ | Shuffled $F_y$ | Slip |
+|---|---:|---:|---:|---:|---:|
+| Doubling | 1.55e-7 | 1.47e-8 | 8.26e-8 | 1.14e-5 | 1.03e-7 |
+| Online 8/24 | 8.21e-7 | 7.01e-8 | 8.26e-8 | 1.41e-5 | 5.31e-7 |
+| Uniform over $D$ | 1.55e-7 | 1.47e-8 | 8.26e-8 | 1.14e-5 | 1.03e-7 |
+| Both ends | 3.79e-7 | 3.22e-8 | 4.56e-9 | 1.35e-5 | 2.45e-7 |
+| Newest end | 4.54e-7 | 3.47e-8 | 3.30e-9 | 1.19e-5 | 3.03e-7 |
+| Uniform over $1/9$ | 4.14e-7 | 4.86e-8 | 2.25e-7 | 1.59e-5 | 2.26e-7 |
+
+Clustering helped short cuts at the expense of the sorted global peak. At 1031 pairs doubling had just coarsened to 18 occupied intervals including the separate last pair. Uniform spacing over known $D$ gave 33 and reduced sorted peak force error from 3.99e-7 to 1.54e-7. All elastic peaks satisfied trial 75's bounds within 1e-15 and full exit matched within 1e-14. At other sizes the slip comparison sampled only $0,1.5a,L,2.5a,7.5a$. For sorted 1024, local Python insertion took 0.56 microseconds per pair for doubling, 16.44 for online 8/24 and 4.78 to 6.40 for fixed grids, including repeated edge construction. Probe means ranged from 596 to 746 microseconds.
+
+#### 78. Can the exit error bound guide online merges?
+
+Reserve the newest pair in a 40-byte header. On each insertion retire the previous pair into at most 24 rows of 32 bytes each, keeping 808 serialized bytes. Each row holds count $m$, mean $y$, slope $p$ in insertion order and residual sum of squares $E$ of the loaded transverse traction. A singleton has zero slope and residual. For adjacent rows $(m,y,p,E)$ and $(n,z,q,H)$ let $t=m+n$ and $I(m)=m(m^2-1)/12$. The joined mean is $(my+nz)/t$. Compute slope and residual by
+
+$$
+\begin{aligned}
+P&=\frac{I(m)p+I(n)q+mn(z-y)/2}{I(t)},\\
+E'&=E+H+\frac{mn}{t}(z-y-Pt/2)^2+I(m)(p-P)^2+I(n)(q-P)^2 .
+\end{aligned}
+$$
+
+The added terms measure disagreement between the two old lines and their common fit. Adding squares avoids cancellation from subtracting the fitted energy from the total. Reverse the slope for right-edge queries and use $r=E/m$ in trial 75. For $A=a(1-b)$ and $M=|y|+|p|(m-1)/2$, a cut through this row satisfies
+
+$$
+|\Delta F_y|\le A\sqrt{mE}/2,\qquad
+|\Delta X|\le A(M\sqrt{mE}+E)/9 .
+$$
+
+On overflow choose the smallest joined $tE'$, breaking ties by smaller count then earlier position. Compare all neighbors with a restricted search over equal lengths whose starting index is divisible by twice their length. The score targets the force bound alone. Neither release nor nonlinear slip is optimized.
+
+Repeat trial 75 at all four sizes. For a localized burst set $h_i=3/64$, replace indices $[\lfloor3N/8floor,\lfloor7N/16floor)$ with trial 73's shuffled sequence generated for that length and set $h_{N-1}=1/16$. At $N=4096$ the table compares absolute elastic peaks, bounds and the largest force or heat error over trial 75's three slip probes.
+
+| Order | Merge rule | $F_y$ | Bound | $X$ | Bound | Slip |
+|---|---|---:|---:|---:|---:|---:|
+| Sorted | Trial 75 | 8.89e-8 | 1.78e-7 | 8.16e-9 | 1.79e-8 | 8.78e-9 |
+| Sorted | All neighbors | 7.94e-8 | 2.07e-7 | 9.55e-9 | 2.53e-8 | 4.96e-9 |
+| Sorted | Aligned | 2.12e-7 | 4.62e-7 | 2.08e-8 | 5.07e-8 | 2.91e-8 |
+| Shuffled | Trial 75 | 6.27e-6 | 3.90e-5 | 6.05e-7 | 4.68e-6 | 1.42e-6 |
+| Shuffled | All neighbors | 7.75e-6 | 6.72e-5 | 7.49e-7 | 7.73e-6 | 1.19e-6 |
+| Shuffled | Aligned | 7.31e-6 | 7.61e-5 | 7.33e-7 | 8.75e-6 | 2.49e-6 |
+| Burst | Trial 75 | 3.25e-6 | 3.51e-5 | 3.46e-7 | 3.95e-6 | 1.42e-8 |
+| Burst | All neighbors | 1.52e-6 | 3.90e-6 | 1.52e-7 | 4.65e-7 | 5.53e-9 |
+| Burst | Aligned | 2.53e-6 | 8.72e-6 | 2.54e-7 | 1.01e-6 | 9.92e-9 |
+
+The unrestricted search could combine 2,280 pairs in one quiet region of the burst. Its force bound improved for every burst size but worsened for shuffled 4096. Across all runs the elastic peaks stayed within bounds plus 1e-15, full exit and the $1.5a$ prefix agreed within 1e-15, and changing discrete order from six to ten moved probes by less than 1e-14. At 4096 local Python insertions took 20.7 to 22.8 microseconds per pair for all neighbors, 10.2 to 11.8 for aligned merges and 0.58 to 0.68 for trial 75. Probes took 382 to 600 microseconds. Packed sizes exclude search scratch space and runtime objects.
+
+**Refusal and refinement.** Since $A\le a$, rejecting joins with $tE'>4(10^{-5}/a)^2$ conservatively limits the elastic force error. At 4096 the unrestricted search accepted all sorted pairs and refused shuffled pair 606 with prior bound 9.22e-6 and unchanged bytes. Aligned candidates can run out even without a tolerance. With two rows, $a=1/256$ and constant height $1/32$, insertion eight failed without changing state.
+
+A row with exactly zero residual can be split by evaluating its line at the child centers. Splitting and rejoining $(4,0.25,0.125,0)$ recovered it exactly. With one row and $a=1/128$, trial 73's two colliding histories produced byte-identical states, including residual 0.0296630859375 on the first three pairs. The split guard rejected that row unchanged. Recovering arbitrary child histories after such a merge requires additional information or replay.
+
+#### 79. Can sampled fields locate the slip fronts?
+
+**Shared mapping rule for trials 79–81.** Request $n$ nodes on an interval. Supply signed residuals to locate transitions, fields to rank intervals and optionally physical knots and endpoint powers. Normalize physical position to $x\in[0,1]$ and use a chart coordinate $u$. The mapper stores no contact history.
+
+1. Unless supplied, estimate each endpoint power from absolute field changes at inward distances $(1,2,4)/65536$. Take the mean of successive base-two log ratios after adding $10^{-30}$ to changes. Accept means in $[0.25-10^{-8},0.92)$ with spread below 0.035. Among fields within $10^{-7}$ of the smallest accepted spread choose the smallest mean, rounded to six decimals. Default to one. For a single nonunit power $p$ use $x=u^{1/p}$ or its right reflection. For two use $x=\sin^2(\pi u/2)$.
+2. Probe $n$ uniform chart nodes plus supplied interior knots. The extra coverage option adds $n$ uniform physical nodes. Bisect each sign change or transition between zero and nonzero 32 times in the chart, keeping the original left sign on the left. Retain endpoints, knots and estimated transitions, merging distances within $10^{-10}$ in the chart. Flag overflow for excess knots, more than $2n$ brackets, too many retained nodes or nonincreasing physical nodes. The fallback may discard features. For $\cos(8\pi x)$ with field $x$, nine nodes flagged eight brackets plus two endpoints.
+3. Scale each field by its sampled range floored at $10^{-12}$. At each chart midpoint take the maximum absolute deviation from the mean of the endpoint values across scaled fields. Add the maximum deviation from linear interpolation in physical position times normalized physical width, then $10^{-8}$ times chart width. Extra coverage adds the larger of the two child scores using quarter points and recomputed ranges. Split the highest scores first, ties leftmost, adding half the current node count rounded down or the remaining budget, whichever is smaller. Repeat to capacity. The local contrast is Haar-like only in comparing scales. It measures a midpoint prediction error, without Haar child averages, a wavelet transform or a reconstruction from retained coefficients.
+
+**Unknown fronts.** In trial 76 set $z=1-t$, replace the cap by $c(z)$ and use residual $R=2c-s$ and fields $(c,T,c(-R)_+)$ with $T=\max(c-s,-c)$. Enable extra coverage. Repeat the Hertz sweep, then use 23 equally spaced reversals from 0.85 to 1.4 for each of
+
+$$
+c_{\rm wave}=z^{0.4}(1+0.36\sin(6\pi z)),\qquad
+c_{\rm notch}=1-0.75(1-|z-0.4123|/0.0003)_+ .
+$$
+
+For these two references find strict sign changes on 131,072 equal intervals, refine with Brent's method and split at roots and notch corners as applicable. Use 64 Gauss points per piece in $z^{0.2}$. For each test grid integrate with three Gauss points per chart panel including the Jacobian. Test linear chart interpolation at 16,385 uniform physical points plus reference roots and corners. Errors are absolute peaks. Counts include mapping, quadrature and nodal sampling, excluding reference and validation. Times are local Python medians per reversal in microseconds.
+
+| Cap | Grid | Panels | Peak probes | $F$ | $K$ | Local traction | Time |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Hertz | Automatic | 8 | 131 | 3.33e-16 | 1.45e-11 | 2.88e-11 | 892 |
+| Hertz | Uniform area | 32 | 129 | 1.35e-4 | 6.93e-3 | 0.0934 | 43 |
+| Wave | Automatic | 32 | 565 | 3.58e-5 | 0.00278 | 0.0582 | 1162 |
+| Wave | Uniform area | 141 | 565 | 2.18e-5 | 0.00225 | 0.0443 | 61 |
+| Wave | Automatic | 64 | 1079 | 2.03e-8 | 5.51e-12 | 0.00792 | 1379 |
+| Wave | Uniform area | 269 | 1077 | 2.92e-6 | 0.00157 | 0.0345 | 109 |
+| Notch | Automatic | 64 | 1056 | 2.01e-4 | 3.60e-4 | 0.575 | 1267 |
+| Notch | Three supplied corners | 8 | 142 | 4.44e-16 | 6.91e-14 | 1.75e-10 | 916 |
+
+The inferred left powers were 0.5 and 0.40022. With 8, 16, 32 and 64 panels the wave bracket count disagreed with the three to five reference roots in 15, 4, 1 and 0 cases. Supplying 0.4 gave the same counts. Every unassisted notch run missed both roots. Supplying the pressure breakpoints $0.412,0.4123,0.4126$ exposed both crossings without supplying their positions.
+
+**Independent exclusion test.** Given a valid Lipschitz bound $L$ for $R$, a same-sign interval of width $h$ cannot contain a zero if $|R_l|+|R_r|>Lh$. Starting with the endpoints, bisect all unexcluded intervals wider than $10^{-8}$ in rounds from left to right. With $L=5000.000001$ the notch still had no detected sign changes at 2,049 samples. For $s=0.85,1,1.4$ it took 4,128, 4,128 and 8,221 samples to leave only two suspect intervals of combined width $1.49\times10^{-8}$, each with a sign change. The bound excludes roots elsewhere. It does not count roots inside a suspect interval.
+
+#### 80. Does remapping preserve a moving strip's history?
+
+Move a unit window from $[a,a+1]$ to $[b,b+1]$ in fixed material coordinates. Start unloaded and visit $0,0.075,-0.1,0.2,-0.125,0.175,-0.05,0$ in half-displacement, using 8 or 32 equal steps per leg. Use either $c=1-0.81(1-|x-0.457821|/0.00037)_+$ or the smooth $c=0.88+0.27\cos(13x+1.25)$.
+
+For each point in the union of the windows let $d_a,d_b$ be distances to the respective intervals. Clip old traction to the local cap to obtain $T_0$, taking zero on entry. With $\sigma=\operatorname{sign}(b-a)$ use
+
+$$
+J=9(|b-a|-d_a-d_b),\quad R=\sigma T_0+J-c,\quad
+T=T_0+\sigma(J-R_+),\quad
+\Delta H=2cR_+/9,\quad \Delta W=(T^2-T_0^2)/9+\Delta H .
+$$
+
+Accumulate heat and work over the union and exit energy $X$ from $T^2/9$ on the departing strip. Use three Gauss points per piece split by old and new edges on the retained window and old edges on exit. On each new cell of width $h$ set $q=(x-x_{\rm mid})/h$ and store the affine fit $A+Bq$ with $A=\int T\,dx/h$ and $B=12\int qT\,dx/h$. Feed that fit into the next step. Sum $hA$ for force and $h(A^2+B^2/12)/9$ for storage $E$. The projection preserves the two quadrature moments while discarding unresolved variation. Subsequent clipping can change both moments.
+
+Compare uniform cells with trial 79's default mapper on $R$ and fields $(T,\Delta H)$ using the old edge separating incoming material from retained material as a knot. The hinted version adds all three notch corners. The guarded version also ranks $c$, fixes both endpoint powers to one and retains up to a quarter of the cell count in old interior edges ranked by absolute traction jump plus absolute derivative jump times the smaller adjacent width, above $10^{-6}$. For the smooth cap substitute $\lfloor N/3\rfloor$ equally spaced window points for notch corners. After projection clip both ends of each line to the endpoint limits, reduced for the smooth cap by $0.27(13h)^2/8$ with a floor of zero to allow for curvature. Refit through those ends.
+
+Use a separate integer shift and clip on 163,840 midpoint samples per unit as reference. Halving the density changed the five outputs by at most 5.51e-8. Test $N=16,32,64,128$. Below are absolute peaks at 64 cells and 32 steps per leg. Audit excess over the cap at 4,097 uniform points plus the notch corners after each transfer. Counts and local Python microseconds are means per step excluding that audit.
+
+| Cap | Grid | Force | Heat | Exit | $\lvert W-E-H-X\rvert$ | Excess | Traces | Time |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Notch | Uniform | 0.00773 | 0.00460 | 2.10e-4 | 0.00908 | 0.810 | 387 | 204 |
+| Notch | Automatic | 0.00250 | 0.00152 | 4.43e-5 | 0.00322 | 0.810 | 822 | 1818 |
+| Notch | Hinted | 0.00143 | 5.16e-4 | 1.31e-4 | 9.32e-4 | 0.269 | 820 | 2129 |
+| Notch | Guarded | 6.42e-6 | 6.00e-6 | 3.45e-6 | 3.79e-6 | 2.43e-13 | 765 | 2826 |
+| Smooth | Uniform | 0.00324 | 0.00227 | 1.02e-5 | 0.00392 | 0.150 | 387 | 218 |
+| Smooth | Automatic | 0.00240 | 0.00133 | 1.15e-5 | 0.00160 | 0.0569 | 846 | 2480 |
+| Smooth | Guarded | 0.00410 | 0.0165 | 1.39e-4 | 0.0206 | 0 | 688 | 1476 |
+
+At the first turn the automatic notch run gave heat 4.52e-6 against 8.40e-6 with supplied corners and in the reference. At eight steps per leg it gave zero. No run flagged overflow. On the smooth cap the guarded 64-cell peak deficit rose from 0.00525 to 0.0206 when steps per leg rose from 8 to 32. Work and heat use pre-transfer values, so energy removed by repeated projection and limiting leaks from the balance. Enforcing the cap alone leaves this loss unexplained by physical heat or exit.
+
+#### 81. Does a coarse release predict where the nonlocal solve needs rings?
+
+Repeat trial 33's dense physical-ring release against trial 36 at time one. Use trial 34's mapped quadrature with 20 points for $K$. Advance the oscillator by implicit midpoint with load $g^T\bar\alpha$, where bars average old and new states. Simultaneously enforce the box constraint on new fractions with residual $p=-g\Delta s-K\Delta\alpha$ in the outward normal cone. Sum $\bar\alpha^Tp$ for heat.
+
+Run a pilot with 24 equal rings in squared radius $t$ and 32 steps. At steps 8, 16 and 32 interpolate $\alpha$ and $P=p/(\delta m)$ linearly between ring centers with constant endpoint extension, using step $\delta$ and ring mass $m=-\Delta(1-t)^{3/2}$. Pass $1\pm(\alpha+P)$ and fields $(\alpha\sqrt{1-t},P)$ from all three snapshots to trial 79's default mapper. It inferred right power 0.5 and found five brackets for each of 16, 32, 64 and 128 rings with 246, 305, 499 and 925 interpolation probes. Restart from full preload on the resulting fixed grid for 256 or 1,024 steps. This uses advance knowledge of the release window. There is no state transfer during the final solve.
+
+For a control use only the inferred edge grading $t=1-(1-u)^2$ with uniform $u$. Compare absolute final errors in displacement, load, heat and both fronts at 1,024 steps. Take the first left edges with $\alpha<1-10^{-8}$ and $\alpha<-1+10^{-8}$. For local slip increment $l=-t\Delta s-D(t)\Delta\alpha$ use trial 34's displacement reconstruction with 12 points per mapped piece. Report peak $(|l|-\alpha l)/\delta$ over time, 1,024 uniform area midpoints and points 0.0001 cell widths inside both ends of each ring. The integral sums the area midpoint means of $|l|-\alpha l$ over steps.
+
+| Rings | Grid | $s$ | $G$ | Heat | Inner | Outer | Peak | Integral |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 64 | Uniform | 1.62e-6 | 4.20e-5 | 4.57e-6 | 0.0109 | 0.00873 | 0.0107 | 5.35e-5 |
+| 64 | Pilot | 4.74e-7 | 1.99e-5 | 2.40e-6 | 0.00900 | 0.00643 | 0.00721 | 3.17e-5 |
+| 64 | Edge only | 1.04e-7 | 1.51e-6 | 4.06e-7 | 0.00470 | 0.00458 | 0.00762 | 2.24e-5 |
+| 128 | Uniform | 2.54e-7 | 7.79e-6 | 1.68e-7 | 0.00470 | 9.22e-4 | 0.00632 | 1.83e-5 |
+| 128 | Pilot | 6.60e-8 | 3.06e-6 | 9.37e-7 | 0.00900 | 0.00125 | 0.00508 | 6.78e-6 |
+| 128 | Edge only | 2.12e-8 | 4.34e-7 | 1.47e-7 | 0.00470 | 0.00109 | 0.00520 | 7.23e-6 |
+
+Across these rows final energy closure stayed within 2.34e-15 and peak ring slack $(|p|-\alpha p)/(\delta m)$ within 7.4e-13. Local violations survived both checks. Raising assembly and reconstruction orders to 32 and 24 at 64 rings changed the uniform and pilot peak gaps by at most 1e-7 at printed precision. The pilot reduced peak gap slightly against edge grading, but its inner front error persisted and edge grading gave smaller load and heat errors at both sizes. In a single-threaded OpenBLAS repeat, 64-ring runs took 28.5 ms uniform, 29.2 ms plus 3.75 ms pilot and mapping, and 30.5 ms edge only (local Python medians of five after warmup, excluding probe audits).
+
+#### 82. What can be reused across static reversals?
+
+For trial 79's fixed cap, a reversal changes only the threshold $q=s/2$. The sticking measure $K=\int_0^1\mathbf1_{c>q}\,dz$ is the magnitude of the force slope away from ties. It differs from the heat rate $\int_{c<q}c\,dz$. Split at crossings and evaluate the six integrals of $T,(1-z)T,T^2/2,c\mathbf1_{c<q},\mathbf1_{c>q},c(s-2c)_+$ from primitives of $1,z,c,zc,c^2$. A cheaper control sorts three-point uniform-panel Gauss samples by cap once and uses prefix sums of the same five quantities. It needs one binary search per reversal.
+
+Repeat the Hertz sweep $s=2(j+0.37)/257$ for $j=0,\ldots,256$, the notch and the 23-reversal wave sweep with $c=z^{m/d}(1+a\sin(w\pi z))$. Use $(m,d,a,w)=(2,5,0.36,6),(1,2,0.27,9.5),(3,4,0.4,8.25)$ in order. Use the analytic Hertz reference and trial 79's numerical reference and traction audit elsewhere. Give both caches at most the peak cap evaluations of one trial 79 mapping with supplied power and corners, eight panels for Hertz and notch and 64 for waves. Count uniform panel endpoints as well as quadrature samples.
+
+**Crossing test.** Use $z=u^d$ and exact lines in $u$ for Hertz and the notch with all three corners. For waves interpolate $C(u)=c(u^d)$ by cubics on successive groups of three uniform intervals sharing endpoints. Bound $M_4\ge\max|C^{(4)}|$ by differentiating the product and composition with absolute terms, bounding powers of $u$, sine and cosine by one. The four-node remainder bounds cap and clipped traction error by $M_4h^4/24$ for spacing $h$. This does not bound $K$ near tangencies.
+
+Estimate $C''$ by centered second differences, extrapolating linearly at the ends. Add $M_4h^2/12$ to the absolute estimates internally and $5M_4h^2/4$ at the ends. Take the larger adjacent estimate plus $M_4h^2/8$ as the interval curvature bound $L$. A secant change larger in magnitude than $Lh^2/2$ establishes monotonicity. Require the cubic's Bernstein coefficients to step strictly in that direction too. Otherwise reject thresholds in the combined range of those coefficients and the endpoint range expanded by $Lh^2/8$. Reject nodal ties and missing regularity information. Search monotone runs by cap, then take four Newton steps from the secant root, checking interval membership and residual below $10^{-12}$.
+
+| Cap | Uniform probes | Primitive nodes | Uniform $F$ error | Primitive $F$ error | Uniform $K$ error | Primitive $K$ error | Uniform µs | Primitive µs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hertz | 121 | 2 | 1.53e-4 | 3.33e-16 | 0.00725 | 0 | 2.14 | 7.66 |
+| Notch | 133 | 5 | 2.01e-4 | 5.55e-16 | 3.60e-4 | 1.33e-15 | 4.84 | 15.5 |
+| Wave 1 | 1069 | 1069 | 4.15e-6 | 2.05e-8 | 0.00154 | 2.51e-7 | 6.47 | 39.7 |
+| Wave 2 | 1129 | 1129 | 6.38e-6 | 2.38e-9 | 0.00178 | 3.60e-8 | 6.50 | 37.5 |
+| Wave 3 | 1285 | 1285 | 2.76e-6 | 1.85e-8 | 0.00189 | 1.39e-7 | 6.31 | 45.2 |
+
+Errors are absolute peaks. Uniform errors use direct summation of the same rule. Times are local Python medians of 11 sweeps including construction divided by query count, excluding audits. Queries alone took 1.91–2.13 µs uniform and 6.81–13.8 µs with primitives. Peak traction errors on the three wave interpolants were 7.53e-7, 8.61e-8 and 5.38e-7. All listed primitive queries passed and matched reference crossing counts. At 127 nodes the guard declined 20, 4 and 19 wave queries out of 23. Even the 64-panel hinted mapper missed the count once on wave 2.
+
+For slope accuracy reserve 16 cap calls per wave query from the build budget. At 703, 763 and 916 nodes take two further Newton updates per crossing using the true cap and interpolated derivative. This used 174, 182 and 230 extra evaluations across the respective sweeps. Peak $K$ errors fell below 5.2e-13 at 59.4, 55.1 and 68.1 µs amortized. The primitives still integrate the coarser interpolant. Peak force errors rose to 8.80e-8, 1.08e-8 and 7.55e-8. The corrections lack a separate convergence guard. Neither corrections nor a sampled power establish coverage for an unknown cap.
+
+#### 83. Can a moving window retain the material law?
+
+In trial 80 the cap stays fixed in material coordinates, each step is monotone with overlapping windows and the free increment is piecewise affine. Store $T=A c(x)+Bx+D$ on each material interval. Entry starts at zero. Adding $\sigma J$ changes only the affine part and clipping replaces the triple by $(\sigma,0,0)$. This closure permits direct reuse across reversals. It requires admissible old traction and a nonnegative cap. A changing cap or a nonlocal displacement update would need a new argument.
+
+Split the window union at old law boundaries, new window edges, supplied cap corners and $N/2$ equal panels. Write the trial 80 residual as $R=A_R c+B_R x+D_R$. Given a piecewise bound $M\ge\max|c''|$, set $e=|A_R|Mh^2/8$ on width $h$. Accept a common sign if both endpoint residuals are at least $e-10^{-11}$ or at most $10^{-11}-e$. A difference of magnitude at least $4e$ admits a monotone residual. Bisect uncertain intervals and allow 24 inspection rounds with at most $4N$ panels before root insertion. Bisect strict crossings beyond $\pm10^{-11}$ 40 times. This test allows near-zero ambiguity. Omitting the bound and corners leaves same-sign intervals unverified.
+
+Select each branch at its midpoint, use six Gauss points per piece for trial 80's integrals, discard departing laws after counting exit energy and merge adjacent triples differing by at most $10^{-13}$ per coefficient. Limit retained pieces to $N$. For $k$ pieces the edges and triples need $4k+1$ doubles, or 2,056 bytes at capacity 64, excluding accumulators, cap data, array overhead and temporary partitions.
+
+Repeat both drives of trial 80 with $M=0$ between notch corners or $M=0.27(13)^2$ for the smooth case. Also repeat the turns $(0,0.0625,-0.15,0.15,-0.075,0.1,-0.175,0)$ three times with $c=0.91+0.2\sin(21x)-0.6(1-|x-0.65597|/0.00015)_+$, all three corners and $M=0.2(21)^2$. Use trial 80's reference and audit. At $N=64$ and 32 steps per leg the errors and counts below are peaks except for mean cap samples per step and local Python microseconds per step (median of five runs after warmup, excluding audit).
+
+| Cap | Force error | Heat error | Exit error | Laws | Panels before roots | Samples | µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Notch | 2.24e-8 | 1.16e-8 | 8.60e-12 | 8 | 44 | 400 | 395 |
+| Smooth | 4.97e-11 | 1.27e-11 | 1.28e-11 | 11 | 44 | 370 | 286 |
+| Combined | 5.33e-8 | 1.46e-8 | 2.04e-11 | 27 | 63 | 500 | 370 |
+
+The audit found zero excess and closure error at most 2.22e-15. Halving reference density changed outputs by up to 4.24e-7. Comparing all five outputs at aligned endpoints for 1, 8 and 16 steps per leg against 32 gave differences below 3.6e-15. This checks subdivision within legs that preserve every turn.
+
+Without coverage information the smooth run found 309 brackets against 311, with force error 2.61e-5 despite zero sampled excess and closure within 4.45e-16. The notch and combined runs exceeded the cap by 1.582 and 1.172. At eight steps per leg both missed all first-turn heat. With coverage information $N=32$ sufficed on these paths. At $N=16$ the combined run overflowed on step 157 at 32 steps per leg. The window position, stored laws, heat, exit and work stayed unchanged. Such a step needs more storage or an explicit failure.
+
+#### 84. Does choosing a nonlocal grid justify the pilot cost?
+
+Keep trial 81's release at time one as the development case. Test seven held-out end times $0.19,0.32,0.47,0.58,0.72,0.81,0.93$ with 1,024 steps each and assembly order 32. These are prefixes of one release. Use trial 81's final audit and trial 36's reference. Changing the reference approximation and quadrature orders from $(16,96)$ to $(8,24)$ changed the compared outputs by less than 4.4e-10.
+
+Compare uniform area, edge grading, trial 81's snapshot pilot and a slip-based pilot. For the last, run 24 edge-graded rings for 32 steps. On each ring take the peak local gap rate over time and both near-edge probes of trial 81. In the uniform chart coordinate $u$ average the identity map with the normalized cumulative sum of square roots of those peaks at ring edges. Invert by linear interpolation at equal quantiles and apply $t=1-(1-u)^2$. This assumes nonzero total weight and a known horizon. Restart on the chosen fixed grid.
+
+Use illustrative scales $(2\times10^{-5},3\times10^{-6},0.008,3\times10^{-5})$ for absolute final load and heat errors, peak gap rate and integrated gap. Score by the largest ratio to its scale. These scales test sensitivity and carry no production requirement. Below are medians across horizons at 64 rings. The last column counts scores at most one out of seven at 32, 64 and 128 rings respectively.
+
+| Grid | Load error | Heat error | Peak | Integral | Grid ms | Solve ms | Counts |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Uniform | 2.84e-5 | 2.26e-6 | 0.0106 | 2.23e-5 | — | 30.0 | 0 / 1 / 7 |
+| Edge | 7.10e-6 | 6.55e-7 | 0.00525 | 5.26e-6 | 0.047 | 32.5 | 2 / 7 / 7 |
+| Snapshot | 4.26e-6 | 1.83e-6 | 0.00558 | 9.86e-6 | 3.40 | 29.9 | 0 / 5 / 7 |
+| Slip | 1.29e-6 | 2.67e-7 | 0.00268 | 3.47e-6 | 7.86 | 30.4 | 6 / 7 / 7 |
+
+Grid times include the corresponding pilot. Uniform setup was untimed. Solve times include assembly and exclude the final audit. Use single-threaded OpenBLAS and local Python medians of three after warmup. Edge grading sufficed at 64 rings on this scale. The slip pilot lowered median gap and load error but increased median inner front error from 0.00434 to 0.00826. Worst heat error also rose from 9.93e-7 to 1.43e-6.
+
+**Four-way estimate.** For each grid family run 16 and 32 rings for 128 steps. Divide absolute load and heat differences by three. Estimate both gap metrics on 32 rings using only the two near-edge probes per ring, averaging their increments with ring widths for the integral. Multiply the four estimates by $(32/N)^p$ with respective heuristic powers $2,2,0.5,1.5$. Choose the smallest tested size with predicted score at most one, then the lowest score there. Flag exhaustion if none qualifies.
+
+In horizon order the choices were edge 32 twice, then slip 32, 64, 128, 64 and 64. Worst measured score was 0.807 or less. At fixed size 32 the selector succeeded only three times against six for slip alone. At 64 it predicted success for edge on four horizons despite seven measured successes. At a quarter of the scales three horizons exhausted the sizes and no tested grid met those scales there. At an eighth six exhausted, although slip 128 met the scales on one of those six. Selection alone took a median 98.1 ms before final grid generation and a median 30.2 ms selected solve. This expense and the missed choices limit the value of the extrapolation.
+
+Across trials 82–84 the useful distinction is what survives a change in load. Reuse a threshold integral for a fixed profile, retain material branches when the update preserves their form, and test spatial grading against local slip when rings interact. In each case the observable matters. A force check can hide a slope error, and energy closure can hide a missed crossing or a local slip defect.
+
+#### 85. Can two complex coefficients carry a sliding vector patch?
+
+Take a uniform patch $-1/2\le z\le1/2$, unit traction cap and stiffness nine. Start with $c=a+bz$, $(a,b)=(1,i)$ and $T=c/\bar c$. During outward sliding in a constant unit direction $d$, measure travel in units of $1/9$. The projected equation $T'=d-T\Re(T\bar d)$ follows from
+
+$$
+c'=d\bar c/2,\qquad 2(\log c)'=d\bar T.
+$$
+
+Thus each coefficient $v$ advances to $v^+=v\cosh(h/2)+d\bar v\sinh(h/2)$ over travel $h/9$. Write $(A,B)=(a^+,b^+)$. Compute the outputs before dividing both coefficients by $|A|$. Two complex doubles take 32 bytes excluding accumulators.
+
+Check $|b/a|\le1.1$ and $\Re(T\bar d)\ge0$ at both ends of the patch before and after the step. The ratio bound keeps $c/a$ in a disk of radius 0.55 about one. The traction angle spans at most $4\arcsin(0.55)<\pi$ and has derivative $2\Im(\bar a b)/|c|^2$ in $z$. Hence the entire arc faces outward. Along the step the outward component $x$ satisfies $x'=1-x^2$. These are sufficient guards for this chart.
+
+For $L(r)=\tfrac12\int_{-1}^1\log(1+rs)\,ds$, integrate the log derivative to obtain
+
+$$
+J=2[\log(A/a)+L(B/(2A))-L(b/(2a))],\qquad
+F_{\rm mean}=d\bar J/h,\qquad \Delta H=\Re J/9.
+$$
+
+Storage stays at $1/18$. For the endpoint use $r=\overline{B/A}/2$, $K=\operatorname{atanh}(r)/r$ and $F=(A/\bar A)[K+(\bar r/r)(1-K)]$. Evaluate $L$ by the primitive $u\log u-u$ at $1\pm r$. For $|r|<0.001$ use $L\simeq-r^2/6-r^4/20-r^6/42$ and replace the bracket in $F$ by $1+(r-\bar r)r(1/3+r^2/5+r^4/7)$. At zero travel return the initial force for both outputs and zero heat.
+
+Use $h=1/8$ and $d_j=\exp(0.6i\sin(2\pi j/13))$ from $j=0$. Over 260 steps compare with classical RK4 including the traction integral. Increasing Gauss points and substeps together from $(32,16)$ to $(64,64)$ reduced peak endpoint force error from 3.69e-11 to 1.42e-13. Fine mean force and cumulative heat errors peaked at 1.58e-13 and 3.24e-14. Local Python took 3.43 µs per step including drive and outputs, median of five batches of five 1,300-step runs after warmup, excluding audits.
+
+For 65,536 steps use 48 Gauss points and advance $x+iy=T\bar d$ directly to $(v+iy)/u$ with $v=x\cosh h+\sinh h$, $u=\cosh h+x\sinh h$. The rotated integral is $\log u+i[\arg(x+iy)-\arg(v+iy)]$. Peak endpoint, mean and cumulative heat differences stayed below 1.2e-15, 6.1e-14 and 4.6e-13. Yet the computed $\Im(b/a)$ first became negative on step 364 at −8.65e-19. The real-linear update has determinant one, so normalization alone scales $\Im(\bar a b)$ by $|A|^{-2}$. Summing log factors gave −41.73 there and −7511.14 at the end. Exact ordering survives in real arithmetic. Force agreement hid its loss in double precision.
+
+**Reversal.** From the initial patch take $d=-1$, $h=2.5$. The guard rejects inward motion. With $p=(1-z^2)/(1+z^2)$ the point crosses the disk freely for $2p$, then slides for the remaining distance. The new traction is $-(1-ik)/(1+ik)$ with $k=z\exp(2p-2.5)$. This odd function of $z$ cannot be Möbius since an odd Möbius map regular at zero is linear. Therefore the two-coefficient form fails even after every point returns to the circle.
+
+At 96 Gauss points the force was −0.976264 and heat was 0.080561, using local heat $[2.5-2p+\log((1+p+(1-p)e^{4p-5})/2)]/9$. Matching the center and ends with $k=z\exp(-1.3)$ missed force by 0.01149 and traction at $z=1/4$ by 0.1024. Projecting equal free increments onto the disk and integrating work by trapezoids reduced force and work errors from 4.69e-5 and 4.98e-6 at 1,024 increments to 7.33e-7 and 7.71e-8 at 65,536. Initial and final storage coincide.
+
+#### 86. Can affine cap changes require unbounded history?
+
+Use a unit strip $0\le x\le1$ with measure $dx$, initially zero traction, force $\int T\,dx$ and storage density $T^2/9$. Alternate two operations. At fixed nonnegative cap $c$, apply a uniform signed free traction increment $d$ (displacement $2d/9$). At fixed displacement ramp the cap linearly in time to a new affine profile $c$ with $d=0$. In both cases $U=\operatorname{clip}(T+d,-c,c)$. On a displacement leg heat density is $2c|T+d-U|/9$. On a cap ramp work vanishes and heat density is $(T^2-U^2)/9$. Accumulate work as storage change plus heat. Simultaneous changes would require a separate path calculation.
+
+Split each affine piece at strict interior crossings of $T+d$ with either cap face. Choose the branch at the midpoint, integrate with two Gauss points and merge neighbors with identical slopes and offsets. For sign $s=1$ load to $3s$ at cap three. Apply $n$ successive held-displacement ramps to
+
+$$
+c_j(x)=1+x+t_j^2-2t_jx=1+x-x^2+(x-t_j)^2,\quad
+t_j=(j+1/2+\epsilon\sin(7j))/n,\quad 0\le j<n.
+$$
+
+Each tangent wins nearest its own $t_j$. The magnitude retains every tangent in the lower envelope, one more piece per ramp. A final ramp to 1.5 preserves the envelope. Reverse by $-2.625s$, ramp to $1+0.375x$ at fixed displacement, then apply $(0.75,-4,1.5)s$ there. The second cap change after the tangent sequence erases the remaining distinctions.
+
+| Ramps at $\epsilon=0$ | Pieces after partial reversal | Bytes before reversal | Reversal µs |
+|---:|---:|---:|---:|
+| 16 | 14 | 384 | 88.4 |
+| 64 | 48 | 1,536 | 82.5 |
+| 256 | 184 | 6,144 | 128.3 |
+| 1,024 | 728 | 24,576 | 127.1 |
+
+Each piece stores a right edge, slope and offset in doubles. Counts exclude accumulators, array overhead and temporary partitions. Times cover one update from the same saved state, median of seven local Python batches of 100 after warmup, excluding measurement of outputs. With 128 ramps and capacity 64, the 65th tangent raised overflow and left the prior piece array unchanged.
+
+Repeat 256 ramps with $s=-1$ and separately with $s=1,\epsilon=0.35$. Across all six paths, maximum absolute differences in force, cumulative heat, storage and cumulative work against 163,840 independently clipped midpoints stayed below 3.0e-12. Halving midpoint density changed results by up to 2.10e-11. Endpoint cap excess was zero and balance residual at most 1.37e-15. Balance follows from the work construction. The growing envelope rules out a fixed exact piece budget for these inputs.
+
+#### 87. How much future error can a removed knot cause?
+
+Switch to unit stiffness, measure $d\mu=2x\,dx$ on $[0,1]$, fixed cap $x$ and zero initial traction. For a prescribed affine increment $d=a+bx$, split the linear interpolant at strict crossings with both cap faces. Set $U=\operatorname{clip}(T+d,-x,x)$ and $r=T+d-U$. Integrate force, storage and incremental heat from densities $U,U^2/2,x|r|$. Charge work for storage change and heat before replacing $U$ by a smaller interpolant $V$. Report force and storage on $V$. Track the signed cumulative replacement energy $P=\sum[E(U)-E(V)]$ separately so that $W=E+H+P$.
+
+Removing the middle knot of a triple $l<m<u$ changes the interpolant by a triangular tent. Its height $D$ is the absolute difference at $m$ from the chord joining the neighbors. Its integral under $d\mu$ is $D(u-l)(l+m+u)/3$. Delete the least costly interior knot, breaking ties from the left, and recompute until at most $n$ knots remain. Chords preserve admissibility because both cap faces are straight. This greedy choice minimizes the immediate integrated change for one deletion.
+
+**Error accounting.** Accumulate the actual replacement errors
+
+$$
+B=\sum\int |U-V|\,d\mu,\qquad C=\sum\int x|U-V|\,d\mu.
+$$
+
+Use two Gauss points per interval throughout, including the union of both partitions split at zeros of the difference for these norms. Summing individual tent costs would also bound the first norm but could miss cancellation.
+
+Compare compressed minus uncompressed trajectories under identical prescribed increments. At each point clipping and its residual are both nondecreasing in the trial traction, so $|\delta U|+|\delta r|=|\delta T|$. Replacement adds at most $|U-V|$ to the next traction discrepancy. Telescoping gives $\int|\delta T|\,d\mu\le B$ and $\int x|\delta T|\,d\mu+|\delta H|\le C$ since heat differences per step cost at most $x|\delta r|$ locally. Admissibility makes storage density Lipschitz with constant $x$. Hence in real arithmetic
+
+$$
+|\delta F|\le B,\qquad |\delta E|+|\delta H|\le C,\qquad
+|\delta W-P|\le C.
+$$
+
+These bounds use the retained calculation alone. A feedback law that changes the increments breaks the common-input argument. The numerical audit checked both telescoping inequalities and knot admissibility with absolute slack 1e-12. The work identity had residual below 2.1e-14. Neither check provides directed rounding bounds.
+
+**Equal storage.** Draw three consecutive arrays of 192 uniforms using NumPy's default generator seeded with 87, on $[0.01,1.1]$, $[-0.8,0.8]$ and $[0.02,0.98]$. Multiply the first two arrays by $(-1)^j$ from $j=0$ to obtain random $(a,b)$. For the nested path sort the third array in descending order $q_j$. Use $b=0$ and increments $-1$, then $2(-1)^j q_j$, then $2$. Compare $n=8,16,32,64$ adaptive knots with interpolation onto $2n$ equally spaced points including endpoints. Each pair needs $16n$ retained bytes assuming implicit uniform coordinates, excluding accumulators and scratch. The experiment materialized both grids. At $n=64$ the adaptive update reached 68 knots before deletion on the random path.
+
+Retaining every split took up to 221 and 194 knots respectively. Compare those controls with independent midpoint clipping and work from the elastic and sliding portions of each increment. Across both paths and all four outputs, peak differences fell from 1.44e-9 or less at 65,536 midpoints to below 2.78e-10 at 131,072. The table gives selected peak absolute errors against the unsimplified controls. Times are local Python µs per step, median of five full runs after warmup including replacement norms and outputs, excluding control comparisons.
+
+| Path and knots | Force | Storage | Heat | Work | $B$ | $C$ | µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Random adaptive 16 | 3.33e-16 | 8.33e-17 | 0 | 4.44e-16 | 5.40e-17 | 2.59e-17 | 94.9 |
+| Random uniform 32 | 5.37e-4 | 4.04e-4 | 0.00394 | 0.00543 | 0.0199 | 0.00960 | 89.8 |
+| Nested adaptive 16 | 8.95e-4 | 3.67e-4 | 1.87e-4 | 0.00385 | 0.0111 | 0.00532 | 89.8 |
+| Nested uniform 32 | 4.56e-4 | 3.62e-4 | 0.00478 | 0.0185 | 0.0229 | 0.0139 | 84.1 |
+| Nested adaptive 64 | 1.82e-4 | 4.09e-5 | 7.73e-5 | 6.66e-5 | 0.00117 | 5.04e-4 | 93.3 |
+| Nested uniform 128 | 5.55e-5 | 3.08e-5 | 1.65e-4 | 0.00115 | 0.00158 | 9.88e-4 | 95.1 |
+
+Uniform spacing gave smaller nested force errors at both listed budgets. Even adaptive heat error rose from 5.89e-5 at 32 knots to 7.73e-5 at 64. The final increment forces every point onto $+x$. At eight adaptive knots final force agreed within 1.12e-16 while cumulative heat still differed by 0.00335.
+
+Branch immediately before that last increment and apply the first 64 random steps to both states without further compression. Reset heat counters for this comparison. At 64 adaptive knots peak force, storage and additional heat differences were 2.04e-5, 1.74e-5 and 7.68e-5. The weighted traction discrepancy plus absolute additional heat error peaked at 1.39e-4 against the frozen $C$ of 5.04e-4. All four branches passed the two norm checks. This continuation tests what the final saturation would hide.
+
+Trials 85–87 isolate prescribed local histories. The reference trajectories, order checks and continuation runs are diagnostics. The trials select no production solver, tolerance or memory budget.
+
+#### 88. Does the scalar heat bound survive rotation?
+
+Use Trial 87's measure and a vector traction $T$ in the disk of radius $x$. At each $x>0$ normalize traction by $x$, displacement by $x$ and local heat by $x^2$. Write the two opening states as $A,B$. Under a common normalized increment $D$, project onto the unit disk to get $A',B'$ with $A+D=(1+a)A'$ and $B+D=(1+b)B'$. The nonnegative residual lengths $a,b$ equal the normalized step heats. The normalized work charged to $A$ is $D\cdot A'-|A'-A|^2/2$, i.e. storage change plus heat.
+
+Set $q=|\delta T/x|^2$ and $\lambda=|a-b|$. If $a>b$, then $|A'|=1$ and $2A'\cdot(A'-B')\ge q_{\rm new}$. Expand the squared length of $(1+b)(A'-B')+\lambda A'$ and exchange labels for $b>a$. This gives
+
+$$
+q_{j-1}\ge(1+\lambda_j)q_j+\lambda_j^2,\qquad
+P_j=\prod_{k=1}^j(1+\lambda_k),\quad P_0=1.
+$$
+
+Multiplication by $P_{j-1}$ and summation give $q_0\ge\sum P_{j-1}\lambda_j^2\ge4(\sqrt{P_N}-1)^2/N$ since $2\Delta\sqrt P\le\sqrt{P_{j-1}}\lambda_j$. Also $\sum\lambda_j\le\log P_N+q_0/2$ by $\lambda-\log(1+\lambda)\le\lambda^2/2$. Thus for $e=\sqrt{q_0}$ the cumulative absolute heat discrepancy at a point is bounded in normalized units by
+
+$$
+\min\{\sqrt N e,\ 2\log(1+\sqrt N e/2)+e^2/2\}.
+$$
+
+Multiply by $x^2$ and integrate to bound the total. Force error stays below $\int xe\,d\mu$ by contraction. The heat bound counts projections. To see the dependence on count, start two unit vectors a chord $e$ apart and choose a constant $\lambda$ equal to 0.999999 times the positive root of $(\lambda+e^2)(1+\lambda)^{-N}=\lambda$. Choose the common translation so the trial vectors have lengths $1+\lambda,1$ with their original difference, using the same side of the difference axis each time. At $e=0.001$ the heat gap divided by $e$ reached 4.00, 15.94 and 62.99 for 16, 256 and 4096 projections. The last gap was 0.062995 against a bound of 0.062998.
+
+Continuous sliding also allows unbounded heat discrepancy over unrestricted travel. Take $A=e^{-it}$, $B=e^{-it+i\theta}$ with $0<\theta(0)<\pi/2$ and $\dot\theta=1-\sec\theta$. The common drive velocity $\dot B=\dot A+\tan\theta\,A$ is tangential at $B$ and sheds normal speed $\tan\theta$ at $A$. Since $q=2(1-\cos\theta)$, the heat gap is $\int\tan\theta\,dt=\log(q_0/q)$, which diverges as $\theta$ approaches zero.
+
+**Prescribed path.** At 256 spatial midpoints use $A=(1+iz)/(1-iz)$, $z=x-1/2$, and its linear interpolant through nine equally spaced knots including endpoints for $B$. With NumPy's default generator seeded at 88 draw 192 angles uniformly in $[-0.9,0.9]$, then amplitudes uniformly in $[0.03,0.8]$. Apply $D_j=(-1)^j c_j e^{i\phi_j}/x$ from $j=0$. For the continuous comparison rotate each increment onto the positive real axis and move freely until the first forward exit. From exit point $(u,v)$ with travel $l$ left, the closing point is $(u\cosh l+\sinh l,v)/s$ with $s=\cosh l+u\sinh l$. Sliding heat is $\log s$. Integrate elastic work along the free part.
+
+| Update | Peak force gap | Peak storage gap | Peak cumulative heat gap | Peak work gap | µs per step |
+|---|---:|---:|---:|---:|---:|
+| Projection | 0.001137 | 0.000311 | 0.002109 | 0.000677 | 15.2 |
+| Continuous segment | 0.000397 | 0.000102 | 0.001994 | 0.000348 | 28.4 |
+
+The initial force and weighted traction budgets were 0.003031 and 0.002222. Projection exceeded Trial 87's combined traction and heat budget by 0.000277 at peak. Its integrated absolute step heat discrepancies summed to 0.002341 against the new bound of 0.03023. Both balances closed within 1.1e-14. Independent Cartesian projection and half-angle sliding ($\tan(\alpha/2)$ decays by $e^{-l}$) agreed within 9e-16 in physical traction and 4.1e-15 in cumulative local heat on this grid. Times are local Python medians of five batches of five interpolated-start runs after warmup, including outputs. The grid omits $x=0$ and the hyperbolic evaluation can overflow for larger normalized travel.
+
+#### 89. Can replacement errors be bounded through feedback?
+
+Couple Trial 87's scalar strip to a unit mass starting at rest. Use step $h=1/8$, frequency parameter $\omega=1$, damping $\gamma=1/4$ and coupling $g=2$. Bars denote endpoint averages. For imposed displacement $a$ solve
+
+$$
+\Delta q=h\bar v,\qquad
+\Delta v=-h(\omega^2\bar q+\gamma\bar v+gF),\qquad
+d=a+gh\bar v,\qquad F=\int U\,d\mu,\quad U=\operatorname{clip}(T+d,-x,x).
+$$
+
+Eliminate motion with $K=2+\gamma h+(\omega h)^2/2$. Solve $d+(gh)^2F/K=a+gh(2v-h\omega^2q)/K$ by Newton iteration from the right side, using the measure of the free region for $F'$ and absolute residual below 2e-15. Split and integrate as in Trial 87. Replace $U$ by $V$ interpolated on a uniform grid including endpoints after solving. The control retains all splits except redundant points on straight saturated faces.
+
+With norms in $L^2(d\mu)$, the endpoint force charges an additional numerical loss $N=\sum\|U-T\|^2/2$. Multiplying the oscillator equation by $\bar v$ cancels the internal work. Thus $\sum aF=E+H+N+P+\gamma h\sum\bar v^2$, including oscillator storage in $E$ and signed replacement energy in $P$.
+
+**Two runs with the same drive.** Define $S=(\delta v)^2+\omega^2(\delta q)^2+\|\delta T\|^2$. The residual $r=T+d-U$ lies in the normal cone at $U$, so $\langle\delta U,\delta r\rangle\ge0$. Hence the change in half the squared traction discrepancy before replacement is at most $\delta F\,\delta d$. This cancels the oscillator term $-gh\,\delta F\,\delta\bar v$. Each replacement increases the combined norm by at most $\|U-V\|$. From equal starts,
+
+$$
+\sqrt{S_n+2\gamma h\sum_{j=1}^n(\delta\bar v_j)^2}\le B_n=\sum_{j=1}^n\|U_j-V_j\|,\qquad
+|\delta H_n|\le\frac{B_n}{\sqrt2}\left(1+|g|\sqrt{\frac{nh}{2\gamma}}\right).
+$$
+
+For heat, telescope the scalar clipping inequality $|\delta U|+|\delta r|\le|\delta T|+|\delta d|$ with weight $x$. Use $\|x\|=1/\sqrt2$ on replacements and Cauchy–Schwarz on $\sum|\delta d|$. This estimate needs positive damping and can be loose over long runs.
+
+Drive first by $-1$, then by $2(-1)^j z_j$ for 192 equally spaced $z_j$ from 0.98 to 0.02, then by $h[0.75\sin(1.3kh)+0.25\cos(0.39kh)]$ for 4096 steps. Both indices start at zero. The table compares peak absolute errors to the control and gives terminal bounds. Times are median Python µs per step over three warmed histories including state records and excluding comparisons.
+
+| Retained knots | Solved force | Combined norm with damping | Heat | Final B | Heat bound | µs |
+|---|---:|---:|---:|---:|---:|---:|
+| Control, peak 154 | 0 | 0 | 0 | 0 | 0 | 148.8 |
+| 16 | 0.00276 | 0.01236 | 0.03529 | 2.494 | 117.28 | 126.5 |
+| 64 | 0.000139 | 0.00130 | 0.00159 | 0.542 | 25.50 | 140.1 |
+| 256 | 0.0000128 | 0.000524 | 0.000208 | 0.0753 | 3.54 | 189.8 |
+| 64 for first 193 steps only | 0.000139 | 0.00130 | 0.00127 | 0.0563 | 2.65 | 143.8 |
+
+Both bounds passed at every step with 1e-11 absolute slack. Replacement energy had both signs. Independent midpoint particles with fixed-point iteration reduced peak force discrepancy from 8.26e-7 at 1024 particles to 3.63e-8 at 4096. Although the control balance closed within 9.5e-13, numerical loss consumed 90.13 of 116.12 work units. Dividing each displacement and duration into 16 equal parts reduced those totals to 6.40 and 32.81. The replacement bound compares like time steps and cannot detect this bias.

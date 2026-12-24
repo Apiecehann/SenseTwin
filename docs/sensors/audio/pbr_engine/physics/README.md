@@ -562,6 +562,8 @@ Incoming: render compiles plans from an observation, including measured preload 
 - [Physical models](physics.md)
 - [Listener evaluation](listener.md)
 - [Complex radiation](radiation.md) and [coupled exterior load](radiation.md#coupled-exterior-load)
+- [Radiation experiment index](radiation.md#radiation-experiments) and [production comparisons](radiation_baselines.md)
+- Earlier trials on [screens](radiation_screen_trials.md), [contact history](radiation_contact_trials.md) and [strings and loads](radiation_string_trials.md)
 - [One acoustic assumption](radiation_exact.md)
 - [Assembly graph](assembly_graph.md)
 - [Continuous soundbox and shared air](soundbox.md)
