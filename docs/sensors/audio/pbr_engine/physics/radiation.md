@@ -4957,3 +4957,109 @@ Resolve both endpoints with $z\in[-80,80]$, spacing $1/N$, distance $h=1/(1+\exp
 | 400 | 5.78121612749e21 | 5.78121612749e21 | 1.72e-13 |
 
 Source work was 1.89602743393. Rates 16 through 128 agreed on the displayed energies. Independent backward rays with 32768 physical intervals per unit at time 48 gave energy 281.5247493782 and wall work 279.6287219443. At time 400 the wall supplies nearly all the energy and source work falls below floating-point resolution in the total. The late checks cover selected rays, measure and refinement. They provide no independent full physical trace at that time. The two offsets exploit known periodic attracting and repelling trajectories.
+
+#### 165. Can panels track a focus without knowing its orbit?
+
+Use Trial 158's drive and $L(s)=1+0.04\sin(\pi s+0.53+0.36\sin(\sqrt2 s))$. From launch $t$, solve $s-L(s)=t$ by five Newton steps from $t+1$. Return at $F(t)=s+L(s)$ with gain $g=(1-L')/(1+L')$ at $s$. Iterate edges $t_0=0,\ t_{k+1}=F(t_k)$. Cover the first interval with $\lceil R t_1\rceil$ equal panels. On each unit panel coordinate $x$ store ten Gauss values of $J=dt/dx$ and $P=JI$ for incoming amplitude $I$, initially zero. Recover launch times by summing preceding widths and integrating the local Legendre interpolant of $J$.
+
+$$
+P_+=P+Jd(t),\qquad
+\Delta W_s=\int(P_+^2-P^2)/J\,dx,\qquad
+\Delta W_m=\int(g-1)P_+^2/J\,dx,\qquad
+(J',P')=(J/g,P_+).
+$$
+
+Bisect panels wider than $1.5/R$ after transport, interpolating both densities and halving them on each child. To retain at most $B$ panels, repeatedly choose the adjacent pair minimizing $\max(f_w^3,f_E)$ for fractions of total width and energy $\int P^2/J\,dx$. For pair width $w$, energy $E$ and $\mu=\int P\,dx/w$, reset on one panel to
+
+$$
+J=w,\qquad P=w\left[\mu+(2x-1)\sqrt{3\max(0,E/w-\mu^2)}\right].
+$$
+
+This preserves width, integrated amplitude and energy in exact arithmetic. The sign of the slope is arbitrary and local phase can be lost. In a guarded run refuse scores above 1e-12. At $R=8$, $B=64$ refused near launch time 79.85 and $B=96$ near 135.82. With $B=128$ all 511 merges through flight 500 passed. The largest merged fractions were 1.33e-5 in width and 1.07e-15 in energy.
+
+Check the waveform by backward propagation from both edges of the final interval at inward distances $h=(t_{k+1}-t_k)e^{-z}/2$, $0\le z\le160$. For signed offset $H=\pm h$ about a return edge with encounter $s$, solve $\delta+L(s+\delta)-L(s)=H$ using six Newton steps and sine differences in product form. Continue with $2\delta-H$ and accumulate earlier drives with the product of gains. Invert the panel clock from the nearer edge to interpolate $P/J$. Use trapezoids weighted by $h$ in $z$ for relative physical $L^2$ error. At $k=500$, spacing $1/128$ and $R=8$, the following runs allow all merges. Timings are medians of five forward runs excluding observation.
+
+| $B$ | Relative trace | Run (ms) |
+|---:|---:|---:|
+| 48 | 0.00662 | 114 |
+| 64 | 0.000377 | 128 |
+| 96 | 1.04e-5 | 143 |
+| 128 | 8.15e-6 | 156 |
+
+At $B=128$ spacings $1/256$ and $1/512$ gave 8.38e-6 and 8.28e-6. Energy was 9.69872564004e52 against 9.69872564086e52. The two stored arrays used 20480 bytes. Of 1280 absolute node times, 628 failed to advance strictly. At the original comparison spacing, unrestricted splitting at $R=8,16$ used 639 and 1256 panels with errors 8.15e-6 and 1.34e-8.
+
+At flight 200, freezing the original 16 panels or skipping splits beyond 64 gave energies 4.55e20 and 4.57e20 against 1.34e21 despite relative work closure below 2e-16. Those runs took 33.5 and 44.2 ms versus 65.3 ms for unrestricted splitting at $R=8$. The 800-flight attempt failed the absolute Newton residual check of 2e-13. This limits the tested horizon. The reverse calculation shares the geometry and edge times.
+
+#### 166. When should the shared basis change?
+
+On Trial 162's two clocks, use Trial 163's 72-column frames with $(a,b)=(a,a/2)$ for $a\in\{0,0.08,0.12\}$. At a decision block choose the first minimizer of $\sum_i\|b_i-U_iU_i^Tb_i\|^2$ for weighted incoming traces $b_i$. Both paths use that choice. History remains in native coordinates. Compare scoring every block, holding one choice for 20 blocks and scoring the first two blocks of each group of 40 separately for even and odd returns.
+
+Use the original drive, then replace its carrier by $\sin(10\pi t)+0.4\sin(20.5\pi t)$ with the same envelope. Gate this second drive by $\sin^2(\pi t)$ on odd blocks and zero on even blocks for a third test. The 1024 to 2048 interval reference changes were 3.83e-11, 6.81e-9 and 1.27e-8. Report relative physical trace errors over 400 blocks at triple quadrature. Costs are original-drive setup and median of nine warm marches in milliseconds, excluding reference and reconstruction.
+
+| Choice | Original | Higher carrier | Odd only | Setup / march |
+|---|---:|---:|---:|---:|
+| Fixed zero | 0.000219 | 0.01237 | 0.02182 | 17.9 / 9.73 |
+| Fixed 0.08 | 0.000122 | 0.00785 | 0.01398 | 17.4 / 9.58 |
+| Fixed 0.12 | 9.18e-5 | 0.00618 | 0.01043 | 17.1 / 9.95 |
+| Every block | 9.19e-5 | 0.00617 | untested | 54.1 / 22.21 |
+| Hold 20 | 9.18e-5 | 0.00618 | 0.02182 | 50.6 / 10.48 |
+| Paired 40 | 9.18e-5 | 0.00618 | 0.01043 | 49.2 / 10.16 |
+| Fixed zero, 92 columns | 8.89e-5 | 0.00597 | see Trial 168 | 21.4 / 9.57 |
+
+The paired rule retained original first-ten error 1.37e-13 versus 1.88e-7 for fixed 0.12. Holding for 20 always sampled the silent parity on the gated test. Changing to 21 gave 0.01973 overall but increased last-ten error from 0.04687 to 0.05099. Paired scoring restored 0.02365 last-ten error with 359 changes of frame. For the higher carrier, increasing fixed unwarped resolution to $(n,m)=(160,120)$ gave 0.00224 at 42.7 / 13.5 ms. Scoring the present projection misses future feedback error.
+
+#### 167. Does the passive A05 fit close the loop on two clocks?
+
+Replace Trial 162's instantaneous junction with Trial 161's projected 13-state A05 realization. The return paths remain manufactured. Set one block to $T=0.01$ s and $S=\operatorname{diag}(3.42329452,0.20995401)$ using the unrounded fit scales. In block time, with incident wave $b$, state $x$ initially zero, load input $u$, output $y$ and scattered wave $z$, use
+
+$$
+u=(D+S^2)^{-1}(2Sb-\sqrt T Cx),\qquad
+\dot x=TAx+\sqrt T Bu=A_cx+B_cb,\qquad
+y=\sqrt T Cx+Du,\qquad z=b-Su.
+$$
+
+Then $\|b\|^2-\|z\|^2=u^Ty$ and load loss density is $\|\sqrt T Lx+Ju\|^2$. Add the drive to the first scattered path as before. Use unwarped frames to project weighted inputs onto common coefficients $\beta$. For shifted orthonormal Legendre integration take $K_{00}=1/2$, $K_{j,j-1}=-K_{j-1,j}=1/(2\sqrt{4j^2-1})$ for $1\le j<m$, zero elsewhere. Stack modes first and precompute the linear solution
+
+$$
+(I-K\otimes A_c)X=e_0\otimes x_{\rm start}+(K\otimes B_c)\beta,\qquad
+x_{\rm end}=x_{\rm start}+A_c X_0+B_c\beta_0.
+$$
+
+Lift only the correction $-Su$ through the frames, leaving the remaining incident components unchanged. Precompute quadratic forms for integrated load work and loss on the same coefficients. Compare against physical-time returns with Trial 162's interpolation and diagonalized loaded dynamics. Integrate each mode by exponential propagation with eight Gauss points per uniform subinterval and eight-point interpolation of forcing. Use Simpson quadrature for work. This reference uses the same fitted load. Doubling from 1024 to 2048 intervals changed full and last-ten traces by 1.67e-10 and 2.45e-9. Doubling again gave 1.07e-12 and 1.88e-11.
+
+| $n,m$ | First ten | All | Last ten | Setup / march (ms) |
+|---|---:|---:|---:|---:|
+| 32, 24 | 0.0724 | 0.181 | 81.2 | 7.17 / 9.85 |
+| 64, 48 | 6.03e-7 | 1.74e-6 | 0.000393 | 23.0 / 12.34 |
+| 96, 72 | 1.26e-9 | 9.27e-9 | 2.62e-6 | 52.1 / 14.02 |
+| 160, 120 | 5.40e-13 | 5.67e-13 | 5.39e-11 | 171 / 22.87 |
+
+Relative trace errors use triple quadrature against 4096 intervals. The finest results approach the reference refinement differences. Setup covers grids and the block operator. March is the median of seven warm runs over 400 blocks including work diagnostics, excluding fitting, reference and reconstruction.
+
+At $(96,72)$ source and motion supplied 1.97410910981 and 0.00711822647. Load work 1.98122728191 covered loss 1.98122728166 and stored $\|x_{\rm end}\|^2/2=2.51732\times10^{-10}$. Path energy was 5.43638e-8. Absolute native closure was 1.67e-14. Reintegrating path motion and energy at triple order while retaining native source and load work gave residual 4.38e-7 relative to path energy. The coarsest run also closed within 1.5e-14 yet left 0.000369 on the paths. Neither balance nor agreement with this reference measures the fit error against a moving boundary solution.
+
+#### 168. Can one energetic block guide the next window?
+
+Return to Trial 166's lossless junction. Share the same nodes, clocks and weights between the zero and 0.12 frames. Begin unwarped. At each boundary $k$ of windows of length $W$, find the earliest maximizer of $\sum_i\|b_{i,j}\|^2$ over $k-W\le j<k$. If this maximum is zero keep the previous frame. Otherwise reconstruct that block's input from history at $j-2$ and phase $j\bmod15$, score both frames as in Trial 166 and hold the winner for the next window. This uses only completed blocks.
+
+Add a fourth carrier $\sin[\pi(5t+1.25t^2)]$ under the same envelope. Its reference changed by 2.58e-10 on doubling to 2048 intervals. Each windowed run switched once. Checks required constant choice within each window, finite diagnostics and absolute scattering loss below 1e-11 per block.
+
+| Drive | Fixed 0.12 | Fixed zero, 92 columns | $W=20$ | $W=40$ | Last ten, $W=40$ |
+|---|---:|---:|---:|---:|---:|
+| Original | 9.1824e-5 | 8.8859e-5 | 9.1827e-5 | 9.1827e-5 | 0.000262 |
+| Higher carrier | 0.006180 | 0.005974 | 0.006180 | 0.006180 | 0.01601 |
+| Odd only | 0.010432 | 0.010441 | 0.010432 | 0.010424 | 0.02358 |
+| Chirp | 0.000394 | 0.000373 | 0.000394 | 0.000394 | 0.001155 |
+
+The first four result columns cover the full trace. For the gated drive every even input had zero energy and odd inputs were positive from block 3 onward. Windows of 20 and 40 first switched at blocks 40 and 120 respectively. First-ten error stayed at 1.40e-9 versus 5.63e-8 for fixed 0.12 and 1.97e-14 for fixed 92 columns.
+
+| Gated drive | Setup (ms) | March (ms) | Sum (ms) |
+|---|---:|---:|---:|
+| Fixed 0.12 | 16.71 | 11.70 | 28.42 |
+| Fixed zero, 92 columns | 20.36 | 11.57 | 31.93 |
+| Hold 20 | 51.62 | 12.07 | 63.69 |
+| Paired 40 | 50.89 | 11.98 | 62.87 |
+| Window 20 | 27.50 | 12.44 | 39.94 |
+| Window 40 | 26.81 | 11.84 | 38.65 |
+
+Sum the separate medians of five setups and eleven warm marches before rounding. Most savings against paired scoring came from building fewer frames and sharing grids. Fixed 92 columns cost less overall and gave lower full errors on three drives. The window avoids sampling only silence here, but one loud block can miss a quieter component requiring a different basis. These short drives do not test sustained changes of spectrum.
