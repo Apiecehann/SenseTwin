@@ -1672,3 +1672,76 @@ Summing the errors of repeats 1 through $m$ bounds cumulative heat error by $L_H
 **Measured reuse.** The first gap below $10^{-11}$ was $6.355024\times10^{-12}$ at period 46. Keep its force trace and final state and add its work and loss totals 210 more times. Substituting this measured gap into the exact-solve bounds gives $1.335\times10^{-9}$ for state, $3.293\times10^{-9}$ for force and $4.115\times10^{-6}$ for cumulative heat. Directly checking every skipped period gave peak state and force component discrepancies of $4.25\times10^{-12}$ and $8.59\times10^{-13}$ or less. Total heat differed by $8.42\times10^{-12}$ or less from marching all 256 periods (heat 600.884596). Absolute work defects were below $2.07\times10^{-10}$ for reuse and $6.29\times10^{-11}$ for marching. Median times over three runs were 0.265 and 1.463 seconds, a $5.52\times$ speedup for compact output excluding setup and verification.
 
 **Failure checks.** Omitting the modal rotation yielded its own gap below $7\times10^{-16}$ at period 64 yet changed peak force components by up to 0.06609 and cumulative heat by $-2.74781$. With $\gamma=0.01$ the gap was still 0.02092 at period 64. Finally, at unit damping with 64, 128 and 256 panels the settled period heats were 2.34805, 2.36920 and 2.38124. At matching panel ends the finer force components differed from the 64-panel trace by up to 0.01525 and 0.02195 respectively. Reuse accuracy on one grid leaves time and space discretization errors unresolved.
+
+#### 48. What stays constant during straight sliding?
+
+**Core Idea.** Translate trial 46's unit disk at constant velocity $(2,0)$ on an unloaded, homogeneous plane. First suppress all modal feedback. In disk coordinates the half chord at height $y$ is $a=\sqrt{1-y^2}$. A stationary spring has travelled $s=a-x$ from the leading edge. The steady longitudinal traction and its first yield point are
+
+$$
+T(s)=\min\{6s,1.5\sqrt{s(2a-s)}\},\qquad s_y=2a/17.
+$$
+
+After yield the cap grows more slowly than the spring trial and then decreases. A spring initially inside the disk has traction $\min(12t,T(s))$ while it remains inside, since the concave cap cannot produce a smaller intermediate bound. New arrivals follow the steady profile. The cap never exceeds 1.5, so the whole profile has settled by $t=0.125$ even though a diameter takes one time unit to traverse. Integrating over the disk with weight $1/\pi$, write $u=2/17$ and $\theta=\arccos(1-u)$. The required drive force is
+
+$$
+F_x=1+\frac{4}{3\pi}\left[3u^2-\frac34\left(\theta-\frac{\sin 2\theta}{2}\right)\right]
+=0.99383462686.
+$$
+
+**Coupled steady state.** Restore trial 47's modes and use $\delta=1/(2n)$. The disk advances one cell per panel. In its frame use cell centers in $[-1,1)^2$ and rotate both updated modal columns by $R_\delta^T$, where $R_t$ rotates the wave pairs by $2tk_{ix}$ and fixes the first two components. For a guessed generalized load $L$, trial 47's modal step with that load followed by rotation is affine, $m'=Am+b(L)$ for $m=(q,v)$. Solve the twelve scalar equations $(I-A)m=b(L)$. Then $\bar v=(v+R_\delta v)/2$. Sweep each row from positive to negative $x$, starting with zero traction and passing each result to the next cell.
+
+$$
+T_z=\Pi_{|T|\le c_z}\left(T_{\rm previous}+6\delta[(2,0)+G_z\bar v]\right),
+\qquad L_{\rm new}=\sum_z wG_z^T T_z.
+$$
+
+Start at zero load and replace it until $|L_{\rm new}-L|<10^{-12}$, with a limit of 80 iterations. Each coupled case took seven. Check by independently shifting the shear one cell toward negative $x$, clearing exits and advancing one coupled panel. The largest state gap in trial 47's norm was below $1.51\times10^{-13}$. Times are single Python solves excluding setup and this check.
+
+| $n$ | Uncoupled drive $F_x$ | Coupled drive $F_x$ | Coupled drive $F_y$ | Coupled solve (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 1.007881 | 1.007856 | −0.002973 | 1.44 |
+| 16 | 1.001638 | 1.001581 | −0.003012 | 2.39 |
+| 32 | 0.998050 | 0.997891 | −0.003028 | 3.82 |
+| 64 | 0.996530 | 0.996335 | −0.003036 | 9.84 |
+| 128 | 0.995051 | 0.994835 | −0.003037 | 32.82 |
+| 256 | 0.994490 | 0.994268 | −0.003039 | 121.20 |
+
+At $n=256$ the coupled drive power 1.98853528 split into heat 1.98280785, endpoint loss 0.00353413, damping 0.00146278 and exit loss 0.00073052. Steady power defects stayed below $4.4\times10^{-14}$ before rounding. Starting unloaded at $n=16$, the uncoupled state matched by $t=0.125$. The coupled state gaps at $t=0.125,8,32$ were 0.23373, 0.00403 and $2.48\times10^{-8}$. Including final storage, the coupled startup work defect through 32 was below $4.43\times10^{-13}$.
+
+**Observation frame and negative control.** Recover laboratory modes by applying $R_t$ to each fixed column. At $n=64$ sample the wave part of $-G_z$ against laboratory displacement and velocity every panel for 20 time units. At $z=(0,0)$ the horizontal peak-to-peak spans were 0.03317 and 0.06122. At $z=(2t,0)$ both were below $1.3\times10^{-17}$. The velocity here samples the local material velocity. A constant drive can coexist with a varying signal at a fixed point.
+
+One cell per panel always samples the same grid phase. Repeat with four panels per cell, evaluating caps and traces at offsets $j/(4n)$ for $j=0,1,2,3$ along the drive and shifting the grid after each group. After $64n$ groups from rest the last two groups agreed within $2.57\times10^{-10}$ per force component. Yet the within-group longitudinal spans at $n=8,16,32$ were 0.007959, 0.002007 and 0.000210. This repeating ripple on a homogeneous plane is a control for grid artifacts. Neither observation frame establishes acoustic silence in a real sliding contact.
+
+#### 49. Can a nonperiodic wipe be restarted after a pause?
+
+**Core Idea.** Trial 46's residence bound depends on forward progress. A pause preserves loaded springs and a small subsequent motion can leave most of that load intact. Test the uncoupled unit disk with a smooth deterministic path. Represent planar vectors by complex numbers and use $E(u)=u^3(10-15u+6u^2)$. Start at $p=-0.77$. On each unit interval $j=0,\ldots,7$ take $v=E(t-j)$ and
+
+$$
+q_j=(-1)^j(0.76+0.11\cos(2.4j))+0.19i\sin(1.9j),
+\qquad r=p+(q_j-p)v+0.21i\sin[\pi v(1+j\bmod 3)].
+$$
+
+Set $p=q_j$ after each stroke. Hold at $p$ from 8 to 10. Through time 14 use $b=6\pi E((t-10)/4)$ and $r=p+0.018\sin b+0.012i\sin(\sqrt2 b)$. Use $M$ equal panels per time unit, chord midpoints for masks and caps, and full chords for projection. Compare trial 46's rolling window with a fixed board of cell centers in $[-2,2)\times[-1.5,1.5)$.
+
+At $(n,M)=(16,128)$ the board counted 6,332 cell reentries. Work 11.22868657 split into heat 10.85067848, endpoint loss 0.26924596, exit loss 0.02619395 and storage 0.08256818. The peak reaction magnitude was 0.99818. Starting unloaded at either 8 or 10 gave a peak vector discrepancy over the final unit of 0.87379. Restarting at 12 gave 0.90552. Doubling $n$ changed the full trace by at most 0.001964 and tripling $M$ alone changed it by 0.02730 at common panel midpoints. The restart at 10 still gave errors of 0.87348 and 0.87417 respectively.
+
+**Exact skips on this grid.** Process the first stationary panel. Its midpoint differs from the previous moving midpoint, changing the reaction by $3.63\times10^{-6}$ at the base resolution. Subsequent identical stationary panels project the same feasible traction and can reuse the reaction $(0.76834,-0.62504)$. Across all three grids this shortcut agreed with the board within $4.48\times10^{-16}$ in reaction norm. Evolving modes would invalidate the argument.
+
+For a known prescribed block of 16 panels let $c_j$ denote centers, $d_j$ chords, $D_j=\sum_{\ell\le j}d_\ell$, $B=\max_j|c_j-c_1|$ and $A=\max_j|D_j|$. For a cell at $z$ with incoming traction $T$ set $\rho=|z-c_1|$. The triangle inequality guarantees sticking throughout the sampled block if
+
+$$
+(\rho+B)^2+\left(\frac{|T|+6A}{1.5}\right)^2<1-10^{-14}.
+$$
+
+Sum certified tractions as $\sum T+6ND_j$ for $N$ such cells, update them once at the end and count endpoint loss $3wN\sum_j|d_j|^2$. Clear cells with $\rho>1+B+10^{-14}$ and book their incoming storage as exit loss. Resolve all remaining cells panel by panel. At base resolution an average of 155 cells qualified for sticking and 868 needed individual updates per panel. Across the three grids the peak reaction, final cell traction and individual energy total discrepancies from direct marching were below $1.15\times10^{-15}$, $2.28\times10^{-15}$ and $4.30\times10^{-14}$. Direct work defects stayed below $3.40\times10^{-14}$.
+
+Median Python microseconds per panel at $M=128$ over five runs after warmup include copying the starting state and producing every force sample. Paths were precomputed and detailed loss checks disabled.
+
+| $n$ | Interval | Rolling | Reuse holds | Board with 16-panel blocks |
+|---:|---|---:|---:|---:|
+| 16 | Pause | 17.86 | 0.64 | 12.17 |
+| 16 | Full path | 18.24 | 16.40 | 16.82 |
+| 64 | Pause | 99.95 | 0.88 | 74.97 |
+| 64 | Full path | 122.80 | 107.54 | 176.88 |
+
+Reusing holds saved time at both resolutions. Classifying the whole board cost more than rolling at the finer spatial resolution. The block test needs future path samples and certifies only the discrete projections. It gives no guarantee about motion between samples.
