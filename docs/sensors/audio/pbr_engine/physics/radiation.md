@@ -3606,3 +3606,139 @@ Sample 128 intervals per period. Match runs approximately by Trial 107's peak st
 | Split | 18304 | 0.00003770 / 0.0004145 | 1.07e-6 | 3.75e-6 | 3452 |
 
 The split runs took 8.0–9.4 times as long and had smaller energy drift in all three comparisons. With only one Picard update at 128 steps per period, Green prediction reached 1.549% state error and 0.512% energy drift. Two updates gave 0.05992% and 0.000934%. On a common coarser grid of 32 outputs per period, four updates at 32, 64 and 128 steps per period gave 7.129%, 0.777% and 0.05839% state error. Analytic axial propagation still needs sufficient resolution of the coupled transverse path. These timings compare two Python implementations on one prepared release and do not establish a production speedup or long-term stability.
+
+#### 113. Does symplecticity resolve the fast axial response?
+
+Repeat Trial 112's prepared pair, grid and error measures. Trials 113–115 use double precision, 128 output intervals per fundamental period $T_0$ and the extrapolated split reference unless specified. Python timings include operator construction, marching and output conversion, with OpenBLAS requested to use one thread. They are medians of three runs unless marked single. Compare times within each run group because repeated controls varied between groups.
+
+For one modal component let $z=v+\mathrm i\Omega q$, $\theta=h\Omega$ and $F$ be the nonlinear acceleration after removing the linear oscillator. Use $s$ Gauss nodes on $[0,1]$ with weights $b_i$ and cardinal polynomials $\ell_i$. Starting with free stages, evaluate $F_i=F(Q_i)$ on the common spatial grid, update all stages together and use the last evaluated forces at the endpoint.
+
+$$
+Q_i=\frac{\Im(e_i z)+h\sum_j K_{ij}F_j}{\Omega},
+\qquad z^+=e^{\mathrm i\theta}\left(z+h\sum_i b_i\bar e_i F_i\right).
+$$
+
+Interaction-picture Gauss uses $e_i=e^{\mathrm i\theta c_i}$ at node $c_i$ and $K_{ij}=\Im(e_i\bar e_j)\int_0^{c_i}\ell_j(t)\,dt$. Projected Green instead averages both the free wave and the causal response against the same tests.
+
+$$
+P_i f=b_i^{-1}\int_0^1\ell_i(x)f(x)\,dx,\qquad
+e_i=P_i e^{\mathrm i\theta x},\qquad
+K_{ij}=P_i\int_0^x\sin(\theta(x-t))\ell_j(t)\,dt .
+$$
+
+For potential forces, cancellation of the pairwise terms in the canonical two-form requires the following skew identity for the implicit construction. For projection it follows by exchanging the two integration triangles. For Gauss it follows from the weighted sum of the two transposed integration coefficients being $b_i b_j$.
+
+$$
+b_i K_{ij}-b_j K_{ji}=b_i b_j\Im(e_i\bar e_j).
+$$
+
+At $h=T_0/128$, $s=8$, maximum residuals were $5.21\times10^{-17}$ and $2.01\times10^{-16}$ or less respectively. Increasing the nested projection rules from 48 to 80 Gauss points changed $e,K$ by at most $1.06\times10^{-13},1.87\times10^{-14}$. For axial orders 15, 16 and 24, the absolute error of $\sum b_i e_i$ against $(e^{\mathrm i\theta}-1)/(\mathrm i\theta)$ was 1.20e-6, 3.16e-6 and 1.03e-3 for interaction Gauss and below 1e-15 for projection. The skew check alone cannot detect this forcing error.
+
+| Method, steps per period / stages / updates | Peak state through 1 / 10 / 100 periods (%) | Energy drift (%) | Phase (rad) | 100 periods (ms) |
+|---|---:|---:|---:|---:|
+| Trial 112 Green, 128 / 4 / 4 | 0.005244 / 0.05942 / 0.6280 | 0.0003972 | 0.005669 | 2062 |
+| Interaction, 128 / 8 / 10 | 0.3776 / 4.303 / 43.33 | 0.008741 | 0.4198 | 2608 |
+| Projected, 128 / 8 / 6 | 3.38e-5 / 1.09e-4 / 0.001882 | 9.48e-5 | 2.01e-5 | 1765 |
+| Projected, 128 / 8 / 10 | 5.89e-6 / 6.26e-5 / 0.0006192 | 1.51e-11 | 4.00e-8 | 2718 |
+| Projected, 256 / 6 / 8 | 2.08e-7 / 2.22e-6 / 2.22e-5 | 1.01e-11 | 3.06e-8 | 3807 |
+
+Finite Picard iteration need not preserve the implicit map's symplecticity. At 128 steps and eight stages, increasing from ten to fourteen updates left both ten-period state errors unchanged to the displayed precision. With six updates and three or four stages, interaction Gauss produced nonfinite results at that step size. The projected kernel stores $2Ns^2$ real entries (24 KiB at eight stages), independent of duration. The 100-period split reference itself drifted by 9.16e-8%. Against projection at 256 / 8 / 10, the last row's phase difference fell to 1.28e-9 rad. Refining that comparison trajectory to 512 / 8 / 10 changed the state by 5.38e-8% and phase by 2.18e-11 rad.
+
+#### 114. Which part of the transverse path needs more resolution?
+
+Represent transverse displacement over a step by $y_j(x)=\Re[e^{\mathrm i\omega_j hx}A_j(x)]$. First fit a complex linear $A_j$ so that displacement and physical velocity match both ends, iterating the right endpoint as in Trial 111. Then test a different construction that integrates the rotating amplitude at interior stages. For transverse nonlinear acceleration $F_j$ use
+
+$$
+A_j(x)=\frac{-\mathrm i}{\omega_j}
+\left[Y_j(0)+h\sum_i e^{-\mathrm i\omega_j h c_i}F_j(c_i)
+\int_0^x\ell_i(t)\,dt\right],
+\qquad Y_j(1)=\mathrm i\omega_j e^{\mathrm i\omega_j h} A_j(1).
+$$
+
+Start with constant amplitudes, recompute the axial response and transverse forces each iteration, then refresh the axial endpoint. Compare two integrations of the axial drive.
+
+- **Pair expansion.** Multiply the envelopes and their conjugates for $r=i+j$ or $r=|i-j|$ in $1,\ldots,N$. Each signed frequency $\nu=\pm\omega_i\pm\omega_j$ and power $x^d$ contributes Trial 111's moment with $\alpha_r$ replaced by $\alpha_r-\nu$, multiplied by $e^{\mathrm i\nu hx}$. This integrates the assumed trajectory analytically.
+- **Sampled drive.** Evaluate $D_r[H y_x^2/2]$ at $q$ shifted Chebyshev extrema, interpolate this force and preintegrate the cardinal functions against the axial propagator with 48 Gauss points. Evaluate the integrated transverse basis in shifted Legendre polynomials. This avoids storing a separate response for every pair.
+
+For four stages the degree-eight pair products use two complex moment arrays totaling $2(s+1)N\,2(N-1)(2s+1)$ complex entries including padding, or 1,589,760 bytes. The sampled kernel uses $(s+1)qN$ complex entries, or 30,720 bytes at $q=16$. Both counts exclude indices, other operators and workspace. With four updates at 128, 256 and 512 steps per period, sampled trajectories at $q=16$ differed from pair integration by at most 2.40e-11% through ten periods.
+
+At 128 steps per period with four stages and updates the linear endpoint fit gave 0.05638% ten-period state error and 0.0001145% energy drift in 688 ms. Trial 112's cubic gave 0.05942% and 0.0003624% in 169 ms in that group. Eight stages and six updates still gave 0.05670% for the linear fit. Integrating the amplitude at four stages with pair expansion gave 0.003357% and 2.87e-5% in a single 2533 ms run. Six updates gave the same state error.
+
+The following separate comparison holds 128 steps, four updates and $q=16$ fixed. The ten-period group used the split reference and timed the cubic control at 207 ms. The 100-period group used Trial 113's projected 256 / 8 / 10 trajectory and timed projected 128 / 8 / 10 at 2508 ms with 0.0006192% state error.
+
+| Stages | State at peak through 10 / 100 periods (%) | Energy drift through 100 (%) | Phase through 100 (rad) | 10 / 100 periods (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 2.54e-4 / 0.002355 | 3.48e-9 | 1.39e-7 | 291 / 2562 |
+| 12 | 9.33e-8 / 9.63e-7 | 2.72e-9 | 1.42e-9 | 304 / 2524 |
+| 16 | 2.48e-8 / 1.42e-7 | 2.72e-9 | 1.42e-9 | 323 / 2298 |
+
+At 16 stages, six updates and $q=32$, the 100-period difference was 5.45e-8% with 1.30e-10% drift in one 4047 ms run. That difference is comparable to the refinement change in Trial 113. Over ten periods the two 16-stage settings differed by only 3.69e-9%, below Trial 112's split versus DOP853 discrepancy. These comparisons limit how finely the errors can be ranked. The cheaper sampled drive retained the improvement from resolving the envelope on this release.
+
+#### 115. What happens when the forcing and axial frequencies coincide?
+
+Freeze the transverse motion to its free rotation within the step. For each retained spatial pair $i\le j$ from Trial 114, multiply the four signed products of $-\mathrm iY_i/(2\omega_i)$ and $-\mathrm iY_j/(2\omega_j)$ or their conjugates by $-H k_r k_i k_j(2-\delta_{ij})/(4\mu)$. For a unit complex drive at signed frequency $\nu$, the contribution at elapsed time $t$ is
+
+$$
+G(t)=\int_0^t e^{\mathrm i\alpha_r(t-u)}e^{\mathrm i\nu u}\,du
+=t e^{\mathrm i(\alpha_r+\nu)t/2}\operatorname{sinc}((\nu-\alpha_r)t/2),
+\quad \operatorname{sinc}(x)=\sin(x)/x,\quad\operatorname{sinc}(0)=1.
+$$
+
+At equality the response grows linearly in magnitude. The finite-time integral stays defined even where Trial 109's steady particular solution is singular. For $\alpha_1$, compare with a 60-decimal-digit exponential difference evaluated using expm1 at $t/T_0=1/128,1,10$. Across relative offsets $0,\pm10^{-14},\pm10^{-8},\pm0.1$, peak absolute error divided by $t$ was below 8.25e-14. Direct subtraction of exponentials reached 0.01621 at offset $-10^{-14}$ and gave an undefined quotient at zero. For random initial data (seed 123, unit normal velocities and frequency-scaled displacements), the frozen axial solution differed from DOP853 by less than 8.75e-13 in peak norm divided by peak reference norm over 33 samples through $T_0/32$, both before and after tuning.
+
+Carry $e^{\mathrm i\alpha_r t}Z_r(0)$ separately. For feedback add a cubic Hermite correction to the free transverse path with zero initial displacement and velocity and the current endpoint increments. If the free slope is $p_0$ and its correction is $\delta p$, interpolate only $D_r[H(p_0+\delta p/2)\delta p]$ at Trial 111's seven extrema. Use four Gauss stages and four updates. The frozen kernel stores 420 spatial triples times four signs and five evaluation times, or 134,400 bytes in complex double precision.
+
+| Steps per period | Ten-period state, corrected / cubic (%) | Energy drift, corrected / cubic (%) | Corrected / cubic (ms) |
+|---:|---:|---:|---:|
+| 128 | 0.08202 / 0.05942 | 0.0001522 / 0.0003624 | 150 / 117 |
+| 256 | 0.005870 / 0.004592 | 9.64e-6 / 2.36e-5 | 328 / 260 |
+| 512 | 0.0004837 / 0.0004168 | 5.84e-7 / 1.46e-6 | 606 / 451 |
+
+The correction reduced drift but cost more and increased state error. One update at 128 steps gave 1.551% error and 0.5115% drift.
+
+For an exact linear resonance set $H=\mu[(\omega_7+\omega_8)/k_1]^2=18029.959$ N, retaining the original initial displacements and velocities. Compare one period with DOP853 (relative tolerance 2e-12, absolute 2e-18). Corrected errors at 128, 256, 512 and 1024 steps were 0.01227%, 0.002155%, 5.17e-5% and 3.28e-6%. At 512 steps, varying $\alpha_1$ by $\pm10^{-8}$ relative to the sum changed neither the corrected nor the cubic error at three significant figures. At equality the two errors were 5.17e-5% and 4.47e-5%, with drift 9.12e-7% and 6.42e-6% in 102 and 77 ms in the offset sweep. Zeroing the initial axial displacement alone gave 138.4% error and 11.39% peak energy discrepancy relative to the correct start at all three offsets. Regularizing the integral preserves the need for the initial axial state.
+
+#### 116. Can projected waves reproduce the A05 saddle transient?
+
+Take the existing A05 reference soundbox at 48 cells and 1800 Hz cutoff. Use its 42 elastic modes (166.34–1753.80 Hz), zero-frequency vent velocity and one uniform cavity pressure coordinate $p$. Start from rest and drive the vertical saddle trace $a$ with $f(t)=\sin^2(\pi t/\tau)$ N through $\tau=1$ ms, then zero through 16 ms. With dry modal state $z=v+\mathrm i\Omega q$, damping $d$ twice the modal decay rate, and each row $g_j$ equal to port area times pressure mode value times velocity trace, let $c=g_\mathrm{wall}+g_\mathrm{vent}$.
+
+$$
+\dot z=\mathrm i\Omega z+af-dv-c^\top p,\qquad
+\dot p=cv,\qquad
+E=(\|z\|^2+p^2)/2 .
+$$
+
+Use Trial 113's projected free wave and endpoint formula. For velocity stages replace the sine kernel by cosine, including the zero-frequency limit for pressure. With $K_m$ now including $h$, eliminate each dry mode using $R_m=(I+d_mK_m)^{-1}K_m$. If $V_m^0$ is the damped stage velocity with external forcing alone, solve for the pressure stages $P$ and recover the coupled velocities.
+
+$$
+\left(I+K_p\sum_m c_m^2R_m\right)P
+=p(0)\mathbf 1+K_p\sum_m c_m V_m^0,\qquad
+V_m=V_m^0-c_mR_mP .
+$$
+
+Here $p(0)$ denotes the step's initial pressure coordinate. Increasing the projection quadrature from 24 to 48 points changed the dimensionless moments by at most 6.80e-15 at four stages and 3 kHz. Integrate external work $W$, loss $Q$ and signed port work $W_j$ with the same stage weights using powers $fa^\top v$, $\sum_m d_mv_m^2$ and $p g_j v$. Check $E-W+Q$ and $p^2/2-\sum_j W_j$ against final reference work.
+
+Use DOP853 split at pulse end, with relative tolerance 2e-13 and absolute tolerance 2e-20. Sample at 48 kHz and compare only matching endpoints. The reference peaked at 0.03430 m/s and 16.79 Pa. Final work, loss, wall and vent work were 12.598, 8.846, 1.761 and −1.741 microjoules. Relaxing both tolerances by 100 changed the state by 7.84e-12 in relative norm. Entries below are relative Euclidean errors over time and components, **as fractions**. Ports combine both cumulative work traces.
+
+| Stages | Rate (kHz) | State | Saddle velocity | Pressure | Ports |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3 | 0.169 | 0.2213 | 0.1972 | 0.07912 |
+| 2 | 12 | 2.51e-5 | 2.81e-5 | 1.31e-5 | 5.67e-6 |
+| 3 | 6 | 7.17e-6 | 1.04e-5 | 5.79e-7 | 3.76e-7 |
+| 3 | 12 | 1.12e-7 | 1.59e-7 | 8.87e-9 | 5.67e-9 |
+| 3 | 24 | 1.75e-9 | 2.49e-9 | 1.38e-10 | 8.79e-11 |
+| 3 | 48 | 2.74e-11 | 3.89e-11 | 2.16e-12 | 1.39e-12 |
+| 4 | 12 | 2.73e-10 | 3.81e-10 | 6.35e-12 | 2.72e-12 |
+
+Across one to four stages and rates doubling from 3 to 48 kHz, peak total and cavity balance residuals were below 1.85e-14 and 9e-16 respectively. Yet at one stage and 3 kHz peak external work error was 7.08% of final reference work. At three stages and 12 kHz it was 5.33e-8 as a fraction. At that setting precomputed gains occupied 11,680 bytes excluding histories and workspace. Two batches of eleven Python runs gave median preparation / loop times of 0.598 / 4.02 and 0.587 / 4.76 ms for the 16 ms transient. The loop stored stages and endpoints. Drive generation, soundbox construction and subsequent work accounting were outside these timings.
+
+Move pulse end to 1.077 ms. At three stages, splitting only the crossing step at the actual end and recomputing both substep operators restored the rapid decrease in state error.
+
+| Rate (kHz) | Unsplit | Split |
+|---:|---:|---:|
+| 6 | 1.05e-4 | 4.32e-6 |
+| 12 | 1.70e-6 | 6.45e-8 |
+| 24 | 1.07e-6 | 1.02e-9 |
+| 48 | 1.44e-7 | 1.59e-11 |
+
+This test uses production soundbox data in an isolated linear calculation. It checks the integration of that reduced model with a known force transition. It leaves string contact, exterior radiation, measured instrument accuracy and real-time performance untested.
