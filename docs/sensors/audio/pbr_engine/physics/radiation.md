@@ -2800,3 +2800,98 @@ Grid times include the corresponding pilot. Uniform setup was untimed. Solve tim
 In horizon order the choices were edge 32 twice, then slip 32, 64, 128, 64 and 64. Worst measured score was 0.807 or less. At fixed size 32 the selector succeeded only three times against six for slip alone. At 64 it predicted success for edge on four horizons despite seven measured successes. At a quarter of the scales three horizons exhausted the sizes and no tested grid met those scales there. At an eighth six exhausted, although slip 128 met the scales on one of those six. Selection alone took a median 98.1 ms before final grid generation and a median 30.2 ms selected solve. This expense and the missed choices limit the value of the extrapolation.
 
 Across trials 82–84 the useful distinction is what survives a change in load. Reuse a threshold integral for a fixed profile, retain material branches when the update preserves their form, and test spatial grading against local slip when rings interact. In each case the observable matters. A force check can hide a slope error, and energy closure can hide a missed crossing or a local slip defect.
+
+#### 85. Can two complex coefficients carry a sliding vector patch?
+
+Take a uniform patch $-1/2\le z\le1/2$, unit traction cap and stiffness nine. Start with $c=a+bz$, $(a,b)=(1,i)$ and $T=c/\bar c$. During outward sliding in a constant unit direction $d$, measure travel in units of $1/9$. The projected equation $T'=d-T\Re(T\bar d)$ follows from
+
+$$
+c'=d\bar c/2,\qquad 2(\log c)'=d\bar T.
+$$
+
+Thus each coefficient $v$ advances to $v^+=v\cosh(h/2)+d\bar v\sinh(h/2)$ over travel $h/9$. Write $(A,B)=(a^+,b^+)$. Compute the outputs before dividing both coefficients by $|A|$. Two complex doubles take 32 bytes excluding accumulators.
+
+Check $|b/a|\le1.1$ and $\Re(T\bar d)\ge0$ at both ends of the patch before and after the step. The ratio bound keeps $c/a$ in a disk of radius 0.55 about one. The traction angle spans at most $4\arcsin(0.55)<\pi$ and has derivative $2\Im(\bar a b)/|c|^2$ in $z$. Hence the entire arc faces outward. Along the step the outward component $x$ satisfies $x'=1-x^2$. These are sufficient guards for this chart.
+
+For $L(r)=\tfrac12\int_{-1}^1\log(1+rs)\,ds$, integrate the log derivative to obtain
+
+$$
+J=2[\log(A/a)+L(B/(2A))-L(b/(2a))],\qquad
+F_{\rm mean}=d\bar J/h,\qquad \Delta H=\Re J/9.
+$$
+
+Storage stays at $1/18$. For the endpoint use $r=\overline{B/A}/2$, $K=\operatorname{atanh}(r)/r$ and $F=(A/\bar A)[K+(\bar r/r)(1-K)]$. Evaluate $L$ by the primitive $u\log u-u$ at $1\pm r$. For $|r|<0.001$ use $L\simeq-r^2/6-r^4/20-r^6/42$ and replace the bracket in $F$ by $1+(r-\bar r)r(1/3+r^2/5+r^4/7)$. At zero travel return the initial force for both outputs and zero heat.
+
+Use $h=1/8$ and $d_j=\exp(0.6i\sin(2\pi j/13))$ from $j=0$. Over 260 steps compare with classical RK4 including the traction integral. Increasing Gauss points and substeps together from $(32,16)$ to $(64,64)$ reduced peak endpoint force error from 3.69e-11 to 1.42e-13. Fine mean force and cumulative heat errors peaked at 1.58e-13 and 3.24e-14. Local Python took 3.43 µs per step including drive and outputs, median of five batches of five 1,300-step runs after warmup, excluding audits.
+
+For 65,536 steps use 48 Gauss points and advance $x+iy=T\bar d$ directly to $(v+iy)/u$ with $v=x\cosh h+\sinh h$, $u=\cosh h+x\sinh h$. The rotated integral is $\log u+i[\arg(x+iy)-\arg(v+iy)]$. Peak endpoint, mean and cumulative heat differences stayed below 1.2e-15, 6.1e-14 and 4.6e-13. Yet the computed $\Im(b/a)$ first became negative on step 364 at −8.65e-19. The real-linear update has determinant one, so normalization alone scales $\Im(\bar a b)$ by $|A|^{-2}$. Summing log factors gave −41.73 there and −7511.14 at the end. Exact ordering survives in real arithmetic. Force agreement hid its loss in double precision.
+
+**Reversal.** From the initial patch take $d=-1$, $h=2.5$. The guard rejects inward motion. With $p=(1-z^2)/(1+z^2)$ the point crosses the disk freely for $2p$, then slides for the remaining distance. The new traction is $-(1-ik)/(1+ik)$ with $k=z\exp(2p-2.5)$. This odd function of $z$ cannot be Möbius since an odd Möbius map regular at zero is linear. Therefore the two-coefficient form fails even after every point returns to the circle.
+
+At 96 Gauss points the force was −0.976264 and heat was 0.080561, using local heat $[2.5-2p+\log((1+p+(1-p)e^{4p-5})/2)]/9$. Matching the center and ends with $k=z\exp(-1.3)$ missed force by 0.01149 and traction at $z=1/4$ by 0.1024. Projecting equal free increments onto the disk and integrating work by trapezoids reduced force and work errors from 4.69e-5 and 4.98e-6 at 1,024 increments to 7.33e-7 and 7.71e-8 at 65,536. Initial and final storage coincide.
+
+#### 86. Can affine cap changes require unbounded history?
+
+Use a unit strip $0\le x\le1$ with measure $dx$, initially zero traction, force $\int T\,dx$ and storage density $T^2/9$. Alternate two operations. At fixed nonnegative cap $c$, apply a uniform signed free traction increment $d$ (displacement $2d/9$). At fixed displacement ramp the cap linearly in time to a new affine profile $c$ with $d=0$. In both cases $U=\operatorname{clip}(T+d,-c,c)$. On a displacement leg heat density is $2c|T+d-U|/9$. On a cap ramp work vanishes and heat density is $(T^2-U^2)/9$. Accumulate work as storage change plus heat. Simultaneous changes would require a separate path calculation.
+
+Split each affine piece at strict interior crossings of $T+d$ with either cap face. Choose the branch at the midpoint, integrate with two Gauss points and merge neighbors with identical slopes and offsets. For sign $s=1$ load to $3s$ at cap three. Apply $n$ successive held-displacement ramps to
+
+$$
+c_j(x)=1+x+t_j^2-2t_jx=1+x-x^2+(x-t_j)^2,\quad
+t_j=(j+1/2+\epsilon\sin(7j))/n,\quad 0\le j<n.
+$$
+
+Each tangent wins nearest its own $t_j$. The magnitude retains every tangent in the lower envelope, one more piece per ramp. A final ramp to 1.5 preserves the envelope. Reverse by $-2.625s$, ramp to $1+0.375x$ at fixed displacement, then apply $(0.75,-4,1.5)s$ there. The second cap change after the tangent sequence erases the remaining distinctions.
+
+| Ramps at $\epsilon=0$ | Pieces after partial reversal | Bytes before reversal | Reversal µs |
+|---:|---:|---:|---:|
+| 16 | 14 | 384 | 88.4 |
+| 64 | 48 | 1,536 | 82.5 |
+| 256 | 184 | 6,144 | 128.3 |
+| 1,024 | 728 | 24,576 | 127.1 |
+
+Each piece stores a right edge, slope and offset in doubles. Counts exclude accumulators, array overhead and temporary partitions. Times cover one update from the same saved state, median of seven local Python batches of 100 after warmup, excluding measurement of outputs. With 128 ramps and capacity 64, the 65th tangent raised overflow and left the prior piece array unchanged.
+
+Repeat 256 ramps with $s=-1$ and separately with $s=1,\epsilon=0.35$. Across all six paths, maximum absolute differences in force, cumulative heat, storage and cumulative work against 163,840 independently clipped midpoints stayed below 3.0e-12. Halving midpoint density changed results by up to 2.10e-11. Endpoint cap excess was zero and balance residual at most 1.37e-15. Balance follows from the work construction. The growing envelope rules out a fixed exact piece budget for these inputs.
+
+#### 87. How much future error can a removed knot cause?
+
+Switch to unit stiffness, measure $d\mu=2x\,dx$ on $[0,1]$, fixed cap $x$ and zero initial traction. For a prescribed affine increment $d=a+bx$, split the linear interpolant at strict crossings with both cap faces. Set $U=\operatorname{clip}(T+d,-x,x)$ and $r=T+d-U$. Integrate force, storage and incremental heat from densities $U,U^2/2,x|r|$. Charge work for storage change and heat before replacing $U$ by a smaller interpolant $V$. Report force and storage on $V$. Track the signed cumulative replacement energy $P=\sum[E(U)-E(V)]$ separately so that $W=E+H+P$.
+
+Removing the middle knot of a triple $l<m<u$ changes the interpolant by a triangular tent. Its height $D$ is the absolute difference at $m$ from the chord joining the neighbors. Its integral under $d\mu$ is $D(u-l)(l+m+u)/3$. Delete the least costly interior knot, breaking ties from the left, and recompute until at most $n$ knots remain. Chords preserve admissibility because both cap faces are straight. This greedy choice minimizes the immediate integrated change for one deletion.
+
+**Error accounting.** Accumulate the actual replacement errors
+
+$$
+B=\sum\int |U-V|\,d\mu,\qquad C=\sum\int x|U-V|\,d\mu.
+$$
+
+Use two Gauss points per interval throughout, including the union of both partitions split at zeros of the difference for these norms. Summing individual tent costs would also bound the first norm but could miss cancellation.
+
+Compare compressed minus uncompressed trajectories under identical prescribed increments. At each point clipping and its residual are both nondecreasing in the trial traction, so $|\delta U|+|\delta r|=|\delta T|$. Replacement adds at most $|U-V|$ to the next traction discrepancy. Telescoping gives $\int|\delta T|\,d\mu\le B$ and $\int x|\delta T|\,d\mu+|\delta H|\le C$ since heat differences per step cost at most $x|\delta r|$ locally. Admissibility makes storage density Lipschitz with constant $x$. Hence in real arithmetic
+
+$$
+|\delta F|\le B,\qquad |\delta E|+|\delta H|\le C,\qquad
+|\delta W-P|\le C.
+$$
+
+These bounds use the retained calculation alone. A feedback law that changes the increments breaks the common-input argument. The numerical audit checked both telescoping inequalities and knot admissibility with absolute slack 1e-12. The work identity had residual below 2.1e-14. Neither check provides directed rounding bounds.
+
+**Equal storage.** Draw three consecutive arrays of 192 uniforms using NumPy's default generator seeded with 87, on $[0.01,1.1]$, $[-0.8,0.8]$ and $[0.02,0.98]$. Multiply the first two arrays by $(-1)^j$ from $j=0$ to obtain random $(a,b)$. For the nested path sort the third array in descending order $q_j$. Use $b=0$ and increments $-1$, then $2(-1)^j q_j$, then $2$. Compare $n=8,16,32,64$ adaptive knots with interpolation onto $2n$ equally spaced points including endpoints. Each pair needs $16n$ retained bytes assuming implicit uniform coordinates, excluding accumulators and scratch. The experiment materialized both grids. At $n=64$ the adaptive update reached 68 knots before deletion on the random path.
+
+Retaining every split took up to 221 and 194 knots respectively. Compare those controls with independent midpoint clipping and work from the elastic and sliding portions of each increment. Across both paths and all four outputs, peak differences fell from 1.44e-9 or less at 65,536 midpoints to below 2.78e-10 at 131,072. The table gives selected peak absolute errors against the unsimplified controls. Times are local Python µs per step, median of five full runs after warmup including replacement norms and outputs, excluding control comparisons.
+
+| Path and knots | Force | Storage | Heat | Work | $B$ | $C$ | µs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Random adaptive 16 | 3.33e-16 | 8.33e-17 | 0 | 4.44e-16 | 5.40e-17 | 2.59e-17 | 94.9 |
+| Random uniform 32 | 5.37e-4 | 4.04e-4 | 0.00394 | 0.00543 | 0.0199 | 0.00960 | 89.8 |
+| Nested adaptive 16 | 8.95e-4 | 3.67e-4 | 1.87e-4 | 0.00385 | 0.0111 | 0.00532 | 89.8 |
+| Nested uniform 32 | 4.56e-4 | 3.62e-4 | 0.00478 | 0.0185 | 0.0229 | 0.0139 | 84.1 |
+| Nested adaptive 64 | 1.82e-4 | 4.09e-5 | 7.73e-5 | 6.66e-5 | 0.00117 | 5.04e-4 | 93.3 |
+| Nested uniform 128 | 5.55e-5 | 3.08e-5 | 1.65e-4 | 0.00115 | 0.00158 | 9.88e-4 | 95.1 |
+
+Uniform spacing gave smaller nested force errors at both listed budgets. Even adaptive heat error rose from 5.89e-5 at 32 knots to 7.73e-5 at 64. The final increment forces every point onto $+x$. At eight adaptive knots final force agreed within 1.12e-16 while cumulative heat still differed by 0.00335.
+
+Branch immediately before that last increment and apply the first 64 random steps to both states without further compression. Reset heat counters for this comparison. At 64 adaptive knots peak force, storage and additional heat differences were 2.04e-5, 1.74e-5 and 7.68e-5. The weighted traction discrepancy plus absolute additional heat error peaked at 1.39e-4 against the frozen $C$ of 5.04e-4. All four branches passed the two norm checks. This continuation tests what the final saturation would hide.
+
+Trials 85–87 isolate prescribed local histories. The reference trajectories, order checks and continuation runs are diagnostics. The trials select no production solver, tolerance or memory budget.
