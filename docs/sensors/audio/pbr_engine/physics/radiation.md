@@ -4304,3 +4304,130 @@ Split time at $j\pm w$ for $j=0,\ldots,11$ and at 0 and 11. Gauss orders (time, 
 Testing reaction against the same cubic basis gives coefficient lags $h_j=R[B_7](4+j)$ by spline autocorrelation, $j=-3,\ldots,18$. The three negative lags were 0.000196284, 0.0232817 and 0.226648. Folding them onto matching positive lags preserves the real quadratic work because the drive autocorrelation is even. The folded convolution gave 8.486539703646, dropping those lags gave 8.411656 and delaying the entire sequence by three samples gave **-0.345349**.
 
 Across 4097 equally spaced frequencies on $[0,\pi]$ radians per sample the folded real part differed by at most 4.45e-16 and had minimum -1.14e-16. The imaginary part changed by as much as 0.4621. The delayed minimum real part was -0.6792. Negative coefficient lags arise from overlapping test and trial functions. Folding preserves total work while changing phase. Simple delay can even reverse the work sign. A coupled time step still needs its own force timing and energy check.
+
+#### 142. Can a causal disk reaction retain the phase and balance work at each step?
+
+Use Trial 141's units, disk and pulse train $b$ as the applied force. From rest solve $\dot x=u$ and $m\dot u+du+kx+R[u]=b$ with $(m,d,k)=(1.25,0.1,0.36)$. On each interval of length $h$ expand velocity in $L_j(y)=P_j(2y-1)$ for local time $0\le y\le1$ and Legendre degrees 0 through 3. Integrate velocity to obtain continuous displacement. Test the equation with the same four functions, including the incoming momentum jump $mL_j(0)[u(0^+)-u_{\rm previous}(1^-)]$ in local coordinates.
+
+Extend $L$ by zero outside its interval. The reaction block at lag $\ell\ge0$ is
+
+$$
+Z_\ell=h\left[\delta_{\ell0}\operatorname{diag}\left(\frac1{2j+1}\right)
+-\frac4\pi\int_0^{\pi/2}\cos^2\theta\int_0^1
+L(y)L(y+\ell-2a\sin\theta/h)^\top\,dy\,d\theta\right].
+$$
+
+Split the angle at integer multiples of $h$ in delay, using 14 Gauss points per piece and four on each polynomial overlap. Solve for all four current coefficients together with $Z_0$ on the left. At $h=1$, projecting the trial and test splines into four consecutive intervals recovered Trial 141's two-sided taps to 9.84e-17 in absolute norm and work 8.486539703646. The minimum Hermitian eigenvalue on 4097 frequencies from zero to Nyquist was -1.11e-16. This checks the same disk kernel and samples its symbol.
+
+Testing with the computed velocity makes the kinetic term telescope, since $u^+(u^+-u^-)=[(u^+)^2-(u^-)^2+(u^+-u^-)^2]/2$. For every prefix ending at $T=Nh$ the discrete identity is
+
+$$
+\int_0^T bu\,dt=\int_0^T uR[u]\,dt+d\int_0^T u^2\,dt+
+\frac m2\sum_{n=0}^{N-1}[u(nh^+)-u(nh^-)]^2+
+\frac{mu(T^-)^2+kx(T)^2}{2}.
+$$
+
+The jump term is numerical loss. The logged balance checks covered $T=128$ with absolute residual at most 6.22e-15. At $h=1$ the input 5.1255664 supplied 4.6576164 to the disk, 0.4677945 to damping, 0.00015547 to jumps and 4.88e-11 to final storage.
+
+Independently use the Fourier impedance with Bessel $J_1$ and Struve $\mathbf H_1$,
+
+$$
+Z=1+\frac{2}{q}[-J_1(q)+i\mathbf H_1(q)],\quad q=2a\omega,\qquad
+U=\frac{[\sin(\omega/2)/(\omega/2)]^4\sum_jv_je^{-i\omega(j+2)}}{d+i(m\omega-k/\omega)+Z}.
+$$
+
+Sum $2\operatorname{Re}(Z)|U|^2/P$ over positive frequencies $2\pi j/P$ through $128\pi$ for period $P=512$. This gave 4.657624904913 versus 4.657624904948 with both period and cutoff halved. Invert $U,ZU$ at 512 midpoints per sample over the first 128 samples. Compare velocity and the reaction reconstructed by inverting the local mass matrix in relative Euclidean norm. Times are separate medians of 15 warm runs with the load prepared before marching.
+
+| $h$ | Velocity error | Reaction error | Relative work error | Jump loss | Block bytes | Build / march (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 1.83e-3 | 1.78e-3 | -1.82e-6 | 1.55e-4 | 2048 | 2.42 / 1.94 |
+| 1/2 | 1.22e-4 | 1.20e-4 | -4.05e-8 | 1.38e-6 | 3968 | 6.15 / 4.64 |
+| 1/4 | 7.83e-6 | 7.67e-6 | -3.88e-10 | 1.13e-8 | 7808 | 13.39 / 7.34 |
+| 1/8 | 4.94e-7 | 4.83e-7 | -1.04e-11 | 9.02e-11 | 15360 | 23.78 / 11.55 |
+
+The spectral work includes the decay beyond 128. The fine spectral time integral through 128 gave 4.657624904879, so the smallest work difference is comparable to the omitted tail.
+
+#### 143. How does a moving triangle change arrival and amplitude?
+
+Set wave speed to one and put the receiver at the origin. Translate the reference vertices $(-2,-1),(6,-1),(-2,6)$ by either $(0,0)$ or $(4,2)$. Interpolate the respective strengths $1,0.25,1.5$ affinely as $Q(p)$. At emission time $s$ place material point $p$ at $X=(Kp,3-0.23s)$ with $K=1+0.035s$, $V=\partial_sX$. Prescribe $Q(p)B_3(s)$ per moving area. This is a subsonic scalar source with no scattering or reaction.
+
+Write $R=|X|$, $A=X\cdot V$, $D=R+A$. The unique retarded time solves $t=s+R$, with $dt/ds=D/R$. Integrating the delay impulse over emission time gives potential $QK^2B_3/D$ per reference area, omitting a common acoustic factor. With $f=K^2B_3$, its time derivative is
+
+$$
+Q\left[\frac{f'R}{D^2}-\frac{f(A+R|V|^2)}{D^3}\right].
+$$
+
+Alternatively integrate over reference radius at fixed $t$. Put $R=t-s>0$, $r^2=[R^2-(3-0.23s)^2]/K^2$. Since $r\,dr=-D\,ds/K^2$, integrate the following over $0<s<4$ wherever the circle intersects the triangle,
+
+$$
+\left(\int_{p=r(\cos\phi,\sin\phi)\ \mathrm{inside}} Q(p)\,d\phi\right)
+\left[\left(B_3'+\frac{2K'}K B_3\right)\frac R D-B_3\frac{A+R|V|^2}{D^2}\right]ds.
+$$
+
+Use arc lengths in radians and endpoint differences of $(\sin\phi,-\cos\phi)$ for the affine moments. Split at spline knots and retarded times for vertex radii, perpendicular feet on edges and radius zero when contained. Map unit Gauss nodes $x$ to $(1-\cos\pi x)/2$ on each piece.
+
+The support limits from minimum radius at $s=0$ and maximum at $s=4$ were $(3,11.504026)$ and $(3.741657,15.644140)$. On the 1/32 grid through the next full sample beyond each support, order 80 gave zero outside and the first strictly later sample for all 32 phases. The first values were 8.03587e-5 at 3.03125 and 6.77199e-10 at 3.75. Direct triangle quadrature through order 16 missed the second arrival.
+
+Against order 80, order 12 gave relative norm errors 5.97e-9 and 1.12e-8. Differentiating the arc potential with a fourth-order centred stencil of step at most 0.0005 gave discrepancies below 1.65e-12 using order 40. Both checks share the arc geometry. Independently integrate the pointwise pressure formula over the triangle with Trial 140's area rule on a quarter-sample time grid. At order 256 the discrepancies were 3.84e-8 and 1.68e-7. At order 128 omitting the retarded Jacobian gave errors 0.186 and 0.149, freezing the geometry gave 0.620 and 0.302. On this coarser grid median times over seven warm runs were 1.02 and 0.853 ms for order-12 arcs versus 46.5 and 54.9 ms for order-128 area integration.
+
+#### 144. When can merged surface moments replace edge integration?
+
+Use Trial 139's three continuous densities, frequency sweep and 12 by 48 hemisphere rule. Bisect triangles by median centroid along the longest box axis for four levels. In each bounding rectangle use local coordinates $(\xi,\eta)=(x-c)/h$ with centre $c$ and componentwise half-widths $h$. For each density $V$ form moments $M_{ij}=\int V T_i(\xi)T_j(\eta)\,dA$ for Chebyshev degrees below $n$ in both axes. At leaves integrate $h_x J(\int T_i\,d\xi)T_j(\eta)\,dy$ along oriented edges with $n$ Gauss points. The polynomial degree along an edge is at most $2n-1$.
+
+At nodes $g_l=\cos[\pi(l+1/2)/n]$ solve $C^\top W C=M$ with $C_{li}=T_i(g_l)$. To merge, evaluate the parent polynomials at each child's physical nodes in parent coordinates and sum $C_x^\top W_{\rm child} C_y$. Affine coordinate changes preserve the polynomial space. At $n=12$ the merged and directly integrated root weights differed by at most 3.26e-16. Building the tree, root alone and edge list took 7.41, 3.70 and 0.964 ms respectively, as medians of five warm runs.
+
+Applying separable plane waves to the root took 13.5 ms versus 386 ms for Trial 139's edge formula. Maximum absolute row error was 5.00e-6 and relative power error 6.52e-7 using the same angular grid. At 4800 Hz alone the root error grew to 0.230. Summing eight boxes at depth three reduced it to 1.32e-7 while increasing time from 0.320 to 2.78 ms. Increasing the root order to 28 gave 4.31e-9. Padding each rectangle to a square with unchanged centre raised the order-12 root error to 0.518.
+
+For a finite listener, sum $W e^{-ikD}/D$ over nodes if the box half-diagonal is at most 0.75 times listener distance from its centre. Otherwise descend, using order-8 edge integration at unresolved leaves. On the ray $(0,0.8,0.6)$ compare $rP$ with order-64 edges. Of edge orders 1 through 20, order two was the first to give maximum absolute row error below 1e-5 at each range.
+
+| Range (m) | Accepted boxes / fallback edges | Tree error | Tree / order-2 edges (ms) |
+|---:|---:|---:|---:|
+| 0.001 | 5 / 274 | 2.53e-8 | 2.81 / 1.45 |
+| 0.1 | 6 / 0 | 1.77e-9 | 0.602 / 1.43 |
+| 0.2 | 2 / 0 | 1.09e-9 | 0.138 / 1.54 |
+| 1 | 1 / 0 | 5.64e-7 | 0.0745 / 1.42 |
+| 5 | 1 / 0 | 3.98e-7 | 0.0822 / 1.64 |
+
+At 1 mm forcing the root gave 0.00293 error against order-128 edges. Lowering fallback order to two gave 5.58e-6 in 1.45 ms. For 24 directions with vertical cosine $(j+1/2)/24$ and azimuth $j\pi(3-\sqrt5)$ starting at $j=0$, the worst error against order-20 edges over the last four ranges was 4.59e-6. Square padding with the original acceptance decisions raised this to 1.21e-5. Raising the acceptance factor to 1.25 on the original rectangles gave 4.67e-5 at 0.1 m. These comparisons measure compression against the same surface model. Separation alone supplies no frequency-independent accuracy guarantee.
+
+#### 145. What happens when the earliest path comes from a whole ring?
+
+Take a uniform axisymmetric surface at signed height $b-r^2/(2a)$ relative to the receiver with $a=3$, $b=9$ and $0\le q=r^2/(2a)\le16$. With unit wave speed and the azimuth factor removed, integrate $B_3'(t-s)r\sqrt{1+(r/a)^2}\,dr/s$ for distance $s$. Completing the square gives
+
+$$
+s^2=45+(q-6)^2,\qquad s_0=\sqrt{45},\qquad x=\sqrt{s^2-s_0^2},\qquad q=6\pm x.
+$$
+
+The first arrival is stationary at $r=6$. Both branches start at 6.708204 and end respectively at 9 for the inner branch and 12.041595 for the outer. Each contributes positive measure
+
+$
+\frac{\sqrt{a^2+2aq}}{x}\,ds=\frac{\sqrt{a^2+2aq}}{s}\,dx.
+$$
+
+The inverse square root at the front is integrable. Splitting at the front leaves that singularity in the distance variable. For $t=j+l/32$, $0\le j<18$, $0\le l<32$, split each branch at the translated spline knots for each phase. This gave 308 intervals. Scatter each quadrature contribution to the four derivative taps following its delay minus phase. Independently integrate in radius using adaptive vector quadrature with a spline derivative and maximum norm. Tightening relative tolerance from 1e-7 to 1e-10 changed the output by 2.86e-11 in relative Euclidean norm.
+
+| Gauss variable | Points per interval | Relative norm error | Worst relative first-tap error | Median of 11 warm runs (ms) |
+|---|---:|---:|---:|---:|
+| Unsplit radius | 256 | 9.91e-6 | 0.00360 | 0.212 |
+| Split distance | 2048 | 1.99e-4 | 4.02e-4 | 83.5 |
+| Split radius | 6 | 3.10e-9 | 6.15e-9 | 0.121 |
+| Split $x$ | 6 | 5.82e-10 | 1.23e-9 | 0.117 |
+
+The first value at 6.71875 was 2.2310e-5 against peak 4.076. Unsplit orders 8 and 16 each missed one onset. All split rules found every onset and gave zero outside support. Both smooth coordinates worked here because the two monotone branches are known analytically.
+
+#### 146. How much of the moving triangle accuracy comes from the interval map?
+
+Keep Trial 143's motion, splits, moments and pressure calculation fixed. Precompute Gauss nodes and weights for the identity map, four equal panels with a quarter of the total nodes each, the cosine map and the quadratic map $x(2-x)$ with weight multiplier $2(1-x)$. The quadratic clusters points at the upper emission endpoint where the reference radius decreases toward a tangency. At order 16 the substituted cosine calculation reproduced the original samples bit for bit.
+
+For each offset sample $[0,\lceil t_{\rm end}+1\rceil)$ at 1/32 spacing. Use a composite cosine reference with 32 Gauss nodes on each of 12 equal panels in the map input. Eight panels changed the full vector including front probes by at most 2.20e-12 relative. This is a same-kernel convergence check. Trial 143's independent area check covered only the first two offsets.
+
+Compare the smallest tested total points per interval giving relative grid norm error below 1e-6. Entries give points and median milliseconds for one full grid. A dash means the target was missed through 128 points. Test 4, 8, 12, 16, 24, 32, 48, 64, 96 and 128 points in seven shuffled rounds per offset with NumPy default_rng seed 146. Times exclude rule construction and extra probes, using Python 3.12.14, NumPy 2.5.5 and SciPy 1.18.1.
+
+| Offset | Samples | Plain | Four panels | Cosine | Quadratic |
+|---|---:|---:|---:|---:|---:|
+| $(0,0)$ | 416 | 32 / 20.79 | 64 / 47.15 | 8 / 4.85 | 8 / 4.61 |
+| $(4,2)$ | 544 | 48 / 38.33 | 96 / 87.18 | 8 / 5.03 | 8 / 4.57 |
+| $(0,1.01)$ | 448 | — | — | 24 / 14.53 | 24 / 13.45 |
+| $(1.999,2)$ | 480 | 48 / 34.39 | 96 / 72.52 | 12 / 6.56 | 8 / 4.45 |
+
+Moving the lower edge to 0.01 from the origin raised the order-8 quadratic error to 1.62e-5. At order 24 cosine and quadratic timing interquartile ranges overlapped at 12.84–15.03 and 12.98–14.64 ms. In the last case the perpendicular foot lies 0.001 from a vertex. The order-8 quadratic grid error was 2.08e-7, yet the larger relative error at 1e-5 and 0.001 samples after onset was 3.52e-6. All rules matched the grid support, gave zero 1e-5 before onset and positive values at both later probes. At the exact last-case front some evaluations left residuals up to 4.65e-55. A grid norm target alone cannot certify the first amplitude or an exact zero at the continuous front.
