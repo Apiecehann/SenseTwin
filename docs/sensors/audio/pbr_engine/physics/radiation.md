@@ -4709,3 +4709,112 @@ Times below are single runs including factorization and local initialization whe
 | A05 direct | 841 | 3.05e-16 | 0 | 0 | 0 |
 
 GMRES recovered the impedance matrices to relative errors 6.83e-12 and 2.60e-11. Full LU was fastest among the accurate A04 solves. A05 saved about 298 ms against full LU. The reduced residual tolerance alone cannot certify a weak observable. Tightening to 1e-10 took 14 and eight steps and reduced the respective minimum eigenvalue errors to 7.51e-9 and 5.00e-10. All comparisons share the same mesh and assembly errors.
+
+#### 156. How many frequencies pay for a shared boundary pressure fit?
+
+On Trial 154's fine A05 mesh (2744 panels), add six incident plane waves to the two drives. With $x=if/440$, $K=2\pi\,440/c$, append $\exp[-Kx(c_i-\bar c)\cdot u]$ to the boundary forcing at centroid $c_i$ for the six signed Cartesian unit vectors $u$. Use the mean centroid $\bar c$. Evaluate only the scattered microphone pressure $D_mP$ for incidence. Keep both terms of $H$ for the drives.
+
+Expand in powers of $x$ at zero. Multiply static single-layer quadrature terms by $(-Kr)^j/j!$ and double-layer terms by $(1-j)(-Kr)^j/j!$. Include the radial integral factor $1/(j+1)$ on single-layer self terms. The drive forcing is $Kx\rho c S_bV$. Reuse one real factorization for all $M$ coefficients and fit one real denominator across panels and inputs $h$.
+
+$$
+P_j=A_0^{-1}\left(B_{b,j}+\sum_{\ell=1}^jD_{b,\ell}P_{j-\ell}\right),\qquad
+q_0=1,\quad \deg q=\lfloor d/2\rfloor,\quad
+\min_q\sum_{j=d}^{M-1}\sum_h
+\frac{\|(q*P)_{j,:,h}\|_2^2}{\|P_{j,:,h}\|_2^2},\qquad
+\widehat P(x)=\frac{\sum_{j=0}^{d-1}(q*P)_jx^j}{q(x)}.
+$$
+
+Here $*$ convolves coefficients. Compare with fresh complex LU at 110, 220, 330, 440, 550, 660 and 880 Hz. Errors below are relative at 440 Hz. Use the worst column for boundary residual and scattered microphone error, the Frobenius norm for $Z$ and Trial 155's minimum resistance eigenvalue.
+
+| $M,d$ | Moments + fit (s) | Residual | $Z$ | $Z_{12}$ | Vent $H$ | Scattered $H$ | Minimum eigenvalue |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 6, 4 | 3.020 + 0.003 | 0.0647 | 0.0363 | 0.0503 | 0.0318 | 0.0659 | 0.184 |
+| 8, 6 | 3.715 + 0.004 | 0.0114 | 0.00953 | 0.0121 | 0.00756 | 0.0130 | 0.0816 |
+| 12, 8 | 5.061 + 0.012 | 0.000880 | 0.000691 | 0.000929 | 0.000580 | 0.00100 | 0.0120 |
+| 20, 14 | 8.191 + 0.032 | 9.08e-7 | 1.20e-7 | 2.77e-7 | 2.79e-7 | 4.13e-7 | 2.79e-5 |
+
+With one OpenBLAS thread, direct assembly, receiver kernels, factorization and eight solves took 3.08–3.28 s per frequency. Exclude imports, geometry and accuracy diagnostics. The longest fit includes reporting roots. At 440 Hz its pressure evaluation averaged 165 µs over 50 calls and receiver kernels plus $H,Z$ and the eigenvalue took another 605 µs using cached geometry. Cold cost thus breaks even around three frequencies for this fit. Its 2,458,624-byte numerator hides a construction cost of 19 dense history matrices alone occupying 1.14 GB.
+
+At 880 Hz the longest fit's residual reached 0.00292, scattered error 0.00537 and eigenvalue error 0.00905. The shortest fit missed the minimum eigenvalue by 93% even at 110 Hz. These checks cover only the eight inputs on the same mesh. Moving receivers requires new geometry factors and outgoing kernels. The longest fit is improper and has an unstable pole at $x=+8.4794$. Even fitting a degree-six denominator with six numerator coefficients and 16 moments on the coarse mesh gave poles at $3.917\pm1.125i$. Use these fits only for frequency queries. Sampled positive resistance gives no stability or passivity guarantee for feedback.
+
+#### 157. When can axial multipoles replace direct exchange?
+
+Use Trial 154's fine A04 at 440 Hz. Shift the disc up by 0.30 m for a separated control and also test its original position. Keep both microphones fixed. Choose axial centres at 7.5 mm and 9.4 mm plus the disc shift respectively. The enclosing radii are 103.56 and 22.25 mm. Replace both directions of cross-body $S,D$ while retaining the original self blocks and microphone rows.
+
+For degree $L$ use modes $F_n(r)P_n(\cos\theta)$ through $n=L$ with Legendre polynomial $P_n$. Use regular $j_n(kr)$ and outgoing $-k[y_n(kr)+ij_n(kr)]$ radial functions. For the static correction use $r^n/(2n+1)!!$ and $(2n-1)!!/r^{n+1}$ respectively. Integrate source modes for $S$ and their outward normal derivatives for $D$ with ring area weight. Combine midpoint wave moments with six-point Gauss static moments minus midpoint static moments to match the reference quadrature split.
+
+For centre separation $R$ couple regular plate mode $\ell$ to regular disc mode $m$ using outgoing radial function $F_p$ and transpose for reverse exchange.
+
+$$
+T_{\ell m}=\frac{(2\ell+1)(2m+1)}{4\pi}
+\sum_{p=|\ell-m|}^{\ell+m} i^{m-\ell+p}(2p+1)F_p(R)
+\frac12\int_{-1}^1 P_\ell(u)P_m(u)P_p(u)\,du .
+$$
+
+Keep even $\ell+m+p$ only, use $2L+1$ Gauss points and retain only $p=\ell+m$ for the static part. At the original separation of 1.9 mm the enclosing spheres overlap. Whole-body translation already gave relative double-layer errors above 1e12 at degree four. Instead expand around the disc alone. Pair regular disc modes with outgoing plate modes weighted by $(2n+1)/(4\pi)$ when both plate segment endpoints lie farther than the disc radius divided by 0.55 from its centre. This selects 685 segments and leaves 447 for direct exchange with all 144 disc segments.
+
+| Geometry / degree | Factor setup (ms) | Direct / factored (µs) | Stored entries | Relative $Z_{12}$ | Relative $H_{:,2}$ | Relative minimum eigenvalue |
+|---|---:|---:|---:|---:|---:|---:|
+| Separated / 8 | 13.4 | 185 / 56.2 | 45936 | 5.74e-5 | 5.97e-8 | 1.86e-7 |
+| Separated / 16 | 31.8 | 194 / 86.5 | 86768 | 3.20e-9 | 3.56e-12 | 5.88e-11 |
+| Original / 4 | 6.11 | 192 / 102 | 145316 | 0.00406 | 0.0527 | 0.470 |
+| Original / 16 | 18.8 | 192 / 129 | 185108 | 2.08e-6 | 2.73e-5 | 1.46e-6 |
+| Original / 24 | 32.5 | 191 / 147 | 211636 | 2.74e-9 | 3.48e-8 | 8.39e-7 |
+
+**Application time and storage cover only the two cross-body $D$ products** on two pressure columns, including direct near terms. Dense storage is 326016 entries. Times are medians of 21 calls after warmup. Factor setup excludes direct near assembly. With dense blocks already available, the original degree-16 case would need roughly 300 applications to recover setup. Accuracy checks reconstructed dense blocks and solved the full system. No complete solve speedup was measured.
+
+At original degree 16, imposing the reference first-microphone null with drive $(-H_{12}/H_{11},1)$ left leakage of 2.27e-5 relative to $|H_{12}|$. The minimum eigenvalue error rose to 1.22e-5 at degree 20 despite lower $H_{:,2}$ error. Check weak combinations separately. The cutoff was tested only on this axisymmetric geometry at one frequency.
+
+#### 158. What must a moving reflection carry back to the source?
+
+Use a dimensionless scalar wave with unit speed, zero history and length $L(t)=1+vt$ through $T=28$. Drive the left end with $d(t)=\sin^2(\pi t/6)[\sin(6\pi t)+0.4\sin(14.5\pi t)]$ on $[0,6]$ and zero elsewhere. For a return at time $t$, solve $s+L(s)=t$ for the reflection time. The launch time $\tau$ and gain $g$ determine the returning wave $b$ and outgoing wave $a$.
+
+$$
+\tau(t)=s-L(s)=gt-\frac{2}{1+v},\quad
+g=\frac{1-v}{1+v},\qquad
+b(t)=-g\,a(\tau(t)),\qquad a(t)=d(t)-b(t).
+$$
+
+Measure force $a-b$ and microphone signal $a(t-0.2)+b(t+0.2)$. At rate $N$ samples per unit time, read the four stored samples from one before through two after the floor of the fractional index using cubic Lagrange interpolation. Push the current outgoing sample after all reads. Reserve $\lceil2N\max L\rceil+5$ slots. Compare against the image sum $a(t)=\sum_{m\ge0}g^m d(g^mt+(g^m-1)/v)$ until launch times become negative, using $t-2m$ at rest.
+
+$$
+W_s=\int_0^T(a^2-b^2)\,dt,\qquad
+W_m=\int_0^T-2vg\,a(t-L(t))^2\,dt,\qquad
+E(T)=\int_0^{L(T)}[a(T-x)^2+b(T+x)^2]\,dx .
+$$
+
+The approaching wall adds energy. Reference $(W_s,W_m,E)$ was $(0.575766,0.705651,1.281417)$ at $v=-0.02$ and $(0.736163,-0.247818,0.488345)$ at $+0.02$. Doubling spatial intervals from 32768 to 65536 changed image energy by less than 1e-9. Reference work at rate 2048 closed within 1e-8 relative. Below, use relative trace norms and signed $(W_s+W_m-E_{\rm ref})/E_{\rm ref}$ with trapezoidal integration.
+
+| $v$ | Rate | Slots | Force | Microphone | Balance |
+|---|---:|---:|---:|---:|---:|
+| −0.02 | 64 | 133 | 0.0744 | 0.0711 | −0.0329 |
+| −0.02 | 256 | 517 | 0.000374 | 0.000360 | −0.000178 |
+| −0.02 | 512 | 1029 | 2.37e-5 | 2.38e-5 | −1.08e-5 |
+| +0.02 | 64 | 205 | 0.00574 | 0.00841 | 0.00316 |
+| +0.02 | 256 | 804 | 2.35e-5 | 3.43e-5 | 1.67e-5 |
+| +0.02 | 512 | 1603 | 1.48e-6 | 2.25e-6 | 9.28e-7 |
+
+At rate 256 both runs reproduced the shorter run through time seven bit for bit. First nonzero returns at 1.96094 and 2.04297 followed $2/(1-v)$ by at most one sample. Linear interpolation raised microphone errors to 0.0282 and 0.00708 respectively. Using the current length in $\tau=t-2L(t)$ while retaining gain raised them to 1.14 and 1.15. Keeping exact delay with unit gain gave 0.360 and 0.258. Both reflection time and gain matter. The approaching run at rate 256 took 16.9 ms median over seven runs after warmup, excluding reference and diagnostics. This tests one prescribed scalar reflection path.
+
+#### 159. Does repeated reversal accumulate interpolation error?
+
+Manufacture a clock $F(q)=q+0.18\sin(2\pi q/5)$ with $J=F'$. Define the wall parametrically by $s=[F(q)+F(q-2)]/2$ and $L(s)=[F(q)-F(q-2)]/2$. The length ranges from 0.82881 to 1.17119 and peak speed is about 0.216. With Trial 158's drive, the return at $t=F(q)$ comes from $F(q-2)$. For $A(q)=J(q)a(F(q))$ this gives
+
+$$
+g(t)=\frac{1-L'(s)}{1+L'(s)}=\frac{J(q-2)}{J(q)},\qquad
+A(q)=J(q)d(F(q))+A(q-2).
+$$
+
+Compare two recurrences through time 400. On a uniform physical grid solve for reflection time by Newton iteration and interpolate each delayed return. On a uniform clock grid shift $A$ by exactly $2N$ samples, then interpolate $A$ at $F^{-1}(t)$ and divide by $J$ for physical observations. For an independent reference sum $J(u)d(F(u))$ at $u=q\bmod 2+2i$ for $i=0,1,2,3$ with $u\le q$, then divide by $J(q)$. Over 50001 clock points the computed launch times and gains matched the clock identities within 3e-13 and the reference recurrence closed within 1e-10. Native clock samples agreed within 3.65e-12 across rates 64 to 512.
+
+Use Trial 158's work integrals with instantaneous wall speed and gain at integration time. Reference energy at times 10 and 400 agreed within 1e-10 at 1.245381195. Doubling 16384 spatial intervals changed final energy by less than 1e-9. **Drift** compares equal phases via $E_{\rm num}(400)/E_{\rm num}(10)-1$. **Closure** measures $(W_s+W_m-E_{\rm num}(400))/E_{\rm ref}(400)$. Microphone columns give relative errors over the first and last ten time units.
+
+| Grid / interpolation | Rate | Relative force | First mic | Last mic | Drift | Closure |
+|---|---:|---:|---:|---:|---:|---:|
+| Physical / linear | 256 | 0.0990 | 0.00338 | 0.172 | −0.208 | 0.271 |
+| Physical / cubic | 256 | 0.000788 | 2.06e-5 | 0.00148 | −0.000992 | 0.00135 |
+| Clock / cubic | 256 | 5.79e-6 | 6.12e-6 | 6.42e-6 | 6.22e-15 | −2.28e-5 |
+| Physical / cubic | 512 | 4.87e-5 | 1.52e-6 | 9.19e-5 | −5.84e-5 | 7.99e-5 |
+| Clock / cubic | 512 | 3.63e-7 | 3.95e-7 | 4.11e-7 | 6.22e-15 | 5.25e-9 |
+
+The clock avoids repeated interpolation inside the recurrence. At rate 64 it repeated with drift below 6.1e-15 while closure was −0.00192. Reconstruction and work quadrature still matter. The experiment supplies the clock by construction and evaluates traces offline with two extra time units for observation. It establishes neither a clock for arbitrary motion nor real-time cost.
