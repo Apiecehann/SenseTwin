@@ -415,6 +415,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can a moving correction improve work and remain passive? | [270](radiation.md#270-can-a-symmetric-action-correct-the-moving-patch), [271](radiation.md#271-do-exponential-wave-modes-improve-the-fit), [272](radiation.md#272-when-does-a-polynomial-basis-change-the-march), [273](radiation.md#273-how-much-work-error-cancels), [274](radiation.md#274-what-can-a-passive-face-fit-reproduce), [275](radiation.md#275-do-exponential-modes-improve-the-symmetric-action) |
 | Can dynamic storage pay for a moving patch? | [276](radiation.md#276-does-a-moving-oscillator-improve-the-field), [277](radiation.md#277-can-a-tank-always-pay-for-a-stiffness-change) |
 | What energy and delay belong to a moving slit? | [278](radiation.md#278-what-does-a-regular-slit-mode-store), [279](radiation.md#279-can-two-slit-modes-share-the-same-energy-balance) |
+| How can slit histories exchange waves with a live field? | [280](radiation.md#280-can-the-prompt-response-run-separately), [281](radiation.md#281-can-a-collar-synchronize-the-two-clocks), [282](radiation.md#282-can-a-closed-radial-grid-pay-for-the-return) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3861,3 +3862,82 @@ $$
 Use the same midpoint rule for both factors and leave tip work unchanged. For $G(s)=\pm0.04F(s-\delta)$ cross shifts $\delta=0,\pm1/16$ with $V=\pm0.25,\pm0.8$. Isolate $C$ by halving the difference of the two sign choices in 80-point volume quadrature. At times $10/32$ through $22/32$ spaced by $1/32$, omitting $C$ cost 2.615% to 54.61% in relative storage norm. With both histories injected directly at $m=128$, worst relative total and cross errors were 1.10e-5 and 5.78e-5. Storage remained nonnegative in all runs and cumulative imbalance stayed below 2.22e-15 of peak storage. Independent flux integration with 112 points per coordinate on both time slices gave residuals below 2.57e-13 of absolute final tip work at endpoints 0.4375, 0.5, 0.5625, 0.625 and one.
 
 **A delay in transformed time does not settle laboratory causality.** At the circle $t=\tau+VR\cos\theta$. A return delayed by $2R$ still has at least $2R(1-|V|)$ between input and output at any two angles. A prompt angular projection on the same slice can require up to $2|V|R$ of future laboratory data. At $V=0.8$ these intervals are 0.05 and 0.20. The tests prescribe modal data and leave prompt coupling to a live exterior unresolved.
+
+#### 280. Can the prompt response run separately?
+
+For Trial 278's incoming and outgoing characteristics $i=\dot q+L$ and $o=\dot q-L$, set $z=Rs$ in Laplace time and $D=\exp(-2z)$. Eliminate the entering history with zero initial data.
+
+$$
+\frac{o}{i}=\frac{C+DE}{A+DB}=\frac CA+D\frac{AE-BC}{A(A+DB)}.
+$$
+
+| Mode | $A$ | $B$ | $C$ | $E$ |
+|---|---|---|---|---|
+| 0 | $2z-1/2$ | $1/2$ | $1/2$ | $-2z-1/2$ |
+| 1 | $2z^2-5z/2+3/2$ | $-z/2-3/2$ | $z/2-3/2$ | $2z^2+5z/2+3/2$ |
+
+For a one-step lag $d$ use $z=2m(1-d)/(1+d)$ and $D=d^{2m}$. Filter $Ci/A$ immediately and add $(Ei-Bo)/A$ after $2m$ steps. On Trial 279's pulses through time one, doubling $m$ from 8 through 128 reduced worst relative outgoing error from 0.01248 to 4.85e-5. The delayed part was zero for the first $2m$ steps. With both modes, motion and tip work included, cumulative imbalance stayed below 7.01e-13 of peak storage.
+
+**The prompt filter has growing poles.** At $m=64$ a unit impulse through $160R$ gave peak prompt magnitudes 9.16e14 and 4.19e41. Cancellation failed with peak absolute output errors 7 and 4.02e28 against the direct history solve, whose output norms were both one. Instead, compute that solve's impulse response over the record and split it at sample $2m$ (zero based). Convolving both pieces at their original lags with standard normal samples (NumPy default generator, seed 280) gave relative errors below 4.64e-15 and work defects below 3.07e-14 of peak storage. This only checks a finite record.
+
+Even the early kernel requires future laboratory data. At transformed lag $R/4$, the inverse transforms of $C/A$ in units of $1/R$ are 0.26612 and 0.11611. Weight each by the product of its two angular sines divided by $\pi R$ to map $\pi/3$ to $2\pi/3$. The sum is 0.29344 at laboratory lag $R(1/4-0.8)=-0.06875$ for $V=0.8$. This counterexample concerns the two-mode projection.
+
+#### 281. Can a collar synchronize the two clocks?
+
+March the annulus $R\le r\le B$ on $T=\tau+h$, with $h=k(r-R)\cos\theta$ and $k=VB/(B-R)$. Then $T=\tau$ at the history port and $T=t$ at the outer circle. Require $B>R/(1-|V|)$ so $|\nabla h|\le |k|<1$. The collar grows as the speed approaches one.
+
+```mermaid
+flowchart LR
+    O[Exact outer incident wave at laboratory time] --> A[Tilted annulus]
+    A -->|Two projected incident modes| H[Histories at transformed time]
+    H -->|Returned characteristics| A
+    H -->|Midpoint of first history| W[Tip work]
+```
+
+Let $(a,b,d)=\sqrt r(\phi_\tau,\phi_r,\phi_\theta/r)$ before changing time coordinates. At fixed $T$ form
+
+$$
+f=b_r+(b/2+d_\theta)/r,\quad g=a_r-a/(2r),\quad j=a_\theta/r,\qquad
+a_T=\frac{f+h_r g+(h_\theta/r)j}{1-|\nabla h|^2},\quad
+(b_T,d_T)=(g,j)+a_T(h_r,h_\theta/r).
+$$
+
+Use 40 angular midpoints on $(0,\pi)$ with half-odd sine differentiation for $a$ and cosine differentiation for $d$. Center radial differences at spacing $\Delta r=R/m$ with one-sided endpoints. At each end add the target minus current incoming characteristic divided by $\Delta r$ to $f$, and the same correction to $g$ with sign minus inside and plus outside. Supply exact $a+b$ at $B$. At $R$ project the live $a+b$ onto the first two sines to get $i$. With $Z$ the integral of Trial 278's second history and $y=x(T-2R)$, solve
+
+$$
+2x=i+(q_0/(2R),(3q_1/2+Z)/R),\qquad
+(\dot q_0,\dot q_1,\dot Z)=(x_0-y_0,x_1+y_1-Z/R,x_1-y_1).
+$$
+
+Return $2\dot q-i$ in those modes as the target $a-b$. Advance both sides by classical RK4, retaining each stage's entering values for delayed reads. Initialize the field and past history exactly with $G(s)=0.04F(s-1/16)$. Sample $\sqrt r\,p=[V(b\cos\theta-d\sin\theta)-a]/\beta^2$ and $q$ every $R/4$ through one. The table gives worst relative errors over both velocity signs, doubling $m$ from 8 to 64. Tip error compares the integral of $x_0(T-R)^2$ with $\sqrt{\pi/2}/0.075$.
+
+| Speed magnitude | $B/R$ | $\Delta r/\Delta T$ | Scaled pressure, coarse to fine | $q$, coarse to fine | Fine tip error |
+|---|---|---|---|---|---|
+| 0.25 | 2 | 4 | 0.429 to 0.00572 | 0.113 to 0.00154 | 0.000899 |
+| 0.8 | 6 | 32 | 0.735 to 0.0197 | 0.314 to 0.00606 | 0.00345 |
+
+**Check physical energy separately on the exact field.** Add Trial 279's core storage in physical units to the annular integral of $\beta^3 e-(V\hat x-\nabla h)\cdot P$ in transformed area. Subtract initial storage, which reached 163.92 at $V=-0.8$. Compare with inward outer work less tip work at $T=1/8,2/8,\ldots,2$. With 192 and 320 Gauss points per coordinate and 80 in the core, maximum residuals were below 5.49e-13 of peak sampled storage. Dropping the annular flux correction cost 4.67% to 11.46%. This quadrature checks the slice identity. Discrete energy balance for the live RK4 march and coupling to a free exterior remain open.
+
+#### 282. Can a closed radial grid pay for the return?
+
+At $V=0$ evolve each $j=0,1$ separately by $q_{tt}=q_{rr}-j(j+1)q/r^2$ with zero displacement at $9R$. Replace $[0,R]$ by Trial 278's initially empty history. Use equal time and radial steps $h=R/m$, diagonal mass $M$ of $h$ with half weight at $R$, and stiffness $K$ from squared neighbor differences divided by $h$ plus the mass-weighted potential. The grid exchanges radial force $F=q_r$ at its first node $e$. Factor $H=M+h^2K/4$ once and compute the free midpoint velocity $u=H^{-1}(Mv-hKq/2)$ and response $c=H^{-1}he/2$.
+
+For entering and leaving samples $x,y$, let $Z$ be the old history integral and $Q=e^Tq$. Match the port rate $w$ and grid velocity in one scalar linear solve for $x$.
+
+$$
+w=x+(2j-1)y-j[Z+h(x-y)/2]/R,\qquad
+F=x+(1-2j)y-j(Q+hw/2)/R,\qquad
+w=e^T(u-cF).
+$$
+
+Shift in $x$, advance $q$ by $h(u-cF)$ and set the new velocity to $2(u-cF)-v$. The grid loses $hwF$. The corresponding history store is $h\sum a_\ell^2-j(Z^2+Q^2)/(2R)$ for current buffer samples $a_\ell$ and same-level $Z,Q$. Using radial force adds $Q^2/(4R)$ to Trial 278's store.
+
+Initialize the exterior with Trial 278's pulse, zeroing the port node. Compare against a full grid with zero displacement at the origin. Over $10m$ steps, doubling $m$ from 8 to 256 reduced worst relative errors at $1.5R$ from 0.265 to 0.000260 for displacement and 0.463 to 0.000470 for velocity against the analytic pulse. Full-grid fine errors were 0.000347 and 0.000631. Midpoint $L=F-(Q+hw/2)/(2R)$ improved from 0.494 to 0.000512. At $m=32$ replace exterior displacement and velocity beyond the port by independent standard normal samples (NumPy default generator, seed 282). Over 65536 closed steps maximum relative energy drift was below 5.07e-12. Reconstructing $Q$ from the buffer differed by at most 1.79e-12 of peak probe displacement.
+
+Median march times in milliseconds for $10m$ steps exclude setup and audits (11 paired runs after one warmup). Removing the inner grid gave little timing advantage at the finest resolution. The closed test covers stationary radial exchange only.
+
+| $m$ | Mode 0 port / full | Mode 1 port / full |
+|---|---|---|
+| 32 | 2.58 / 2.09 | 2.56 / 2.07 |
+| 128 | 17.15 / 15.17 | 17.30 / 15.27 |
+| 256 | 50.54 / 50.73 | 50.08 / 50.33 |
