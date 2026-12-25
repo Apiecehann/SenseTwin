@@ -410,6 +410,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How accurately can we estimate lid work? | [250](radiation.md#250-what-power-crosses-a-moving-edge), [251](radiation.md#251-what-does-a-split-mesh-predict), [252](radiation.md#252-how-sensitive-is-closure-to-aperture-weighting), [255](radiation.md#255-how-reliable-is-the-edge-fit) |
 | What transfers to other moving parts? | [253](radiation.md#253-what-work-balances-a-smooth-piston), [254](radiation.md#254-does-that-force-match-a-compressible-gas) |
 | How does a finite rim approach the slit limit? | [256](radiation.md#256-what-does-a-blunt-strip-remove), [257](radiation.md#257-does-rim-shape-matter), [258](radiation.md#258-what-changes-with-no-penetration), [259](radiation.md#259-what-if-the-amplitude-changes) |
+| Which edge modes improve the field and work? | [260](radiation.md#260-does-one-corner-mode-improve-front-work), [261](radiation.md#261-what-do-logarithmic-modes-improve), [262](radiation.md#262-can-a-local-correction-recover-moving-edge-work), [263](radiation.md#263-can-the-matching-map-run-in-single-precision), [264](radiation.md#264-how-many-moving-edge-modes-help) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3574,3 +3575,89 @@ $$
 Check inward flux minus stored energy rate on the mapped rectangle $0<\operatorname{Re}w<1,\ |\operatorname{Im}w|<1$. The centered energy difference at $t\pm0.5$ is exact in time because energy is quadratic. Use Gauss–Legendre integration with quadratic grading toward the imaginary axis and the corner heights $\pm a$. At order 128 the absolute residual stayed below 1e-10 for $\rho=1.2,c=1,V=0.25,\pm0.8,0.99$, $h=0.4,0.2,0.1,0.05$ at time zero and $h=0.4$ at $t=-1.625$.
 
 At $V=0.8,h=0.4,t=0$ the instantaneous slit estimate 0.764538 exceeds 0.758019. Halving thickness quarters the difference. At the amplitude zero the strip still gives -0.006519. This correction applies to affine excitation at constant speed. These two-dimensional tests leave the three-dimensional box estimates in Trial 255 unchanged.
+
+#### 260. Does one corner mode improve front work?
+
+Use Trial 257's blunt mesh at $d=1/16$ with exact outer values $\operatorname{Im}w$ from Trial 256, so normalized work is one. For $p=z-id$ add one unknown multiplying $(I_h\chi)(S-I_hS)$, where $I_h$ denotes nodal linear interpolation and $S=-\operatorname{Im}[(pe^{-i\pi/4})^{2/3}]$. Apply Trial 257's taper with $R=d/2$ to $\max(|\operatorname{Re}p|,|\operatorname{Im}p|)$. The absolute vertical distance matters. A one-sided taper left nonzero values between fixed symmetry nodes. The corrected taper vanishes along the whole line.
+
+Integrate enriched triangles by 14-point Gauss rules in each coordinate, cubing the radial coordinate from the vertex nearest the corner. On the front use the same cubic grading toward the corner. Compare the tangential derivative with $1/(2a\cos\theta)$ on $w=ia\sin\theta$. Work is its numerical squared norm with measure $4\,d(\beta y)/\pi$.
+
+| $n$ | Linear work | Enriched work | Linear derivative error in $L^2$ | Enriched error |
+|---:|---:|---:|---:|---:|
+| 4 | 0.834405 | 1.007251 | 0.367 | 0.01374 |
+| 8 | 0.866653 | 1.003880 | 0.329 | 0.00726 |
+| 16 | 0.893072 | 1.001988 | 0.294 | 0.00393 |
+| 32 | 0.914546 | 1.001001 | 0.263 | 0.00216 |
+
+At $n=32$ Trial 257's flux at $R=1/4$ gave 1.000143 and 1.000053 respectively. Increasing triangle order to 22 changed enriched work and derivative error by less than 5e-11. For 27552 and 27553 free unknowns median assembly and sparse solve times were 73.6 and 182.3 ms. At $n=16$ enrichment raised the stiffness condition number from 19618 to 139155. Unit diagonal scaling gave 10364 and 10371.
+
+#### 261. What do logarithmic modes improve?
+
+Restore Trial 257's outer data. Fit $\operatorname{Im}F$ with real coefficients by matching $\operatorname{Im}\sqrt z$ on the three outer sides and $\operatorname{Re}F=0$ on the two strip segments for zero normal flow. Use arc-length weighted least squares in the stretched plane with 192 Gauss points per segment, normalized columns and relative singular value cutoff 1e-13. Validate with 385 points per segment.
+
+Compare powers starting at $z$, a hybrid replacing the highest power by $w$, and odd powers starting at $w$. For the logarithmic fit replace the four highest odd powers by $wq^k\log q$ for $k=1,\ldots,4$, where $q=1+(w/L)^2$ and $z(iL)=-1+id$. Both mapped families satisfy the strip condition identically.
+
+At $d=1/16$ use 32 coefficients throughout. The cut error is the maximum potential difference from Trial 257's $n=64$ solution on $z=iy$ for $y\ge1/4$. Measure front work by averaging $(\operatorname{Re}F_w)^2$ on $w=ia\sin\theta$ over $0<\theta<\pi/2$. Times are median assembly and fit over five runs.
+
+| Basis | Outer and strip residual norms | Cut error | Front work | Scaled condition number | ms |
+|---|---:|---:|---:|---:|---:|
+| Powers of $z$ | 0.401, 0.537 | 0.217 | 0.033452 | 640 | 1.68 |
+| Hybrid | 7.13e-4, 1.34e-3 | 1.90e-4 | 0.916329 | 640 | 1.74 |
+| Odd powers of $w$ | 7.92e-5, 0 | 2.52e-5 | 0.9192723791 | 1.1e4 | 1.65 |
+| With logarithms | 7.02e-10, 0 | 2.52e-5 | 0.9192723791 | 1.4e8 | 1.69 |
+
+The hybrid's flux at $|w|=1/2$ exceeded front work by 0.00271. Both mapped gaps were below 3e-12. At $d=1/256$ both mapped families gave 0.9914337313 and cut error 2.39e-6. Doubling fit quadrature preserved these work values. The finite element cuts themselves changed by 4.01e-5 and 5.28e-6 on refinement from 32 to 64. The logarithms sharply reduced the boundary residual at a conditioning cost. These cuts cannot resolve a corresponding field improvement.
+
+#### 262. Can a local correction recover moving edge work?
+
+Take $c=\rho=1$, $V=1/4$, $\beta=\sqrt{1-V^2}$, $z=x-Vt+i\beta y$, $\tau=t-V\operatorname{Re}z/\beta^2$ and $r=|z|/\beta^2$. Use the exact field
+
+$$
+\phi=\operatorname{Im}\sqrt z\,\frac{\sin(2\pi r)}{2\pi r}\cos(2\pi\tau)+0.37\operatorname{Im}(z^{3/2}).
+$$
+
+On $[-1,1]\times[0,1]$ use centered leapfrog, cell width $h=1/n$, $C=\Delta t/h=1/2$, exact starting levels and exact outer ghosts through time one. Reflect the bottom row with multiplier $1-2k$ where $k$ is the open face fraction. In cell units fit $\operatorname{Im}\sqrt z$, $\tau\operatorname{Im}\sqrt z$ and $\operatorname{Im}(z^{3/2})$ on three rows by six columns at the current time. Divide the first coefficient by $\sqrt h$ to recover amplitude. For eight subcell phases precompute each mode's defect $\delta_t^2\phi-C^2\Delta_h\phi$ using undivided differences. Add the fitted combination of selected defects $D$ to the next field on four rows by eight columns.
+
+Charge $-\langle\phi^{+}-\phi^{-},D\rangle/C^2$ plus $2\sum(k-k^+)\phi^+\phi$ on the bottom row. Exact integrated work is $\pi V\beta/8$. At $n=256$ the first two errors are relative final grid norms for potential and its last time difference. Amplitude error is RMS over time. All rows fit the same three modes.
+
+| Defects applied | Potential | Pressure | Amplitude | Relative work error | March, s |
+|---|---:|---:|---:|---:|---:|
+| None | 1.16e-3 | 0.0640 | 0.0812 | -3.53% | 1.79 |
+| First | 2.82e-5 | 6.92e-4 | 3.86e-4 | -0.0251% | 1.86 |
+| All three | 2.87e-5 | 5.12e-4 | 2.07e-4 | -0.0352% | 1.84 |
+
+With fitting alone, integrating the fitted amplitude squared overestimated work by 23.5%. Applying the first defect reduced that excess to 0.045%. Energy balance including outer drive closed within 2.2e-14 over $n=16$ through 256 even without correction.
+
+In Trial 252's three-dimensional box use linear coupling, eight midpoint phases, half the cross-lid difference for fitting and opposite first-mode corrections on the two sides. Skip columns outside $4\le j\le N-4$ counting from zero. Include the correction in transferred flow, work and the final face closure charge. At $N=128$ work as a fraction of initial energy rose from 12.198% to 12.480% empty and from 14.120% to 14.466% nested. The nested correction charge alone was 3.205%, partly offset by changed grid work. The six-thread nested march took 4.75 and 4.68 s in single runs. Absolute energy and mass defects stayed below 4e-14. These finite-grid results leave sweep ends and three-dimensional corners unresolved. Trial 255's extrapolations provide context only.
+
+#### 263. Can the matching map run in single precision?
+
+For Trial 261's logarithmic basis omit the identically zero strip rows. Factor the weighted, column-scaled outer matrix $A=QR$ in FP64. For each similarly scaled output matrix $M$ precompute $MR^{-1}$ by triangular solves in FP64. Store this and $Q^T$ in FP32. Each new weighted trace $b$ then gives $(MR^{-1})(Q^Tb)$ directly. Sample the cut at 129 equally spaced points and use the squared norm of 96 weighted front derivatives for work. Reuse assumes fixed geometry, quadrature and basis.
+
+With $d=1/16$, 32 modes and 576 input samples, assembly including validation took 6.11 ms and table preparation 0.247 ms. The online tables occupied 102528 bytes. Median time per trace over nine batches of 200 was 3.03 microseconds versus 10.09 for FP64 QR with an online triangular solve. These timings exclude trace collection and validation.
+
+Check an independent potential $\operatorname{Im}[w/(1-(w/1.4)^2)]$ against exact cut values and 193-point front quadrature. The FP32 tables gave maximum cut error 1.50e-7 and absolute work error 3.23e-9. Direct FP32 QR also looked accurate on this field. For the unit left singular vector of the smallest singular value, direct FP32 QR instead differed from FP64 by 0.960 in validation norm and 0.197 on the cut. The tables reduced these differences to 5.78e-8 and 7.45e-9. At 64 modes the validation difference reached 3.38e-7 even with FP64 preparation. This stress test measures sensitivity relative to an FP64 solve, with no independent physical reference.
+
+#### 264. How many moving edge modes help?
+
+Retain Trial 262's grid and coordinates. Replace the sinc and cosine product by the average of $A(t)=\exp[-((t-0.5)/0.18)^2]$ over $[\tau-r,\tau+r]$. Multiply the $0.37$ term by $\,{}_0F_1(5/2,-(2.5r)^2)\sin(5\tau+0.4)$. The exact work is $(\pi V\beta/4)\int_0^1 A(t)^2\,dt$.
+
+In cell units fit local wave solutions of degree $j+m\le p$, ordered by degree then increasing $j$. With $\nu=j+1/2$ use
+
+$$
+\operatorname{Im}(z^\nu)\sum_{k=0}^{\lfloor m/2\rfloor}c_k\tau^{m-2k}r^{2k},\qquad
+c_0=1,\qquad c_k=c_{k-1}\frac{(m-2k+2)(m-2k+1)}{4k(\nu+k)}.
+$$
+
+Normalize columns before taking the pseudoinverse. Fit 18 current samples per phase or include the same 18 previous samples. For six modes the second frame reduced the worst scaled condition number from 1080 to 10.6. For ten it fell from 76071 to 35. At $n=256$ use Trial 262's errors. The last column times an isolated NumPy update on a ten by ten array, median of five batches of 2048.
+
+| Fitted / corrected | Frames | Potential | Pressure | Amplitude | Relative work error | Microseconds |
+|---|---:|---:|---:|---:|---:|---:|
+| 3 / 1 | 1 | 4.04e-5 | 8.81e-4 | 4.06e-4 | -0.0144% | 16.0 |
+| 6 / 1 | 2 | 4.14e-5 | 8.71e-4 | 2.44e-4 | -0.0141% | 17.0 |
+| 6 / 3 | 2 | 4.14e-5 | 6.98e-4 | 1.94e-4 | -0.0207% | 16.7 |
+| 10 / 10 | 2 | 4.13e-5 | 6.97e-4 | 1.64e-4 | -0.0210% | 17.0 |
+
+Six fitted modes with three corrections captured nearly all the pressure improvement of ten corrections with 13056 versus 43520 cached bytes. One correction gave closer work. Increasing order can destabilize the march despite accurate short runs.
+
+Initialize the four by eight patch with standard normal noise from NumPy seed 264 and zero previous field. Shift the window contents left one cell every eight steps with zero fill. Track peak field norm relative to its initial value for 4096 steps at $n=32,64$. All four rows stayed below 1.76. Correcting all 15 degree-four modes with one frame reached 70672 and 309 respectively. Two frames kept both below 2.05, yet 21 degree-five modes with two frames exceeded $10^{12}$ at step 1156 on both grids. The latter still closed the short driven energy balance within 1e-15 at $n=128$. Balance alone cannot certify stability.
