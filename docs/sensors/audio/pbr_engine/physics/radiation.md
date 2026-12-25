@@ -427,6 +427,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do stationary cubic feedback and static correction affect the return? | [301](radiation.md#301-does-stationary-cubic-feedback-preserve-arrivals), [305](radiation.md#305-can-the-open-filter-hold-a-nonlinear-static-load) |
 | Can a reversing slit support a work test and a causal scalar load? | [302](radiation.md#302-can-a-reversing-slit-give-an-exact-work-test), [304](radiation.md#304-can-a-cubic-load-march-through-reversal) |
 | Do laboratory marches remain stable and passive? | [303](radiation.md#303-can-a-short-pulse-hide-late-growth), [306](radiation.md#306-does-consistent-rate-interpolation-restore-passivity) |
+| How do tip acceleration, scalar forcing and input resolution affect work? | [307](radiation.md#307-can-a-slit-reverse-with-varying-proper-acceleration), [308](radiation.md#308-can-a-force-drive-the-transformed-mode), [311](radiation.md#311-can-sampling-miss-a-force-with-zero-impulse) |
+| What changes when the wave drives the cavity length or history is compressed? | [309](radiation.md#309-what-changes-with-a-prescribed-cavity-length), [310](radiation.md#310-can-wave-pressure-move-the-endpoint), [312](radiation.md#312-what-does-a-conservative-pressure-queue-lose) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4489,3 +4491,105 @@ $$
 On $z=\exp(-2\pi\mathrm i j/8192)$ for $0\le j\le4096$, the unwrapped change in $\arg\det M$ divided by $\pi$ went from $(-10,-10,0)$ in Trial 303 to approximately zero at all three speeds in table order. This sampled diagnostic cannot prove stability. Peak singular values of $Y$ were 3.361, 3.456 and 1.992 at bins 1976, 1930 and 2983.
 
 For the corresponding unit right singular vector $v$ drive the full cubic march with $s_n=\epsilon\Re(v\exp(2\pi\mathrm i jn/8192))$ for $64m$ steps followed by as many zeros. At rest $\sum y^2/\sum s^2$ was **8.797** at $\epsilon=0.01$ and 1.698 at one. The stationary result alone disproves sampled port passivity despite decay of the tested impulse. At $V=0.8,-0.8$ the small-drive ratios were 10.787 and 3.843. Those ratios omit moving-boundary and tip work. The physical flux comparison above covers the smooth manufactured field and supplies no exact laboratory energy balance for these tones.
+
+#### 307. Can a slit reverse with varying proper acceleration?
+
+Trial 302's conformal construction has a restriction. If the inverse map pulls the flat laboratory metric back to $\Omega^2\eta$ in three spacetime dimensions, the mixed Ricci component gives $\partial_\tau\partial_u(\Omega^{-1})=0$. The signed proper acceleration of the fixed spatial origin along its $u$ axis is $-\partial_u(\Omega^{-1})$ there, hence constant.
+
+For a smooth rectilinear tip $X$ with subsonic speed, use each cone's own rest frame. For $\sigma=+1$ (retarded) and $-1$ (advanced), solve for the laboratory tip time $q_\sigma$ and evaluate
+
+$$
+H=t-q_\sigma=\sigma\sqrt{U^2+y^2},\quad U=x-X(q_\sigma),\quad
+V=X'(q_\sigma),\quad\gamma=(1-V^2)^{-1/2},
+$$
+$$
+R_\sigma=\sigma\gamma(H-VU),\quad
+\theta_\sigma=\arg(\gamma(U-VH)+\mathrm i y),\quad
+A_\sigma=R_\sigma^{-1/2}\sin(\theta_\sigma/2).
+$$
+
+The root derivative $1-\sigma VU/\sqrt{U^2+y^2}$ is positive away from the tip. Use $\phi=A_-P(q_-)-A_+P(q_+)$ with Trial 302's pulse. The advanced term supplies an incoming benchmark requiring future data. It cannot generate causal feedback. On Trial 302's hyperbola the amplitudes and labels $q_\sigma/(1+X(q_\sigma)/2)$ matched its common amplitude and $\tau-\sigma r$ within 3.11e-15 and 6.67e-16 respectively.
+
+Test $X=0.225t^2+t^3/15$ on the moving circle of radius 0.18 for $-0.65\le t\le0.65$. Six Newton iterations from the current-distance estimate left root residuals below 1.67e-16 on the sampled circle. On 257 times and 48 upper semicircle Gauss nodes, halving the centered difference step from 1e-4 reduced $\|\Box\phi\|_2/\|\phi_{tt}\|_2$ from 7.14e-8 to 1.84e-8. Replacing both amplitudes by their mean left 0.00752.
+
+Integrate inward moving-circle flux less tip power $\pi X'(t)P'(t)^2/(1-X'(t)^2)$ by Simpson's rule. With 1024 time panels and 96 Gauss nodes each in radius and angle, signed tip work was -0.607702 through reversal and 0.482902 overall. Maximum discrepancy against 33 disk storage samples fell from 1.41e-8 of peak storage at half resolution to 8.80e-10. The mean-amplitude discrepancy stayed at 0.00127. This checks one varying acceleration history.
+
+#### 308. Can a force drive the transformed mode?
+
+Attach mass $M=0.23$ and spring $K=4.7$ to Trial 304's scalar port. Start at rest on transformed time $s\in[0,3D]$, $D=0.6$. Let $w$ and $Q_m$ denote midpoint speed and displacement. Advance $Q$ by $hw$ and solve for the velocity change with six Newton steps from the linear solution.
+
+$$
+y(s)=x(s-D),\quad x=w+y,\qquad
+M\Delta v/h+(K-1/D)Q_m+1.45w+0.02w^3+2y=f.
+$$
+
+Set $B=e^{-3s}\sin(5s+6s^2)$ and let $L$ take levels $0,1,-0.6,0$ at successive intervals cut by $0.071,0.253,0.487$. Repeat these cuts in each delay alongside $2m$ uniform cells. Drive with $f=3L+B$ at midpoints. Independently prescribe $v=0.8L+B$ using one-sided endpoints and recover the required force. Charge jumps separately as impulses $M[v]$ and work $M[v^2]/2$. The three impulses were $0.184,-0.2944,0.1104$.
+
+Compare forced motion with piecewise DOP853 using dense delayed velocities and prescribed reactions with analytic acceleration and 16-point Gauss displacement integration. Relative time-weighted RMS errors were
+
+| $m$ | Forced displacement | Forced endpoint speed | Return $y$ | Prescribed regular force |
+|---|---|---|---|---|
+| 8 | 0.00579 | 0.0102 | 0.0200 | 0.00509 |
+| 512 | 1.50e-6 | 2.57e-6 | 5.28e-6 | 1.33e-6 |
+
+At 512, replaying reference endpoint speeds recovered the drive within 4.86e-6 relatively. Omitting event cuts raised forced displacement error to 0.00188. Across doublings, Trial 304's wave storage plus mechanical energy matched supplied work less resistance within 1.43e-13 of peak combined energy. The force changes the scalar state on the transformed clock. The laboratory slit trajectory remains prescribed.
+
+#### 309. What changes with a prescribed cavity length?
+
+In a one-dimensional laboratory cavity with unit wave speed, set $L(t)=0.60+0.12\sin(3t+0.4)+0.04\sin(5t)$ and $V=L'$. Start empty. Read amplitude $g$ at label $t-L$, solve the scalar load and write $G$ at $t+L$.
+
+$$
+b=(1-V)g,\quad 1.45w+0.02w^3=d-2b,\quad
+a=w+b,\quad G=a/(1+V).
+$$
+
+Use $d=2+\sin(12t^2)$ on $[0.317,1.159)$ and zero elsewhere. Interpolate length linearly at spacing $1/m$, split at jumps and their returns, and hold the left drive. Solve on each overlap with queued intervals before averaging $G$ over the outgoing label width. Charge port power $w(d-0.45w-0.02w^3)$ and prescribed motion power $-V(aG+bg)$ separately. Averaging loses the outgoing width times the variance of $G$.
+
+Through time 8, compare midpoints with recursive bisection of $s+L(s)=t-L(t)$ on the smooth trajectory. From $m=32$ to 512 relative time-weighted RMS errors fell from 0.0819 to 0.00525 in $w$ and 0.0861 to 0.00551 in $b$. First return was 1.60890996 against 1.60891094. At 512 port and motion work were -0.346969 and 0.347371. After accounting for averaging loss of 1.03e-6 of peak storage, the relative balance defect was 2.07e-15 or less. The load changes the emitted wave while the prescribed motion supplies work independently.
+
+#### 310. Can wave pressure move the endpoint?
+
+Give the laboratory endpoint unit mass, initial length one and zero speed. Use a reflecting scalar wave with incoming energy density $g^2$. For midpoint speed $w$, step $h$, old speed $v$ and external force $f$, solve
+
+$$
+a=t-L,\quad z=a+h(1-w),\quad
+E=\int_a^z g(s)^2\,ds,\quad
+2(w-v)=hf+\frac{2E}{1+w}.
+$$
+
+Bracket $w$ in $[-0.95,0.95]$. Set $L^+=L+hw$, $v^+=2w-v$. Reflect each consumed interval onto the outgoing label starting at $t+L$ with amplitude factor $D=(1-w)/(1+w)$ and width factor $1/D$. The wave loses $(1-D)E$, exactly the pressure impulse times $w$. In this scalar model radiation pressure is quadratic. It changes the next travel distance and differs from signed linear acoustic traction.
+
+Seed $g=0.48\sin^3(2\pi(s+0.81)/0.4)$ on $(-0.81,-0.41)$ and zero elsewhere, using $m$ midpoint cells on the packet. Split steps of size $1/m$ at $0.107,0.493,1.193,1.857,2.337,3.281,4.081$. Apply successive forces $0,0.48,-0.63,0.32,-0.04,-0.30,0.51,-0.36$ through time 5. Compare with DOP853 integrating $\dot v=f+2(1-v)g(t-L)^2/(1+v)$ with cubic interpolation of past reflection times and speeds. Halving its step cap to 0.001 changed sampled states by at most 1.51e-11.
+
+| $m$ | Maximum length error | Maximum speed error | Maximum front time error | Retained segments |
+|---|---|---|---|---|
+| 32 | 0.000125 | 0.000148 | 0.000251 | 457 |
+| 512 | 3.23e-7 | 6.42e-7 | 8.53e-7 | 6995 |
+| 2048 | 2.36e-8 | 4.42e-8 | 6.76e-8 | 27920 |
+
+Reference front times were 0.19172270, 2.17786053 and 3.98709111. At 2048 pressure supplied impulse 0.13442030. Replaying $w$ as a constraint reproduced the motion bitwise and recovered $f$ within 1.76e-12 absolutely. At checks every 1/16 time unit, wave plus kinetic energy less initial energy and external work stayed within 8.52e-13 of initial energy. This version keeps spent segments.
+
+#### 311. Can sampling miss a force with zero impulse?
+
+On Trial 308's transformed clock retain only the first outgoing interval through $T=0.0375$ and drop the cubic term. From rest solve $M\ddot Q+C\dot Q+kQ=f$ with $C=1.45$, $k=K-1/D$. Apply one cycle $f=1000\sin(2\pi(s-A)/H)$ on $(A,A+H)$ with $A=0.01072$, $H=0.00072$, zero elsewhere.
+
+Uniform grids with 2 through 32 panels by doubling sampled only zeros. Unsplit adaptive quadrature returned zero for both $f$ and $f^2$. Even the exact whole-interval impulse is zero. The sinusoidal particular solution plus free transient gave final $(Q,v)=(0.00030221,-0.00202017)$ and quadrature over the pulse gave work 0.000388331.
+
+Supply analytic interval moments $I=\int f$, $J=\int f^2$ on demand. Bisect the cell with largest $J-I^2/h$ until their sum is at most $\epsilon^2\int_0^T f^2$. Advance exactly under each mean $I/h$ by the linear oscillator exponential and sum $(I/h)\Delta Q$. At $\epsilon=1/512$, 861 cells gave relative error 1.92e-7 in the state norm $\sqrt{kQ^2+Mv^2}$ and 2.83e-6 in work. At 0.01 with only 32 cells the test reported unresolved input. Without interval information the test supplied no certificate. The estimate depends on the supplied moments and controls the force projection.
+
+Prescribing $v=f/1000$ instead gives zero final displacement and work $CH/2=0.000522$. Prescribing $+1,-1$ over the two half cycles and zero outside gives work $CH=0.001044$ and impulses $0.23,-0.46,0.23$. A velocity command requires reaction accounting even when the endpoint returns to rest.
+
+#### 312. What does a conservative pressure queue lose?
+
+Repeat Trial 310 keeping a FIFO of energy densities. Discard consumed intervals and write a single density $DE/[h(1+w)]$ over each new outgoing interval. This conserves reflected energy and suffices to evaluate the quadratic pressure law. It discards wave sign and spreads energy within each interval.
+
+| $m$ | Peak queue length | Maximum speed error | Integrated absolute pressure difference from Trial 310 | Impulse before third front |
+|---|---|---|---|---|
+| 32 | 69 | 0.00108 | 0.0102 | 4.19e-7 |
+| 128 | 265 | 7.95e-5 | 0.00108 | 6.86e-12 |
+| 512 | 1049 | 5.52e-6 | 0.000159 | 9.99e-16 |
+| 2048 | 4186 | 3.83e-7 | 3.61e-5 | 2.50e-22 |
+
+Count early impulse only for cells ending after 3.4 and strictly before the third reference front. At 32 a positive cell ended at 3.96875. At 2048 maximum cumulative external work error was 1.52e-8 and the sampled balance defect was 2.03e-13 or less relative to initial energy. The prefix through 2.5 replayed bitwise at each resolution.
+
+At $m=64$ through time 4096 with left-end force $-4(L-1)-v$, the queue peaked at 131 entries for lengths 0.99453 to 1.01980. With fixed $L=1+1/(4m)$ the peak was 129. In that stationary control the density range fell from 0.17557 at time 16 to 0.02972 at 4096 despite relative energy drift below 4.82e-16 at integer checks. Storage depends on transit time and step density. These tests establish neither a universal memory cap nor accurate long-term waveform transport.
