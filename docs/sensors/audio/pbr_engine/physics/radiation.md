@@ -457,6 +457,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What history does a variable area segment need? | [390](radiation.md#390-do-state-potentials-suffice-in-a-variable-area-duct), [391](radiation.md#391-when-is-a-cubic-memory-kernel-exact), [392](radiation.md#392-can-ordered-conversions-handle-general-tapers) |
 | What survives sampling and feedback in fitted ducts? | [393](radiation.md#393-can-three-samples-determine-a-cubic-memory), [394](radiation.md#394-does-sampled-cubic-memory-survive-feedback), [395](radiation.md#395-can-sampled-cones-conserve-work-on-the-graph) |
 | How do energy, arrival times and sampling interact in a stationary duct? | [396](radiation.md#396-does-conserving-modal-energy-preserve-arrival-times), [397](radiation.md#397-can-staggered-scattering-remove-the-reflection-image), [398](radiation.md#398-which-frequency-errors-come-from-sampling), [399](radiation.md#399-can-a-shifted-contour-recover-rigid-echoes) |
+| Can delays and poles preserve duct feedback and arrival times? | [400](radiation.md#400-do-stable-fitted-poles-survive-rigid-feedback), [401](radiation.md#401-can-four-radius-samples-give-lossless-compact-memory), [402](radiation.md#402-can-physical-modes-take-over-after-the-drive) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6286,3 +6287,113 @@ Each extra period of wrapped signal carries a factor $e^{-\sigma P}$ while late 
 Check against pressure and flow integrated backwards from unit outgoing wave and zero flow at the rigid right end. Changing $(P,\sigma,\text{cutoff})$ from $(96,0.375,40)$ to $(128,0.3125,48)$ and halving relative tolerance from 1e-13 changed the reference by 4.20e-14. At $(64,0.5,32)$ the forward solve took 336 ms and inversion 1.39 ms with error 1.26e-13. For 128 transits, $(256,0.125,24)$ took 939 ms plus 8.81 ms and agreed within 1.10e-9 with the backward solve at $(384,0.09375,32)$ for carriers 0 and 2.
 
 The constant pressure mode contributes $D(0)/(2\int_0^1 A\,dx)$ to each outgoing wave. The drive integrals $924/4096$ and $495/4096$ give offsets 0.130510 and 0.069916. Multiplying the transformed outputs by $s=10^{-8}$ recovered the unrounded residues within 1.75e-9. Oscillations persisted around these offsets through transit 128. The contour shift weights the inversion only. Both frequency experiments require the drive in advance and establish no online feedback method for moving branches.
+
+#### 400. Do stable fitted poles survive rigid feedback?
+
+Fit Trial 398's unloaded scattering entries $(S_{11},S_{12},S_{22})$ at $f=0,1/8,\ldots,80$ cycles per transit, with $s=2\pi i f$. For each entry remove its front delay $\tau$ and direct term $d$ using $(\tau_{11},\tau_{12},\tau_{22})=(1/4,1,3/4)$ and $(d_{11},d_{12},d_{22})=(0,1,0)$. As a control set both triples to zero. For $j=0,\ldots,n-1$ use
+
+$$
+u_j=(j+1/2)/n,\quad
+p_j=168\pi[iu_j(0.4+0.6u_j)-2.5(0.4+1.2u_j)/n],\qquad
+e^{s\tau}S-d\approx\sum_j\left(\frac{r_j}{s-p_j}+\frac{\bar r_j}{s-\bar p_j}\right).
+$$
+
+Stack real and imaginary parts for least squares with relative singular value cutoff 1e-7. Restore the fronts and compare at the 640 intervening midpoints against pressure and flow integration, which agreed with training values within 1.82e-10 on the training grid. Report peak absolute entry errors and peak delayed model gain $\sigma_{\max}$ sampled every 1/32 cycle per transit.
+
+| Order $2n$ | Control | With fronts | Gain through 80 | Gain through 256 |
+| ---: | ---: | ---: | ---: | ---: |
+| 96 | 1.106 | 0.0140 | 1.01236 | 1.288 |
+| 192 | 1.157 | 9.69e-5 | 1.000094 | 1.032 |
+| 288 | 0.0508 | 1.42e-6 | 1.00000069 | 1.025 |
+
+At order 288 the delayed fit took 16.6 ms after the 214 ms training solve. With Trial 394's end gains and Trial 398's period 96 synthesis cut at 80, relative errors over 16 transits were 8.87e-8 and 1.75e-7 for carriers 2 and 61.37.
+
+With rigid ends search for zeros of $F=\det(I-S)$ from $i\pi k$, $0\le k\le192$. The delayed fit gave a growing mode near $2.45\cdot10^{-7}+439.824i$ inside the band and another at $p=0.01728349+540.34938i$ outside it. At the latter, $|F|<1.06\cdot10^{-13}$ and $|S_{12}|=0.983$, so transmission $S_{12}/F$ retains the pole. Around a circle of radius $\Re(p)/2$ centered there, 256 phase increments gave winding one with sampled minimum $|F|=0.0167$.
+
+Trial 175 also improved individual delays while independent boundary shifts spoiled work balance. Trial 209 certified positive real pressure response at the work ports. Here the corresponding test for stable power-wave scattering is contractivity, $S^*S\preceq I$ at every frequency. Stable basis poles alone leave that condition open.
+
+#### 401. Can four radius samples give lossless compact memory?
+
+Generalize Trials 391 and 393 on the same stationary taper. Use $M$ equal cells per transit, $h=1/M$, local coordinate $v\in[-1,1]$ and $\lambda=sh/2$. On the tapered half let $x$ measure distance from its start. Interpolate $R=(\sqrt A)^\epsilon$ at $v=\pm1,\pm1/\sqrt5$, taking $\epsilon=-1$ for positive midpoint $\cos(4\pi x)$ and $+1$ otherwise. Restore reciprocal cells by reversing both off-diagonal signs. Fit the midpoint values of $R,R',W,P$ with derivatives in $v$ using
+
+$$
+R''=2WR,\qquad P'=W,\qquad W'=2PW,\qquad C=W-P^2.
+$$
+
+Initialize from the target radius and slope, $W=R''/(2R)$ and $P=W'/(2W)$. Use five Newton steps with complex-step derivatives and a Taylor expansion of $R$ through degree 23. Through degree 43 the largest node residual for powers of two from 16 to 512 was 4.45e-16 or less. This fit depends on a regular positive interpolant. For $C=0$ it recovers the cubic kernel family.
+
+**Compact transfer.** Put $g=R'/R$. The solution $H=(\lambda+P)e^{\lambda v}$ satisfies $H''=(\lambda^2+2W)H$. With $Q=(gH-H')/\lambda$, form waves $(H\pm Q)/2$ and a second column using the opposite exponent. At each endpoint define
+
+$$
+a=(gP-P^2-C)/2,\quad
+B(\lambda)=\binom{a+g\lambda/2}{-a+(P-g/2)\lambda+\lambda^2},
+\qquad L(\lambda)=\operatorname{diag}(-1,1)B(-\lambda).
+$$
+
+In the transfer scaled by $e^{-2\lambda}$ the undelayed part is $B_R L_L^T/D$ with $D=\lambda^2(\lambda^2+C)$ and endpoint subscripts right and left. Subtract the unit impulse in entry 22 by writing $B_R L_L^T-DE_{22}=\sum_{k=0}^3 N_k\lambda^k$, where $E_{ij}$ has one unit entry. Let $J$ be the four by four unit subdiagonal shift with the additional entry $J_{34}=-C$ using one-based indices. In scaled lag $\theta=2t/h$ the regular kernel is
+
+$$
+K(\theta)=[N_3,N_2,N_1-CN_3,N_0-CN_2](e^{J\theta}e_1\otimes I_2),\qquad 0<\theta<4.
+$$
+
+Add $E_{22}\delta(\theta)$ and $E_{11}\delta(\theta-4)$. The delayed column cancels the exponential-polynomial tail after 4 because the finite-interval transfer is entire. Division by the scaled 22 entry in Trial 391 still permits repeated scattering. A 48-point Gauss integral agreed with direct wave integration within 3.86e-14 at $\lambda=0.03i,0.9i,2.5i$ and within 1.78e-15 at zero and both roots for each extreme $C$ on each grid.
+
+For each scalar input $u$ the history $X=\int_0^4 e^{J\theta}e_1u(t-h\theta/2)\,d\theta$ obeys
+
+$$
+(h/2)\dot X=JX+e_1u(t)-e^{4J}e_1u(t-2h).
+$$
+
+The integral constrains the initial state and subsequent evolution. When $C<0$, roundoff away from this history can grow at rate $2\sqrt{-C}/h$. Continuous flux conservation follows from Trial 391 for the positive radius. It gives no stability guarantee for a sampled realization, as Trial 394's rigid cubic march showed.
+
+**Frequency checks.** Multiply continuous cell transfers, switching to direct wave integration for $|\lambda|<\max(0.03,1.5\sqrt{\max(0,\max C)})$ to avoid removable singularities. Compare left reflection against the smooth waves with free phase factored out at $56.013+j/64<72$, $j\ge0$. Tightening the smooth solve tolerance from 2e-12 to 3e-13 changed the scattering entries by less than 7.42e-13. For both loaded pulses use Trial 398's 8449 frequencies and 16-transit relative error. Times cover transfer evaluation after fitting.
+
+| $M$ | Peak reflection error | Carrier 2 | Carrier 61.37 | Time (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 1.49e-4 | 3.72e-5 | 9.95e-5 | 28 |
+| 32 | 3.39e-5 | 4.24e-7 | 2.84e-5 | 45 |
+| 64 | 5.69e-6 | 5.10e-9 | 5.03e-6 | 80 |
+| 128 | 1.14e-6 | 7.07e-11 | 8.09e-7 | 155 |
+| 256 | 4.37e-9 | 1.06e-12 | 2.77e-9 | 392 |
+
+The sampled $\|S^*S-I\|_\infty$ stayed below 2.96e-14. At 63.03 the 128 and 512 cell reflection errors were 1.01e-6 and 3.81e-11 against Trial 398's cubic errors of 1.67e-4 and 1.37e-8. Trial 397 remains a sampled conservative baseline with a measured march cost. These timings omit inversion and any online history maintenance.
+
+#### 402. Can physical modes take over after the drive?
+
+Use Trial 399's rigid duct and a known one-transit drive $d$ from rest. Trial 193 joined a prescribed early response to decaying sphere poles. Here compute the first transit directly and then use the rigid duct's own lossless poles. Trial 187's half-integer grid imposed a sign reversal after 32 units. The rigid frequencies follow from the taper and end conditions.
+
+**First transit.** In distance from the taper entrance put $g(x)=-\pi\log(2)\sin(4\pi x)$. Only depths through $3/8$ can return by time one. For characteristic coordinates $0\le b\le a\le3/8$ solve the Goursat equations by 16 iterations from $m(a,b)=-g(a)/2$,
+
+$$
+p(a,b)=\int_b^a g(x-b)m(x,b)\,dx,\qquad
+m(a,b)=-g(a)/2-\int_0^b g(a-y)p(a,y)\,dy.
+$$
+
+Integrate interpolating Legendre polynomials on 24 Gauss nodes per axis. The entrance reflection is $r(t)=m(t/2,t/2)$. For $0\le t<1$ set the right output to zero and sum $(r^{*j}*d)(t-j/4)$ at positive arguments for $j=1,2,3$ on the left, where $*$ denotes causal convolution. Use 24 Gauss points for the kernel powers and 200 for the drive integral. Increasing 24 to 32 changed the outputs by at most 2.54e-14. Both channels were exactly silent before their respective fronts.
+
+**Free response.** Shoot from $U=1$ at $x=1/8$ to $5/8$ in global position with $U'=g(x-1/8)e^{2i\omega x}\bar U$. Integrate its frequency derivative alongside it. Starting at $k\pi$ for $k=1,\ldots,N$, solve $\omega_k=k\pi+\arg U$ by Newton iteration. With $U$ evaluated at the far edge, use the end pressure ratio $H$, modal mass $m_k$ and normalized endpoint vector $b_k$,
+
+$$
+H=\Re(e^{-i\omega_k}U),\qquad
+m_k=\tfrac12 H^2[1-\Im(U_\omega/U)],\qquad
+b_k=(1,H)^T/\sqrt{m_k}.
+$$
+
+Add $\omega_0=0$ with $b_0=(1,1)^T/\sqrt{\int A\,dx}$. For $z_k=b_{k,L}D(i\omega_k)$ from Trial 398's continuous drive transform, the two outgoing waves for $t\ge1$ are $\tfrac12\Re\sum_{k=0}^N b_k z_k e^{i\omega_k t}$. The constant terms for carriers 0 and 2 were 0.130510 and 0.069916 at both ends.
+
+Compare at 1024 samples per transit against Trial 399's backward pressure and flow inversion with period 384, shift 0.09375, cutoff 88 and relative tolerance 2e-13. Report joint relative errors through 128 transits and the largest absolute discrepancy at the join for the high carrier.
+
+| Positive modes | Carrier 0 | Carrier 2 | Carrier 61.37 | Join at 61.37 |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 3.66e-7 | 5.92e-5 | 1.00 | 7.16e-7 |
+| 32 | 3.93e-11 | 9.15e-11 | 1.00 | 7.16e-7 |
+| 128 | 3.28e-11 | 3.90e-11 | 0.0985 | 0.0206 |
+| 136 | 3.28e-11 | 3.90e-11 | 3.27e-6 | 1.01e-6 |
+| 144 | 3.28e-11 | 3.90e-11 | 2.77e-9 | 8.44e-10 |
+| 176 | 3.28e-11 | 3.90e-11 | 1.34e-9 | 7.10e-15 |
+
+At 176 modes the high-carrier discrepancy was 6.43e-12 through 16 transits. Tightening shooting tolerance from 2e-13 to 5e-14 changed frequencies by at most 1.14e-13 and endpoint weights by at most 1.14e-14. The shifted inversion amplifies late numerical errors by up to $e^{12}$, so the 128-transit comparisons do not isolate modal truncation.
+
+**Work and cost.** Compare sampled drive work $\int_0^1 d(d+2y_L)\,dt$ with $\sum|z_k|^2/2$. At carrier 61.37 the relative deficit fell from 0.00971 at 128 modes to 1.07e-11 at 136 despite a waveform error of 3.27e-6. With 176 modes the relative work discrepancy stayed below 1.21e-15 across all drives. After 4096 successive one-transit rotations, relative energy drift stayed below 1.12e-13 and relative state error against direct phase evaluation below 1.50e-13. Unit-modulus factors give no geometric tail bound like Trial 193's. The mode counts measure convergence for these drives only.
+
+Building the return kernels took 1.6 ms and shooting 176 modes took 1.48 s. Per drive the first transit took 70–73 ms and free synthesis 12–13 ms. The contour reference took 47.1 s for the transfer and 14–20 ms per inversion. This split uses a fixed closure and a known end of forcing. A graph with moving branches would also need junction returns and a way to transfer stored energy as the modes change. These tests establish neither.
