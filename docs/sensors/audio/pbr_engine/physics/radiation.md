@@ -431,6 +431,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What changes when the wave drives the cavity length or history is compressed? | [309](radiation.md#309-what-changes-with-a-prescribed-cavity-length), [310](radiation.md#310-can-wave-pressure-move-the-endpoint), [312](radiation.md#312-what-does-a-conservative-pressure-queue-lose) |
 | How well does finite storage preserve signed returns and cancellation? | [313](radiation.md#313-can-cells-follow-the-packet), [314](radiation.md#314-can-periodic-flux-carry-the-sign), [315](radiation.md#315-what-does-a-cubic-queue-discard), [316](radiation.md#316-can-a-return-still-cancel-after-2048-reflections), [317](radiation.md#317-do-partial-moments-improve-the-cell-shape) |
 | How much error comes from merging cells and how much from the time step? | [318](radiation.md#318-can-a-fixed-number-of-cubics-follow-the-packet), [319](radiation.md#319-what-changes-without-merging), [320](radiation.md#320-how-do-the-earlier-fits-compare), [321](radiation.md#321-does-midpoint-damping-resolve-the-late-wave), [322](radiation.md#322-what-happens-when-only-the-time-step-shrinks) |
+| How do material panels affect phase, ordering and cost? | [323](radiation.md#323-does-refining-energetic-steps-recover-phase), [324](radiation.md#324-can-material-coordinates-resolve-the-late-wave), [325](radiation.md#325-can-local-panels-preserve-arrival-order), [326](radiation.md#326-how-much-does-higher-local-order-cost) |
+| How can panels follow repeated force changes? | [327](radiation.md#327-must-panels-end-at-force-changes), [328](radiation.md#328-can-reflected-pieces-share-their-original-panel) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4772,3 +4774,113 @@ Keep Trial 318's 128 material cubics and held force. Compare each run against Tr
 At the two higher rates the queue held 128 cells after every step. Summing Python object sizes once per identity for the retained queue, cells, coefficients and associated values gave 78744 to 82076 bytes at times 0, 16, 256, 1024 and 4096. These samples exclude transient workspace and process overhead. The separate diagnostic history of eight double precision values per step took 32 and 64 MiB respectively.
 
 Between successive compressed runs Trial 319's late relative RMS differences were 0.768 and 0.652, close to the unmerged results. The fixed queue tracks each discrete run much more closely than successive rates track each other. Refining time alone increased late compression error here, even as $\sum J/E_0$ fell to 5.20e-6.
+
+#### 323. Does refining energetic steps recover phase?
+
+Start each unit of Trial 321 with $m$ equal steps and a budget of current wave energy divided by $b$. Predict incident energy over $[t-L,t-L+h(1-v)]$ using the starting speed. If it exceeds the budget and $h>1/8192$, bisect recursively, advancing the first half before testing the second. Keep all reflected pieces. Compare with uniform steps of size $4096/N$ at the same accepted count $N$. Assign late samples by rounding step boundaries to the nearest sampling edge. Use Trial 321's late relative RMS and grid alignment against Trial 324.
+
+| $m,b$ | $N$ | Adaptive raw / aligned | Uniform raw / aligned |
+|---|---|---|---|
+| 32, 48 | 216996 | 0.639 / 0.127 | 0.938 / 0.447 |
+| 64, 96 | 414319 | 0.540 / 0.0541 | 0.762 / 0.398 |
+| 128, 192 | 803513 | 0.462 / 0.103 | 0.635 / 0.338 |
+
+The finest adaptive run peaked at 803514 queue entries. Its maximum relative balance defect at integer times was below 3.26e-14. Its best grid shift was -0.0007324. Searching one sample either side in sixteenths against the separate 128-panel GL10 reconstruction gave -0.0007095 and relative RMS 0.0367. Even the alignment diagnostic depends on timing resolution. Refinement improved the raw waveform at equal step count, but the predictor costs extra work and retained history still grows.
+
+#### 324. Can material coordinates resolve the late wave?
+
+Rotate the initial interval to start at the packet front at $t=0.19$, $L=1$, $v=0$. Let $u\in[0,2]$ measure initial distance from that front, $G=0.48\sin^3(5\pi u)$ for $u<0.4$ and zero thereafter. Carry the incident label derivative $J=d(t-L)/du$, initially one. The signed return is $g=G/J$. With primes denoting material derivatives, advance
+
+$$
+t'=\frac{J}{1-v},\qquad L'=vt',\qquad
+v'=ft'+\frac{2G^2}{J(1+v)},\qquad
+J_{\rm next}=J\frac{1+v}{1-v}.
+$$
+
+Here $f=-4(L-1)-v$. The last expression follows by differentiating $t+L$. Each circuit should have $\int J\,du=2L$ at its start and wave energy $\int G^2/J\,du$. Use Trial 321's balance with loss $\int v^2\,dt$.
+
+```mermaid
+flowchart LR
+    I[Incident material panels] --> C[Integrate motion and arrival time]
+    S[Starting length and speed] --> C
+    C -->|Reflected label derivative| R[Next circuit]
+    R --> I
+    C -->|End length and speed| S
+    C -->|Invert arrival time| G[Signed samples]
+```
+
+Use $k$ Gauss–Legendre nodes per panel (GL of order $k$), $n$ equal packet panels and $k-2$ equal silent panels. Iterate over the whole circuit 36 times from zero displacement and speed. Integrate interpolated slopes up to each node, including all preceding panel integrals. Require final stage change below 3e-15. Advance front time by the sum of the starting and ending lengths. For the last seven circuits, invert the integrated time polynomial by 46 bisections per query and evaluate $G$ analytically and $J$ by interpolation.
+
+Use $(n,k)=(96,18)$ as the numerical reference for Trial 321's late window. After 2046 circuits the next front reached 4097.751534331. Maximum absolute width drift was 1.01e-15 and maximum relative balance defect 4.11e-15. Changing $n$ through 24, 48 and 96 at GL14 gave unshifted relative RMS differences of 1.25e-7, 6.57e-12 and 4.24e-14. GL22 at 96 gave 5.54e-14 and GL10 at 128 gave 2.17e-7. These measure sensitivity within one formulation. Shared errors can survive refinement. Trial 321's uniform midpoint run at 512 still differed by 0.471 before alignment and 0.258 after it.
+
+#### 325. Can local panels preserve arrival order?
+
+Solve one panel at a time, passing its final motion to the next. Allocate $M/k$ equal panels separately to the packet and the silent interval for $k=1,2$. Iterate stages from the incoming state to a change below 2e-17 within 30 iterations. Accumulate time by quadrature. Reconstruct the late signal by shape-preserving cubic interpolation through stage samples and zero values at packet boundaries. Compare with Trial 324 before and after advancing the computed trace by its mean delay over the last five reference fronts. This offline correction resolves fractions of a sample.
+
+| $M$ | GL1 raw / corrected | GL2 raw / corrected | GL2 mean delay |
+|---|---|---|---|
+| 128 | 0.623 / 0.0376 | 0.402 / 0.0110 | 2.44e-4 |
+| 256 | 0.506 / 0.00885 | 0.0800 / 0.00163 | 1.60e-5 |
+| 512 | 0.432 / 0.00219 | 0.00486 / 0.000273 | 1.01e-6 |
+| 2048 | 0.119 / 0.000136 | 2.47e-5 / 1.31e-5 | 3.96e-9 |
+
+At $M=64$ GL2 balanced within 4.45e-16 relatively yet reversed time locally. The minimum endpoint value of the linear time derivative divided by its panel mean was -0.425 and successive late stage times differed by as little as -3.55e-5. Reject this reconstruction. At 128 the minimum ratio was positive at 0.0719. Positive integrated duration alone misses folds inside a panel.
+
+#### 326. How much does higher local order cost?
+
+Use Trial 325's local march with independently chosen packet and silent panel counts $n,s$. Stop stage iteration below 2e-16 within 50 iterations. Check the Bernstein coefficients of both incident and reflected $J$ and of the time derivative on every panel. Positive coefficients suffice for positive interpolants. All listed runs passed. Sample by Trial 324's inversion, without alignment.
+
+| $n,s$ | Order | Nodes | Late relative RMS | Median ms |
+|---|---|---|---|---|
+| 90, 30 | GL4 | 480 | 3.31e-4 | 41.35 |
+| 60, 20 | GL6 | 480 | 1.11e-5 | 39.34 |
+| 45, 15 | GL8 | 480 | 6.54e-7 | 42.43 |
+| 36, 12 | GL10 | 480 | 1.78e-7 | 47.40 |
+| 48, 8 | GL10 | 560 | 2.23e-7 | 54.50 |
+| 48, 16 | GL10 | 640 | 8.05e-9 | 60.59 |
+| 64, 16 | GL10 | 800 | 1.24e-9 | 74.15 |
+
+The silent region carries timing information. Doubling its panel count at 48 packet panels reduced the discrepancy by a factor of 28. Times are medians of seven C++ marches of 2046 circuits including audits and late file writes. They exclude input construction and loading, process startup, waveform reconstruction and comparison. Printed diagnostics apart from time matched across repeats. At fixed mesh the ray data take $24k(n+s)$ bytes plus 2312 bytes for the rule, panel workspace and run objects on this build. This excludes allocator overhead, other stack use and output. Reusing that mesh assumes a smooth enough return map and no accumulating cuts. These scalar cavity trials measure numerical behavior only. They do not establish a production cost for three-dimensional acoustics.
+
+#### 327. Must panels end at force changes?
+
+Return to Trial 310's packet and seven force changes through time 5. Use its held force plus $A\sin(13t)$ in place of Trial 324's spring and damper. Start at time zero with $n$ equal GL4 panels in each of the three intervals separated by the packet ends on $[-1,1]$. Integrate time as a stage variable. When a panel would cross a switch, find the material fraction whose recomputed left panel ends at the switch using Brent's method with tolerance 1e-15. Restrict the incident cubic $J$ to each child, reflect the left child and process the remainder with the new force. The control holds the starting force across switches. Both cut at the final time.
+
+Compare with DOP853 restarted at each change, interpolating the past incident label and speed against reflected label by cubic splines. Halving its step cap from 0.001 to 0.0005 changed sampled states by less than 1.04e-12. Report the integrated absolute mismatch of the held force, largest timing difference over three fronts, maximum speed difference at panel ends and maximum relative defect in $E_{\rm wave}+v^2/2-\int vf\,dt=E_0$.
+
+| $A$ | $n$ | Cut switches | Force mismatch | Front | Speed | Balance |
+|---|---|---|---|---|---|---|
+| 0 | 32 | Yes | 0 | 8.55e-13 | 7.96e-11 | 1.04e-11 |
+| 0 | 32 | No | 0.0941 | 0.0140 | 0.0146 | 1.57e-15 |
+| 0.08 | 32 | Yes | 0 | 2.74e-12 | 2.06e-10 | 6.28e-12 |
+| 0.08 | 32 | No | 0.0662 | 0.0563 | 0.0193 | 1.21e-15 |
+| 0.08 | 128 | Yes | 0 | 1.60e-14 | 1.73e-13 | 1.45e-15 |
+
+The control balances the work it actually applied, even when the commanded force differs. Cutting grew the final queue from $3n+1$ to $3n+8$. Restricting a cubic preserves width under GL4 but changes the quadrature of $G^2/J$, so the cut runs can have a larger energy defect.
+
+#### 328. Can reflected pieces share their original panel?
+
+Keep Trial 327's cuts and restore $f=F-4(L-1)-v$. Draw 463 successive values of $F$ uniformly on $[-0.32,0.32]$ with NumPy's default generator seeded at 328. Each lasts 0.13723 time units, giving 462 changes and a terminal cut. Compare keeping all cuts with refitting each completed split parent immediately after reflection.
+
+Project the outgoing pieces onto the parent's cubic basis by GL4 integration against the parent cardinal polynomials. Divide by the parent quadrature weights including panel length and rescale to match total width. For normalized weights $w$, parent length $d$ and child energy sum $E_c$, correct the nodal vector while holding width fixed.
+
+$$
+r=d\sum_i w_iG_i^2/J_i-E_c,\quad
+a_i=-dG_i^2/J_i^2,\quad b_i=a_i-\sum_jw_ja_j,\qquad
+J_i\gets J_i-rb_i/\sum_jw_jb_j^2.
+$$
+
+Stop before division when $|r|\le 2\times10^{-15} E_c$, including zero energy on silent panels. Require convergence within eight checks and positive Bernstein coefficients. A vanishing correction direction with nonzero residual or a loss of positivity would invalidate this fit.
+
+Invert integrated time at 16384 midpoint samples per unit by nine Newton iterations. Compare against the unmerged run at each $n$ without alignment. Report peak live panel counts, maximum absolute speed difference and relative RMS differences for $g$, $p=2(1-v)g^2/(1+v)$ and power $pv$. Late covers the final 131072 samples.
+
+| $n$ | Peak full / refitted | Speed | $g$ | Late $g$ | $p$ | $pv$ |
+|---|---|---|---|---|---|---|
+| 16 | 511 / 50 | 1.77e-6 | 4.55e-4 | 8.51e-4 | 5.65e-4 | 6.21e-4 |
+| 32 | 559 / 97 | 5.02e-7 | 1.82e-4 | 2.98e-4 | 2.17e-4 | 2.31e-4 |
+| 64 | 655 / 193 | 8.69e-8 | 4.97e-5 | 9.69e-5 | 6.47e-5 | 6.94e-5 |
+| 128 | 847 / 385 | 2.23e-8 | 2.13e-5 | 3.91e-5 | 2.35e-5 | 2.48e-5 |
+
+At 128 the 462 refits accumulated 5.61e-18 absolute energy discrepancy versus 6.84e-14 from splitting. The largest relative work defect at event checks was 1.93e-12. The unmerged 64 and 128 traces differed by 1.44e-7 in $g$. Refitting changed the waveform more than this refinement did despite close energy agreement. Neither comparison establishes absolute accuracy.
+
+The queue returns to $3n$ panels after each completed parent if every fit succeeds. Peak storage also depends on how many changes occur within one parent. At 16 several cuts shared parents and only 456 refits were needed. A uniform bound requires bounded cuts per parent or separate control of pending pieces. The offline history for dense comparisons grows with the number of steps and is excluded from the queue counts.
