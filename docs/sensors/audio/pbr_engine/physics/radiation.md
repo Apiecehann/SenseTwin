@@ -453,6 +453,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can slow amplitudes capture shear and resonance? | [373](radiation.md#373-can-one-crossing-integral-recover-the-missing-wave), [374](radiation.md#374-does-a-shear-wave-feed-back-into-sound), [375](radiation.md#375-how-far-can-two-changes-of-basis-separate-the-carrier), [376](radiation.md#376-can-potential-vorticity-eliminate-the-transverse-unknown), [377](radiation.md#377-can-fourier-modes-capture-resonant-transfer) |
 | How do fitted waves and feedback compare with the vessel model? | [378](radiation.md#378-can-samples-reveal-the-modulation), [379](radiation.md#379-what-does-a-moving-chamber-graph-miss), [380](radiation.md#380-can-a-closed-sum-reproduce-the-vessel-channels), [381](radiation.md#381-can-variable-impedance-ducts-close-a-harmonic-graph) |
 | Which duct graphs support causal feedback and distributed returns? | [382](radiation.md#382-can-the-stationary-graph-carry-a-pulse), [383](radiation.md#383-can-moving-branches-balance-work-during-a-chirp), [384](radiation.md#384-can-endpoint-histories-recover-distributed-conversion), [385](radiation.md#385-where-do-endpoint-delays-fail), [386](radiation.md#386-can-the-tangent-graph-run-one-sample-at-a-time) |
+| How do fitted tapers and live endpoint histories extend the graph? | [387](radiation.md#387-can-a-fitted-taper-retain-internal-reflection), [388](radiation.md#388-can-the-background-advance-online-too), [389](radiation.md#389-how-many-endpoint-potentials-are-necessary) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5943,3 +5944,102 @@ Keep Trial 384's background and cubic splines prescribed offline. Read seven pas
 Over both drives and all three resolutions, maximum absolute differences from batch stayed below 1.52e-12 for arrivals and 7.70e-13 for outputs. Cumulative flux differences stayed below 2.82e-18 on even samples and 3.19e-9 on odd samples. Predrive arrivals were zero. Interpolation left slow outlet amplitudes up to 6.83e-11 before 2.336627 at the coarsest setting and 5.48e-13 at the finest. At $n=4096$ burst work minus escape differed from independently recorded volume energy variation by at most 1.24e-11 absolute. This compares first variations against external data and supplies no independent graph storage law.
 
 At $n=2048$ the persistent tangent arrays occupied 431,472 bytes at horizons one, two and four when discarding outputs. The separate four-unit background spline occupied 1,216,520 bytes and took 0.487 s to prepare. The batch object's direct arrays occupied 8,520,720 bytes excluding splines. These counts omit transient allocations and Python overhead. With outputs captured, streaming took 0.877–0.879 s through time four versus 0.095–0.100 s for batch evaluation. Only the tangent history is bounded by the delay window. An unknown evolving background would require its own causal update.
+
+#### 387. Can a fitted taper retain internal reflection?
+
+Use Trial 385's harmonic problem. Change distance to $d\xi=c\,dx/(c^2-u^2)$ and remove the common phase $\exp(i\omega\int u\,dx/(c^2-u^2))$. On each of $N$ equal physical intervals fit $r=\sqrt J$ by $r''=Vr$ with derivatives in $\xi$. For travel length $h$, endpoint values $l,b$ and travel midpoint value $m_c$, take
+
+$$
+V=\left[\frac{2}{h}\operatorname{arcosh}\frac{l+b}{2m_c}\right]^2.
+$$
+
+Use the principal branch, allowing negative $V$. Integrate both coordinates with eight-point Gauss quadrature and locate the travel midpoint by four Newton steps from the physical midpoint. For phase-stripped head and flow $(H,Q)$ propagate $Y=rH$, $Y'=r'H-i\omega Q/r$ by
+
+$$
+\binom{Y}{Y'}_{\!b}=
+\begin{pmatrix}C(W)&S(W)\\WS(W)&C(W)\end{pmatrix}
+\binom{Y}{Y'}_{\!l},\qquad
+W=V-\omega^2,\quad C(z)=\cosh(h\sqrt z),\quad S(z)=\sinh(h\sqrt z)/\sqrt z.
+$$
+
+Use $S(0)=h$, $l'=(b-lC(V))/S(V)$ and $b'=(bC(V)-l)/S(V)$. Match head and flow across slope jumps, restore the phase and scatter as in Trial 385. For inlet Mach 0.2 at $\omega=31\pi$ and taper start 0.125 the maximum absolute scattering errors were
+
+| $N$ | Midpoint layers | Linear radius | Fitted radius |
+| ---: | ---: | ---: | ---: |
+| 32 | 0.182 | 0.00283 | 0.00126 |
+| 64 | 0.00779 | 0.00131 | 2.31e-7 |
+| 256 | 3.89e-4 | 6.76e-5 | 2.72e-9 |
+| 1024 | 2.40e-5 | 4.19e-6 | 1.11e-11 |
+
+At 64 intervals the translation test across both Mach numbers and all three tones agreed within 1.10e-15. Median times over nine runs at $31\pi$ were 1.00 ms for setup and 0.045 ms per fitted solve. A separate comparison with both profiles cached took 0.053 ms fitted versus 0.029 ms midpoint. On Trial 381's graph use $r=1/\sqrt Z$, $d\xi=d\,ds$ and zero drift. Across five tones the two load pressures had relative norm errors 2.22e-4, 1.47e-5 and 9.33e-7 at 512, 1024 and 2048 intervals per branch. At 2048, setup took 1.22 ms and the central tone 1.15 ms. These tests cover stationary harmonic two-ports.
+
+**Near zero frequency.** Recovering $Q=(r'Y-rY')/(i\omega)$ loses digits. At 64 intervals and $\omega=10^{-15}$ the scattering error reached 0.999 despite a unitarity defect below 5e-15. In a separate check let $D_f=(f(V)-f(W))/\omega^2$ for $f=C,S$. Evaluate by divided differences of the degree-12 Taylor polynomials in $h^2z$ with coefficients $1/(2j)!$ and $h/(2j+1)!$ respectively, including the derivative limit. For $|h^2V|,|h^2W|\le1$ use the equivalent head and flow matrix
+
+$$
+\begin{pmatrix}
+1-\omega^2(lD_C+l'D_S)/b & -i\omega S(W)/(lb)\\
+-i\omega[lbS(W)-(b'l-bl')D_C-(b'l'-blV)D_S] &
+1-\omega^2(bD_C-b'D_S)/l
+\end{pmatrix}.
+$$
+
+Errors at $\omega=10^{-6},10^{-15},0$ were 5.40e-14, 8.52e-18 and zero. The timings above exclude this correction.
+
+#### 388. Can the background advance online too?
+
+Replace Trial 386's prescribed splines with Trial 379's moving mesh at rate $m$. Carry each ray's entry time $\tau$ as an advected label set to the current time at inflow, initialized by negative travel time in resting gas. Every 16 tangent steps advance the mesh with the supplied piston displacement and speed. Extrapolate labels, states, spatial derivatives and junction coefficients from the latest five mesh samples by a quartic, extending the resting history backward with unit label time slope. Enforce $w_+=2V-w_-$ at the piston with the current speed $V$. Factor the direct gain by storing $(\lambda_\sigma-V)c^2 y_\sigma$ at entry and multiplying the delayed sample by $-\tau_x/c^2$ at exit, using each endpoint's own velocity. Keep Trial 386's potential histories, delay checks and simultaneous solve.
+
+| $m$ | Persistent array bytes | Seconds through time four, slow / burst | Largest relative pressure norm error versus batch, either drive |
+| ---: | ---: | ---: | ---: |
+| 64 | 239,936 | 0.885 / 0.846 | 6.04e-6 |
+| 128 | 474,848 | 1.719 / 1.683 | 1.34e-6 |
+| 256 | 944,672 | 3.536 / 3.555 | 1.43e-7 |
+
+At $m=128$ unique arrays held directly by the solver and mesh occupied the same bytes at times one, two and four, excluding captured outputs, temporary storage and Python overhead. Adding a second stroke of amplitude 0.001 starting at 1.375 left all samples identical through that time and changed later outputs. The maximum absolute background inventory discrepancy against integrated boundary flux across all ducts fell from 6.75e-10 to 2.50e-12 over the refinement. Predrive arrivals were zero.
+
+At $m=256$ the burst outlet still differed from the volume reference by 2.06e-5 in relative norm. Burst work minus escape differed from the external energy variation by at most 1.24e-11 absolute. The graph retains a spatial background grid and assumes smooth motion and delays within the buffer. This test supplies the piston motion externally and checks tangent energy against a separate solver.
+
+#### 389. How many endpoint potentials are necessary?
+
+Generalize Trial 384 on a smooth constant-area segment. Set $q=(\gamma-1)/2$, $n=(1-q)/(2q)>0$, $r=w_+$, $s=w_-$, $u=(r+s)/2$, $c=1+q(r-s)/2>0$ and $\lambda_\pm=u\pm c$. For a density $E(r,s)$ the flux gradient $(\lambda_+ E_r,\lambda_- E_s)$ is compatible exactly when
+
+$$
+E_{rs}=n(E_s-E_r)/Z,\qquad Z=r-s+2/q.
+$$
+
+Linearizing the resulting conservation law gives a closed form
+$$
+\alpha=E_r y_+(dx-\lambda_+dt)+E_s y_-(dx-\lambda_-dt).
+$$
+
+Fix the value $R$ transported along a positive ray. Write $A=q(R-r)/2$, $B=1+q(R-s)/2$. For positive integer $n$ use
+
+$$
+E_R=-\frac{2}{qn}\operatorname{Res}_{\zeta=0}
+\left[(1+\zeta)^n(B+A/\zeta)^n\frac{d\zeta}{\zeta}\right]
+=-\frac{2}{qn}\sum_{j=0}^n\binom nj^2 A^j B^{n-j}.
+$$
+
+Substitution gives the compatibility equation by the successive coefficient ratio $(n-j)^2/(j+1)^2$. On $r=R$, $E_s=c^{n-1}$, so the ray integral of $\alpha$ is $\int 2c^n y_-\,dt$. For $G=r_x\ne0$ differentiation along the ray gives
+
+$$
+\Delta(c^n y_+/G)=-\frac{nq}{2}\int_{\rm ray}\alpha.
+$$
+
+Stokes' theorem replaces the ray integral by any path with the same endpoints enclosing a smooth region with the ray. Use the initial data and endpoint histories, integrating each moving trace with $dx=Vdt$. For $G=0$ use the homogeneous tangent equation directly. Reflection of the spatial coordinate exchanges the families with $(r,s)\mapsto(-s,-r)$. Keep separate traces at junctions. This argument excludes shocks and area sources.
+
+**Minimum count.** The leading $R^n$ term is independent of state, leaving at most $n$ conserved forms after differentiation. To prove necessity, restrict to smooth conserved densities depending only on state, combined with coefficients depending only on the transported label. For a vector of densities write $F=E_s$, $H=E_r$. Then $F_r=H_s=n(F-H)/Z$. Matching the ray weight for every state requires $f(r)\cdot F=Z^{n-1}$ after constant rescaling.
+
+At fixed $r$ let $f^{(k)}\cdot F$ have lowest power $Z^{n-1-k}$ with coefficient $a_k$, starting at $a_0=1$. Integrate
+$$
+\partial_Z(f^{(k)}\cdot H)=n f^{(k)}\cdot(H-F)/Z.
+$$
+The same power has coefficient $na_k/(k+1)$, with a free homogeneous term proportional to $Z^n$. Differentiate $f^{(k)}\cdot F$ in $r$ at fixed $s$ and subtract $f^{(k)}\cdot F_r$. The next lowest coefficient is
+$$
+a_{k+1}=\frac{n^2-(k+1)^2}{k+1}a_k.
+$$
+Thus the first $n$ projections have distinct lowest powers and are independent as functions of $s$ at fixed $r$. Air with $\gamma=1.4$ needs exactly two in this class. For noninteger $n$ the sequence never terminates. A local infinite series follows by taking the constant Laurent coefficient on $|A/B|<|\zeta|<1$ with $B>0$ and binomial branches there. This construction uses an annulus, without assuming a meromorphic extension through zero.
+
+**Check.** Use $t=u+\epsilon v$, $x=u^2/2-c^2/(2q)+\epsilon w$ with $d=1/[q(1+2q)]$, $v=u^2+d(c^2-1)$ and $w=2u^3/3-2dquc^2+0.37$. Differentiate at fixed $(t,x)$ and $\epsilon=0$ to get $y_+=(w-(t+c)v)/c$, $y_-=((t-c)v-w)/c$. Here $G=-1/c$. For $(R,T)=(-0.3,0.45),(0.2,0.8),(0.55,0.63)$ follow $c=1+q(R-t)$ to time $T$. Compare the ray with the initial horizontal path followed by the vertical path at the final position.
+
+With 48 Gauss points per leg and $n=1,2,3,4$, maximum absolute circulation was 1.10e-14 and corrected arrival error at most 4.11e-15. Omitting the integral gave peak errors from 0.0794 to 0.118. At $n=1.5$ truncating after $j=1,3,6,12$ gave errors 1.09e-3, 1.89e-7, 3.97e-11 and 1.98e-15. With 96 points and cutoff 24 all five exponents gave arrival errors below 1.75e-15. This checks the segment identity only. No timing was recorded.
