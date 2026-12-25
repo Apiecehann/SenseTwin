@@ -458,6 +458,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What survives sampling and feedback in fitted ducts? | [393](radiation.md#393-can-three-samples-determine-a-cubic-memory), [394](radiation.md#394-does-sampled-cubic-memory-survive-feedback), [395](radiation.md#395-can-sampled-cones-conserve-work-on-the-graph) |
 | How do energy, arrival times and sampling interact in a stationary duct? | [396](radiation.md#396-does-conserving-modal-energy-preserve-arrival-times), [397](radiation.md#397-can-staggered-scattering-remove-the-reflection-image), [398](radiation.md#398-which-frequency-errors-come-from-sampling), [399](radiation.md#399-can-a-shifted-contour-recover-rigid-echoes) |
 | Can delays and poles preserve duct feedback and arrival times? | [400](radiation.md#400-do-stable-fitted-poles-survive-rigid-feedback), [401](radiation.md#401-can-four-radius-samples-give-lossless-compact-memory), [402](radiation.md#402-can-physical-modes-take-over-after-the-drive) |
+| Can a live duct drive preserve arrival times and work? | [403](radiation.md#403-can-a-sliding-window-follow-a-live-drive), [404](radiation.md#404-which-cuts-need-a-separate-echo), [405](radiation.md#405-can-the-sliding-split-generate-energy), [406](radiation.md#406-can-symmetric-windows-preserve-drive-work) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6397,3 +6398,97 @@ At 176 modes the high-carrier discrepancy was 6.43e-12 through 16 transits. Tigh
 **Work and cost.** Compare sampled drive work $\int_0^1 d(d+2y_L)\,dt$ with $\sum|z_k|^2/2$. At carrier 61.37 the relative deficit fell from 0.00971 at 128 modes to 1.07e-11 at 136 despite a waveform error of 3.27e-6. With 176 modes the relative work discrepancy stayed below 1.21e-15 across all drives. After 4096 successive one-transit rotations, relative energy drift stayed below 1.12e-13 and relative state error against direct phase evaluation below 1.50e-13. Unit-modulus factors give no geometric tail bound like Trial 193's. The mode counts measure convergence for these drives only.
 
 Building the return kernels took 1.6 ms and shooting 176 modes took 1.48 s. Per drive the first transit took 70–73 ms and free synthesis 12–13 ms. The contour reference took 47.1 s for the transfer and 14–20 ms per inversion. This split uses a fixed closure and a known end of forcing. A graph with moving branches would also need junction returns and a way to transfer stored energy as the modes change. These tests establish neither.
+
+#### 403. Can a sliding window follow a live drive?
+
+Trials 403–406 keep Trial 402's fixed rigid duct, initially at rest, with a prescribed left drive. Time is in one-way transits, frequency in cycles per transit and work in the same normalized port units as Trial 402. Use 1024 samples per transit unless specified. Counts $N$ exclude the retained constant mode. These sweeps test truncation on particular signals and supply no production cutoffs.
+
+**Sliding split.** Take hops of length $H=1/2$. Within a hop let $r(s)=I_{2s}(14,14)$ using the regularized incomplete beta function. Keep the previous hop weighted by $r$ (the entire first hop at startup). Append the current hop unweighted. For current outputs add Trial 402's first-transit convolution on this pair to the free response of the state at the hop start. Sample each kernel power at step $h=1/1024$, multiply by $h$, apply order 18 Gregory endpoint corrections at its start and set its first sample to zero.
+
+At the hop end rotate the old state by $e^{i\omega_k H}$. Starting with the second hop, weight the current half of the pair by $1-r$ to form the completed packet $p$. Add to the rotated state
+
+$$
+\Delta z_k=h b_{k,L}\sum_{j=0}^{1023}p_j e^{i\omega_k(1-jh)}.
+$$
+
+The phase measures age at transfer. The complementary share stays local for one more hop. No future samples enter the current output.
+
+**Chirp.** Sweep linearly from 2 to 61.37 over 14 transits with cosine phase starting at zero. Apply $I_x(14,14)$ over the first and last transit with $x$ the distance to the nearer endpoint. Append two silent transits. Use Trial 399's contour inversion of the sampled drive with period 64, shift 0.5, cutoff 88 and tolerance 2e-13. Changing these to 96, 0.375, 96 and 8e-14 shifted the joint relative norm by 1.63e-13. Compare sampled work $W=h\sum d(d+2y_L)$ with final retained energy $E=\|z\|^2/2$.
+
+| $N$ | Joint relative error | Peak absolute error at hop starts | $E/W-1$ |
+| ---: | ---: | ---: | ---: |
+| 128 | 1.92e-4 | 1.28e-3 | 6.78e-6 |
+| 144 | 5.36e-8 | 6.45e-7 | -1.04e-10 |
+| 160 | 3.15e-11 | 3.52e-10 | -4.66e-13 |
+| 176 | 3.11e-13 | 4.65e-12 | -4.77e-15 |
+| 208 | 2.12e-13 | 4.10e-13 | -2.66e-15 |
+
+At 208 modes omitting endpoint corrections raised the joint error to 1.81e-7. At 176 modes shooting took 1.47 s and processing took 7.0 ms in blocks or 28.9 ms sample by sample. The sample implementation held 5,846,560 bytes of arrays including tables and matched the block outputs within 4.45e-16. Extending the sweep to 4094 transits plus two silent transits took 1.70 s in blocks with $E/W-1=2.66\times10^{-14}$.
+
+**Arrival test.** Perturb the drive 17, 177 or 403 samples into the hop starting at time 4. All earlier samples stayed identical. For Trial 402's smooth 61.37 pulse the maximum changes before the physical left and right arrivals, respectively 1/4 and 1 transit later, were 4.44e-16 and 6.56e-12. A unit sample produced 1.28e-6 and 0.164. Dependence only on past input still permits early output.
+
+#### 404. Which cuts need a separate echo?
+
+**Artificial cut.** Keep the first half of Trial 402's pulse and evaluate its free right output on $[1/2,1)$, where it should vanish. At $N=176$ the hard cut gave peaks 0.00125 and 0.00183 for carriers 0 and 61.37. Multiplying by $1-r$ before transfer reduced them to 2.26e-17 and 6.59e-12. Increasing Gauss nodes from 500 to 600 changed packet transforms by less than 1.46e-14. Trial 403 keeps the complementary drive locally.
+
+**Physical jump.** Use a unit box on $[1/4,3/8)$ or a unit-height symmetric tent on the same support. Work equals the integral of the squared drive since the first return comes later. At 32, 176 and 768 modes the missing energy fractions were 0.0501, 0.00921 and 0.00211 for the box and 0.00294, 2.29e-5 and 2.78e-7 for the tent. At 176 modes subtracting the corresponding uniform duct deficit left relative differences below 3.45e-10 for both.
+
+For the box, keep the physical partial sum and add the omitted uniform echoes. Difference the following edge terms at the rising and falling times $q$. With age $u=t-q$, port delay $\ell=0,1$, $v=\{(u-\ell)/2\}$ the fractional part and $A=\pi^2\log^2(2)/8$, use successive terms
+
+$$
+\left\lfloor (u-\ell)/2\right\rfloor,\qquad
+Au B_2(v),\qquad -A^2u^2 B_3(v)/3.
+$$
+
+The first gives right-continuous uniform echoes. The periodic Bernoulli polynomials come from expanding the phase with $\omega_n\approx n\pi+A/(n\pi)$. To avoid counting retained modes twice subtract the corresponding low sums. For $k=n\pi$, $1\le n\le N$, sum $(-1)^{n\ell}$ times $\sin(ku)/k$, $Au\cos(ku)/k^2$ and $-(Au)^2\sin(ku)/(2k^3)$ respectively. Include half the box width in the first low sum after differencing.
+
+Compare both ports over $[1,3)$ against 768 modes with all three corrections. This is an internal convergence reference. At 176 modes joint relative error fell from 0.0957 to 9.77e-5, 1.93e-6 and 1.92e-6 as terms were added. The right peak before 1.25 fell from 0.327 to 4.59e-7 and the front rose from 0.4951 to 0.99999998. With all terms the relative errors at 64, 128 and 512 modes were 2.36e-5, 4.24e-6 and 1.25e-7.
+
+The expansion loses accuracy as $Au/((N+1)\pi)$ grows. At 176 modes over two transits starting at 127 the corrected discrepancy was 0.000122. Starting at 4095 it reached 0.393 versus 0.156 uncorrected, with the reference itself uncertain. Explicit edge tracking also needs storage for distinct jump times and strengths as more jumps arrive.
+
+#### 405. Can the sliding split generate energy?
+
+Yes. Drive Trial 403 from rest with a unit sine at 87.296875 and $N=176$. At 128 and 4096 transits $W$ was -3.334 and -107.67 while $E$ after flushing one hop was 0.00502 and 0.70239. At $N=128$ and 63.296875 the work was -3.330 and -108.33. Increasing the mode count moved the failure in frequency.
+
+**Continuous check.** Sum the work of separate sine and cosine runs. Products at lag $u$ then sum to $\cos(2\pi f u)$. Subtract the globally retained modal response from the exact local response. For Trial 402's left return kernel $K$ define
+
+$$
+F(u)=\cos(2\pi f u)\left[2K(u)-\sum_{k=0}^N b_{k,L}^2\cos(\omega_k u)\right],\qquad
+J(g)=\int_0^1 F(u)g(u)\,du.
+$$
+
+For a source at hop offset $s$, a later sample in the same hop receives the full local residual. In the next hop it receives the fraction $r(s)$, or unity for the startup hop. Integrating over possible offsets gives, for $l=\max(0,H-u)$ and $a=\min(H,1-u)$,
+
+$$
+A=H+J(l),\quad B=J\left(\int_l^a r(s)\,ds\right),\quad C=J(a-l).
+$$
+
+The $H$ counts direct work. Over $m$ hops the pair work is $E_{\rm pair}+mA+(m-2)B+C$, with $E_{\rm pair}$ from Trial 402's transforms of the two time-limited tones. Grouping disjoint two-hop packets instead gives $E_{\rm pair}+mA+mC/2$ for even $m$.
+
+Scan $N/2\pm8$ in steps of 1/64. At the minimum of $A+B$ for 176 modes, $f=87.296875$, the three terms were 0.059614, -0.086135 and -0.070369. Increasing Gauss nodes per quarter transit from 128 to 192 changed each by less than 1.14e-13 across the scan. At 128 transits the continuous work per transit was -0.0521693 versus +0.0489350 for disjoint packets. The sampled sliding result at 1024, 2048 and 4096 samples per transit approached it through -0.0520669, -0.0521181 and -0.0521437. The asymmetric cross term survives refinement. Hard packets avoid this failure here but reintroduce Trial 404's artificial cuts.
+
+#### 406. Can symmetric windows preserve drive work?
+
+Retain the low modes globally for the full drive. Apply matching windows to the input and output of the local residual. On each hop take $\theta(s)=\pi I_{2s}(p,p)/2$. A window $w_j$ rises as $\sin\theta$ on hop $j$ and falls as $\cos\theta$ on the next. Include partial windows at both ends so $\sum_j w_j(t)^2=1$. Multiply the exact minus retained response from $s$ to $t$ by $\sum_j w_j(t)w_j(s)$. Only lags below one transit contribute, so Trial 402 supplies the exact local part.
+
+**Continuous work.** Stop the drive at any observation time and extend by zero. Write $Z_k(x)=b_{k,L}\int x(t)e^{-i\omega_k t}\,dt$. Each residual now pairs the same windowed drive with itself. Applying the lossless modal energy identity to each such drive and subtracting its retained energy gives
+
+$$
+W=\tfrac12\sum_{k=0}^N |Z_k(d)|^2+
+\tfrac12\sum_j\sum_{k>N}|Z_k(w_jd)|^2\ge0.
+$$
+
+The second sum drops coherence between windows for omitted modes. It can absorb work even in a lossless duct. For Trial 405's 176-mode tone pair with $p=14$, integrating the window products at 64 Gauss nodes and the lag at 128 or 192 nodes per quarter gave 0.0734584 per transit over 128 transits and 0.0730913 over 4096. The sampled 128-transit pair gave 0.0734582. The 4096-transit sine alone took 4.75 s and supplied 149.69 work with only 0.70239 retained.
+
+**Accuracy and cost.** At 176 modes the dense local operator alone held 8,388,608 bytes. For Trial 403's chirp $p=14$ gave joint relative error 1.87e-5 despite relative work agreement within 3e-15. At $p=2$ the following timings exclude mode shooting.
+
+| $N$ | Joint relative error | Build (ms) | Process 16 transits (ms) |
+| ---: | ---: | ---: | ---: |
+| 176 | 4.32e-6 | 32.7 | 19.6 |
+| 256 | 8.85e-7 | 39.8 | 20.8 |
+| 384 | 2.19e-7 | 45.2 | 32.3 |
+| 512 | 8.59e-8 | 50.7 | 34.0 |
+
+**Sampled work.** Form the symmetric Toeplitz matrix $Q$ of one window with first column $\delta_{j0}+K_h[j]-(h/2)\sum_{k=0}^N b_{k,L}^2\cos(\omega_k jh)$ using Trial 403's weighted convolution kernel $K_h$. Its minimum eigenvalue went from -3.43e-12 at 176 modes to -1.49e-4 at 512. Clip negative eigenvalues to zero to get $Q_+$. Add the lower triangle of the windowed correction to the left return with half the diagonal, since work counts the return twice. This realizes $W=E+h\sum_j(w_jd)^TQ_+(w_jd)$ in exact arithmetic. On seven Gaussian hops (seed 406, last 83 samples zero) the absolute balance residual stayed below 2.89e-15. Projection took 173–180 ms. At $p=2$ it changed the chirp by 1.27e-14 relative to reference norm at 176 modes and 1.01e-7 at 512, leaving errors 4.32e-6 and 1.76e-7.
+
+This construction controls sampled left drive work only. At 176 modes and $p=14$ a unit sample still produced a right peak of 0.164 before arrival, and the projection leaves that output unchanged. Neither the work identity nor these arrival tests establish two-port passivity or justify closing a graph of coupled or moving branches.
