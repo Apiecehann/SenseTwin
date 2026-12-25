@@ -460,6 +460,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can delays and poles preserve duct feedback and arrival times? | [400](radiation.md#400-do-stable-fitted-poles-survive-rigid-feedback), [401](radiation.md#401-can-four-radius-samples-give-lossless-compact-memory), [402](radiation.md#402-can-physical-modes-take-over-after-the-drive) |
 | Can a live duct drive preserve arrival times and work? | [403](radiation.md#403-can-a-sliding-window-follow-a-live-drive), [404](radiation.md#404-which-cuts-need-a-separate-echo), [405](radiation.md#405-can-the-sliding-split-generate-energy), [406](radiation.md#406-can-symmetric-windows-preserve-drive-work) |
 | Can a finite spectral tail preserve work and sharp echoes? | [407](radiation.md#407-can-a-sharp-echo-keep-its-phase-at-late-times), [408](radiation.md#408-does-a-positive-tail-recover-drive-work), [409](radiation.md#409-can-a-finite-ring-carry-the-live-tail), [410](radiation.md#410-what-changes-with-held-input-and-mean-pressure) |
+| How do input reconstruction, coupling and motion affect work? | [411](radiation.md#411-can-a-fitted-sine-recover-continuous-work), [412](radiation.md#412-can-both-ports-supply-work), [413](radiation.md#413-can-a-free-pulse-follow-affine-motion) |
+| Where do finite tails and sampled junctions lose accuracy? | [414](radiation.md#414-how-long-can-four-nodes-follow-a-held-tone), [415](radiation.md#415-what-if-the-drive-frequency-is-unknown), [416](radiation.md#416-does-averaging-commute-with-joining-ducts) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6584,3 +6586,107 @@ The hold excites higher frequencies that fold onto the tone. At 88.5 the differe
 **Arrivals and age.** Right peaks before arrival fell to 2.18e-14 for a unit cell and 2.89e-14 for the box. Both first cell means were 0.99971061. Over two transits starting at 4095, maximum box differences from the uniform-corrected held sum were 2.29e-5, 2.10e-10 and 2.04e-10 for two, four and six nodes. Halving the reference cutoff changed it by 1.77e-9. On 4096 Gaussian samples (seed 410) switching from 512-sample hops to single samples changed outputs by at most 3.85e-13. Reversing signs from index 201 left earlier outputs unchanged.
 
 Positive weights support the exact left storage identity. Finite moment matching and the four-term FFT approximation have only been checked over the tested durations. These tests establish neither exact wavefront silence nor passivity for a coupled graph. A second drive needs its own work and cross-port checks, and moving branches still need an energy transfer rule.
+
+#### 411. Can a fitted sine recover continuous work?
+
+Trials 411-416 are experiments on Trial 402's duct at $R=1024$ samples per transit unless stated otherwise. They change no production behavior.
+
+Fit a cosine and sine at frequency $f_*$ about each cell center. With $y=\pi f_*/R$ their coefficients are $(u_{j+1}+u_j)/(2\cos y)$ and $(u_{j+1}-u_j)/(2\sin y)$. For $v=\omega/(2R)$ and $s_\pm=\sin(v\pm y)/(v\pm y)$ use the readout vector
+
+$$
+g=\tfrac12\sqrt{G_{n,L}}\,(s_-+s_+,\,i(s_--s_+))^T.
+$$
+
+Inject with its conjugate transpose divided by $R$. In Trial 410's folded tail conjugate reflected gains and use three block moment orders per bin (six nodes). Pair the two coefficients with their corresponding pressure projections, taking half the same-cell impulse for the work. This computes cell work only. It requires the next endpoint and supplies no instantaneous pressure for a junction.
+
+At 88.5 over 4096 transits the matched fit gave 504798.19058 against 504798.19050 by direct integration through mode 524288. Fitting at 88 gave 504513.20482. At 87.296875 the two fits gave 0.736355076 and 0.736936149. In all four runs minimum prefix work was zero and final absolute storage defects stayed below 1.19e-7. With 512-cell hops the state occupied 114800 bytes and runs took 4.66-5.16 s. On Gaussian data (seed 411) single-cell hops changed work per cell by at most 7.77e-16.
+
+#### 412. Can both ports supply work?
+
+Return to held inward flows and mean pressures. Fold the entire gain vector $v_n=h_n b_n/\sqrt2$ so each alias contributes a positive semidefinite matrix $v_nv_n^T$. Use explicit aliases through 8192 and six Gaussian nodes per residue above that cutoff. Within each bin remove right-port parity, then form an orthonormal basis $Q$ by QR on the left gain and the right-minus-left gain multiplied by $(5000\delta)^j$ for $0\le j<4$. For the signed shifts diagonalize
+
+$$
+Q^T\operatorname{diag}(\delta)Q=U\Lambda U^T,\qquad
+V_{\rm new}=U^TQ^TV,\qquad V_{n,:}=v_n^T.
+$$
+
+Restore parity on output. The eight nodes matched scaled matrix moments through degree seven within 1.23e-15. State used 147600 bytes per duct. With the held 88.5 sine at both ends for 4096 transits, equal and opposite drive signs gave $W_+=0.6499880264$ and $W_-=2375018.85421$. The cross term $(W_+-W_-)/4=-593754.55105$ compared with -593754.55121 by Trial 410's uniform correction through 524288. Both minimum prefix works were zero and final absolute storage defects below 4.66e-10.
+
+**Series test.** Join two identical ducts by opposite inward flows $q,-q$. Solve the causal convolution of $q$ with the sum of the two local self responses against the second minus first free junction pressure. Equal cell means cancel internal work. With independent exterior Gaussian flows (seed 412) over eight transits, relative pressure error against direct held convolution through 524288 was 3.29e-13 or less. A unit left cell gave a far peak below 8.61e-14 before two transits and 1.998843 at arrival. Over 128 Gaussian transits the peak junction mismatch was 2.34e-14 or less and external work minus total storage was -8.53e-14. Trial 416 checks what this held connection represents.
+
+#### 413. Can a free pulse follow affine motion?
+
+Apply Trial 383's scaled equations to one rigid-ended duct with $C=1-\beta s>0$, $r=\beta/C$. Release a pressure projection $a_n$ with zero velocity. For each positive mode the equations $q'=-\omega v-rq$, $v'=\omega q-5rv$ have the solution
+
+$$
+x=r/\omega,\quad F=(1+i\beta/\omega)e^{i\omega s},\qquad
+(q,v)=a_n C^3\big(\Re[(1-3ix-3x^2)F],\Im F-x\Re F\big).
+$$
+
+Use $q_0=a_0 C$ and endpoint pressure $C^6\sum b_n q_n$. For a release $\cos^6(\pi x_{\rm space}/(2a))$ on $[0,a]$, $a=1/8$, project against $b_{n,L}\cos(\omega_n x_{\rm space})$. With 176 positive modes, integrate strain power $-r\sum(q^2+5v^2)$ over four transits by 512-point Gauss quadrature. For $\beta=0.04,-0.04$ the work was -0.008825825 and 0.019262461 respectively. The change in half the squared state norm agreed within 2.71e-16. Against Trial 383's wave march the worst relative endpoint error fell from 2.18e-4 at 256 cells to 3.40e-6 at 2048. Omitting the inverse-frequency mixing terms cost up to 1.23% at 1024 cells.
+
+For a unit patch on the same interval use $a_n=b_{n,L}\sin(\omega_n a)/\omega_n$ with the zero-frequency limit. Fold the three inverse-frequency terms separately using Trial 407's uniform correction and $(N,M,\text{nodes},\text{phase terms})=(176,2048,10,9)$. Against $(768,16384,12,12)$ the relative error stayed below 1.89e-14 over two-transit windows starting at 0 and 2. The far pressure stayed below 5.61e-15 in magnitude until $s=7/8$, then reached $C^9$. At start 4094 with $\beta=-0.16/4096$ the error was 2.62e-11 versus 0.112 with the tail phase shifts suppressed. This checks free release under one prescribed affine clock. Arbitrary motion and driven moving junctions remain open.
+
+#### 414. How long can four nodes follow a held tone?
+
+Repeat Trial 410's held 88.5 sine with $m=177$, $S=2R$. A finite set of undamped modes away from the sampled resonance has bounded work by the geometric sum. A driven atom exactly on resonance contributes quadratically in duration $T$. Neither behavior captures the accumulating physical aliases $n=jS\pm m$. Their shifts approach $A/(\pi n)$ and their held weights approach $[S\sin(\pi m/S)/(\pi n)]^2$ in ratio. The resonant part of each geometric sum contributes a squared factor $\sin^2(\delta_n T/2)/\delta_n^2$. At density $2/S$ the leading work is therefore
+
+$$
+W(T)\sim\frac{2S\sin^2(\pi m/S)}{A^2}
+\int_0^\infty\sin^2\!\left(\frac{AT}{2\pi n}\right)dn
+=\frac{S\sin^2(\pi m/S)}{2A}T\approx124.259T.
+$$
+
+Here $n/T$ gives the Riemann sum variable and $\int_0^\infty(\sin u/u)^2du=\pi/2$. This growth depends on the hold and the alias alignment.
+
+For a reference subtract the uniform sum through successive doubled cutoffs from 262144 to 2097152, restore $T^2/4$ and extrapolate away inverse third and fifth powers of the cutoff. The four-node geometric bound was 13451595. At 262144 transits the reference reached 32050703 against 5440965 with four nodes.
+
+| Transits | Reference work | Four-node relative error magnitude | Nodes per bin tested for error below 1e-7 |
+| ---: | ---: | ---: | ---: |
+| 4096 | 593739.44 | 1.03e-10 | 4 |
+| 65536 | 7949982.22 | 0.00465 | 8 |
+| 262144 | 32050703.36 | 0.830 | 12 |
+| 1048576 | 128514268.53 | 0.939 | 24 |
+
+For the larger rules use reorthogonalized Lanczos on signed shifts starting with normalized square roots of held weights. Sum alias pairs explicitly for $1\le j<32$ and use six Gaussian nodes per sign beyond. Doubling the split changed the last work by 4.08e-5 or less. Moving from four to 24 nodes multiplies tail state per bin by six. These are geometric sum tests at selected durations, with no uniform accuracy guarantee.
+
+#### 415. What if the drive frequency is unknown?
+
+Interpolate each cell from $p$ consecutive samples ending $r$ samples after its left endpoint. Expand on $[-1,1]$ in Legendre polynomials by $p$-point Gaussian projection. With coefficients $c_{j\ell}$, center time $t_j$ and spherical Bessel functions $j_\ell$, the modal integral is
+
+$$
+Z_n=R^{-1}\sum_j e^{-i\omega_n t_j}\sum_{\ell=0}^{p-1}
+c_{j\ell}(-i)^\ell j_\ell(\omega_n/(2R)).
+$$
+
+Measure relative error in $Z$ with squared norm $\sum G_{n,L}|Z_n|^2$ through mode 524288. Compare against exact sine integrals over 4096 transits with continuing samples at both edges. For $0\le t\le14$ use $I_{\min(1,t,14-t)}(14,14)\cos(2\pi t(2+59.37t/28))$ with Trial 403's beta taper and 16-point projection per cell. Ten points changed that reference by 2.24e-13 or less.
+
+| Samples $p$ | Lookahead $r$ | 88.5 | 87.296875 | Chirp |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 1 | 0.0400 | 0.0238 | 0.00555 |
+| 8 | 1 | 1.22e-4 | 5.88e-5 | 7.73e-7 |
+| 8 | 4 | 8.31e-6 | 4.36e-6 | 5.55e-8 |
+| 12 | 1 | 5.94e-6 | 2.57e-6 | 6.14e-9 |
+| 12 | 6 | 3.56e-8 | 1.76e-8 | 3.99e-11 |
+
+At 12 samples the absolute midpoint weights summed to 41.05 with one sample of lookahead versus 1.62 with six, increasing sensitivity to sample errors. At 87.296875 zero padding raised the centered error to 0.00179. Shifting the end stencils inside the record gave 6.43e-8 but required the first 12 samples at startup. This tests reconstruction of a prescribed drive. Feedback would also need a pressure projection and a way to supply the future samples.
+
+#### 416. Does averaging commute with joining ducts?
+
+For a duct with self impedances $L,R_d$ and transmission $T$, let $\mathcal A$ map held input to mean pressure at rate $R$. At complex frequency $s$ use
+
+$$
+s_j=s+2\pi iRj,\qquad
+\mathcal A F=\sum_{j\in\mathbb Z}\left(\frac{2R\sinh(s/(2R))}{s_j}\right)^2 F(s_j).
+$$
+
+For exterior flows $(a,b)$ the two exterior pressures are $(a\mathcal A L,b\mathcal A R_d)+(-1,1)(a-b)K$. Eliminating the internal flow after averaging pairs equal mean pressures. Eliminating it at each continuous frequency enforces pressure equality throughout each cell. The two corrections are
+
+$$
+K_{\rm held}=\frac{(\mathcal A T)^2}{\mathcal A(L+R_d)},\qquad
+K_{\rm continuous}=\mathcal A\!\left(\frac{T^2}{L+R_d}\right).
+$$
+
+**From rest.** Repeat Trial 412's eight-transit Gaussian case by inverse FFT on an 80-transit period with $\Re s=0.45$. Integrate the transfer equations for $|s|<80\pi$, use order-14 transport above, subtract and restore the uniform response and extrapolate the paired alias sum from 32 and 64 pairs assuming cubic inverse cutoff error. A 64-transit period at shift 0.5 with 32 pairs and order 12 changed either pressure result by less than 9.08e-13 relative. The live graph differed from the held reference by 7.11e-13 relative and from the continuous junction by 1.61e-7. Repeating each input at twice and four times the rate and averaging back reduced the latter discrepancy to 4.03e-8 and 1.01e-8 in the transform calculation.
+
+**Near resonance.** Apply a unit left exponential from the infinite past with $s=\sigma+2\pi i f$. Compare the two exterior pressure vectors relative to the continuous junction. At $\sigma=0.5$ errors stayed below 1.01e-7 for $f=61.37,88.25,88.5,255.75,511.75,512$. At $\sigma=1/4096$ they reached 9.80%, 27.68% and 42.97% at 88.25, 255.75 and 511.75 respectively, yet stayed below 5e-14 at 88.5 and 512. Increasing from 256 to 1024 alias pairs preserved these percentages. The small shift sets an exponential memory scale of 4096 transits. This is a frequency response with prior excitation, distinct from a 4096-transit run from rest. Work balance at a held junction alone cannot certify continuous graph accuracy.
