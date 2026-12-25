@@ -462,6 +462,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can a finite spectral tail preserve work and sharp echoes? | [407](radiation.md#407-can-a-sharp-echo-keep-its-phase-at-late-times), [408](radiation.md#408-does-a-positive-tail-recover-drive-work), [409](radiation.md#409-can-a-finite-ring-carry-the-live-tail), [410](radiation.md#410-what-changes-with-held-input-and-mean-pressure) |
 | How do input reconstruction, coupling and motion affect work? | [411](radiation.md#411-can-a-fitted-sine-recover-continuous-work), [412](radiation.md#412-can-both-ports-supply-work), [413](radiation.md#413-can-a-free-pulse-follow-affine-motion) |
 | Where do finite tails and sampled junctions lose accuracy? | [414](radiation.md#414-how-long-can-four-nodes-follow-a-held-tone), [415](radiation.md#415-what-if-the-drive-frequency-is-unknown), [416](radiation.md#416-does-averaging-commute-with-joining-ducts) |
+| Can pressure moments and resonant densities resolve long memories? | [417](radiation.md#417-can-pressure-moments-close-the-junction), [418](radiation.md#418-can-a-density-replace-resonant-lines) |
+| When can a junction be eliminated before folding? | [419](radiation.md#419-does-elimination-scale-to-an-unequal-star), [420](radiation.md#420-is-selective-correction-cheaper), [421](radiation.md#421-what-if-the-delays-do-not-align) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6690,3 +6692,101 @@ $$
 **From rest.** Repeat Trial 412's eight-transit Gaussian case by inverse FFT on an 80-transit period with $\Re s=0.45$. Integrate the transfer equations for $|s|<80\pi$, use order-14 transport above, subtract and restore the uniform response and extrapolate the paired alias sum from 32 and 64 pairs assuming cubic inverse cutoff error. A 64-transit period at shift 0.5 with 32 pairs and order 12 changed either pressure result by less than 9.08e-13 relative. The live graph differed from the held reference by 7.11e-13 relative and from the continuous junction by 1.61e-7. Repeating each input at twice and four times the rate and averaging back reduced the latter discrepancy to 4.03e-8 and 1.01e-8 in the transform calculation.
 
 **Near resonance.** Apply a unit left exponential from the infinite past with $s=\sigma+2\pi i f$. Compare the two exterior pressure vectors relative to the continuous junction. At $\sigma=0.5$ errors stayed below 1.01e-7 for $f=61.37,88.25,88.5,255.75,511.75,512$. At $\sigma=1/4096$ they reached 9.80%, 27.68% and 42.97% at 88.25, 255.75 and 511.75 respectively, yet stayed below 5e-14 at 88.5 and 512. Increasing from 256 to 1024 alias pairs preserved these percentages. The small shift sets an exponential memory scale of 4096 transits. This is a frequency response with prior excitation, distinct from a 4096-transit run from rest. Work balance at a held junction alone cannot certify continuous graph accuracy.
+
+#### 417. Can pressure moments close the junction?
+
+In Trial 416 keep the exterior holds. On each cell expand the junction flow in $\phi_l(x)=\sqrt{2l+1}P_l(x)$, $-1\le x\le1$, for $0\le l<p$. Match pressure moments $\langle P,\phi_l\rangle=\int_{-1}^1 P(x)\phi_l(x)\,dx/2$. The internal work per cell is the dot product of the flow coefficients and pressure moment mismatch divided by $R=1024$, so it vanishes even when pressure traces differ.
+
+For each alias use $v_{jl}=\langle e^{s_j x/(2R)},\phi_l\rangle$ and $D_{ll}=(-1)^l$ for time reversal. With $H=L+R_d$, assemble
+
+$$
+M=\sum_j H(s_j)v_jv_j^T,\qquad g=\sum_j T(s_j)v_{j0}v_j,\qquad
+q=(b-a)DM^{-1}g,\qquad K=g^TM^{-1}g.
+$$
+
+Here $v_j$ is a column. Subtract the uniform duct before summing and restore its contributions $H_0D$ and $T_0e_0$ to $M,g$. Use Trial 416's paired extrapolation. In its eight-transit burst from rest, relative exterior pressure error against the continuous join fell from 1.61e-7 at $p=1$ to 4.29e-13 at $p=2$. At $p=6$ internal work was 7.92e-17. Exterior work 15.885851347684 differed from stored energy by 2.01e-13 using modal projection of both ducts through 524288 with uniform tails restored.
+
+For the unit left shifted harmonic probes at 88.25, 255.75 and 511.75, take memory $\tau=1/\Re s$. With 1024 alias pairs, peak relative pressure error at $p=6$ grew from 2.74e-9 at $\tau=4096$ to 0.200 at 65536. Even twelve moments left 6.93e-4 at 65536. Increasing to 4096 pairs reproduced that error. Work cancellation alone leaves the pressure approximation unresolved.
+
+#### 418. Can a density replace resonant lines?
+
+Measure work from rest up to an even stopping time $T$ for Trial 414's held sine at angular frequency $\pi m+e$, $e=2\pi K/T$ for integer $K$. Use $m=177$, $S=2048$, $p=\pi m/S$, $a=A/(\pi S)$ and $b=(\sin p/\pi)^2$. Keep Trial 410's base modes and four nodes for each nonresonant tail bin. For $n=jS+\eta m$, $\eta=\pm1$, keep the physical lines for $1\le j<J$. Approximate the remaining signed shift by $\eta a/u$ and include the first weight correction with
+
+$$
+c_\eta=-\frac{2\eta\pi^2\log(2)\sin(\pi m/4)}{\pi S A},\quad
+u=j+\eta m/S+c_\eta,\quad
+\ell_\eta=2[c_\eta+\eta a(\cot p-\cot(2p))/S].
+$$
+
+For a physical line of shift $\delta_n$ from $n\pi$, multiply Trial 410's held left weight by the squared geometric sum
+
+$$
+\left[\frac{\sin(\delta_n T/2)\sin(2p+2e/S)}
+{S\sin((\pi(n-m)+\delta_n-e)/S)\sin((\pi(n+m)+\delta_n+e)/S)}\right]^2 .
+$$
+
+Reduce the integer phases modulo $S$ before evaluation and use limits at resonance. For each sign put $z=J-1/2+\eta m/S+c_\eta$, $y=\eta eT/2$ and $\operatorname{sinc} x=\sin(x)/x$. The effective work density and its integral are
+
+$$
+F(u)=b(1+\ell_\eta/u)\left[\frac{T}{2u}\operatorname{sinc}\left(\frac{aT}{2u}-y\right)\right]^2,\qquad
+\int_z^\infty F(u)\,du=\frac{bT}{2a}\left[B(x)+\frac{2\ell_\eta}{aT}(C(x)+yB(x))\right]_{-y}^{aT/(2z)-y},
+$$
+
+$$
+B(x)=\operatorname{Si}(2x)-\sin^2(x)/x,\qquad
+C(x)=[\log(2|x|)+\gamma-\operatorname{Ci}(2|x|)]/2,\quad B(0)=C(0)=0.
+$$
+
+Add the midpoint Abel–Plana correction $\pi^{-1}\int_0^\infty\Im F(z+it/(2\pi))/(e^t+1)\,dt$ by 16-point Gauss–Laguerre quadrature. Apply it only for $aT/\min_\eta z^2\le5.5$ to control growth off the real axis. This empirical guard makes the required split grow as $\sqrt T$. Compare with physical resonant lines through $j=16383$, then 64-point Gaussian integration in reciprocal index with a midpoint derivative correction, and explicit nonresonant modes below $128S+R$. Both estimates share the modal transport approximation.
+
+At $J=17$, $K=0$, relative errors stayed below 1.75e-8 at powers of two from 4096 through 8388608. At $T=2^{30}$ the guard disabled the correction. With $K=871$ near line 18 the smooth estimate missed 96.15% of the work. With $K=847$ between lines it predicted 95.91 times the reference work. Replacing the positive branch integral over 64 indices either side of the nearest predicted line (clipped at $J$) by physical lines reduced the error magnitudes to 4.82e-8 and 9.69e-5. A wider window sometimes worsened them. Moving both splits to $J=160$ enabled the correction and gave errors below 1.11e-11 for $K=0,248,250,847,871$. This estimates stopped work for specific drives. It supplies no causal junction state.
+
+#### 419. Does elimination scale to an unequal star?
+
+Trials 419–421 probe shifted harmonic responses with prior excitation as in Trial 416. For the star use $f=88,88.25,88.5,89,255.75,511,511.75,512$ and relative Frobenius error of the exterior impedance. Orient three Trial 416 ducts from the exterior toward a common pressure $P$. Evaluate each at $D_i s_j$ and multiply its impedance by $Z_i$, with $D=(3/4,1,5/4)$ and $Z=(1,3/2,5/8)$. For exterior flows $a_i$ eliminate the inward junction flows $q_i$ **before** applying $\mathcal A$ to the exterior map.
+
+$$
+P=\frac{\sum_i T_i a_i/R_{d,i}}{\sum_i 1/R_{d,i}},\qquad
+q_i=(P-T_i a_i)/R_{d,i},\qquad
+p_i=L_i a_i+T_i q_i .
+$$
+
+Folding each duct first gave peak errors of 1.42e-7 at $\tau=2$ and 59.58% at 4096. At 4096 check the central alias at 89 and 511 by integrating all three transfer matrices and solving for three exterior pressures and the shared pressure together. The matrix discrepancies were 7.60e-10 and 1.67e-8. With $a=(1,-i/4,1/2+3i/4)$ the direct solve gave $\Re(a^*p)=197.379,2869.694$. For normalized area $B_i$ and local volume flow $U_i$, 2048-point Gauss integration per segment verified
+
+$$
+\Re(a^*p)=\tau^{-1}\sum_i D_i\int_0^1
+\left(B_i|p_i|^2/Z_i+Z_i|U_i|^2/B_i\right)dx
+$$
+
+within 5.35e-13 relative. This checks continuous branch power at two frequencies.
+
+**Fold the graph.** Since $RD_i/4$ is integral, the transport phase repeats at integer aliases. Keep it fixed while interpolating the inverse-frequency terms. Starting at $j=M$, use six Gaussian nodes per sign in $M/j$ with discrete mass $1/j^2$ and restore the factor $j^2$ at evaluation. At $\tau=2^{20}$, $M=8$ gave 2.94% peak error against $M=2048$. Keep pairs 1–7, then apply the rule separately on each doubling interval from 8 to 256 and on the infinite remainder. These 87 evaluations including zero gave 5.08e-11. The reference differed by up to 2.45e-10 from paired sums extrapolated from 4096 and 8192 after uniform subtraction. Both folds share branch transport, so the smaller discrepancy measures quadrature agreement only.
+
+#### 420. Is selective correction cheaper?
+
+Return to Trial 417's two ducts. Write $H_j=L_j+R_{d,j}$, let $w_j^2$ include the folding and quadrature weights and use subscript $u$ for the uniform duct. Test the approximation $q_j=(T_u/H_u)/(1+A\tanh(s)/s_j)$ with the identity
+
+$$
+w_j^2 T_j^2/H_j=w_j^2 q_j(2T_j-H_j q_j)+d_j^2/H_j,\qquad d_j=w_j(T_j-H_j q_j).
+$$
+
+Correct the largest residuals first until the remaining sum of $|d_j|^2/|H_j|$ is below $10^{-12}$ times the initial exterior pressure norm divided by $\sqrt2$. This bounds the omitted correction on the chosen nodes only. Restore the uniform fold analytically. Keep $N$ explicit pairs and six Gaussian pairs for the remaining mass $1/j^2$ in $(N/j)^2$.
+
+At each of Trial 416's six frequencies test the center and both signs of 32 angular offsets logarithmically spaced from $0.01/\tau$ to $256/\tau$. Compare unit left pressure vectors against 8192 pairs with cubic extrapolation. At $\tau=65536$, $N=16$, direct elimination took 4.41 ms versus 5.19 ms for selection over 390 probes (median of seven warm runs). Peak errors were 3.85e-13 and 9.94e-13 respectively. Direct elimination avoids sorting when all branch responses are already available.
+
+Both methods reached 1.71e-7 at $\tau=262144$ and 2.62% at $2^{20}$. Choosing $N=\lceil 2A\tau/(2\pi R)\rceil$ places the leading tail shift below half the probe width. Direct errors at $N=49,194$ fell to 1.74e-12 and 1.02e-10 respectively. Doubling 194 and using eight Gaussian pairs changed the latter pressure by at most 1.05e-11 relative. This empirical scaling concerns shifted probes, distinct from Trial 418's finite duration rule.
+
+#### 421. What if the delays do not align?
+
+Repeat Trial 419 with $D=(\sqrt{1/2},1,\sqrt{3/2})$. At $\tau=2$ freezing the phase gave 44.18% peak error even at $M=2048$. Each quarter transit carries the alias phase factor $\exp(2\pi i j RD_i/4)$. Instead sum the uniform star by paths and fold only the tapered minus uniform graph at integer aliases with their actual phases.
+
+For pressure scattering $S_{ik}=2Z_k^{-1}/\sum_l Z_l^{-1}-\delta_{ik}$ start with $\operatorname{diag} Z$. Expand $S(\operatorname{diag}(e^{-2sD})S)^n$ by counts $k_l$ of visits to each branch. Group equal counts before evaluating delays. Multiply each matrix coefficient at $(i,h)$ by $2Z_h$ and use the held-to-mean delay for $t=D_i+D_h+2\sum_l k_lD_l$,
+
+$$
+Rt=m+\theta,\quad m=\lfloor Rt\rfloor,\qquad
+E(t)=e^{-sm/R}(1-\theta+\theta e^{-s/R}).
+$$
+
+At $\tau=2$ use $0\le n<44$ and 32768 residual pairs as reference. Raising depth to 60 changed the uniform map by less than 6.64e-18 relative. With 32 pairs, raw summation gave 0.00570 error versus 1.25e-9 with uniform paths restored. A separate direct sum through 65536 pairs agreed within 3.11e-11 after assigning the missing weight to the instantaneous diagonal and all returns confined to the aligned middle branch.
+
+At $\tau=4096$ that last restoration still changed the total estimate by 1.79e-4 relative between 32768 and 65536 pairs. Holding the uniform sum fixed while refining only the taper residual changed the raw total by 1.71e-9. The long-memory uniform response remains unresolved. These stationary star tests leave general graphs and moving junctions open.
