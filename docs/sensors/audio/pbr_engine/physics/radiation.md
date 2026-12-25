@@ -419,6 +419,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which slit returns are causal on the laboratory clock? | [283](radiation.md#283-can-three-radii-share-one-history), [284](radiation.md#284-which-modes-can-available-samples-determine), [285](radiation.md#285-can-the-slit-green-function-enforce-the-arrival-cone) |
 | Which passive slit filters preserve arrival times? | [286](radiation.md#286-can-a-passive-fit-respect-nodal-arrivals), [287](radiation.md#287-what-changes-for-cell-averages) |
 | How does the return path affect accuracy and support? | [288](radiation.md#288-can-a-lossless-hub-resolve-both-modes), [289](radiation.md#289-does-cell-support-survive-feedback) |
+| Can pair delays, spatial slopes or shifted clocks repair early returns? | [290](radiation.md#290-what-do-pair-delays-cost), [291](radiation.md#291-does-a-spatial-slope-repair-feedback), [292](radiation.md#292-can-a-shifted-clock-follow-every-chord) |
+| What if uniform feedback closes before projection? | [293](radiation.md#293-can-continuous-closure-preserve-cell-support), [294](radiation.md#294-what-do-slope-and-reporting-latency-add) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4157,3 +4159,75 @@ Prepend zero taps to $H$ and keep the same reference. At $m=32$ the first $2m$ l
 | 4 | 1.13e-17 | 1.13e-17 | 0.399 |
 
 Delaying only the feedback by four steps and reading the undelayed internal output over the common prefix gave displacement error 0.296 and early nodal magnitude 0.142. The early cell magnitude fell below 1.83e-17 on this grid. To check finer grids let $C_k=\lfloor d_{\max(k-1,0)}\rfloor$ and compute the earliest allowed monotone path $T_k=\min(C_k,\min_{0<j<k}(T_j+4+C_{k-j}))$. The maximum $C_k-T_k$ was zero at $m=32,64,128$, one step at $256,512,1024$ and two at 2048. This counts possible paths without measuring their amplitudes. Four feedback steps alone therefore give no grid-independent proof of cell support. A passive feedback port still needs an independent arrival check after composition.
+
+#### 290. What do pair delays cost?
+
+Continue Trial 289's stationary slit experiment with the same drive, error norms and two arrival tests. For each spatial pair at separation $k$, delay the entire scaled impulse response by $\delta=\max(0,d_k-n_0)$ steps, where $n_0$ is its first nonzero lag. At $m=32$ the maximum was 3.57822 steps. Even multiplying each entry by its exact phase $e^{-i\omega\delta}$ gave matrix gain at least 1.58382 at 0.08447 cycles per step on a 4096-point grid. Different phases change how the columns interfere.
+
+Use taps $(1-f,f)$ at offsets $l,l+1$ with $f=\delta-l$. Interpolation starts at the floor, extrapolation at the ceiling and integer delay uses the ceiling with $f=0$. Each preserves the entry's DC sum before scaling. For padded length $N=32m+6$, sample the largest singular value on $64N$ frequencies. For sampled peak $g$, divide all taps by the centered polynomial bound $g/[1-\tfrac12((N-1)\pi/(128N))^2]$. Audit the scaled feedback response over the first $2m$ lags.
+
+| Delay inside loop, $m=32$ | Peak before rescaling | Divisor | Largest early nodal return | Displacement error | Aligned error |
+|---|---|---|---|---|---|
+| None | — | 1 | 0.08585 | 0.00416 | 0.00387 |
+| Uniform four steps | — | 1 | 0 | 0.3995 | 0.3385 |
+| Integer | 1.71626 | 1.71677 | 0 | 0.6259 | 0.6154 |
+| Interpolation | 1.55327 | 1.55374 | 0.00988 | 0.5708 | 0.5586 |
+| Extrapolation | 2.51045 | 2.51121 | 0 | 0.7533 | 0.7477 |
+
+Alignment minimizes error over a common prefix omitting the final 16 reference steps, advancing the computed trace by up to 16 steps with linear interpolation. Even the uniform delay changes each return through the loop. A single time correction leaves substantial distortion.
+
+#### 291. Does a spatial slope repair feedback?
+
+Project each cell onto $1,\sqrt3\,\xi$ for local coordinate $\xi\in[-1,1]$ with measure $d\xi/2$. Keep time averages. In Trial 287's angular fold replace the squared spatial weight by $ww^\mathsf{T}$ with
+
+$$
+z=\pi\nu/(2m),\qquad
+w=(\sin(z)/z,\ \operatorname{sgn}(m-r-1/2)\sqrt3\,j_1(z))^\mathsf{T},
+$$
+
+where $j_1$ is the spherical Bessel function. Use sine IV for the mean and cosine IV for the slope. Mask diagonal blocks by cosine II at separations starting at zero and cross terms by sine II starting at one, then invert. Subtract alias mass on the diagonal only. The folded response matched 32-point angular quadrature within 5.14e-15 on Trial 287's Bessel grid. Use spectral norms in the curvature bound and solve Trial 289's current step as a two-component system per mode.
+
+With 16 bands, displacement errors over both components were 0.01040, 0.002556 and 0.000640 at $m=8,16,32$. At 32 the mean error fell from 0.004164 to 0.000639. Tap storage rose from 256 to 1024 KiB and the median $8m$-step march from 1.93 to 5.44 ms. Timings here and below use seven local runs after one warmup.
+
+Before feedback the largest forbidden cell tap was below 7.3e-16. After feedback the largest early mean-to-mean return fell to 0.000975, but the slope-to-slope return from cell 31 to 29 at lag two reached 0.002692. Eight bands gave 0.0026923 there. The largest early nodal return across components was 0.08649 with 16 bands. Resolving a slope improves smooth accuracy while still allowing an intermediate cell to transmit too soon.
+
+#### 292. Can a shifted clock follow every chord?
+
+Isolate a directed chain of points with stride $j$ and shift the time origin at point $p$ by $p\sigma$ steps. Each hop has residual lag $d_j-j\sigma=l+f$ with integer floor $l$. Convolve the two interpolation taps from Trial 290 once per hop. After $r$ hops multiply by $b^2a^{r-1}$ and test tap $u$ of that convolution for an early interval ending at $r(j\sigma+l)+u+1\le d_{rj}$. Compare against exact interval averages of $\exp(-((t-4)/0.6)^2)$ shifted by the accumulated residual delay, summing squared errors and reference energies over $rj<m$.
+
+For $m=16,32,64$ matching $\sigma=d_j/j$ gave zero error and zero early taps for each stride tested separately ($j=1,2$). With unshifted clocks at 64 the largest early amplitudes were 0.01534 and 0.02840. At 32 choosing $\sigma=d_1$ for stride two left lag $-0.0075653$. Two hops gave an early amplitude $b^2a(2d_1-d_2)^2=1.65\times10^{-5}$ and four gave 6.23e-5 despite relative smooth error 6.17e-5. The impulse energy including the local reflection stayed at most one within 1e-14. A single affine clock cannot match both chord lengths per index, and reversing direction reverses the clock offset. This test covers one-way chains only.
+
+#### 293. Can continuous closure preserve cell support?
+
+For a stationary slit and the same instantaneous coupler everywhere, eliminate the internal characteristics in each continuous mode **before** averaging. With $J=J_\nu(\Omega)$ the external return per unit drive becomes
+
+$$
+S=\frac{J+iJ'}{J-iJ'},\qquad
+Y=\frac{S-a}{1-aS}=\frac{J+9iJ'}{J-9iJ'},\qquad
+o=(y+as)/b,\quad i=bs+ao.
+$$
+
+Project $1+Y$ as in Trial 287 by multiplying the derivative by nine. The direct Bessel check differed by at most 2.07e-14. For retained temporal alias mass $W$ subtract $W+a(1-W)$, approximating omitted bands by the direct reflection $-a$. Keep 16 bands and half the transform period, apply the cell mask and scale with Trial 287's bound at $M=16384m$. Double $M$ to verify. Measure DC error against $-1$ after truncation and scaling.
+
+| Period in steps, $m=32$ | Omitted response | Divisor | DC error | Displacement error before scaling | After scaling |
+|---|---|---|---|---|---|
+| $64m$ | 0 | 1.043151 | 0.0461 | 0.008401 | 0.1411 |
+| $128m$ | 0 | 1.002157 | 0.00473 | 0.008326 | 0.01513 |
+| $128m$ | $-a$ | 1.000739 | 0.000786 | 0.001206 | 0.002874 |
+| $192m$ | $-a$ | 1.000025 | 0.0000270 | 0.001206 | 0.001225 |
+
+The last configuration gave scaled errors 0.01908, 0.004829 and 0.001225 at $m=8,16,32$. At 32 the verified gain bound was 0.9999833 and minimum spatial impulse prefix supply 0.1197. The forbidden cell response was below 3.5e-17 while the early nodal peak was 0.08658. Spectrum and initial setup took 10.41 s, taps used 768 KiB and transforming and convolving the external drive took 0.661 ms. Continuous closure avoids repeated reconstruction within the loop. Spatially varying or moving terminations would require a new analysis because this scalar elimination assumes independent modes.
+
+#### 294. What do slope and reporting latency add?
+
+Combine Trial 293's $192m$ period and omitted-band approximation with Trial 291's two spatial components. Apply the subtraction to both diagonal entries, keep $96m$ taps and repeat the block gain and support checks. The direct overlap residual was 1.10e-14. March times include transforms, convolution, recovery of both characteristics and displacement integration.
+
+| $m$ | Setup through initial bound (s) | Taps (KiB) | March (ms) | Scaled displacement error | Scaled outgoing error | Maximum DC defect $\|\sum_n H_n+I\|_2$ |
+|---|---|---|---|---|---|---|
+| 8 | 0.770 | 192 | 0.234 | 0.008369 | 0.01155 | 1.99e-5 |
+| 16 | 3.49 | 768 | 0.766 | 0.002096 | 0.002898 | 2.27e-5 |
+| 32 | 15.83 | 3072 | 4.74 | 0.000548 | 0.000748 | 3.05e-5 |
+
+At 32 the divisor was 1.0000263 and the verified gain bound 0.9999826. Minimum spatial impulse prefix supply was 0.09788. The smooth cumulative balance discrepancy was below 2.7e-17 of drive energy. Scaling raised displacement error from 0.000519 to 0.000548. The nonzero DC defect limits conclusions about long static drives.
+
+Delay the completed report once, leaving the physical solve unchanged. At 32 the largest early nodal tap across blocks was 0.08658 with no shift and 0.02029 after three steps. Four steps brought it below 1.9e-15 on all three grids. Cell support already held to that tolerance. Treating the four-step-old displacement as current gave error 0.25632 at 32. Comparing at the original timestamps on the common prefix gave 0.000548. This latency changes when a result is available. It cannot establish physical point support at the original times or supply current feedback to another solver.
