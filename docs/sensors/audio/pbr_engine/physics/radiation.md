@@ -409,6 +409,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What survives insertion and closure? | [246](radiation.md#246-what-does-a-sliding-shutter-trap), [247](radiation.md#247-what-does-insertion-drive), [249](radiation.md#249-does-energy-balance-determine-closure-work) |
 | How accurately can we estimate lid work? | [250](radiation.md#250-what-power-crosses-a-moving-edge), [251](radiation.md#251-what-does-a-split-mesh-predict), [252](radiation.md#252-how-sensitive-is-closure-to-aperture-weighting), [255](radiation.md#255-how-reliable-is-the-edge-fit) |
 | What transfers to other moving parts? | [253](radiation.md#253-what-work-balances-a-smooth-piston), [254](radiation.md#254-does-that-force-match-a-compressible-gas) |
+| How does a finite rim approach the slit limit? | [256](radiation.md#256-what-does-a-blunt-strip-remove), [257](radiation.md#257-does-rim-shape-matter), [258](radiation.md#258-what-changes-with-no-penetration), [259](radiation.md#259-what-if-the-amplitude-changes) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3514,3 +3515,62 @@ Fit an intercept plus a power of $h$ separately on each of the first four strips
 | $h$ | 11.66–12.11% | 13.23–13.87% |
 
 Fitting $N=48,64,80,96$ predicted the held-out $N=128$ values within 0.19% relative for $\sqrt h$ and 0.63% for $h$. Halving the step for linear coupling at $N=64,96$ moved the first six calibrated estimates by less than 0.057 percentage points. The finite-grid prediction favors **about 12.6% and 14.3%** for this example. The fit exponent remains empirical. Neither the filtered deficits nor the raw grid losses establish an exact closure fraction. A different trajectory, incident field or moving part requires a new field solution.
+
+#### 256. What does a blunt strip remove?
+
+Use Trial 250's coordinates and $K=\pi\rho V\beta/4$. Map $\operatorname{Re}w>0$ to the exterior of a semi-infinite strip of physical thickness $h$ with its front at $\xi=0$.
+
+$$
+z=w\sqrt{w^2+a^2}+a^2\operatorname{asinh}(w/a),\qquad
+h=\pi a^2/\beta,\qquad
+\phi=A\operatorname{Im}w+B\operatorname{Re}(w^2).
+$$
+
+This is the scattering condition $u_n=Vn_x p/(\rho c^2)$ with no piston drive. In steady translation $p=\rho V u_x$ and the front has $u_x=0$. On $w=ia\sin\theta$ for $|\theta|<\pi/2$, $u_y=\beta(A/2-Ba\sin\theta)/(a\cos\theta)$ and $dy=2a^2\cos^2\theta\,d\theta/\beta$. Thus $P=V\int\rho u_y^2\,dy/2=K(A^2+2B^2a^2)$. The pure mode gives the slit power at every thickness **at fixed asymptotic amplitude**, since $z/w^2\to1$ at infinity. The field on a finite matching contour changes with thickness.
+
+Take $\rho=1.2,c=1,A=1.3$, $B=0,0.2$, $a=1/2,1/8,1/32$ and $V=0,\pm0.25,0.8,0.99$. With 32768 midpoints the maximum absolute power error was 0.01251 for uniform physical spacing and below 6e-16 for uniform $\theta$. The Jacobian cancels the corner singularities. Independently recover gradients by centered radial and tangential chords of half-length $\pi |w|/(2N)$ on the right semicircles $|w|/a=1.25,4$. Maximum inward flux error fell from 7.24e-4 at $N=32$ to 6.89e-10 at 32768.
+
+#### 257. Does rim shape matter?
+
+Independently solve Laplace's equation with linear triangles in the upper half of the stretched square $|\xi|,|\beta y|\le1$. Prescribe $\operatorname{Im}\sqrt z$ on the outer square, zero ahead on the symmetry line and zero normal derivative on the strip. Compare a vertical front of stretched half-thickness $d$ with a bevel joining $(-d,d)$ to the origin. Use spacing $d/n$ near the tip and $n$ layers per doubling of square radius.
+
+For $r=\max(|\xi|,|\beta y|)$ let $\chi$ equal one through radius $R$ and fall linearly to zero at $2R$. In stretched coordinates measure the power relative to the unit slit by
+
+$$
+\frac{4}{\pi}\int \left[\chi_\xi(\phi_\xi^2-\phi_{\beta y}^2)
++2\chi_{\beta y}\phi_\xi\phi_{\beta y}\right]\,dS.
+$$
+
+At $n=16,R=1/4$ this agreed within 5e-11 with $-4/\pi$ times the centered derivative of the minimized upper-half integral $\int|\nabla\phi|^2\,dS$ under horizontal shifts $\pm10^{-5}\chi$.
+
+| $d$ | Blunt, $n=64,R=1/4$ | Beveled, same grid scale |
+|---:|---:|---:|
+| 1/16 | 0.919316 | 0.945312 |
+| 1/256 | 0.991450 | 0.993239 |
+| 1/4096 | 0.999277 | 0.999390 |
+
+Across five thicknesses, halving $R$ at $n=64$ changed the ratios by less than 3.2e-6. Refining from $n=32$ to 64 changed them by less than 8.2e-5. Both shapes approach the slit value with the same finite outer data. The finite-thickness difference depends on the rim and its surrounding solution.
+
+#### 258. What changes with no penetration?
+
+Translate an ellipse of semiaxes $(1,b)$ at $U=(V,W)=(0.25,0.06)$ in unit-density incompressible potential flow at rest at infinity. For $|w|\ge1$ use physical position relative to the center $[(1+b)w+(1-b)/w]/2$ and $\phi=-\operatorname{Re}[(bV+iW)/w]$. At $w=e^{i\theta}$ the outward normal times arc length is $(b\cos\theta,\sin\theta)d\theta$. Bernoulli pressure is
+
+$$
+p=(|U|^2-|u-U|^2)/2+b\dot V\cos\theta+\dot W\sin\theta.
+$$
+
+With $(\dot V,\dot W)=(-0.08,0.13)$, $2^{18}$ midpoints and $b=2^{-j}$ for $j=1,\ldots,13$, normal slip stayed below 7.1e-14. Whole-body power into the fluid matched the derivative of $\pi(b^2V^2+W^2)/2$ within 2.2e-15. Steady net power vanished to the same tolerance.
+
+For steady motion integrate power **into the body** $-\int pU\cdot n\,ds$ over the nose. With $\theta=bs$, the leading normalized density is $1/[\pi(1+s^2)]$ in units of $\pi VW^2/2$. Thus $|\theta|<kb$ captures $2\arctan(k)/\pi$ in the thin limit. At $b=2^{-28}$, midpoint integration in $\theta=b\sinh t$ with 32768 panels per side gave 0.500000, 0.844042 and 0.999883 for half-angles $b,4b,\sqrt b$. The last limit agrees with Trial 250 for $\beta=1,A=\sqrt2 W$ from the thin ellipse's tip potential. This local contribution cancels over the body. Nose speed relative to the solid grows as $(1+b)W/b$, limiting the physical use of incompressibility.
+
+#### 259. What if the amplitude changes?
+
+On Trial 256's strip take $\phi=[A(t)-mV\xi/(c^2\beta^2)]\operatorname{Im}w$ with $A(t)=1.3+mt$ and $m=0.8$. The spatial correction satisfies the wave equation and moving scattering condition together. Integrating $Ve-pu_x$ on the front gives
+
+$$
+P=K\left[A(t)^2-\frac12\left(\frac{mh}{\pi c\beta}\right)^2\right].
+$$
+
+Check inward flux minus stored energy rate on the mapped rectangle $0<\operatorname{Re}w<1,\ |\operatorname{Im}w|<1$. The centered energy difference at $t\pm0.5$ is exact in time because energy is quadratic. Use Gauss–Legendre integration with quadratic grading toward the imaginary axis and the corner heights $\pm a$. At order 128 the absolute residual stayed below 1e-10 for $\rho=1.2,c=1,V=0.25,\pm0.8,0.99$, $h=0.4,0.2,0.1,0.05$ at time zero and $h=0.4$ at $t=-1.625$.
+
+At $V=0.8,h=0.4,t=0$ the instantaneous slit estimate 0.764538 exceeds 0.758019. Halving thickness quarters the difference. At the amplitude zero the strip still gives -0.006519. This correction applies to affine excitation at constant speed. These two-dimensional tests leave the three-dimensional box estimates in Trial 255 unchanged.
