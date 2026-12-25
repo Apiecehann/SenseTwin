@@ -413,6 +413,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which edge modes improve the field and work? | [260](radiation.md#260-does-one-corner-mode-improve-front-work), [261](radiation.md#261-what-do-logarithmic-modes-improve), [262](radiation.md#262-can-a-local-correction-recover-moving-edge-work), [263](radiation.md#263-can-the-matching-map-run-in-single-precision), [264](radiation.md#264-how-many-moving-edge-modes-help) |
 | How do mode selection, precision and window motion interact? | [265](radiation.md#265-can-a-static-wedge-choose-its-own-enrichment), [266](radiation.md#266-does-orthogonalization-stabilize-moving-modes), [267](radiation.md#267-what-does-single-precision-cost-in-the-march), [268](radiation.md#268-can-shifting-the-window-add-energy), [269](radiation.md#269-do-the-combined-changes-improve-held-out-pulses) |
 | Can a moving correction improve work and remain passive? | [270](radiation.md#270-can-a-symmetric-action-correct-the-moving-patch), [271](radiation.md#271-do-exponential-wave-modes-improve-the-fit), [272](radiation.md#272-when-does-a-polynomial-basis-change-the-march), [273](radiation.md#273-how-much-work-error-cancels), [274](radiation.md#274-what-can-a-passive-face-fit-reproduce), [275](radiation.md#275-do-exponential-modes-improve-the-symmetric-action) |
+| Can dynamic storage pay for a moving patch? | [276](radiation.md#276-does-a-moving-oscillator-improve-the-field), [277](radiation.md#277-can-a-tank-always-pay-for-a-stiffness-change) |
+| What energy and delay belong to a moving slit? | [278](radiation.md#278-what-does-a-regular-slit-mode-store), [279](radiation.md#279-can-two-slit-modes-share-the-same-energy-balance) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3802,3 +3804,60 @@ Build Trial 270's symmetric matrix and independent amplitude row with Trial 271'
 At real rate 0.25 none of the 12 cases improved potential, pressure or work. Median pressure error rose 4.39% and RMS amplitude error improved in nine cases. At 0.5 all 12 improved potential, three improved pressure and eight improved work. The worst amplitude error ratio reached 2.11. Changing only the readout from zero to 0.25 at zero matrix rate left the Gaussian field and both work measures unchanged at $n=256$, while RMS amplitude error changed from 2.2584e-4 to 2.2568e-4. The readout never drives the field.
 
 For the seven fixed cell rates including zero, the $n=12$ radii lay between 0.99872 and 0.99889. Every stiffness drop family had a negative eigenvalue. At 0.25 the $n=32$ noise run gained 0.206% in peak energy and the changing correction supplied 0.652% of initial energy over 65536 steps. Peak field gain stayed below 1.83 at $n=32,64$ in both precisions. The symmetric action still permits energy input.
+
+#### 276. Does a moving oscillator improve the field?
+
+Attach one oscillator $y$ to Trial 270's symmetric patch. Let $r$ be $\sqrt\mu$ times the leading row of the pseudoinverse of Trial 264's degree-one modes on the 32 current samples. Initialize both oscillator levels from the corresponding moving rows applied to the starting fields. With $f=\omega^2(y-rq)$ add $r^Tf$ to the next field and set $y^+=2y-y^{-}-f$. Keep the original amplitude readout. At a fixed phase the additional storage is
+
+$$
+S_r=4[(y^+-y)^2+\omega^2(y^+-rq^+)(y-rq)].
+$$
+
+Include the change of row and patch in the work. Before switching, the oscillator gains $-4fr(q^+-q^-)$. Switching releases $S_r-S_{r_{\rm next}}$ on the same pair of levels. For Trial 264's Gaussian at $n=256$, $\mu=1/4$, $\omega=1/2$, peak storage was 3.49e-7. The oscillator returned a net 5.46e-6 to the field while switching supplied 5.46e-6. The largest step balance residual was 8.1e-21. The phase zero to one stiffness drop had minimum eigenvalue -0.08161 despite an eight-step moving window radius of 0.99883 at $n=12$.
+
+For Trial 275's four pulses at $n=256$ cross $\mu=1/16,1/4,1,4$ with $\omega=1/4,1/2,1$ in step units. Against the uncoupled patch, none of 48 cases improved potential or pressure. Median errors rose 11.2% and 5.46% respectively. RMS amplitude improved in 15 and absolute work error including endpoint storage in 20. Repeating the displayed pair of parameters at $n=128,256,512$ gave zero field improvements in 12 cases. Trial 270's march timing gave medians of 24.92 ms uncoupled and 24.26 ms coupled with overlapping ranges.
+
+#### 277. Can a tank always pay for a stiffness change?
+
+Let $D$ be the old minus new stiffness on the union of the two patches, including the 0.25 face drop and the shift after phase seven. For previous, current and proposed next fields $p,q,u$, credit $w=u^TDq$ to an initially empty tank with balance $B$. Release overflow. If $d=\max(0,-w-B)$ is positive, change $u$ by $t$ to remove $d$ from the proposed new field energy. Its change is $g^Tt+4t^Tt$ with $g=4(u-p)-Dq$. The most removable energy is $H=\|g\|^2/16$. For $0<d\le H$ use $t=-(1-\sqrt{1-d/H})g/8$ and credit $w+d$.
+
+At $n=256$ capacities zero and 3e-9 required six and zero corrections for Trial 264's Gaussian, 189 and five for center 0.68 and width 0.075. The second pulse needed credit before enough work accumulated. In Trial 270's 65536-step noise test at $n=32$, capacities of zero, 0.1% and 0.2% of initial energy required 26898, five and zero corrections. No increase of field plus tank exceeded 4.1e-16 of initial energy.
+
+**A strict deficit remains possible.** At $n=12$ take $q$ equal to the unit minimum eigenvector of the first drop on the four by nine patch, zero elsewhere. Write $U_i(q,p)$ for the unmodified symmetric step at phase $i$. Set $u=(q+U_1(q,q))/2$ and $p=U_0(q,0)-u$ so the old step proposes the minimizer of the new energy. The drop eigenvalue was -0.081639. Energy rose from 2.374489 to 2.423339 with $\|g\|=6.59\times10^{-16}$ over the whole field. An empty tank needed 0.04885 and could remove only 2.72e-32. This rules out unconditional repair by changing the next level alone for arbitrary starting pairs.
+
+#### 278. What does a regular slit mode store?
+
+Use Trial 262's coordinates for constant $|V|<1$, $\theta=\arg z$ on $(-\pi,\pi)$ and a circle $r=R$ in the transformed plane. Take $\phi_j=q_j(\tau,r)\sin((j+1/2)\theta)/\sqrt r$. Regular solutions follow from $q_0=F(\tau+r)-F(\tau-r)$ and $q_1=G'(\tau+r)+G'(\tau-r)-[G(\tau+r)-G(\tau-r)]/r$. At $R$ store $a=F'$ or $b=G''$ over $[\tau-R,\tau+R]$. Write $\int$ over this interval, $\int_+$ over its newer half and $\int_-$ over its older half. With integration variable $s$,
+
+$$
+q_0=\int a,\qquad q_1=\int (s-\tau)b(s)/R,\qquad L_j=\partial_r q_j-q_j/(2R).
+$$
+
+Measure energy and work in units of $\pi/\beta$. The physical energy crossing a constant $\tau$ slice has single-mode contributions
+
+$$
+E_0=(1+V/2)\int_+a^2+(1-V/2)\int_-a^2-q_0^2/(4R),\qquad
+E_1=\int b^2-(\int b)^2/(2R)-3q_1^2/(4R).
+$$
+
+For each buffer call the entering and departing values $x_j,y_j$. Then $L_0=x_0+y_0-q_0/(2R)$ and $L_1=x_1-y_1-3q_1/(2R)$. Inward powers are $L_0\dot q_0+V(x_0^2+y_0^2)/2$ and $L_1\dot q_1$. Subtract tip power $Va(\tau)^2$ only from the first. The sign reverses with motion.
+
+Start with $2m$ zeros, step by $R/m$, shift one cell and integrate piecewise constant histories with midpoint weights. Use averaged endpoint $q$ in $L$, step differences for rates and the value crossing the buffer midpoint for tip work. Either inject the analytic derivative at the entering midpoint or solve the scalar affine equation for $x_j$ matching analytic $\dot q_j+L_j$ there in boundary time. The departing sample was zero for $2m$ steps and direct injection returned the exact input sequence after that delay.
+
+Set $R=1/8$, $F=G=\exp[-((s-0.5)/0.075)^2]$ and march to one for $V=0.25,-0.25,0.8$. Doubling $m$ from 8 through 128 reduced the worst relative trace errors for the acoustic solve from 0.00974 to 3.78e-5 for $q$ and 0.00983 to 3.82e-5 for $L$. Worst relative storage error against 64-point Gauss quadrature per coordinate at 13 times starting at $(3m+1)R/m$ spaced by $R/4$ fell from 0.00454 to 1.63e-5. Across both drives the largest cumulative balance defect was below 1.6e-15 of peak storage.
+
+For an independent laboratory check use pressure $p=-\phi_t$, velocity $u=\nabla\phi$, energy density $e=(p^2+|u|^2)/2$ and flux $J=pu$. Integrate $\beta^3e$ with area $r\,dr\,d\theta$ at $\tau=t-Vr\cos\theta$. The transformed flux is $P=(\beta(J_x-Ve),\beta^2J_y)$. On constant $\tau$ slices integrate $\beta^3e-VP_x$ instead. Compare inward flux through the circle with storage change plus tip work using 128 Gauss points per coordinate. At $V=0.25$ through laboratory time 0.5 the first mode admitted 59.572, spent 6.778 at the tip and stored 52.794 in physical units. By time one net entry was 13.555. The second mode returned essentially all of its 26451 stored at 0.5.
+
+#### 279. Can two slit modes share the same energy balance?
+
+Add the fields before computing laboratory energy. The moving slice couples neighboring angular orders. In Trial 278's normalized units add the following cross term to $E_0+E_1$ and its power to the inward flux.
+
+$$
+C=-V\left[\int ab-\frac{q_0}{2R}\int b\right],\qquad
+\dot C=-\frac V2\left[\dot q_0\dot q_1+
+\left(L_0-\frac{q_0}{2R}\right)\left(L_1+\frac{3q_1}{2R}\right)\right].
+$$
+
+Use the same midpoint rule for both factors and leave tip work unchanged. For $G(s)=\pm0.04F(s-\delta)$ cross shifts $\delta=0,\pm1/16$ with $V=\pm0.25,\pm0.8$. Isolate $C$ by halving the difference of the two sign choices in 80-point volume quadrature. At times $10/32$ through $22/32$ spaced by $1/32$, omitting $C$ cost 2.615% to 54.61% in relative storage norm. With both histories injected directly at $m=128$, worst relative total and cross errors were 1.10e-5 and 5.78e-5. Storage remained nonnegative in all runs and cumulative imbalance stayed below 2.22e-15 of peak storage. Independent flux integration with 112 points per coordinate on both time slices gave residuals below 2.57e-13 of absolute final tip work at endpoints 0.4375, 0.5, 0.5625, 0.625 and one.
+
+**A delay in transformed time does not settle laboratory causality.** At the circle $t=\tau+VR\cos\theta$. A return delayed by $2R$ still has at least $2R(1-|V|)$ between input and output at any two angles. A prompt angular projection on the same slice can require up to $2|V|R$ of future laboratory data. At $V=0.8$ these intervals are 0.05 and 0.20. The tests prescribe modal data and leave prompt coupling to a live exterior unresolved.
