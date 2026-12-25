@@ -441,6 +441,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can a moving aperture contract with a fixed memory window? | [343](radiation.md#343-can-a-moving-aperture-forget-old-inputs) |
 | How do finite slit models account for storage and early returns? | [344](radiation.md#344-can-finite-radial-states-conserve-slit-energy), [346](radiation.md#346-can-a-finite-slit-filter-separate-storage-from-loss) |
 | How do projection and delay affect loss and echo timing? | [347](radiation.md#347-can-a-joint-projection-protect-recent-fronts), [348](radiation.md#348-can-a-weighted-fit-guarantee-loss-over-each-wall-step), [349](radiation.md#349-can-delayed-label-averages-prevent-early-arrivals) |
+| What survives transport by a prescribed map? | [350](radiation.md#350-can-we-transport-the-fronts-separately-from-the-carrier), [351](radiation.md#351-what-does-a-known-transport-map-preserve) |
+| When do diffraction and impedance gradients matter? | [352](radiation.md#352-how-much-does-transverse-diffraction-change-a-moving-packet), [353](radiation.md#353-can-a-narrow-band-recover-the-reflected-wave-from-changing-impedance) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5191,3 +5193,82 @@ At each of the first 48 launches add one to the drive from a random offset until
 Against Trial 347's late reference the worst relative RMS from 128 to 8192 fell from 0.289 to 0.0322 unshifted and from 1.079 to 0.121 shifted. At 8192 the arrays occupied 99664 bytes and shifted advances averaged 0.568 ms through 256 excluding observation and audit.
 
 Check interference separately. At $N=512$ over $[1,1.125]$ with unit incoming density at the left wall, choosing $D=0.92\Delta\ell_i/\Delta t$ per outgoing piece cancelled the completed means exactly. With unit drive their action was 0.01237 against 0.13059 from squaring the two contributions separately. For opposite directions consider the unit-speed string $y=\sin(x-t)-\sin(x+t)$ over one period. At 4096 equally spaced points, kinetic and strain energies from integrating $y_t^2/2,y_x^2/2$ were $(2\pi,0)$ at zero time despite zero displacement and $(0,2\pi)$ at $\pi/2$ to roundoff. Opposing waves can cancel displacement while retaining energy.
+
+#### 350. Can we transport the fronts separately from the carrier?
+
+Use Trial 338's walls and scattering with Trial 339's alternating pulses multiplied by $\cos(\omega t)$. Start with the two strips of empty air between the walls at zero time. For each strip find the receiving times of every label edge, add the left drive edges even for omitted pulses and map the cuts to outgoing labels. Subdivide to widths at most 0.14. Project the total signed $a/j_o$ onto the first $k$ Legendre modes with $k+2$ Gauss points per piece. Keep every cut on subsequent flights. This offline sweep uses prescribed motion and drive. Whole strips can extend past the stop time.
+
+At $\omega=0,k=6$, summing the two sweeps' peak piece counts including outgoing strips gave 87, 279, 536 and 1047 through times 16, 64, 128 and 256. The last bound gives 58648 bytes for coefficients and shared edges, excluding scratch space. Reflection time over the last 32 units averaged 0.485 ms per equivalent eighth of a unit. Clip work and storage at 256 and integrate with 32 Gauss points per piece. Including Trial 345's signed defect closed the balance within 3e-12 even though the integral of its magnitude was 2.20e-7.
+
+Compare both walls' $w,b$ with backward tracing at 512 midpoints per unit. Worst relative RMS at $k=6$ was 1.09e-7 or less over $[0,16]$ and below 3.66e-13 over $[248,256]$. At $k=10$ omit each of the first 48 pulses separately and sample incident differences for 18 units from launch at 4096 midpoints per unit. Every first crossing of 1e-10 matched the first eligible sample at both walls. All sampled gaps between traced returns stayed exactly zero. Yet at $k=18,\omega=1024$ worst relative RMS over $[0,16]$ reached 0.908.
+
+Instead fit each pulse's launch time offset $s-s_0$ as a function of label, composing the fit with each reflection map. Use the same polynomial rule on one interval per pulse. For pulse index $i$ starting at zero and hit number $h$ starting at one, add to the incident field on the transported support
+
+$$
+\frac{(-1)^i}{1.08}\left(\frac{-0.92}{1.08}\right)^{h-1}
+\frac{ds}{dt}\cos(\omega s).
+$$
+
+Differentiate the fit and multiply by the incoming label rate. The maps are reusable across carriers. At $\omega=65536$ worst incident relative RMS on the late grid fell from 8.84e-4 to 4.67e-6 to 1.48e-8 for $k=10,16,24$. At 24 it stayed below 1.49e-8 on 8192 uniform random times in the same window with NumPy seed 350 and below 8.02e-10 at 131072 midpoints over $[15,16]$. These are point comparisons. The late regular grid alone undersamples the carrier. Building maps through 256 at 24 took 972 ms for 96684 attempted legs excluding observation. Retaining individual histories still costs more as echoes accumulate. The strip work audit does not cover these maps.
+
+#### 351. What does a known transport map preserve?
+
+For $h=t/(1+t)$ prescribe a monotone map and complex field
+
+$$
+X_t(u)=t+w[(1+0.5h)u+0.6h(\sqrt{1+u^2}-1)],\quad
+J_t=\partial_u X_t,\qquad
+F_t(X_t(u))=\frac{(1-u^2)_+^4 e^{2\pi i f u}}{\sqrt{J_t}}.
+$$
+
+The square root preserves $\int |F|^2 dx$ by change of variables. This is a chosen norm law. It differs from the launch time derivative in Trial 350. At each new grid point invert the map, linearly interpolate the previous field at the old position and multiply by $\sqrt{J_{\rm old}/J_{\rm new}}$. Use spacing $w/(pf)$, round the transported grid ends outward and set both ends to zero.
+
+At $w=0.03,f=8$ take 256 steps of $1/8$. Compare against direct evaluation with eight Gauss points per cell. Four gave the same rounded relative field errors. At $p=16$ interpolation once from fresh final samples gave relative $L^2$ error 0.00665. Repeated interpolation gave 0.874 and lost 98.2% of squared norm. At $p=256$ repeated error fell to 0.00750 and loss to 1.48%. Dropping the curved term in direct evaluation preserved squared norm to roundoff yet gave error 0.680. In a pure translation control with $w=0.03125,p=16$ every shift aligned with the grid and repeated error matched fresh error at 0.0141.
+
+At $p=16$ the curved case retained 617 grid points and averaged 64.7 microseconds per step. Computing the prescribed map parameters took 0.127 microseconds. For 4096 observations direct evaluation took 131 microseconds against 48 for interpolation. Checking the inverse on $128f+1$ uniformly spaced forward labels gave relative error below 1.80e-12. The test assumes the exact map is available throughout.
+
+#### 352. How much does transverse diffraction change a moving packet?
+
+In unit speed and density use longitudinal and transverse coordinates $s,y$ along $(0.8,0.6),(-0.6,0.8)$. Compare rigid translation ($q=0$) with paraxial spreading ($q=1/k$) using
+
+$$
+r=s-t,\quad z=w^2+iqt,\qquad
+\phi=\frac{w}{k\sqrt z}\exp\left(ikr-\frac{r^2}{2(0.75)^2}-\frac{y^2}{2z}\right),\qquad
+(p,u)=\Re(-\partial_t\phi,\nabla\phi).
+$$
+
+On a periodic square of side 24 evolve the same initial potential by Fourier factors $e^{-it|\xi|}$ and differentiate spectrally. The initial pressure already depends on the dispersion law. At time 8 the relative $L^2$ errors in the combined pressure and velocity agreed to the digits shown on grids of 768 and 1024 points per side.
+
+| $(k,w)$ | Translation | Paraxial |
+|---|---|---|
+| $(32,0.25)$ | 0.931 | 0.0543 |
+| $(64,0.25)$ | 0.669 | 0.0130 |
+| $(64,0.125)$ | 1.107 | 0.0638 |
+
+For the middle case the translated energy differed by only 0.0974% despite the field error. At $s=7$, sampling pressure at 1537 equally spaced times from 4 to 10 gave relative RMS of 0.747 and 0.711 at $y=0,0.5$ for translation and 0.00637 and 0.0111 for spreading. Median paraxial evaluation over five batches took 36.5 microseconds for 256 points and 106 ms for $768^2$ points along a line. The prepared Fourier reference took 67.2 ms for the whole coarse grid. Sparse queries benefit here. Narrowing the beam worsens the approximation even in homogeneous air.
+
+#### 353. Can a narrow band recover the reflected wave from changing impedance?
+
+In travel time coordinate $s\in[-0.5,0.5)$ choose $dx/ds=1+0.4\sin(2\pi s)$ and impedance $Z=e^{2gs}$ with $g=5$. Use $p=\sqrt Z(R+L)/2$ and $v=(R-L)/(2\sqrt Z)$. The two characteristic equations couple through the impedance gradient,
+
+$$
+R_t+R_s=-gL,\qquad L_t-L_s=gR.
+$$
+
+Start with $L=0$ and $R=F(s)=e^{-(s/\sigma)^2/2}\cos(2\pi ms)$ for $\sigma=0.023$. At $t=0.18$ each initial right coefficient at $k=2\pi n$ gives the pair of multipliers
+
+$$
+(\cos(\Omega t)-ikB,gB),\qquad
+\Omega=\sqrt{k^2+g^2},\quad B=\sin(\Omega t)/\Omega.
+$$
+
+Compare a periodic transform of $8m$ samples with taking the real part of the propagated complex Gaussian using only $n=m+d$, $|d|\le W$, with coefficients $\sqrt{2\pi}\sigma e^{-(2\pi\sigma d)^2/2}$. Check the periodic reference independently on 1024 points for $m=40,160$ against the line solution
+
+$$
+(F(s-t),0)+\frac g2\int_{-t}^t F(s-z)
+\left(-\frac{t+z}{r}J_1(gr),J_0(gr)\right)dz,\qquad r=\sqrt{t^2-z^2}.
+$$
+
+With 192 Gauss points all relative errors were below 3.06e-12. At 96 points the relative left field error exceeded 12 for $m=160$.
+
+For $m=40,160,640,2560$ the fraction of $\int(R^2+L^2)\,ds$ in $L$ fell from 2.07e-4 to 4.83e-8. Pure translation missed all of it. Increasing $W$ from 24 to 48 reduced relative pair error from 7.27e-4 to below 5.61e-12. At 48 relative errors in $p,v$ weighted by physical distance and in $L$ over travel time were all below 3.05e-11. Median mode updates over five batches took 13.3–14.4 microseconds for 97 modes against 15.0–250 microseconds for the full real spectrum, excluding transforms and reconstruction. The fixed bandwidth relies on this envelope and constant logarithmic impedance gradient. The short run avoids appreciable wraparound.
