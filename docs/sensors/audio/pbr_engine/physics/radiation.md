@@ -468,6 +468,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which phases must survive a held graph reduction? | [426](radiation.md#426-can-the-correction-skip-unused-coefficients), [427](radiation.md#427-when-can-two-delay-series-share-a-fold), [428](radiation.md#428-which-phases-belong-to-the-ports), [429](radiation.md#429-can-a-single-free-bridge-connect-four-ports) |
 | When do Laurent expansions resolve returns and angular waves? | [430](radiation.md#430-can-two-return-axes-separate), [431](radiation.md#431-when-do-opposing-delays-share-one-phase), [432](radiation.md#432-does-angular-energy-balance-certify-the-wave), [433](radiation.md#433-do-extra-centers-resolve-the-gap) |
 | How do trace bases, sparse corrections and symmetry affect accuracy and cost? | [434](radiation.md#434-can-orthogonal-traces-resolve-the-gap), [435](radiation.md#435-can-a-gaussian-shorten-the-held-star-calculation), [436](radiation.md#436-where-should-image-multipoles-sit), [437](radiation.md#437-which-reflection-blocks-can-be-omitted) |
+| When can symmetry or receiver responses be reused? | [438](radiation.md#438-can-reflection-symmetry-accelerate-the-image-fit), [439](radiation.md#439-can-receiver-adjoints-cover-an-angular-interval), [440](radiation.md#440-can-symmetric-factors-survive-unequal-radii) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7134,3 +7135,67 @@ Use Trial 432 at $k=24,g=0.01$. Reflections in $x$ and $y$ commute with the cent
 Times are medians of 11 warmed assemblies and solves including coefficient reconstruction. Relative differences from the same-order dense solve stayed below 1.40e-14 in $b$ and 6.22e-15 in the far field. The relative full equation residual stayed below 5.27e-15. Angular truncation remains visible on the walls.
 
 At $M=192$ the two $y$-even blocks took 4.39 ms. Odd waves vanish on the axis, giving relative far difference 2.20e-15 at zero radians but 0.134, 0.745 and 0.341 at 0.01, 0.05 and 0.1 radians. The doubly even block alone took 3.45 ms and matched the projected outgoing coefficients within 1.91e-14 relatively. Its wall residual was 8.88e-9 for $\cos(kx\cos\alpha)\cos(ky\sin\alpha)$ and 0.983 for the original plane wave. Despite flux defect 8.77e-16 it carried only 32.6% of the full scattered power and differed by 0.821 in the far field. Omit a block only when the drive or the requested observable annihilates it.
+
+#### 438. Can reflection symmetry accelerate the image fit?
+
+Use Trial 436's image depth $a_j=c-\sinh\mu\coth((j+1)\mu)$ as the Möbius parameter in Trial 434, with $c=1+g/2$ and $\mu=\operatorname{arcosh}c$. Start with $j=7$. For each vertical parity $\eta$ fold columns $n,-n$ into their signed sum, omit zero for odd parity and keep the upper half of the local angular grid including both endpoints. Divide endpoint rows and data by $\sqrt2$ to preserve relative least-squares weights. For self and cross matrices $S,T$ in this basis, fit $S\pm T$ to $(r_L\pm r_R)/2$ with $r_i(\theta)=[s_i(\theta)+\eta s_i(-\theta)]/2$ for wall data $s_i$. Reconstruct both walls and sum all four contributions.
+
+At $k=24,\alpha=0.67,g=0.01,E=384,N=512$ use Trial 434's checks and median of three warmed runs. The centered order 192 parity solve took 6.44 ms with wall residual 1.01e-8.
+
+| $M,Q$ | Full / split fit (ms) | Split wall residual | Relative far difference from centered |
+|---|---|---|---|
+| 64, 12 | 76.9 / 32.9 | 1.06e-9 | 7.31e-15 |
+| 80, 16 | 96.8 / 34.8 | 1.38e-12 | 7.08e-15 |
+| 88, 18 | 108 / 38.0 | 3.01e-13 | 7.27e-15 |
+
+Across 13 comparisons spanning gaps 0.001 to 1 and $k=4,12,24$, full and split fits differed by at most 1.68e-14 relatively in $b$ and 4.99e-15 in the far field. Sampling matters. At $(80,16)$ reducing $N$ to 320 raised the largest scaled block condition number from 18.4 to 4.20e6 and the wall residual to 3.52e-7. At 192 the full fit retained only 311 of 322 directions.
+
+At $g=0.001$ use $(M,Q,E,N)=(80,16,768,1024)$. Compare the far field through order 80 against a finer fit $(104,24,1152,1536)$ at $a=0.94$ through order 96. Its wall residuals were 2.03e-11 and 5.12e-12 respectively. A separate Hankel ratio recurrence confirmed the trial wall peaks within 1e-12.
+
+| Image $j$ | Wall / relative far difference at $(k,\alpha)=(24,0.67)$ | Wall / relative far difference at $(4,1.5)$ |
+|---|---|---|
+| 7 | 7.83e-5 / 7.13e-8 | 3.39e-4 / 5.81e-8 |
+| 14 | 8.70e-8 / 7.92e-14 | 3.46e-7 / 4.19e-14 |
+| 21 | 3.05e-6 / 3.97e-14 | 5.56e-9 / 4.41e-15 |
+| Focus | 5.99e-4 / 6.38e-12 | 2.51e-6 / 3.96e-14 |
+
+The image location with the smallest wall residual changed with the wave. At $k=24$ the centered order 192 solution itself differed by 4.44e-7 from the finer far field and left wall residual 0.00140. Neither a fixed image index nor agreement with a centered solve certifies convergence.
+
+#### 439. Can receiver adjoints cover an angular interval?
+
+For Trial 432 at $k=24,g=0.01,M=192$ factor $A=I-G$ once. Stack drives $S$ at angles $2\pi(l+0.23)/257$. Let $R$ map $b$ to the far field. Solve $A^*Z=R^*$ at selected receiver angles, then evaluate $W(Z^*S)$ for 512 held-out angles $\phi=h[2(l+0.37)/512-1]$. For $q$ Chebyshev nodes $h\cos t_j$, $t_j=\pi(j+1/2)/q$, normalize each row of $W$ from $(-1)^j\sin t_j/(\phi/h-\cos t_j)$. For the full circle also try odd $q$ and uniform nodes $2\pi j/q$ with weights $\sin(qx)/(q\sin x)$ for $x=(\phi-2\pi j/q)/2$.
+
+Compare with $R(\phi)A^{-1}S$ at the same order. Report relative Frobenius error, maximum absolute error divided by the reference peak and worst relative column norm. Times are medians of seven warmed batches in ms for adjoint construction, weights and application.
+
+| Half-width $h$ (rad) | Nodes | Frobenius | Peak | Worst drive | Setup / weights / apply |
+|---|---|---|---|---|---|
+| 0.1 | 16 | 3.20e-12 | 2.79e-12 | 2.09e-11 | 2.66 / 0.042 / 1.43 |
+| 1 | 16 | 0.817 | 0.754 | 1.02 | 2.55 / 0.042 / 1.48 |
+| 1 | 80 | 3.50e-15 | 4.72e-15 | 5.57e-15 | 10.8 / 0.078 / 3.81 |
+| $\pi$ | 224 | 4.03e-13 | 3.33e-13 | 8.59e-13 | 31.2 / 0.922 / 9.85 |
+| $\pi$ | 161 uniform | 1.52e-14 | 3.69e-14 | 2.26e-14 | 22.9 / 2.24 / 7.35 |
+
+Common assembly and factorization took 53.7 ms and drive construction 6.92 ms. Direct solves took 29.1 ms plus 9.90–10.31 ms for receiver rows and 12.37–12.55 ms for evaluation. All 512 adjoints took 70.1–71.3 ms to build and 12.1–13.2 ms to apply with Frobenius error below 8.21e-16. Reuse depends on fixed geometry and frequency. At $h=0.1$ the 16-node error stayed near 3.20e-12 on 1025 points including endpoints. Dropping odd waves gave 0.580 on the held-out grid. These comparisons measure receiver interpolation and solve errors only.
+
+#### 440. Can symmetric factors survive unequal radii?
+
+At $k=24,\alpha=0.67$ keep centers $\pm1.005$ and radii $r_L=1+\epsilon,r_R=1-\epsilon$ so the gap stays 0.01. In Trial 432 evaluate $J'_n$ at the receiving $kr_i$ and normalize each outgoing mode by $H'_n(kr_i)$ at its own wall. Reflection across the horizontal axis still gives two independent systems $A_\epsilon b=s_\epsilon$. Exchanging cylinders now couples Trial 437's other two parities. Reuse the four equal-radius factors as a preconditioner in each surviving system.
+
+$$
+b_0=A_0^{-1}s_\epsilon,\qquad
+b_{j+1}=b_j+A_0^{-1}(s_\epsilon-A_\epsilon b_j).
+$$
+
+At $M=104$ sweep nine equally spaced perturbations from -0.01 to 0.01. Compare with a dense solve at each radius pair. Times at $\epsilon=0.01$ include assembly and reconstruction, taking medians of 11 warmed runs. Preparing the reusable factors separately took 2.11 ms.
+
+| Corrections | Mean / worst relative far difference | Worst relative equation residual | Worst peak wall difference | ms |
+|---|---|---|---|---|
+| 0 | 0.0788 / 0.147 | 0.127 | 0.292 | 1.88 |
+| 4 | 3.11e-7 / 1.14e-6 | 1.04e-6 | 1.69e-6 | 2.10 |
+| 8 | 9.36e-13 / 4.00e-12 | 3.65e-12 | 6.24e-12 | 2.71 |
+| 32 | 1.75e-15 / 1.83e-15 | 1.49e-15 | 3.29e-15 | 5.16 |
+| Direct two blocks | 1.75e-15 / 1.82e-15 | 1.51e-15 | 2.97e-15 | 4.55 |
+
+The dense solve took 9.85 ms. Averaging the two cross operators to discard parity coupling took 2.71 ms with mean and worst relative far differences 0.0779 and 0.144. At $\epsilon=0.01$ the direct wall residual fell from 6.23e-5 to 1.33e-6 as $M$ rose to 144 even though eight corrections matched each order's far field within 4.01e-12.
+
+The largest spectral radius of $I-A_0^{-1}A_\epsilon$ rose from 0.0465 at $\epsilon=0.01$ to 0.428, 0.955 and 1.237 at 0.08, 0.16 and 0.20. After 32 corrections the respective far differences for those last three cases were 1.23e-12, 0.151 and 807. Monitor the current equation residual and fall back to the direct two-block solve when corrections stall, diverge or cost more. The sampled perturbations establish no general safe radius range.
