@@ -416,6 +416,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can dynamic storage pay for a moving patch? | [276](radiation.md#276-does-a-moving-oscillator-improve-the-field), [277](radiation.md#277-can-a-tank-always-pay-for-a-stiffness-change) |
 | What energy and delay belong to a moving slit? | [278](radiation.md#278-what-does-a-regular-slit-mode-store), [279](radiation.md#279-can-two-slit-modes-share-the-same-energy-balance) |
 | How can slit histories exchange waves with a live field? | [280](radiation.md#280-can-the-prompt-response-run-separately), [281](radiation.md#281-can-a-collar-synchronize-the-two-clocks), [282](radiation.md#282-can-a-closed-radial-grid-pay-for-the-return) |
+| Which slit returns are causal on the laboratory clock? | [283](radiation.md#283-can-three-radii-share-one-history), [284](radiation.md#284-which-modes-can-available-samples-determine), [285](radiation.md#285-can-the-slit-green-function-enforce-the-arrival-cone) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3941,3 +3942,88 @@ Median march times in milliseconds for $10m$ steps exclude setup and audits (11 
 | 32 | 2.58 / 2.09 | 2.56 / 2.07 |
 | 128 | 17.15 / 15.17 | 17.30 / 15.27 |
 | 256 | 50.54 / 50.73 | 50.08 / 50.33 |
+
+#### 283. Can three radii share one history?
+
+On a common transformed clock one entering characteristic per mode suffices. Use Trial 278's pulse separately for $j=0,1$, $R=1/8$, $B=6R$ and $h=R/m$. Start empty at time $-B$. Store the last $12m$ outer entering values in a circular buffer. At radius $r$ read $x$ and $y$ at delays $(B-r)/h$ and $(B+r)/h$ samples. Read the oldest value before overwriting it. For each tap use old displacement $Q$ and history integral $Z$ to compute
+
+$$
+w=x+(2j-1)y-j[Z+h(x-y)/2]/r,\qquad
+L=x-(2j-1)y-(j+1/2)(Q+hw/2)/r.
+$$
+
+Solve the scalar equation $w+L=i$ at $B$ for the new $x$ using exact midpoint input. Read $R$ and $1.5R$ from that same history. Increment $Q,Z$ by $hw,h(x-y)$ respectively. The outer output $w-L$ includes prompt action. At $m=32$ a unit impulse gave immediate outputs 0.000651 and 0.000648. The first entering sample reached $R$ at step 160 and returned as $y$ at $B$ at step 384 in both modes.
+
+Double $m$ from 8 to 256 over $20m$ steps. Worst relative Euclidean errors across modes fell from 0.00671 to 6.49e-6 for end-step probe displacement, 0.00333 to 3.23e-6 for midpoint probe rate, 0.00884 to 8.60e-6 for core $L$ and 0.00204 to 1.99e-6 for outer output. Median times per mode were 0.68 ms at 32 and 5.63 to 5.69 ms at 256 (11 marches after warmup, excluding audits).
+
+For the newest $2r/h$ entries $a_\ell$ in chronological order, reconstruct $Z=h\sum a_\ell$ and $Q=h\sum a_\ell[1-j+j((\ell+1/2)h/r-1)]$ from zero-based indices. Check
+
+$$
+E_r=h\sum a_\ell^2-\frac{(1+2j)Q^2+2jZ^2}{4r},\qquad
+E_B-E_R=h\sum_k(w_B L_B-w_R L_R)_k.
+$$
+
+Including 65536 standard normal inputs at $m=32$ (NumPy default generator, seed 283), shell storage stayed nonnegative within roundoff and the maximum shell discrepancy stayed below 1.64e-12 of peak shell storage. This checks concentric propagation in two regular modes. Laboratory samples around a moving circle arrive at different times.
+
+#### 284. Which modes can available samples determine?
+
+Set $B=2R$. To recover a transformed core slice at time $T$, request the outer slice at $T-(B-R)$. At each of 40 angular midpoints on $(0,\pi)$ its laboratory sample is available by time $T$ if $D=B-R-VB\cos\theta\ge0$. Interpolate the incoming $w+L$ linearly at delay $D$ using only available time samples. Fit the two columns $\sin(\theta/2),\sin(3\theta/2)$ by pseudoinverse. Run Trial 283's outer solve and use the resulting entering sequence directly on the core clock since the request already includes travel time.
+
+Use $G(s)=0.04F(s-1/16)$ from Trial 281, $8m$ midpoint inputs from time zero and $m=8,16,\ldots,128$ by doubling. Over $V=\pm0.25,\pm0.8$ the worst relative errors fell from 0.0218 to 8.04e-5 for fitted input, 0.00686 to 2.46e-5 for core displacement and 0.0240 to 7.95e-5 for scaled pressure using midpoint displacement. Trial 279's storage error at $T=k/32$ for $k=10,\ldots,22$ fell from 0.0397 to 0.000147. The tip integral error fell from 0.0281 to 0.000101. At 128 the fit and march took 2.03 to 2.14 ms median over 11 runs after warmup with samples and interpolation indices prepared.
+
+At speed magnitude 0.25 all rows arrived. At $+0.8,-0.8$ only 29 arrived and a unit third sine leaked into the two coefficients with norms 0.382 and 1.82 respectively. Replacing $B-R$ in $D$ by $-0.75B$ left five rows and raised the pseudoinverse norms to 14.0 and 329. Recovery depends on the two-mode assumption and available time.
+
+Even within that assumption the first outer sample cannot determine its own prompt return. Sort by $VB\cos\theta$ and call the earliest sine row $a$. With empty history drive the first step by $(-a_2,a_1)/\|a\|$ or by zero. Both give zero observed input there. At $m=128$ the projected outgoing difference was 1.35e-6 for $+0.8$ and -3.56e-8 for $-0.8$, with the next row still 0.001232 time units away. This obstructs an instantaneous global two-mode projection at that node.
+
+#### 285. Can the slit Green function enforce the arrival cone?
+
+**Continuous trace.** Set $R=1$ and keep constant $|V|<1$. For a source at radius one and receiver at $r$, define $d^2=1+r^2-2r\cos\alpha$. The odd slit Green function on $(0,\pi)$ is $G(\theta-\varphi)-G(\theta+\varphi)$ with
+
+$$
+G(\alpha,\tau)=\frac{\operatorname{sgn}(\cos(\alpha/2))\,\mathbf1_{d<\tau<1+r}}
+{2\pi\sqrt{\tau^2-d^2}}.
+$$
+
+The sign implements angular antiperiodicity. The upper cutoff applies to this odd sector. To check it, integrate the Laplace transform with $\tau=d\cosh u$ and 128 Gauss points. At $r=0.8$ compare with the sum of $(2/\pi)\sin(\nu\theta)\sin(\nu\varphi)I_\nu(sr)K_\nu(s)$ over $\nu=j+1/2$. For angle pairs $(\pi/3,2\pi/3-0.01),(0.05,0.1),(2.2,2.8),(1,1)$ and $s=0.5+3i,2,1+12i$, maximum absolute differences fell from 2.71e-5 at 32 modes to 6.10e-15 at 128.
+
+At equal radii the average source normal derivative in Laplace space has kernel $-s\tau G/2$ under the transform, by symmetry and radial scaling. Add $+1/2$ times the identity outside and $-1/2$ inside. Against $I_\nu K_\nu$, $sI'_\nu K_\nu$ and $sI_\nu K'_\nu$ at argument $s$, the single layer and both one-sided derivatives agreed within 1.45e-14 over 25 modes at quadrature order 64. The interior jump leaves half the trace on the left of Green's identity.
+
+Extend the traces oddly across zero and evenly across $\pi$. Use transformed radial $L$ from Trial 278 and let the dot denote the rate at fixed angle. For laboratory time $t$, source $\varphi=\theta+\delta$ and lag $\lambda=\tau+V(\cos\theta-\cos\varphi)$ the regular interior trace with no independent initial field satisfies
+
+$$
+q(t,\theta)=\int_{-\pi}^{\pi}\int_{2|\sin(\delta/2)|}^{2}
+G(\delta,\tau)\,[2L(t-\lambda,\varphi)+\tau\dot q(t-\lambda,\varphi)]\,d\tau\,d\delta.
+$$
+
+Here $|\cos\theta-\cos\varphi|\le d\le\tau$, so $\lambda\ge(1-|V|)\tau$. For tensor Gauss quadrature take $x\in(0,\pi/2)$ and $g\in(-\pi/2,\pi/2)$ with $\tau=2\sin x$, $b=\sin x\sin g$, $\delta=2\arcsin b$ and measure $\cos x\,dx\,dg/(\pi\sqrt{1-b^2})$.
+
+Use Trial 278's solutions with $F(s)=\exp(-((s-4)/0.6)^2)$, $G_{\rm pulse}(s)=0.32F(s-0.5)$ and transformed time $t-V\cos\theta$. On 16 angular midpoints and 33 equally spaced times from zero through eight, worst relative trace residuals over $V=\pm0.25,\pm0.8$ were 0.00503 or less, 7.04e-9 and 6.55e-15 at orders 8, 16 and 32 in double precision. At order 32 and $V=0.8$ the analytic trace check took 48.3 ms in double and 15.5 ms in single precision (five-run medians). Single precision gave worst residual 4.82e-7 or less.
+
+**Sampled solve.** Substitute $L=i-\dot q$. On $m$ angular midpoints with $h=1/m$, interpolate linearly in angle and time from zero prehistory. For $\lambda/h=k+f$ at step $n$ use $2[(1-f)i_{n-k}+fi_{n-k-1}]$ on the right and move $(2-\tau)(q_{n-k}-q_{n-k-1})/h$ to the left under the integral. Assemble by delay and solve the dense current block once against all history and drive coefficients. Compact kernel support still permits a long recursive response.
+
+With quadrature order $16m$ per axis the relative displacement errors through time eight were as follows. Setup and march times are for $V=0.8$ with seven timed marches after warmup.
+
+| $m$ | Stationary | $+0.8$ | $-0.8$ | Setup (s) | Median march (ms) |
+|---|---|---|---|---|---|
+| 8 | 0.0158 | 0.0470 | 0.0526 | 0.0104 | 0.186 |
+| 16 | 0.00324 | 0.0120 | 0.0134 | 0.122 | 0.727 |
+| 32 | 0.00217 | 0.00302 | 0.00336 | 1.67 | 5.34 |
+
+At $m=32,V=0$ halving quadrature order improved the smooth error to 0.00204 but destabilized a single standard normal vector impulse (NumPy default generator, seed 285). Over $64m$ steps the peak magnitude rose from 0.0367 in the first $4m$ to 5.96e32 in the last $4m$. The corresponding final peak at full order was 3.85e-19. This finite test cannot certify stability.
+
+**Arrival and energy.** For each source node tabulate the impulse response $H_n$ through time eight. The first allowed index is $K=\lceil m[d+V(\cos\theta-\cos\varphi)]\rceil$ per node pair. At $m=32,V=0.8$ the largest earlier coefficient was 0.00450 against a peak of 0.0149. Even allowing $(1+1.8\pi)/m$ extra time for interpolation left 8.82e-5. The sampled inverse couples distinct nodes immediately.
+
+Zero each early sequence, then optionally restore its sum at $K$. To preserve its first moment too, add $\sum_{n<K}(K-n)H_n$ at $K$ and subtract it at $K+1$. For a stationary unit triangular input at node $j$ use $W_n=(H_n-H_{n-1})/h$ from zero history. Integrating the square of $2W-i$ for the piecewise linear input with energy $2h/3$ gives the outgoing to incoming energy ratio
+
+$$
+1+6\left[\sum_{n,a}W_{n,aj}^2-\tfrac12(W_{0,jj}+W_{1,jj})\right].
+$$
+
+| Stationary, $m=32$ | Relative displacement error | Relative first difference error | Largest impulse energy ratio |
+|---|---|---|---|
+| Original | 0.00217 | 0.00380 | 0.9985 |
+| Delete early terms | 0.0438 | 0.0657 | 1.354 |
+| Restore sum | 0.00445 | 0.00977 | 3.830 |
+| Restore both moments | 0.00258 | 0.00498 | 21.09 |
+
+The moment correction restored smooth accuracy while injecting energy. Individual impulse tests cannot prove passivity even for the original table. A moving physical work balance would also require the appropriate flux and tip terms. The continuous arrival bound survives the clock change, but these sampled schemes do not establish a passive causal feedback port.
