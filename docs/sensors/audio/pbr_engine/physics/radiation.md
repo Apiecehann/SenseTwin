@@ -448,6 +448,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What does keeping the residual cost and preserve? | [358](radiation.md#358-can-weak-fourier-modes-wait), [359](radiation.md#359-can-cell-means-preserve-weak-echoes) |
 | How does sealed air respond to wall motion? | [360](radiation.md#360-when-does-wall-motion-shift-pressure-phase), [361](radiation.md#361-can-rigid-startup-leave-the-air-quiet), [362](radiation.md#362-when-can-moving-duct-pulses-share-a-history) |
 | How do vents affect pressure and ringing? | [363](radiation.md#363-does-a-small-vent-behave-like-a-seal), [364](radiation.md#364-what-remains-in-a-neck-after-closure), [365](radiation.md#365-does-mean-pressure-measure-ringing) |
+| Can a moving chamber and vent share a wave history? | [366](radiation.md#366-how-does-the-exterior-affect-a-moving-chamber), [367](radiation.md#367-does-the-wave-arrive-on-time), [368](radiation.md#368-how-much-air-can-be-treated-as-uniform), [369](radiation.md#369-what-does-a-moving-probe-detect-before-arrival) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5504,3 +5505,78 @@ H=[Cc-Ss/A+i(Sc+ACs)]^{-1},\qquad H_{\rm compact}=[1+i\omega-\omega^2/(4A)]^{-1}
 $$
 
 At angular frequencies 0.02, 0.19665225 and 3.15154073 the respective gain pairs were 1.010 / 1.010, 5.087 / 5.014 and 70.89 / 0.00404. With $N=4$ the last 64 units of 160000-unit cosine drives of amplitude 1e-8 matched the distributed prediction within 2.36e-9 after normalization. The full sweep took 10.26 s. A short stroke can leave strong local waves after the mean relaxes. This linear piston test keeps geometry fixed and does not couple Trial 362's moving gas to Trial 363's nonlinear vent.
+
+#### 366. How does the exterior affect a moving chamber?
+
+Start three quiet ducts of lengths $(1,1/4,1/2)$ and areas $(1,A,1)$ with $A=0.01$, unit density and unit sound speed. Prescribe piston displacement $s=DR(t)$ with $D=0.01$, $y=\mathrm{clip}(t/2,0,1)$ and $R=y^4(35-84y+70y^2-20y^3)$. For smooth isentropic flow use
+
+$$
+z=5(c-1),\quad w_\pm=u\pm z,\quad \rho=c^5,\quad p=(c^7-1)/1.4,\quad H=z+0.1z^2+u^2/2.
+$$
+
+Transport $w_\pm$ at $u\pm c$. In chamber coordinates $x=s+(1-s)\xi$ use speeds $(u\pm c-(1-\xi)\dot s)/(1-s)$. Set $u=\dot s$ at the piston and $w_-=0$ at the outlet. At each stage retain both incident characteristics and match mass flow $F=S\rho u$ for area $S$ and head $H$ by five Newton iterations from zero velocities. Use third-order upwind-biased differences, classical RK4 with step $1/(2N)$ and $N$ intervals per initial unit length. The imaginary part for $D+i10^{-24}$ divided by $10^{-24}$ gives the stroke derivative.
+
+Sample every 1/32 through time four. Triples below follow the moving probe at $\xi=1/4$, current chamber mean and exterior endpoint. Relative errors use time-series Euclidean norms unless stated otherwise. At $N=512$ peak absolute pressures were (0.01751, 0.01004, 0.000756). Relative changes from 256 against 512 were (3.30e-6, 2.27e-8, 4.11e-6) in pressure and (3.91e-6, 2.55e-8, 4.49e-6) in its derivative. Centered differences at $N=128$ with offset 1e-6 agreed with the derivative within 2.52e-11 relative. The complex runs took 0.165 to 2.82 s doubling $N$ from 32 to 512.
+
+Compare Simpson integrals of $\rho$ and $\rho H-p$ in each duct against stage-integrated fluxes $F,FH$ and piston power $p\dot s$. At 512, maximum mass and energy defects were 4.32e-11 and 1.32e-11, with derivative defects 4.21e-9 and 2.68e-9. Work was 8.20e-5 and 7.51e-7 escaped. Junction mismatches in flow and head stayed below 1.4e-17 and peak Mach number was 0.111.
+
+Subtract a run with exterior area $A$, removing the second reflection. At time four the probe difference was -0.001424 and its derivative -0.14136. Before the nominal return at 2.25 the peak pressure difference fell from 1.85e-8 to 8.63e-11 between 128 and 512. This tests feedback through ideal lossless junctions with prescribed motion. The exterior is an outgoing duct. Free-space spreading, separation at area changes, shocks and solid reaction dynamics remain untested.
+
+#### 367. Does the wave arrive on time?
+
+For the exact linear response per stroke let $Z$ delay by 1/4 and $r=(1-A)/(1+A)$. Expand the following causal series through $Z^{16}$ and apply them to $\dot R$.
+
+$$
+G=(1-r^2 Z^2-r Z^8+r Z^{10})^{-1},\qquad
+(f,b,e)=G(1-r^2 Z^2,\ r Z^4(1-Z^2),\ (1-r^2)Z^7).
+$$
+
+The probe sums chamber waves $f,b$ delayed by 1/4 and 3/4 respectively. Integrate their sum over the preceding unit of time for the mean. The endpoint receives $e$. Probe and endpoint vanish through 0.25 and 1.75. With $A=1$ the endpoint gives the pure delay. Gauss integration of orders 7 and 12 on intervals of 1/32 balanced linear mass and energy within 5.2e-16.
+
+At $N=512$ Trial 366's derivative at rest differed from this reference by (1.12e-6, 2.99e-9, 1.42e-6) relative. For finite motion, comparing $p/D$ to the same reference gave (3.13%, 1.20%, 1.52%) at $D=0.01$ and (3.37e-6, 1.18e-6, 2.09e-6) at $D=10^{-6}$. The moving stroke derivative itself differed from the rest derivative by (6.17%, 2.37%, 3.03%) relative to the moving result.
+
+Check the nonlinear direct wave separately through time 1.5. Solve for emission time $\tau$ by 12 fixed-point iterations starting at $t-x_p$ and evaluate pressure with $z=\dot s(\tau)$.
+
+$$
+x_p=1/4+3s(t)/4=s(\tau)+(t-\tau)[1+1.2\dot s(\tau)].
+$$
+
+At $D=0.01$ arrival is 0.250046824. From $N=32$ to 512 the maximum absolute pressure error fell from 2.12e-6 to 8.32e-9 and derivative error from 2.13e-4 to 8.33e-7. The pressure error peaked at 0.25, still before arrival. At 512 the endpoint reached 2.76e-11 before 1.75 and 1.40e-9 at 1.75. Refinement reduces numerical precursors. The discrete march fails strict wavefront causality.
+
+#### 368. How much air can be treated as uniform?
+
+Replace the first length $L>D$ by uniform gas with $V=L-s$, initial mass $m=L$, density $m/V$ and Trial 366's pressure law. Keep linear delay lines of lengths $1-L,1/4,1/2$. For incident pressure $b$ at the gas and adjoining area $S$, solve at the midpoint for outward velocity $u$ and send $b+u$.
+
+$$
+\dot m=-Su,\qquad ((m/V)^{0.4}-1)/0.4=2b+u+k_g u|u|.
+$$
+
+For $L=1$ use $S=A,k_g=k$. Otherwise use $S=1,k_g=0$ and solve $(1+A)u_n+ku_n|u_n|=2(a-b_n)$ at the neck entrance for incident chamber and neck pressures $a,b_n$. Send $a-Au_n$ and $b_n+u_n$ back into their respective ducts. Match linear pressure and volume flow at the exit. Differentiate the midpoint equations and cubic interpolation at the moving probe, including the changing delay. Weight the mean by current lengths.
+
+With $k=0.5,L=1/8$ and step 1/1024, mass and energy defects stayed below 2.76e-16 and 1.93e-13 including loss $Ak|u_n|^3$ and escape. Against step 1/4096 the largest absolute pressure and derivative differences were 8.39e-9 and 8.35e-7. Median elapsed times over five runs through time four were 16.5, 33.5 and 66.1 ms at 256, 512 and 1024 steps per unit. These timings cover different physics and sampling costs from Trial 366.
+
+For a lossless comparison set $k=0$ at 1024 steps per unit. Each entry gives maximum absolute trace difference divided by the corresponding reference peak, in percent. Use Trial 367 for the rest derivative and Trial 366 at 512 for finite motion.
+
+| $L$ | Rest derivative | Moving pressure | Moving stroke derivative |
+| ---: | ---: | ---: | ---: |
+| 1 | 46.6, 1.05, 22.2 | 46.7, 1.19, 22.2 | 46.8, 1.38, 22.5 |
+| 1/8 | 3.80, 0.0549, 2.17 | 3.75, 0.361, 2.46 | 3.62, 0.705, 3.65 |
+| 1/64 | 0.0726, 0.000918, 0.0435 | 1.15, 0.311, 1.69 | 2.21, 0.656, 3.34 |
+
+Uniform gas removes $L$ from the endpoint delay even as the time step tends to zero. At angular frequency 3.15154073 the linear neck exit gains for these lengths were 0.00449, 0.703 and 69.44 against 70.89 distributed. Shortening the uniform region recovers linear travel time and resonance progressively. The remaining lines still propagate at fixed speed and omit nonlinear transport.
+
+#### 369. What does a moving probe detect before arrival?
+
+Perturb Trial 366 independently by replacing $s$ with $s+\epsilon q$, where $y=2\,\mathrm{clip}((t-0.6)/0.4,0,1)-1$ and $q=0.4[3/(20(8/9)^4)](1-y^2)^5$. This returns to zero displacement with peak speed one per unit perturbation. Differentiate at $\epsilon=0$ by complex step. Sample every 1/256, also recording $-w_-/2$ at the probe and piston as returning characteristics. These coincide with returning pressure only in the linear limit.
+
+All five derivatives vanished through 0.6. Trial 367's direct-wave equation with $\tau=0.6$ predicts arrival at 0.849341754. Differentiating that equation gives a contribution from the probe moving through the existing field even before the pulse arrives. With $v=\dot s(\tau)$ and $a=\ddot s(\tau)$ this contribution is
+
+$$
+\frac{(1+0.2v)^6 a\, 0.75q(t)}{-1-0.2v+1.2(t-\tau)a}.
+$$
+
+It peaked at 0.001369 through time 1.5. After subtracting it, maximum pre-arrival response fell from 0.00265 to 5.52e-6 as $N$ doubled from 128 through 1024. Leaving a 0.02 margin reduced the latter to 1.70e-9. Relative error against the full direct derivative through 1.5 fell from 0.00425 to 1.05e-5. At 256 centered differences with offset 1e-6 agreed within 1.01e-9 relative across all channels.
+
+At 1024 probe and endpoint pressure derivatives ranged from -1.014 to 1.023 and -0.04084 to 0.04118. Replacing the moving background by rest gave relative differences of (48.4%, 1.43%, 43.5%) in the pressure derivatives and (52.3%, 60.2%) in the two returning characteristics. Before 2.25 the latter still reached 7.65e-7 and 3.92e-7, nearly unchanged from 512. The direct-wave check ends before reflections and cannot classify these later signals by itself.
+
+At time four the derivatives of piston work and escaped energy were -3.430e-4 and +3.156e-6. The total energy balance derivative closed within 8.93e-10. Signed changes in work include interaction with the existing wave and do not measure the energy of an isolated pulse.
