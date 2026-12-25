@@ -417,6 +417,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What energy and delay belong to a moving slit? | [278](radiation.md#278-what-does-a-regular-slit-mode-store), [279](radiation.md#279-can-two-slit-modes-share-the-same-energy-balance) |
 | How can slit histories exchange waves with a live field? | [280](radiation.md#280-can-the-prompt-response-run-separately), [281](radiation.md#281-can-a-collar-synchronize-the-two-clocks), [282](radiation.md#282-can-a-closed-radial-grid-pay-for-the-return) |
 | Which slit returns are causal on the laboratory clock? | [283](radiation.md#283-can-three-radii-share-one-history), [284](radiation.md#284-which-modes-can-available-samples-determine), [285](radiation.md#285-can-the-slit-green-function-enforce-the-arrival-cone) |
+| Which passive slit filters preserve arrival times? | [286](radiation.md#286-can-a-passive-fit-respect-nodal-arrivals), [287](radiation.md#287-what-changes-for-cell-averages) |
+| How does the return path affect accuracy and support? | [288](radiation.md#288-can-a-lossless-hub-resolve-both-modes), [289](radiation.md#289-does-cell-support-survive-feedback) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4027,3 +4029,131 @@ $$
 | Restore both moments | 0.00258 | 0.00498 | 21.09 |
 
 The moment correction restored smooth accuracy while injecting energy. Individual impulse tests cannot prove passivity even for the original table. A moving physical work balance would also require the appropriate flux and tip terms. The continuous arrival bound survives the clock change, but these sampled schemes do not establish a passive causal feedback port.
+
+#### 286. Can a passive fit respect nodal arrivals?
+
+Trials 286–289 use Trial 285's stationary unit slit, zero history, $h=1/m$, angles $\theta_j=(j+1/2)\pi/m$ and characteristics $i=\dot q+L$, $o=\dot q-L$. Smooth errors are relative Euclidean norms through time eight on the same two-mode Gaussian example. These are experimental port tests.
+
+**A drive that gains energy.** Let $x$ be nodal samples joined linearly, $a_n=(x_n+x_{n-1})/2$ and $w=W*x$ the interval rate from Trial 285's full-order table through lag $8m$, zero thereafter. With $w$ constant per interval, the ratio of outgoing to incoming energy is
+
+$$
+\frac{\|2w-a\|^2+C}{\|a\|^2+C},\qquad C=\|x-a\|^2/3.
+$$
+
+At $m=32$ take $\omega=2\pi(3400)/8192$, $A=(1+e^{-i\omega})/2$ and a leading right singular vector $v$ of $2\widehat W-AI$. Use $x_n=\Re(v e^{i\omega n})$ for $0\le n<256$, then 256 zeros. Including the tail gives **3.15947** despite the single-node impulse result in Trial 285. This tests the finite table only.
+
+**Fit the mean return.** Seek a real $N=8m$ tap filter $S$ with $2w=a+S*a$. Force $S_{n,jk}=0$ before $n=\lceil 2m|\sin((\theta_j-\theta_k)/2)|\rceil$ and $\sum_n S_n=-I$. On a $4N$ point Fourier grid fit the first two orthonormal sine columns $P_{jk}=\sqrt{2/m}\sin((k+1/2)\theta_j)$ by minimizing
+
+$$
+\sum_\omega D\|(A\widehat S-2\widehat W+AI)P\|_F^2,\qquad
+D=(1+m^2|1-A|^2/8)^{-3}.
+$$
+
+Run 250 consensus ADMM iterations from zero. For spectrum $X$ and scaled duals $U,V$, clip singular values of $X-U$ at one to get $Z$. Set $Y=X-V$ and add $D\bar A[(2\widehat W-AI)P-AYP]P^T/(D|A|^2+0.02)$ to $Y$. Inverse transform $(Z+U+Y+V)/2$, truncate and mask. Distribute the sum correction equally among each pair's allowed taps. Transform back to $X$ and increment the duals by $Z-X,Y-X$.
+
+**Between frequency samples.** Let $g$ be the largest singular value on $M=32N$ equally spaced frequencies. Center the polynomial by multiplying by $e^{i(N-1)\omega/2}$. Fix maximizing singular vectors at the continuous peak and take the real scalar projection with its phase aligned there. Its derivative vanishes there. Bernstein's inequality bounds its second derivative by the continuous peak times $((N-1)/2)^2$ (double the period for half-integer frequencies). Taylor expansion to the nearest grid point gives the upper bound
+
+$$
+B=g\Big/\left[1-\tfrac12\left(\frac{(N-1)\pi}{2M}\right)^2\right].
+$$
+
+Divide by $\max(1,B)$ to ensure contraction in exact arithmetic. Parseval bounds the mean energy and $C$ cancels. Scaling preserves the nodal zeros but changes the static response. At $m=32$, $g=1.009710$, $B=1.010918$ and the Frobenius norm of the summed rate taps became 0.03055. A steady drive can accumulate displacement.
+
+| $m$ | Table / fit / bound (s) | Raw / scaled displacement error | Scaled rate error | Spring march (ms) |
+|---|---|---|---|---|
+| 8 | 0.013 / 0.305 / 0.005 | 0.0158 / 0.0428 | 0.0491 | 0.569 |
+| 16 | 0.137 / 3.09 / 0.029 | 0.00324 / 0.0298 | 0.0280 | 1.34 |
+| 32 | 1.88 / 25.7 / 0.244 | 0.00217 / 0.0260 | 0.0241 | 8.55 |
+
+For a local spring use $u=a-k(q+hw/2)$, $2w=u+S*u$ and advance $q$ by $hw$. The current tap is diagonal. The difference in cumulative external and filter supplies equals $2k\|q\|^2$ with interval weight $h$. At $k=0.01,m=8$ the discrepancy stayed below 3.4e-15 of peak external supply for 4096 independent standard normal vectors (NumPy default generator, seed 286). Spring times are seven-run medians after warmup for $8m+1$ vectors. At $m=32$ the spring gave displacement error 0.0276. Narrowing the pulse width from 0.6 to 0.15 gave 0.0169 raw, 0.0470 scaled and 0.0471 with the spring. The spring controls drift at the cost of changing the port.
+
+#### 287. What changes for cell averages?
+
+Average both characteristics over angular cells of width $\pi/m$ and time intervals of width $h$. Constant reconstruction and orthogonal averaging preserve an energy inequality. The first admissible interval for separation $k$ cells uses the closest edges, since the interval can receive a wave before it ends. Define $d_k=2m\sin(k\pi/(2m))$. A tap is forbidden when $n+1\le d_{\max(k-1,0)}$. Point samples at cell centers would forbid $n<d_k$.
+
+**Modal construction.** Use a period $T=64m$ samples and $a=16$ positive frequency bands. For $x=l/T$, $0<l<aT$, $\Omega=2\pi mx$, sum the following terms into bin $l\bmod T$ and sine mode $\min(r,2m-1-r)$, where $r=j\bmod 2m$, $\nu=j+1/2$, $0\le j<8ma$ and $\operatorname{sinc}(x)=\sin(\pi x)/(\pi x)$.
+
+$$
+\operatorname{sinc}^2(x)\operatorname{sinc}^2(\nu/(2m))
+\frac{2J_\nu(\Omega)}{J_\nu(\Omega)-iJ'_\nu(\Omega)}.
+$$
+
+Add conjugate negative frequencies and subtract the temporal alias mass $\sum\operatorname{sinc}^2(x)$ over both signs, setting the zero bin to $-1$. The squared factors account for averaging on both sides. Evaluate half orders upward from sine and cosine for $\nu\le\Omega$ and by backward ratios with 128 extra orders above the cutoff otherwise. For $m=8$, 96 orders and 187 frequencies from 1 to 85, the folded angular sum agreed with direct Bessel evaluation within 1.19e-14.
+
+Inverse Fourier transform and apply unnormalized DCT-II across modes divided by $2m$ to obtain $c_{k,n}$. Extend by $c_m=0$, $c_{2m-k}=-c_k$ for $0<k<m$. The spatial response is $c_{|j-l|}-c_{j+l+1}$. Zero forbidden cell taps in $c$, retain $32m$ lags and recover modal taps $H$ by unnormalized DCT-III. At $m=32$ increasing $a$ from 4 to 16 reduced the largest removed early coefficient from 5.55e-6 to 1.87e-7. Aliasing and period truncation still affect the retained taps.
+
+On $M=4096m$ frequencies take the peak modal magnitude $g$. As in Trial 286 bound the curvature directly from coefficients and divide all modes by
+
+$$
+\max\left(1,g+\frac{\pi^2}{2M^2}\max_j\sum_n n^2|H_{j,n}|\right).
+$$
+
+At $m=32$ the divisor was 1.00000531. Doubling the verification grid gave a bound of 0.99999606 after scaling. The spatial cell mask held exactly before transform roundoff, yet a coefficient of magnitude 0.237 preceded its nodal arrival. The largest nodal advance was 3.58 steps.
+
+Use orthonormal DST-IV before and after modal convolution. Compare with 12-point Gauss quadrature per axis for both characteristics and angularly averaged displacement at interval ends. Integrate $(i+o)/2$ by interval sums. Spectrum construction was timed once and the $8m$ interval march uses the median of seven runs after warmup.
+
+| $m$ | Spectrum (s) | Modal taps (KiB) | March (ms) | Outgoing error | Displacement error |
+|---|---|---|---|---|---|
+| 8 | 0.0698 | 16 | 0.148 | 0.03346 | 0.01657 |
+| 16 | 0.234 | 64 | 0.591 | 0.00838 | 0.00418 |
+| 32 | 1.37 | 256 | 5.71 | 0.00209 | 0.00104 |
+
+Four extra steps cleared the nodal advances on these grids. On midpoint data at $m=32$ this increased displacement error from 0.000886 to 0.174. A cell average does not specify the location or time of arrival inside the cell.
+
+#### 288. Can a lossless hub resolve both modes?
+
+Give each node an identical path of $2m$ orthogonal Schur sections with $r_0=1/(8m-1)$ and $r_j=1/(4m-j)$ for $1\le j<2m$. With $b_j=\sqrt{1-r_j^2}$, forward input $x_j$ and stored return $y_j$, send $x_{j+1}=b_jx_j-r_jy_j$ onward and $z_j=r_jx_j+b_jy_j$ back. Output $z_0$ and set the next $y_j$ to $z_{j+1}$ except at the last section. There store $(2pp^T-I)x_{2m}$ with $p$ the second sine column of Trial 286. This load reflects the second mode positively and every other mode negatively.
+
+```mermaid
+flowchart LR
+    I[Incident samples] --> P[Independent nodal paths]
+    P -->|Forward waves| H[Orthogonal hub]
+    H -->|Stored return| P
+    P --> O[Outgoing samples]
+```
+
+The sum of squares in storage increases by incident less outgoing squared norm. At $m=32$ the maximum cumulative discrepancy was 8.30e-14 of peak storage over 65536 standard normal vectors (NumPy default generator, seed 288). Every cross-node return waits at least $2m$ steps, enough for every chord. For $m=8,16,32,64$ the largest forbidden coefficient was zero. Generating both load impulse responses over $8m$ steps took 1.95, 6.48, 25.5 and 98.6 ms respectively.
+
+On endpoint-averaged drives the first mode's displacement error fell from 0.00599 to 0.0000933, while the second mode's rose from 0.848 to 0.852. Joint displacement error reached 0.444. The hub delays angular exchange until time two even between close neighbors.
+
+**Lower bound before the hub returns.** Drive each normalized sine column $f,p$ separately with a unit step. Before time two, Trial 278's regular solutions give outgoing step responses $e^{t/4}-1$ and $e^{5t/8}[\cos(\sqrt{23}t/8)-3\sin(\sqrt{23}t/8)/\sqrt{23}]-1$. Let their difference be $\Delta(t)$. Any linear system confined to individual nodes over that interval must use the same local step response for both tests at a given node. Minimizing the two squared errors there gives weights $f_j^2p_j^2/(f_j^2+p_j^2)$. Relative to the combined input norm, the outgoing error is at least
+
+$$
+\left[\frac14\int_0^2\Delta(t)^2\,dt
+\sum_j\frac{f_j^2p_j^2}{f_j^2+p_j^2}\right]^{1/2}.
+$$
+
+Numerical integration gives 0.40887 at $m=32$. This bound concerns the two step tests. It leaves room for paths that exchange waves between nearby nodes before the hub returns.
+
+#### 289. Does cell support survive feedback?
+
+Close Trial 287's scaled filter $H$ through a local orthogonal coupler with $a=0.8$, $b=0.6$, external drive $s$ and external return $y$. In each mode solve
+
+$$
+o=H*i,\qquad i=bs+ao,\qquad y=bo-as,\qquad
+i_n=\frac{bs_n+a\sum_{k>0}H_k i_{n-k}}{1-aH_0}.
+$$
+
+```mermaid
+flowchart LR
+    S[External drive] --> C[Local coupler]
+    C -->|Incident mean| F[Cell filter]
+    F -->|Outgoing mean| C
+    C --> Y[External return]
+```
+
+The denominator has magnitude at least 0.2. Orthogonality gives $\|s\|^2-\|y\|^2=\|i\|^2-\|o\|^2$ at each step. Use $s=(i_{\rm ref}-ao_{\rm ref})/b$ from Trial 287's cell averages. For $m=8,16,32$ the displacement errors were 0.0610, 0.0164 and 0.00416. At 32 the cumulative balance discrepancy stayed below 1.13e-16 of drive energy for this test and the modal impulse run. Reconstructing each spatial impulse through $64m$ steps gave minimum prefix supply 0.169 for unit input.
+
+**Counterexample.** With zero-based indices the external response from cell 31 to cell 29 at lag 2 had magnitude **0.002105**. The interval ends at 3 steps, before the nearest edges can communicate at 3.14033 steps. The largest summed forbidden energy for one spatial impulse was 7.85e-5. Adjacent cells can exchange averages at lag zero. Feeding the mean back across the entire intermediate cell lets the next hop start too soon, even in the current solve.
+
+Prepend zero taps to $H$ and keep the same reference. At $m=32$ the first $2m$ lags cover every forbidden arrival.
+
+| Added steps | Largest early cell return in $y$ | Largest early nodal return in $y$ | Displacement error |
+|---|---|---|---|
+| 0 | 0.002105 | 0.0859 | 0.00416 |
+| 1 | 0.000334 | 0.0240 | 0.108 |
+| 2 | 2.48e-7 | 0.0249 | 0.210 |
+| 3 | 7.92e-18 | 0.0123 | 0.307 |
+| 4 | 1.13e-17 | 1.13e-17 | 0.399 |
+
+Delaying only the feedback by four steps and reading the undelayed internal output over the common prefix gave displacement error 0.296 and early nodal magnitude 0.142. The early cell magnitude fell below 1.83e-17 on this grid. To check finer grids let $C_k=\lfloor d_{\max(k-1,0)}\rfloor$ and compute the earliest allowed monotone path $T_k=\min(C_k,\min_{0<j<k}(T_j+4+C_{k-j}))$. The maximum $C_k-T_k$ was zero at $m=32,64,128$, one step at $256,512,1024$ and two at 2048. This counts possible paths without measuring their amplitudes. Four feedback steps alone therefore give no grid-independent proof of cell support. A passive feedback port still needs an independent arrival check after composition.
