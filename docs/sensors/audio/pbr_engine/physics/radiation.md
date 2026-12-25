@@ -433,6 +433,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How much error comes from merging cells and how much from the time step? | [318](radiation.md#318-can-a-fixed-number-of-cubics-follow-the-packet), [319](radiation.md#319-what-changes-without-merging), [320](radiation.md#320-how-do-the-earlier-fits-compare), [321](radiation.md#321-does-midpoint-damping-resolve-the-late-wave), [322](radiation.md#322-what-happens-when-only-the-time-step-shrinks) |
 | How do material panels affect phase, ordering and cost? | [323](radiation.md#323-does-refining-energetic-steps-recover-phase), [324](radiation.md#324-can-material-coordinates-resolve-the-late-wave), [325](radiation.md#325-can-local-panels-preserve-arrival-order), [326](radiation.md#326-how-much-does-higher-local-order-cost) |
 | How can panels follow repeated force changes? | [327](radiation.md#327-must-panels-end-at-force-changes), [328](radiation.md#328-can-reflected-pieces-share-their-original-panel) |
+| How do slit clocks affect causality and loss? | [329](radiation.md#329-can-a-scalar-slit-clock-read-the-future), [333](radiation.md#333-what-does-a-tip-return-discard), [334](radiation.md#334-can-angular-retiming-preserve-arrivals) |
+| How do independent clocks exchange work and delayed waves? | [330](radiation.md#330-can-independent-clocks-resolve-a-triangle), [331](radiation.md#331-how-can-an-instantaneous-spring-exchange-work), [332](radiation.md#332-can-state-clocks-share-exact-delays), [335](radiation.md#335-what-do-unmatched-schedules-cost) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4884,3 +4886,95 @@ Invert integrated time at 16384 midpoint samples per unit by nine Newton iterati
 At 128 the 462 refits accumulated 5.61e-18 absolute energy discrepancy versus 6.84e-14 from splitting. The largest relative work defect at event checks was 1.93e-12. The unmerged 64 and 128 traces differed by 1.44e-7 in $g$. Refitting changed the waveform more than this refinement did despite close energy agreement. Neither comparison establishes absolute accuracy.
 
 The queue returns to $3n$ panels after each completed parent if every fit succeeds. Peak storage also depends on how many changes occur within one parent. At 16 several cuts shared parents and only 456 refits were needed. A uniform bound requires bounded cuts per parent or separate control of pending pieces. The offline history for dense comparisons grows with the number of steps and is excluded from the queue counts.
+
+#### 329. Can a scalar slit clock read the future?
+
+On Trial 302's mapped circle take $R=0.3$, $D=2R$, $T(s)=s/(1.0225-s^2/4)$ and $g=T'$. Start at rest at $s=-0.9$. With $v=dq/dt$, $t=T(s)$ and $b(v)=0.45v+0.02v^3$, solve
+
+$$
+x=gv+y,\quad y(s)=x(s-D),\quad P'(s+R)=x(s),\qquad
+0.23\,dv/dt=F-b(v)-(4.7-1/D)q-gv-2y.
+$$
+
+Use zero history and $F=4\sin^6(\pi u)$ for normalized time $u$ across $[T(-0.9),T(-0.3)]$, zero elsewhere. March three delays with $n$ GL4 panels per delay and integrate the cubic for $x$ to recover $P$. Against physical-time DOP853 restarted each delay, relative errors in delayed samples and disk boundary traces fell from 6.93e-5 and 3.33e-4 at $n=8$ to 6.37e-11 and 5.44e-9 at 128. Sample 48 angles and 1025 times on $[-0.68,0.68]$.
+
+At 128 the oscillator energy plus $\int(x^2-y^2)\,ds-q^2/(2D)$ matched $\int v(F-b)\,dt$ within 9.19e-16 of peak energy. Replacing $y$ by $y/g$ in the force raised this defect to 0.154. Separately, Trial 302's laboratory disk balance with 128 Gauss points per axis and 8192 Simpson intervals closed within 1.26e-10 of peak storage. Signed tip work was −0.16455. The transformed wave account measures a different quantity.
+
+Replace the drive with the same pulse on $[0.684,0.716]$. At laboratory time 0.68 and disk angle $7\pi/8$, the incoming label requires $T(\tau+r-R)=0.701329$. Pressure changed from zero to −0.663163 at 256 and −0.663159 at 512. Refinement preserves this dependence on future forcing. A causal delay on one modal clock cannot authorize that laboratory query.
+
+#### 330. Can independent clocks resolve a triangle?
+
+Start three oscillators at rest with masses $(0.73,1.09,0.54)$, stiffnesses $(7,10,6)$ and damping $(0.13,0.08,0.18)$. At $(0.071,0.793,1.419)$ switch on $F_i=A_i[1+0.6\sin(8t^2+3it)]$ for $i=0,1,2$ and $A=(1,-0.8,0.6)$. Connect pairs 01, 12 and 20 with respective delays $(0.174,0.261,0.348)$ and impedances $(1,0.7,1.4)$. On each incident piece $y$, send $x=\sqrt Z\,w-y$ to the opposite end after the delay and apply $\sqrt Z(y-x)$ locally. Solve implicit midpoint for speed $w$ using the panel mean force. Keep the individual reflected pieces.
+
+For $u=j/[(i+1)m]$ use knots $3u+B_i u(u-1)$ with $B=(1.7,-1.4,2.2)$. Add quarter-second audits and local switches. Advance the earliest panel start. Optionally propagate switch times along every path and cut at arrivals. Compare duration-weighted endpoint RMS against DOP853 with alternating delayed endpoint velocities expanded back to rest. Halving its step cap from 0.008 to 0.004 changed states by less than 1.72e-13.
+
+| $m$ | Arrival cuts | Peak queued pieces | Relative position | Relative speed | Largest onset lead (ms) |
+|---|---|---|---|---|---|
+| 64 | No | 846 | 0.00452 | 0.0210 | 28.89 |
+| 64 | Yes | 888 | 0.00297 | 0.00860 | 0 |
+| 512 | Yes | 6264 | 8.02e-5 | 2.55e-4 | 0 |
+
+Mute one drive at a time and compare the first changed midpoint speed by panel start. All six direct arrivals missed the original grids. Without arrival cuts all six appeared early despite an energy defect of 8.09e-16 relative to peak mechanical plus queued energy. Cuts locate these fronts to the tick. The test concerns whole panels.
+
+#### 331. How can an instantaneous spring exchange work?
+
+Couple two grounded oscillators of masses $(0.23,0.39)$ and stiffnesses $(4.7,2.1)$ by a spring of stiffness 7.3. From rest through time 2 apply $(0.45\sin(13t),0.33\cos(8t))$ plus a step of 0.4 on the first body at 0.5. Within common blocks of length $h=1/n$ give each body its own normalized clock derivative $J\propto(1\pm v)^{-1}$ with respective signs $+,-$. For Gauss weights $w$, $W=\operatorname{diag}(w)$ and $w^TJ=1$, invert the integrated clock at shared physical nodes to interpolate local velocity by $L$. Use
+
+$$
+P=L+\mathbf1(J^TW-w^TL),\quad U=Pv,\qquad
+f_{\rm local}=W^{-1}P^T W f_{\rm shared}.
+$$
+
+Integrate $U_0-U_1$ from the initial separation to evaluate equal and opposite spring forces. Solve both clocks and states together, checking positive Bernstein coefficients for $J$. The correction matches endpoint displacement and preserves constants. The weighted transpose transfers work and impulse through quadrature, with the clock factor already included in the returned load.
+
+Against physical-time DOP853 split at the step, maximum GL4 endpoint state error fell from 7.70e-6 at $n=8$ to 8.35e-11 at 32. Relative energy defects stayed below 3.45e-15. Starting the correction from identity retained balance but gave 2.86e-6 state error at 32. Sampling force directly and multiplying by $J$ gave 9.21e-11 state error but 5.06e-11 balance error.
+
+Adding the step on either side left all preceding complete blocks unchanged. At $n=16$ the step lies on a boundary. At 15 the earliest shared speed on the second body changed by 5.70e-7 before the first body's step within the straddling block. A simultaneous solve gives block causality only.
+
+#### 332. Can state clocks share exact delays?
+
+Replace edge 01 of Trial 330 by Trial 331's spring. Normalize clocks using $(1+\alpha_i v_i)^{-1}$ with $\alpha=(1,-1,0.8)$. Scatter at shared physical speeds and return the sum of spring and line loads by the weighted transpose. Repeat $n$ equal subdivisions of 0.087 for 35 periods, optionally adding every switch phase to each period. The two lines then copy Gauss samples exactly across three and four periods. Use 14 fixed iterations per block with final stage change below 2e-15. A shared adaptive stopping test had produced differences up to 1.89e-15 before the third drive could reach the pair.
+
+At $n=2$ with GL4, muting each drive left the first changed block exactly at the expected onset for all nine source and receiver combinations with cuts. The spring joins bodies 0 and 1 immediately, so the shortest delay between that pair and body 2 is 0.261. Without cuts the three drives registered 27.5, 10 and 27 ms early by block start.
+
+| GL4 grid | Blocks | Relative position | Relative speed |
+|---|---|---|---|
+| 2 without cuts | 70 | 0.00890 | 0.0148 |
+| 2 with cuts | 175 | 1.60e-10 | 3.37e-10 |
+| 8 with cuts | 385 | 4.45e-14 | 1.94e-13 |
+
+Use Trial 330's reference comparison with the spring included. At 385 blocks the reference refinement changed states by up to 8.78e-14. Include both directions of each line in stored energy $\int x^2dt$ and momentum $\sqrt Z\int x\,dt$. Against drive less damping work and external impulse including grounding, normalized peak defects were below 1.83e-15 and 1.38e-15 across these runs. Exact copying depends on the repeated grid.
+
+#### 333. What does a tip return discard?
+
+Use 16 angular midpoints on $[0,\pi]$ with $T_j(s)=s/(1.0225-R\cos\theta_j-s^2/4)$ and $e_j=\sqrt{2/16}\sin(\theta_j/2)$. Sharing a scalar marker at $s=0.5$ would reach the last angle at 0.39728, before emission at the central angle at 0.52083. Even the direct chord arrives only at 0.80819. Instead route all returns through the tip by $y(s)=ee^Tx(s-0.6)$. This excludes shorter paths and discards every orthogonal angular component.
+
+Use Trial 329's oscillator at each angle with $4(1+0.35\cos\theta_j)\sin^6(\pi u)$ across $[-0.5,-0.1]$ in laboratory time. Take $n$ uniform midpoint steps on $[-0.8,0.8]$, substitute $h/\Delta s_j$ for $g$ and average the delayed piecewise constant return over each receiving label interval using completed history. Against DOP853 on the label grid, relative speed error fell from 0.00536 at 64 to 2.08e-5 at 1024. A unit force on angle zero at step $n/4$ first returned in the bins containing the predicted arrivals from 0.24570 to 0.45570. Changing all drives from step $3n/4$ left earlier states and the state at that boundary identical.
+
+At 1024 the mechanical energy with stiffness $4.7-1/D$ plus $\sum\Delta s_j(x_j^2-y_j^2)$ balanced net work within 3.49e-15 of its peak. Split the latter sum at the tip event corresponding to final laboratory time. As fractions of total emitted squared wave integral, 0.17147 was travelling inward, 0.00643 outward, 0.44557 removed by angular projection and 5.89e-6 lost to time averaging. The angular loss was still 0.44644 at 64 and reached 0.72514 for independent standard normal drives at 1024 with NumPy seed 333. Only the travelling terms represent stored waves.
+
+#### 334. Can angular retiming preserve arrivals?
+
+Retain all $m$ angular ports with Trial 333's clocks. Map $10m$ uniform laboratory bins on $[-2.4,2.4]$ to label intervals $I$, then onto $12m$ uniform bins $J$ of width $R/m$ centered collectively at zero. Use $B_{JI}=|I\cap J|/\sqrt{|I||J|}$ at each angle. Apply Trial 287's scaled convolution with 16 aliases and period $64m$ between $B$ and $B^T$. This open-loop test measures squared norms in label coordinates. It does not measure laboratory traction work.
+
+At $m=8$ the undelayed finite matrix had norm 0.99919 but a coupling of 0.07187 from a later block. At 64 a unit input in bin $6m$ at angle index $m/2-1$ gave squared output 0.00229 in earlier bins. Check each pair against the nodal chord $d_{ij}=2m\sin(|\theta_i-\theta_j|/2)$ in label steps. If the first nonzero tap is $l_{ij}$, a uniform delay of at least $\max_{ij}(1+d_{ij}-l_{ij})$ covers the possible one-bin advance from overlap. The maximum reached 5.045 over $m=8,16,32,64$. Five steps still gave a coefficient of 2.06e-11 from port 41 to 32 at 64 in a bin ending 3.43e-5 before arrival. Six steps reduced pre-arrival squared output below 2e-32 for the specified impulse on all four grids.
+
+Compare with Trial 285's stationary two-mode characteristics at $s/R+4$ using GL12 over each label interval at the angular midpoint. Relative outgoing error with six extra steps fell from 1.639 to 0.3064 over these grids, versus 0.0835 to 0.00395 without delay. The guard costs phase accuracy. Its support test permits a response within the arrival bin and applies to the tested kernels.
+
+#### 335. What do unmatched schedules cost?
+
+Keep Trial 332's spring pair and third oscillator on separate grids. Use delays $0.261\sqrt2$ and 0.261 seconds to body 2 from 0 and 1 respectively, rounding to femtoseconds. For duration $T$ map uniform fractions $u$ to $Tu[1\pm0.25(1-u)]$ with $16nT$ and $23nT$ panels respectively. Add local switches and optionally their arrivals after one crossing or every reachable combination of crossings, alternating groups. Advance by earliest start and queue shifted GL4 cubics.
+
+On each receiving interval project incoming pieces $y$ onto one cubic $\Pi y$ by GL4 integration against receiving cardinal functions on each overlap. This preserves impulse. Charge $\int(y^2-(\Pi y)^2)\,dt$ as loss. Audit the two states at their respective group times with all unconsumed wave pieces. Compare endpoints with physical-time DOP853 restarted at propagated events. Reference step caps of 0.008 and 0.004 differed by at most 1.22e-13.
+
+| Three-second run | $n$ | Panels | Peak queued pieces | Relative speed error | Loss / peak net work |
+|---|---|---|---|---|---|
+| Local switches only | 2 | 237 | 57 | 7.72e-6 | 2.51e-7 |
+| One crossing | 2 | 243 | 59 | 7.15e-6 | 2.59e-7 |
+| All crossings | 2 | 340 | 97 | 7.60e-8 | 1.18e-10 |
+| One crossing | 8 | 945 | 218 | 2.71e-7 | 2.95e-9 |
+| All crossings | 8 | 1042 | 246 | 1.09e-10 | 3.96e-15 |
+
+Including loss, normalized energy and impulse defects stayed below 1.66e-15. At $n=2$ mute each drive and compare first changed state or speed blocks and both incident lines across groups. Local cuts alone led by up to 23.83 ms. Either propagation policy matched every tested first onset to the tick. First arrivals alone do not resolve later reflections.
+
+For $n=2$ extend only the schedules and queue endpoints to 12, 48 and 96 seconds. With one crossing the peak stayed at 62 pieces. With all crossings it grew to 275, 981 and 1923. At 96 seconds the two schedules required 7497 and 149656 panels respectively. These counts exclude retained diagnostic history and give no long-run waveform or stability evidence.
