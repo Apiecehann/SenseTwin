@@ -449,6 +449,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How does sealed air respond to wall motion? | [360](radiation.md#360-when-does-wall-motion-shift-pressure-phase), [361](radiation.md#361-can-rigid-startup-leave-the-air-quiet), [362](radiation.md#362-when-can-moving-duct-pulses-share-a-history) |
 | How do vents affect pressure and ringing? | [363](radiation.md#363-does-a-small-vent-behave-like-a-seal), [364](radiation.md#364-what-remains-in-a-neck-after-closure), [365](radiation.md#365-does-mean-pressure-measure-ringing) |
 | Can a moving chamber and vent share a wave history? | [366](radiation.md#366-how-does-the-exterior-affect-a-moving-chamber), [367](radiation.md#367-does-the-wave-arrive-on-time), [368](radiation.md#368-how-much-air-can-be-treated-as-uniform), [369](radiation.md#369-what-does-a-moving-probe-detect-before-arrival) |
+| What changes when waves cross in moving gas? | [370](radiation.md#370-how-accurately-can-we-trace-characteristic-feet), [371](radiation.md#371-why-does-the-return-change-before-the-pulse-comes-back), [372](radiation.md#372-do-acoustic-null-labels-decouple-the-waves) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5580,3 +5581,72 @@ It peaked at 0.001369 through time 1.5. After subtracting it, maximum pre-arriva
 At 1024 probe and endpoint pressure derivatives ranged from -1.014 to 1.023 and -0.04084 to 0.04118. Replacing the moving background by rest gave relative differences of (48.4%, 1.43%, 43.5%) in the pressure derivatives and (52.3%, 60.2%) in the two returning characteristics. Before 2.25 the latter still reached 7.65e-7 and 3.92e-7, nearly unchanged from 512. The direct-wave check ends before reflections and cannot classify these later signals by itself.
 
 At time four the derivatives of piston work and escaped energy were -3.430e-4 and +3.156e-6. The total energy balance derivative closed within 8.93e-10. Signed changes in work include interaction with the existing wave and do not measure the energy of an isolated pulse.
+
+#### 370. How accurately can we trace characteristic feet?
+
+Repeat Trial 369 with step $h=1/N$. Backtrack each physical destination to the previous moving grid. For sign $\sigma=\pm1$ carry $w_\sigma$ unchanged from the foot and write $b=w_{-\sigma}$. The opposite wave changes the speed along this path. With subscripts 0 and 1 for foot and destination, use
+
+$$
+x_0=x_1-h\left[\sigma+0.6w_\sigma+0.2(b_0+b_1)
++\frac{h}{12}(a_0-a_1)\right],\qquad
+a=0.8\sigma c\,\partial_x b.
+$$
+
+Here $a$ is the derivative of the ray speed along the ray. Start one grid interval upstream and iterate four times. Fit quartics on five old points centered one interval upstream where possible, keeping each stencil in its duct. Apply Trial 366's boundary conditions to the provisional destination values before estimating destination gradients and again after final interpolation.
+
+Use $(N,7N/32,N/2)$ intervals. The neck spacing $8h/7$ leaves room for faster rays. Even so, a foot next to a boundary extended up to 0.0144 grid intervals beyond its stencil. Check each duct by Simpson integration of stored mass and energy against time integrals of $F$, $FH$ and piston power. With the original $N/4$ neck intervals at 1024 the peak neck mass derivative defect was 2.74e-4 and the total energy derivative defect was 3.50e-5 despite similar outlet traces. The wider spacing reduced these to 1.45e-11 and 1.40e-12. The largest mass derivative defect across all ducts was 7.20e-11.
+
+Compare probe pressure derivatives with Trial 369's direct solution through 1.5. Sample at $1/\min(N,256)$. The early column gives maximum absolute error before 0.849341754 including the probe motion in the reference. Times cover one complex run through time four.
+
+| $N$ | Relative error | Early error | Tracing (s) | Trial 369 RK4 (s) |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 8.24e-6 | 2.42e-6 | 0.55 | — |
+| 256 | 6.84e-7 | 6.33e-7 | 1.40 | 1.57 |
+| 512 | 3.68e-8 | 3.22e-8 | 4.45 | 3.28 |
+| 1024 | 2.52e-9 | 3.64e-10 | 16.67 | 7.08 |
+
+At 1024 the largest relative derivative difference from RK4 over all five channels was 1.07e-4 at the outlet. The two returning peaks before 2.25 persisted at 7.65e-7 and 3.92e-7. Interpolation limits onset tests. At rest with $N=256$ the outlet derivative peaked at 7.72e-15 before 2.25 but 1.63e-6 through 2.34765625, the last sample before the exact arrival at 2.35.
+
+#### 371. Why does the return change before the pulse comes back?
+
+An older reflected wave crosses the outgoing disturbance. Its invariant stays fixed while its arrival time changes. To isolate this effect, construct a characteristic net independently of both grid marches. Label outgoing chamber rays by piston emission time $\tau$ at spacing $1/n$ through time two. Before the first return they carry $f=2\dot s(\tau)$ with Trial 369's perturbation. Follow the reflected rays from labels through 0.6, whose incident values are unchanged.
+
+Intersect successive segments using $\Delta x=\lambda_\pm\Delta t$ with $\lambda_+=1+0.6f+0.4b$ and $\lambda_-=-1+0.4f+0.6b$ for $b=w_-$. Average the opposite invariant across each segment. At the piston impose $f=2\dot s-b$. Use the same junction solve in a second net for the neck, interpolating its returning invariant by cubic spline onto chamber junction times. Start with zero feedback and repeat four times. At $n=2000$ the final maximum change was below 8e-18.
+
+The first reflected ray met the pulse front near $(x,t)=(0.703589,1.296907)$. Neck feedback began at 1.500573. The pulse front reached the chamber junction at 1.591508, left the neck at 1.836782 and reached the outlet at 2.336627 using the transmitted simple wave speed in the last duct.
+
+For arrival time $T$ at a fixed ray label, differentiate by complex step $10^{-24}$. Spline the background return $B=-b/2$ and timing derivative against background arrival time. At fixed observation time the predicted change is $-B'(t)\partial_\epsilon T$, zero before the first return. Compare with Trial 369 at 1024 on samples before 2.25.
+
+| Observer | First return | Pulse front reflected back | Peak predicted change | Maximum absolute discrepancy |
+| --- | ---: | ---: | ---: | ---: |
+| Moving probe | 1.746255 | 2.331848 | 7.655e-7 | 1.93e-10 |
+| Piston | 1.993990 | 2.577944 | 3.921e-7 | 2.05e-10 |
+
+Doubling $n$ from 1000 to 2000 changed the predictions by at most 1.92e-12. At rest the timing derivative was below 5.45e-18 in magnitude. This accounts for the early signal only while the reflected labels retain their background values and the smooth rays remain ordered.
+
+#### 372. Do acoustic null labels decouple the waves?
+
+[Trial 302](radiation.md#302-can-a-reversing-slit-give-an-exact-work-test) maps a reversing slit conformally and [Trial 307](radiation.md#307-can-a-slit-reverse-with-varying-proper-acceleration) uses separate cone frames. Test a narrower question in one spatial dimension. If the acoustic rays are straight in new coordinates, can each tangent wave propagate by a shift and a weight alone?
+
+Take affine expansion $x=L\xi$, $L=1+Ht$, $H=0.6$, $u=H\xi$, $\rho=L^{-1}$ and $c=L^{-1/5}$. Set $\beta=H/5$ and $s=\int_0^t c/L\,dt=(1-c)/\beta$. The acoustic null labels $\xi\mp s$ are constant along the two background ray families. At $t=1$, $s=0.747649154$.
+
+For a Fourier perturbation proportional to $e^{ik\xi}$ with $k=\pi$, let $v,z$ denote the perturbations of velocity and $5(c-1)$. Start with $v=z=1/2$. Removing phase and common amplitude from the linearized invariants leaves
+
+$$
+v\pm z=c^3 e^{\mp iks}h_\pm,\qquad
+\frac{dh_\pm}{ds}=-\frac{2\beta}{c}e^{\pm 2iks}h_\mp.
+$$
+
+Integrate by RK4 on equal steps in $s$. For an independent reference combine $z=c^{7/2}Z_{5/2}(kc/\beta)$ for $Z=J,Y$ to match the initial data, with $v=-(dz/ds+\beta z/c)/(ik)$. Compare both invariants together and pressure $c^6\Re z$ at $\xi=0$ by relative sampled norms. For $E=(|v|^2+|z|^2)/4$ check the maximum cumulative balance error divided by initial energy using Simpson integration of
+
+$$
+\frac{dE}{ds}=-\frac{H}{2c}(|v|^2+0.2|z|^2).
+$$
+
+| 2048 steps | Field error | Pressure error | Peak $\lvert v-z\rvert$ | Final energy fraction | Balance error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Phase alone | 0.174 | 0.103 | 0 | 1 | 0.564 |
+| Phase and $c^3$ | 0.0590 | 0.0748 | 0 | 0.56893 | 1.22e-15 |
+| Coupled | 2.53e-15 | 2.56e-15 | 0.06595 | 0.57271 | 6.49e-15 |
+
+The coupled field error fell from 1.53e-7 to 9.67e-9 on refining 16 steps to 32. The weighted shift satisfies the scalar energy check yet misses the entire backward component. Straightening the rays preserves coupling in this expanding gas. This single mode tests bulk propagation without a slit, junction or reflecting boundary.
