@@ -464,6 +464,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Where do finite tails and sampled junctions lose accuracy? | [414](radiation.md#414-how-long-can-four-nodes-follow-a-held-tone), [415](radiation.md#415-what-if-the-drive-frequency-is-unknown), [416](radiation.md#416-does-averaging-commute-with-joining-ducts) |
 | Can pressure moments and resonant densities resolve long memories? | [417](radiation.md#417-can-pressure-moments-close-the-junction), [418](radiation.md#418-can-a-density-replace-resonant-lines) |
 | When can a junction be eliminated before folding? | [419](radiation.md#419-does-elimination-scale-to-an-unequal-star), [420](radiation.md#420-is-selective-correction-cheaper), [421](radiation.md#421-what-if-the-delays-do-not-align) |
+| How do unequal delays and coincident modes affect a uniform star? | [422](radiation.md#422-can-two-phase-coordinates-resolve-the-held-star), [423](radiation.md#423-can-local-poles-recover-one-continuous-response), [424](radiation.md#424-when-can-one-asynchronous-delay-be-summed-exactly), [425](radiation.md#425-what-happens-when-tangent-poles-coincide) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6790,3 +6791,101 @@ $$
 At $\tau=2$ use $0\le n<44$ and 32768 residual pairs as reference. Raising depth to 60 changed the uniform map by less than 6.64e-18 relative. With 32 pairs, raw summation gave 0.00570 error versus 1.25e-9 with uniform paths restored. A separate direct sum through 65536 pairs agreed within 3.11e-11 after assigning the missing weight to the instantaneous diagonal and all returns confined to the aligned middle branch.
 
 At $\tau=4096$ that last restoration still changed the total estimate by 1.79e-4 relative between 32768 and 65536 pairs. Holding the uniform sum fixed while refining only the taper residual changed the raw total by 1.71e-9. The long-memory uniform response remains unresolved. These stationary star tests leave general graphs and moving junctions open.
+
+#### 422. Can two phase coordinates resolve the held star?
+
+Use only the uniform stationary star from Trial 421. Keep Trial 419's frequencies and relative Frobenius metric through Trial 425 unless specified. Put $\sigma=1/\tau$, $s=\sigma+2\pi i f$, $R=1024$, $\alpha=s/(2\pi iR)$. For any continuous argument $u$ let $t_i=\tanh(uD_i)$, $v_i=\operatorname{sech}(uD_i)$ and $Y=\sum_i t_i/Z_i$. The exterior map is $H=\operatorname{diag}(Z_i t_i)+vv^T/Y$. Avoid diagonal cancellation near a tangent pole by computing $H_{ii}=(1+Z_i t_i\sum_{h\ne i}t_h/Z_h)/Y$.
+
+For the held drive and mean pressure sum $H(s+2\pi i Rj)$ through $|j|\le3M$ with weight
+
+$$
+\left(\frac{\sin\pi\alpha}{\pi(j+\alpha)}\right)^2
+\operatorname{sinc}^{12}((j+\alpha)/M),\qquad
+\operatorname{sinc}(y)=\frac{\sin\pi y}{\pi y}.
+$$
+
+Poisson summation of the discarded window complement gives a correction only near integer sample delays. For each Trial 421 path coefficient including the instantaneous diagonal, put $m=\operatorname{round}(Rt)$, $x=Rt-m$ and add the coefficient times
+
+$$
+(\sin(\pi\alpha)/\pi)^2 e^{-sm/R}G_M(x),\qquad
+G_M(x)=\frac{4\pi^2}{13!\,M}\sum_{b=0}^5(-1)^b
+\binom{12}{b}(6-b-M|x|)_+^{13}.
+$$
+
+Sum aligned middle visits first with $u=e^{-2sD_2}$ and $T=S+uS_{:2}S_{2:}/(1-uS_{22})$. Use the coefficients of $T(I-\operatorname{diag}(X,0,Y')T)^{-1}$ in the two remaining round trips $X,Y'$. For powers $k,l$ use $t=D_i+D_h+2kD_1+2lD_3$ and the same $2Z_h$ factor as before. Multiply through by the determinant to recur by total degree through $k+l=N$. This costs $O(N^2)$ even when few paths satisfy $|x|<6/M$. Split fractional cycles into a 20-bit grid and remainder before multiplying by large indices.
+
+At $\tau=2$, $(M,N)=(512,80)$ agreed with 44 path levels within 4.86e-13. At $\tau=4096$ compare against $(131072,65536)$. With that width, depths 0, 16384, 32768 and 49152 differed by 4.09e-4, 6.47e-8, 2.50e-11 and 3.49e-14 respectively. Halving the width at full depth changed the answer by 3.68e-13. Trial 421's direct sum with aligned returns restored still differed by 1.38e-8 at 8388608 pairs, worst at 512 where the matrix norm was only 0.00992. These are refinement comparisons. They leave the absolute error at long memory open.
+
+#### 423. Can local poles recover one continuous response?
+
+Evaluate $H(s)$ at one frequency, including individual aliases, without folding. Between consecutive distinct tangent singularities bisect $\sum_i\tan((2\pi f+x)D_i)/Z_i=0$ for 60 steps. Reduce phases about the nearest half-odd multiple of $\pi$ at 50 decimal digits before double precision arithmetic. At each root put $h_i=\sec((2\pi f+x)D_i)$, $b=h/\sqrt{\sum_i D_i h_i^2/Z_i}$ and $z=\sigma-ix$. Test
+
+$$
+H(s)\approx\operatorname{diag}Z+
+\sum_{|x|\le512}bb^T\,\frac{(64/(64+z))^{16}}{z}.
+$$
+
+The filter multiplies each delayed impulse at time $t$ by the cumulative probability of a gamma distribution with shape 16 and rate 64. It suppresses the prompt term, restored separately, and is nearly one by the first return at $2\min D_i$.
+
+For each base frequency also take the largest matrix norm found among $f+Rj$, $|j|\le65536$. Against 50-digit direct elimination, peak discrepancies over base and selected probes were 1.91e-13 at $\tau=4096$ and 1.48e-14 at 2. At 4096 the least eigenvalue of $\Re H$ exceeded 0.000190. With Trial 419's drive, $p=Ha$ and $p_i^\pm=(p_i\pm Z_i a_i)/2$, the traveling waves verified
+
+$$
+\Re(a^*p)=\sum_i
+\frac{|p_i^-|^2(e^{2\sigma D_i}-1)+|p_i^+|^2(1-e^{-2\sigma D_i})}{Z_i}
+$$
+
+within 5.36e-12 relative. For 64 independent draws of three delays uniform on $[0.71,1.35]$ then $f$ uniform on $[-2^{26},2^{26}]$ (NumPy default generator, seed 423), peak matrix error was 1.26e-13. At $f=1/4$, $D=(1-10^{-9},1,1+10^{-9})$ it rose to 3.43e-11. The bracket search rejected gaps below $10^{-11}$, including ties.
+
+#### 424. When can one asynchronous delay be summed exactly?
+
+Return to the held fold. Keep $Z_1=1$ and let $D=(3/4+\sqrt2\,\epsilon/R,1,5/4)$. In Trial 422's formula at $s$ replace $t_1,v_1$ by zero, put $A=1+\sum_i t_i/Z_i$, $r=2/A-1$, and let $e$ select port one. Expand in returns to branch one. With Trial 421's held delay $E$, the folded map is
+
+$$
+\begin{aligned}
+C_k&=\sum_{n\ge0}r^n E((2n+k)D_1),\\
+H_{\rm held}&=\operatorname{diag}(1,Z_2t_2,Z_3t_3)+vv^T/A\\
+&\quad+2(ev^T+ve^T)C_1/A+
+(2ree^T+(1+r)vv^T/A)C_2 .
+\end{aligned}
+$$
+
+For the stored ratio $RD_1=P/Q$ write $w=e^{-s/R}$ and $L(a,b,m;z,w)=\sum_{n\ge0}z^n w^{\lfloor(an+b)/m\rfloor}$. Interpolation needs just the fractional part's first moment,
+
+$$
+B_k(t)=e^{tkP/Q}L(2P,kP,Q;r e^{2tP/Q},we^{-t}),\qquad
+C_k=B_k(0)+(w-1)B'_k(0).
+$$
+
+Divide $a,b$ by $m$ with quotients $p,q$, retain their remainders, replace $z$ by $zw^p$ and factor out $w^q$. For the reduced sum use the Euclidean recursion
+
+$$
+L(a,b,m;z,w)=\frac{1+(w-1)L(m,m-b+a-1,a;w,z)}{1-z},
+$$
+
+stopping at $a=0$ with $1/(1-z)$. This sums the infinite series for a represented delay. At $\epsilon=0,10^{-8},10^{-4},0.234,1/7$ and $\tau=4096,2^{20},2^{32}$ the largest change from 60 to 90 decimal digits was 5.29e-38. At 4096 direct double precision summation until $|r e^{-2sD_1}|^n\le e^{-40}$ agreed within 1.94e-9.
+
+Independently set $RD_1=768+1/q$ for $q=1,2,8,64$. Sum the $q$ distinct aliases with weights $[\sinh(s/(2R))/(q\sinh((s+2\pi i Rj)/(2qR)))]^2$. At 60 digits the largest discrepancies were 9.19e-53 at $\tau=4096$ and 3.50e-28 at $2^{32}$. Precision agreement concerns the supplied delays. The scalar reduction relies on all other branches aligning.
+
+At $\tau=4096$, $\epsilon=10^{-4}$, rounding delays to whole samples gave peak relative error 1.91 against the direct series. Keeping the carrier exact and rounding only alias phase increments to multiples of $1/65536$ cycle still gave 3.59%. For three triples drawn uniformly on $[0.7,1.3]$ (NumPy default generator, seed 424), the latter procedure differed by 29.2%, 5.56% and 128% from 1048576 direct pairs with missing weight assigned to $\operatorname{diag}Z$. Halving the pair count changed those references by at most 3.50e-6. A long assumed period can still displace a narrow resonance.
+
+#### 425. What happens when tangent poles coincide?
+
+Repeat Trial 423's continuous test. For a positive gap $(l,r)$ solve in $u=(x-l)/(r-l)$ by 56 bisections. Choose each branch's nearest tangent pole $q_i$ to the midpoint, with angle $(n_i+1/2)\pi$. Form
+
+$$
+y_i=D_i[((l-q_i)+(r-q_i))/2+(u-1/2)(r-l)].
+$$
+
+Compute the two endpoint differences separately. Solve $\sum_i\cot(y_i)/Z_i=0$ and normalize $h_i=(-1)^{n_i}(r-l)/\sin(y_i)$ as before. At a repeated pole use one residue for the tied branches $C$, zero elsewhere,
+
+$$
+G_C=\operatorname{diag}_{i\in C}(Z_i/D_i)
+-\frac{cc^T}{\sum_{i\in C}1/(Z_iD_i)},\qquad
+c_i=(-1)^{n_i}/D_i .
+$$
+
+Use $G_C$ in place of $bb^T$ with the same filter. Scaling by the inverse square root of the diagonal on both sides gives an orthogonal projection of rank $|C|-1$. These positive semidefinite residues retain modes with zero junction pressure that exterior flows can excite.
+
+At $\tau=4096$ use $D=(1-h,1,1+h)$ for $h=10^{-3},10^{-6},10^{-9},10^{-12},10^{-16},10^{-24},0$ and $f=0.25,0.25001,0.251,0.4,0.75$. Peak matrix error against 50-digit elimination was below 2.67e-15 and relative power discrepancy below 1.30e-12. At equal delays and $f=0.25$ the central residue had nonzero eigenvalues 0.84241 and 1.36422. Flow $(1,-1,0)$ gave $\Re(a^*p)=10240.00020$, while flow $(1/Z_i)_i$ gave pressure $\tanh(\sigma)$ at each port.
+
+Repeating the random probes, then setting their first two delays to one, gave peak matrix errors below 6.97e-15 and power discrepancies below 2.21e-12. The selected long-memory aliases reached 6.50e-13 matrix error. Equality here means identical computed pole positions after phase reduction. Good response accuracy at finite $\sigma$ cannot establish that every tiny splitting is resolved. These stationary uniform stars leave held folding on general graphs and moving junctions open.
