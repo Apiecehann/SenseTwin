@@ -469,6 +469,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When do Laurent expansions resolve returns and angular waves? | [430](radiation.md#430-can-two-return-axes-separate), [431](radiation.md#431-when-do-opposing-delays-share-one-phase), [432](radiation.md#432-does-angular-energy-balance-certify-the-wave), [433](radiation.md#433-do-extra-centers-resolve-the-gap) |
 | How do trace bases, sparse corrections and symmetry affect accuracy and cost? | [434](radiation.md#434-can-orthogonal-traces-resolve-the-gap), [435](radiation.md#435-can-a-gaussian-shorten-the-held-star-calculation), [436](radiation.md#436-where-should-image-multipoles-sit), [437](radiation.md#437-which-reflection-blocks-can-be-omitted) |
 | When can symmetry or receiver responses be reused? | [438](radiation.md#438-can-reflection-symmetry-accelerate-the-image-fit), [439](radiation.md#439-can-receiver-adjoints-cover-an-angular-interval), [440](radiation.md#440-can-symmetric-factors-survive-unequal-radii) |
+| How far can geometry change before reuse fails? | [441](radiation.md#441-can-gmres-rescue-divergent-corrections), [442](radiation.md#442-can-rotated-pairs-share-a-factorization), [443](radiation.md#443-how-far-can-a-circle-deform), [444](radiation.md#444-when-does-radius-interpolation-pay) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7199,3 +7200,74 @@ At $M=104$ sweep nine equally spaced perturbations from -0.01 to 0.01. Compare w
 The dense solve took 9.85 ms. Averaging the two cross operators to discard parity coupling took 2.71 ms with mean and worst relative far differences 0.0779 and 0.144. At $\epsilon=0.01$ the direct wall residual fell from 6.23e-5 to 1.33e-6 as $M$ rose to 144 even though eight corrections matched each order's far field within 4.01e-12.
 
 The largest spectral radius of $I-A_0^{-1}A_\epsilon$ rose from 0.0465 at $\epsilon=0.01$ to 0.428, 0.955 and 1.237 at 0.08, 0.16 and 0.20. After 32 corrections the respective far differences for those last three cases were 1.23e-12, 0.151 and 807. Monitor the current equation residual and fall back to the direct two-block solve when corrections stall, diverge or cost more. The sampled perturbations establish no general safe radius range.
+
+#### 441. Can GMRES rescue divergent corrections?
+
+For each reflection block of Trial 440 solve $A_\epsilon P y=s_\epsilon$ from $y_0=s_\epsilon$ and recover $b=Py$. Use $P=A_0^{-1}$ or $I$. GMRES minimizes the residual over a growing Krylov space, so it can converge even when repeatedly applying the same correction amplifies error. Allow 100 steps with relative tolerance 1e-10.
+
+At $M=104$, preparing the equal-radius factors took 2.25 ms. Times below include assembly and reconstruction, taking medians of 11 warmed runs. Far differences use the full dense solution at the same order.
+
+| $\epsilon$ | Direct two blocks, ms | Plain GMRES steps per block / ms | Factored GMRES steps per block / ms | Relative far difference, factored GMRES / 32 fixed corrections |
+|---|---|---|---|---|
+| 0.01 | 4.05 | 20, 19 / 4.65 | 6, 6 / 3.62 | 9.20e-11 / 1.72e-15 |
+| 0.20 | 3.39 | 19, 18 / 4.60 | 19, 19 / 7.10 | 6.10e-11 / 807 |
+
+At 0.20 the fixed corrections took 5.02 ms. Capping factored GMRES at ten steps left relative residual 2.04e-4. Restarting every ten reached tolerance in 29 and 30 steps at 8.65 ms. Direct solution was cheaper here. On 2048 offset angles the factored solution's peak wall residual fell from 3.56e-4 to 2.96e-7 between $M=104$ and 192. Solver convergence alone leaves angular truncation unchecked.
+
+#### 442. Can rotated pairs share a factorization?
+
+Use Trial 432 at $k=24$ with six unit cylinders. For three pairs use center offsets $\pm1.005e^{i\theta}$ from their midpoints with $\theta=(0.13,0.65,-0.53)$ radians. Place the midpoints at $(-4,4+0.7i,0.4+6i)$ for the separated array. For a chain keep the first midpoint and step from each pair's second cylinder to the next pair's first by $2.01e^{i\beta}$ with successive angles 0.30 and -0.17. Use $\hat d_\phi\cdot c_i$ in the far phase for off-axis centers.
+
+Write $A=D+C$ with $D$ containing the three isolated pair blocks. Factor the first block once. For each pair apply $D_j^{-1}=U_jD_1^{-1}U_j^*$ with diagonal phase $e^{-in(\theta_j-\theta_1)}$ on both cylinders. Use this right preconditioner in GMRES with relative tolerance 1e-10 and restart 80. To reduce the cost further, restrict only interpair coupling to $|n|\le p$ with selector $R$ and $C_p=RCR^*$. Solve
+
+$$
+(I+C_pRD^{-1}R^*)y=-C_pRD^{-1}s,\qquad b=D^{-1}(s+R^*y).
+$$
+
+At $M=104$ report median times from seven warmed runs including assembly and factorization. Check the full relative equation residual and relative far difference against dense LU at that order on 1024 angles.
+
+| Array | Dense ms | Plain steps / ms | Pair steps / ms | Pair far difference | $p=48$ steps / ms | $p=48$ full residual / far difference |
+|---|---|---|---|---|---|---|
+| Separated | 118 | 59 / 93.4 | 25 / 70.4 | 4.90e-11 | 24 / 29.0 | 3.89e-11 / 4.93e-11 |
+| Chain | 113 | 66 / 92.7 | 40 / 88.0 | 8.18e-11 | 39 / 37.6 | 0.00255 / 1.52e-4 |
+
+The chain has narrow gaps across pair boundaries. Even $p=64$ left full residual 5.90e-4 and peak wall residual 0.00244 despite flux defect 3.89e-12. Keep those interactions resolved. Raising dense order to 144 changed the separated and chain far fields by 1.75e-9 and 3.29e-9 respectively. Peak wall residuals fell from 7.88e-5 and 1.46e-4 to 1.60e-6 and 2.95e-6.
+
+#### 443. How far can a circle deform?
+
+At $k=24,\alpha=0.67$ use a single rigid wall $R=1+\epsilon\cos(3\theta)$. Expand the total field in powers of $\epsilon$. For each angular mode expand $J_n(kr)$ and $H_n(kr)/H'_n(k)$ in powers of $r-1$. Starting with value and radial derivative at one and zero negative coefficients, the Bessel equation gives
+
+$$
+a_{j+2}=-\frac{(j+1)(2j+1)a_{j+1}+(j^2+k^2-n^2)a_j+k^2(2a_{j-1}+a_{j-2})}{(j+1)(j+2)}.
+$$
+
+Include the incident wave only at order zero. At order $\ell$ take the coefficient of $\epsilon^\ell$ in $(R^2\partial_r-R'\partial_\theta)u$ evaluated at $r=R$ using all known terms. Divide each Fourier component by $-k$ to obtain the new normalized outgoing coefficient since its basis has derivative $k$ at one. Multiplication by the wall harmonic shifts modes by three, so extend the incident cutoff 56 to $56+3P$ for degree $P$.
+
+Independently fit 304 interior Hankel monopoles on the wall scaled by 0.86 about the origin. Use twice as many wall samples, uniform angles with offsets 0.11 step for sources and zero for fitting, and relative singular cutoff 1e-13. Across $\epsilon=0,0.01,0.03,0.06,0.10,0.15,0.20$ a 224-source fit at scale 0.84 agreed within 4.04e-14 in relative far norm on 512 angles. The finer fit's peak wall residual on 2048 angles offset by 0.37 step stayed below 7.49e-13.
+
+| $\epsilon$ | Relative far difference / peak wall residual, $P=16$ | Same measures, $P=40$ |
+|---|---|---|
+| 0.06 | 1.37e-8 / 6.40e-7 | 1.59e-14 / 1.32e-14 |
+| 0.10 | 7.94e-5 / 0.0688 | 3.36e-13 / 4.96e-8 |
+| 0.15 | 0.0747 / 3583 | 5.44e-6 / 2408 |
+| 0.20 | 9.33 / 3.74e7 | 0.650 / 1.92e12 |
+
+Raising the incident cutoff to 64 still gave a wall residual near 2409 at 0.15. Check the actual deformed wall before reusing a far response for feedback. Seven warmed runs gave median setup times 5.68 and 30.3 ms for degrees 16 and 40. Evaluating degree 40 coefficients at 101 equally spaced points from -0.1 to 0.1 took 15.1 ms total, excluding field checks. One fine source fit at 0.06 took 67.3 ms.
+
+#### 444. When does radius interpolation pay?
+
+For Trial 440 at $M=104$ store both block solutions and LU factors at $q$ nodes $x_j=0.2\cos\theta_j$ with $\theta_j=\pi(j+1/2)/q$, $0\le j<q$. Interpolate each solution with normalized weights proportional to $(-1)^j\sin\theta_j/(\epsilon-x_j)$, returning the stored value at a node. For checked queries assemble the current equations and repeat
+
+$$
+b\gets b+A_{x_i}^{-1}(s_\epsilon-A_\epsilon b),\qquad i=\arg\min_j|\epsilon-x_j|.
+$$
+
+Accept each block at relative residual at most 1e-11. Fall back to a direct solve if it still fails after 12 corrections. Test 41 equally spaced off-node queries from -0.2 to 0.2. At the training angle 0.67 all checked queries passed without fallback. The table uses worst relative far differences against dense solutions at the same order. Times include far evaluation and use medians of seven warmed batches. Direct two-block queries took 5.75 ms each.
+
+| Nodes | Setup ms / MiB for solutions and factors | Raw / checked far difference | Raw / checked ms per query | Raw / checked queries to recover setup |
+|---|---|---|---|---|
+| 12 | 40.2 / 16.1 | 0.205 / 9.15e-12 | 2.98 / 5.42 | 15 / 122 |
+| 24 | 80.8 / 32.2 | 7.06e-4 / 8.33e-12 | 2.98 / 5.11 | 30 / 127 |
+| 96 | 323 / 129 | 1.67e-13 / 1.67e-13 | 3.01 / 4.42 | 119 / 243 |
+
+Compute break-even by dividing setup time by savings per query and rounding up using unrounded timings. With 96 nodes the raw solution arrays alone used 642048 bytes. Changing incidence to 0.73 without rebuilding raised their worst far difference to 1.16. The factors still apply because only the forcing changed. Checking took up to seven corrections for 96 nodes and kept the difference below 8.84e-12. With 12 nodes three of 82 blocks needed direct solves. At the original incidence and $\epsilon=-0.2$, increasing direct order from 104 to 192 changed the far field by 5.24e-8 and reduced the 2048-point wall residual from 5.13e-4 to 4.25e-7. Interpolation accuracy cannot remove this discretization error.
