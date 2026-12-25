@@ -466,6 +466,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When can a junction be eliminated before folding? | [419](radiation.md#419-does-elimination-scale-to-an-unequal-star), [420](radiation.md#420-is-selective-correction-cheaper), [421](radiation.md#421-what-if-the-delays-do-not-align) |
 | How do unequal delays and coincident modes affect a uniform star? | [422](radiation.md#422-can-two-phase-coordinates-resolve-the-held-star), [423](radiation.md#423-can-local-poles-recover-one-continuous-response), [424](radiation.md#424-when-can-one-asynchronous-delay-be-summed-exactly), [425](radiation.md#425-what-happens-when-tangent-poles-coincide) |
 | Which phases must survive a held graph reduction? | [426](radiation.md#426-can-the-correction-skip-unused-coefficients), [427](radiation.md#427-when-can-two-delay-series-share-a-fold), [428](radiation.md#428-which-phases-belong-to-the-ports), [429](radiation.md#429-can-a-single-free-bridge-connect-four-ports) |
+| When do Laurent expansions resolve returns and angular waves? | [430](radiation.md#430-can-two-return-axes-separate), [431](radiation.md#431-when-do-opposing-delays-share-one-phase), [432](radiation.md#432-does-angular-energy-balance-certify-the-wave), [433](radiation.md#433-do-extra-centers-resolve-the-gap) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6971,3 +6972,89 @@ The shift restores the alternating port sign within a class while the exponentia
 For $u=864+1/13$, $q=1,4$ and $\tau=2,4096,2^{32}$ compare at 55 digits with six-node elimination over $26q$ aliases. Independently check work for drive $(1,i,-0.25,0.5-0.25i)$ by reconstructing outward edge waves $a=(p_i-dp_k)/(1-d^2)$ and $b$ with endpoints exchanged, where $d$ is the complex propagation factor. Sum $[(1-|d|^2)(|a|^2+|b|^2)+4i\Im(d)\Re(\bar a b)]/Z$ over edges, apply complex alias weights and only then take the real part.
 
 Matrix and relative work errors stayed below 1.54e-24 and 3.76e-24. For $q=4,\tau=2^{32}$ the reduction took 0.200 s against 3.23 s including the independent work check. Setting every shift to zero gave matrix error 2.02e8. At $q=4$ with binary64 bridge delays $864+\sqrt2/16$ and $864+10^{-8}\sqrt2$, the largest change from 55 to 85 digits was 1.45e-24 or less. These precision checks cover one freely chosen bridge with periodic leaves. Multiple independent feedback phases and moving graphs remain open.
+
+#### 430. Can two return axes separate?
+
+Use Trial 422's star, eight frequencies and peak relative Frobenius error through Trial 431. In the matrix $T(I-\operatorname{diag}(xX,0,yY)T)^{-1}$ put $x=e^{-2D_1/\tau}$ and $y=e^{-2D_3/\tau}$. The determinant is $D(X,Y)=1-aX-bY+cXY$ with Trial 426's $a,b,c$ scaled by $x,y,xy$ respectively. For the real middle returns $\pm e^{-2/\tau}$ set
+
+$$
+h=\frac{2(a-bc)}{1+a^2-b^2-c^2},\quad
+p=\frac h{1+\sqrt{1-h^2}},\quad
+q=p\text{ with }a,b\text{ exchanged},\quad
+v=\frac{\sqrt{(1-p^2)(1-q^2)}}{D(p,q)},\quad r=(ab-c)v^2 .
+$$
+
+The Möbius substitutions cancel both linear terms in the transformed denominator. Expanding the remaining geometric series gives
+
+$$
+B_j(p,X)=\frac{\sqrt{1-p^2}}{1-pX}
+\left(\frac{X-p}{1-pX}\right)^j,\qquad
+\frac1D=v\sum_{j\ge0}r^j B_j(p,X)B_j(q,Y).
+$$
+
+For these interior centers the Taylor coefficient vectors on each axis are orthonormal. Thus the relative Frobenius tail of the infinite inverse kernel after $K$ terms is exactly $|r|^K$. Multiplying by the bilinear matrix numerator shifts each axis by at most one. The tail formula applies before those shifts, finite cutoffs and held summation.
+
+Compute centers and weights at 55 digits, then use binary64 recurrences through degree $N$ on each axis. For entry $(i,h)$ split $R(2kD_1+D_i)$ and $R(2lD_3+D_h)$ into integer and fractional parts $(m,u),(n,t)$ as in Trial 422. Multiply by $2Z_h e^{-(D_i+D_h)/\tau}e^{(u+t)/(R\tau)}e^{-2\pi i f(m+n)/R}$. For $w=e^{-s/R}$ the remaining factor is $1+(w-1)(u+t)$ below $u+t=1$ and $w[1+(w-1)(u+t-1)]$ above. Sort by $t$ and split prefix sums of the weighted right coefficients and their first moments at $1-u$. This evaluates both pieces in linear work per rank after sorting and locating splits. Restore $\operatorname{diag}Z$.
+
+At $\tau=2$, $K=20,N=80$ took 10.7 ms across both signs and agreed with 44 path levels (93 ms) within 4.86e-13. At $\tau=4096$ compare with Trial 422's finest fold. The negative sign had $r=0.14835$ but $p,q$ near $-0.9992,-0.9987$. At $K=20$ increasing $N$ from 16384 to 32768 reduced error from 2.14e-8 to 8.31e-14 in 3.17 s for three frequencies. At the latter depth $K=15$ gave 4.46e-13 or less. The positive sign gave error 166 at both $N=128,256$ with $K=20$. Its $r=0.998919$ requires 25542 terms for a 1e-12 kernel tail, rising to 6538635 at $\tau=2^{20}$ against 15 for the negative sign.
+
+#### 431. When do opposing delays share one phase?
+
+Set $RD=(768+d,R,1280-d+\delta)$ with $\delta=0$ for $q=1$ and $1/q$ otherwise. Within Trial 427's class $x=x_j$, rate $P=qR$, the residual one-way phases are $z,1,z^{-1}$ with $z=e^{-2\pi i lqd}$ for alias $j+ql$. Put $t_i=e^{-xD_i}$, $X=t_1^2,Y=t_3^2$ and form Trial 422's matrix with returns $Xz^2,Yz^{-2}$. Using unscaled Trial 426 coefficients its determinant is $C-Az^2-Bz^{-2}$ with $(C,A,B)=(1+cXY,aX,bY)$. Choose the sign of $\Delta=\sqrt{C^2-4AB}$ maximizing $|C+\Delta|$. For $(p,m)=2(A,B)/(C+\Delta)$ check both moduli below one. Then
+
+$$
+\frac{\Delta}{C-Az^2-Bz^{-2}}
+=\sum_{n\ge0}p^n z^{2n}+\sum_{n\ge0}m^n z^{-2n}-1 .
+$$
+
+For each numerator power $z^b$ ($b=0,\pm2$) include the endpoint power by taking $u=\{(b+4-i-h)qd\}$ with one-based ports. Put $a_\pm=\{\pm2qd\}$, $(r_+,r_-)=(p,m)$. Replace that power divided by the determinant by
+
+$$
+\frac{e^{xu/P}}{\Delta}
+\left[\sum_{\pm}F(x,P,a_\pm,u,r_\pm e^{xa_\pm/P})
+-1-u(e^{-x/P}-1)\right].
+$$
+
+The subtraction counts the central term once. Multiply by $2Z_h t_i t_h$, restore the diagonal and combine classes as in Trial 427.
+
+At 55 digits test $d=1/13$, $q=1,4$, $\tau=2,4096,2^{32}$ and $d=1/257,q=1$ at the longest memory. Against full periodic nodal elimination, matrix errors stayed below 7.22e-34 and relative work errors below 1.11e-34 using Trial 423's wave losses plus $2i\Im(p_i^-\overline{p_i^+})/Z_i$ before weighting for drive $(1,-i/4,0.5+0.75i)$. At the longest memory and $q=1$ the reduction took 91 ms versus 58 ms for 13 classes and 117 ms versus 1131 ms for 257. For binary64 $d=\sqrt2/16$, both $q$ values agreed with 44 path levels within 4.47e-13 at $\tau=2$. Raising precision to 85 digits changed results by at most 1.68e-41 across all three memories.
+
+The phase relation must hold exactly. Add $\epsilon$ samples to branch one at $d=1/13,q=1$ and keep the perturbed carrier but force opposing alias phases. Against Trial 427's exact 13-class split, $\epsilon=10^{-8},10^{-12},10^{-16}$ gave errors 8112, 0.0340 and 3.29e-6 at $\tau=2^{32}$, reproduced at 85 digits. At 4096 the largest was 6.27e-4 or less.
+
+#### 432. Does angular energy balance certify the wave?
+
+Switch to stationary two-dimensional scattering by two rigid unit cylinders centered at $c_i=\pm(1+g/2)$. Illuminate with $e^{-ik\hat d\cdot x}$ at direction $\alpha=0.67$ radians. Around each center use outgoing waves $a_{in}H_n(kr)e^{in\theta}$ with $H=H^{(2)}$, $|n|\le M$. In the angular Laurent basis solve $(I-G)b=s$ for $b_{in}=H'_n(k)a_{in}$. Translation from $j$ to $i$ with $c_i-c_j=L e^{i\beta}$ gives
+
+$$
+G_{in,jm}=-J'_n(k)\frac{H_{m-n}(kL)e^{i(m-n)\beta}}{H'_m(k)},\quad
+G_{ii}=0,\qquad
+s_{in}=-J'_n(k)e^{-ik\hat d\cdot c_i}(-i e^{-i\alpha})^n .
+$$
+
+Sample 512 angles $\phi=2\pi(l+0.37)/512$. Measure peak total normal derivative divided by $k$ on both walls. For $F(\phi)=\sum_{i,n}a_{in}i^n e^{in\phi+ikc_i\cos\phi}$ use relative vector error against a finer solve and flux defect $|P+\Re F(\alpha)|/P$ with $P$ the mean of $|F|^2$. Sweep $k=4,24$ and gaps $1,0.1,0.01$. At $k=24,g=1,M=8$ flux defect was 2.17e-16 despite far error 0.822 against $M=104$ and wall residual 1.09. The truncated system can conserve energy while missing angular content.
+
+At $k=24,g=0.01$ refine against $M=192$. Times average ten warmed assemblies and dense solves.
+
+| $M$ | ms | Far error | Wall residual | Flux defect |
+|---|---|---|---|---|
+| 104 | 11.65 | 1.62e-9 | 5.56e-5 | 5.72e-16 |
+| 144 | 24.9 | 4.22e-13 | 1.15e-6 | 5.72e-16 |
+| 192 | 53.39 | reference | 1.01e-8 | 3.82e-16 |
+
+At $M=104$ reducing the gap from 1 to 0.01 raised the spectral radius of $G$ from 0.517 to 0.926. Twenty iterations of $b\gets s+Gb$ from zero gave far errors 9.85e-7 and 0.072 relative to their own dense solves. Return depth and angular resolution incur separate errors.
+
+#### 433. Do extra centers resolve the gap?
+
+Keep Trial 432's gap 0.01. Retain $|n|\le M-Q$ at each cylinder center and move $2Q$ modes per cylinder to its interior focus $\operatorname{sign}(c_i)\sqrt{c_i^2-1}$ with $1\le|n|\le Q$. This preserves $4M+2$ columns. Fit the total normal derivative to zero at $N$ equispaced points per wall starting at angle zero. Scale each column by its peak magnitude then to unit norm, solve least squares with relative singular cutoff 1e-13 and undo scaling. Check on 2048 points per wall offset by 0.37 of a step. A separate direct Hankel derivative check at 512 offset points differed from the recurrence by less than 2.93e-13 in three fits.
+
+At $k=24$ compare with Trial 432's $M=192$ far field. Times are medians of three warmed assemblies and fits. The condition number uses all singular values after scaling.
+
+| $M,Q$ | $N$ | ms | Condition number | Wall residual | Far error |
+|---|---|---|---|---|---|
+| 64, 0 | 512 | 52.66 | 19.1 | 0.00306 | 1.54e-4 |
+| 64, 12 | 512 | 53.86 | 2.62e9 | 4.37e-7 | 3.06e-13 |
+| 80, 16 | 512 | 73.7 | 6.17e12 | 1.99e-6 | 4.24e-11 |
+| 80, 16 | 1024 | 138.8 | 1.13e12 | 1.98e-10 | 1.59e-13 |
+| 88, 18 | 1024 | 158.3 | 2.46e13 | 5.11e-11 | 3.33e-14 |
+
+Moving modes improved the wall fit at fixed column count but made the columns nearly dependent. Increasing order at fixed sampling even worsened the residual. Doubling sampling recovered accuracy, though the last fit retained only 350 of 354 directions. At $k=4$ the two finest fits differed by 2.56e-15 in the far field while both differed from the centered $M=104$ solve by about 3.09e-11. Centered refinement from 96 to 104 itself changed that field by 1.31e-10. These comparisons establish neither absolute accuracy nor a speed advantage over the centered solve.
