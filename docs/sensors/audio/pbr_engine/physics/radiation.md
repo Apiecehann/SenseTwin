@@ -440,6 +440,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How does compressing signed flights affect echoes and work? | [342](radiation.md#342-does-a-bounded-signed-fit-preserve-echo-fronts), [345](radiation.md#345-can-recent-flights-retain-their-own-edges) |
 | Can a moving aperture contract with a fixed memory window? | [343](radiation.md#343-can-a-moving-aperture-forget-old-inputs) |
 | How do finite slit models account for storage and early returns? | [344](radiation.md#344-can-finite-radial-states-conserve-slit-energy), [346](radiation.md#346-can-a-finite-slit-filter-separate-storage-from-loss) |
+| How do projection and delay affect loss and echo timing? | [347](radiation.md#347-can-a-joint-projection-protect-recent-fronts), [348](radiation.md#348-can-a-weighted-fit-guarantee-loss-over-each-wall-step), [349](radiation.md#349-can-delayed-label-averages-prevent-early-arrivals) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5133,3 +5134,60 @@ $$
 Expanding the squares cancels all nonzero autocorrelation lags. Storage is the sum of future squared outputs of both filters and future loss from the lag terms under zero further input. Apply the same weight and sum over modes. At 32, 8192 standard normal steps with NumPy seed 346 lost 44.6% of input squared norm cumulatively. Quarter-unit balance error stayed below 4.56e-14 of peak storage and $32m$ zero steps emptied the store. Arrays occupied 1310208 bytes including 261888 for history. Median update cost over five 512-step runs was 216 microseconds including loss and excluding storage evaluation.
 
 Average Trial 344's smooth traces over apertures by multiplying mode $j$ by $\operatorname{sinc}((j+1/2)/(2m))$ with normalized sinc. From 8 to 32 relative outgoing error fell from 0.152 to 0.01094 and storage error from 0.230 to 0.01717. At 32 cumulative loss was 1.25% of incident squared norm. Across the three grids the largest tap in a bin ending by the nearest aperture chord was below 4e-17. At 32 the midpoint test instead found a peak of 0.237 before arrival. Four extra steps removed that lead to roundoff but raised midpoint trace error from 0.01097 to 0.796. These are stationary slit results.
+
+#### 347. Can a joint projection protect recent fronts?
+
+Use Trial 342's drive, steps and polynomial order. Divide each step at each wall into four equal time cells. Also split at the two edges of every scheduled pulse transported through the first $D$ legs, even for omitted pulses. On each resulting outgoing label interval project the total signed $G=a/j_o$ onto Legendre degrees zero through nine. Split quadrature at all incoming boundaries with 20 Gauss points per piece. The drive schedule and wall trajectories are known and the flight between walls exceeds one step.
+
+For fit $P$ charge $c(t_{\rm end})\int(G-P)^2\,d\ell_o$ at step end. Orthogonality gives the action removed by the fit. This convention uses ideal action flux until the charge. Independently use Trial 345's actual flux for bulk work and integrate $\delta=cj_o(G^2-P^2)$ in time. Varying $c$ puts a different weight on each part of the step, so action projection alone does not guarantee nonnegative physical loss.
+
+| $D$ | Worst relative RMS over $[248,256]$ | Cumulative charge through 256 | $\int\delta$ | $\int\lvert\delta\rvert$ | Peak retained bytes |
+|---|---|---|---|---|---|
+| 20 | 0.00532 | 0.0022521 | 0.0022487 | 0.21344 | 11024 |
+| 32 | 0.000613 | 2.1234e-5 | 2.1189e-5 | 0.01807 | 14456 |
+| 48 | 3.88e-5 | 1.1931e-7 | 1.1911e-7 | 0.000892 | 19032 |
+
+Compare both walls' $w,b$ with backward tracing at 512 midpoints per unit. Without protected edges the worst relative RMS was 0.122. Both work balances closed within 2.86e-12 for the three protected runs. At 48 the last 256 advances averaged 0.832 ms excluding sampling and the independent audit.
+
+Repeat Trial 345's 48 omissions at $D=20$. Both first arrivals crossed 1e-10 at the first eligible sample every time. Incident differences vanished in reference gaps through the tenth hit at each wall. Later gaps leaked above 1e-10 in every case, peaking at 0.0939. Once a protected edge expires, a polynomial can extend the echo across the rest of its cell.
+
+#### 348. Can a weighted fit guarantee loss over each wall step?
+
+Transport Trial 345's individual packets through leg $D$. For each wall step form a space $V$ from degree-nine polynomials on two equal time cells in outgoing label coordinates and the clipped shapes of recent packets with an edge inside the step. Keep omitted pulses as templates with zero physical contribution. A packet spanning the step is already polynomial there, so the sum $R$ of recent fields belongs to $V$.
+
+Fit $G-R$ in $V$ with weight $c(t)\,d\ell_o$ and transmit $P=R+\Pi_V(G-R)$. Use 20 Gauss points per piece split at cell, packet and incoming edges, and a relative singular value cutoff of 1e-13. Since $P\in V$ and $G-P$ is orthogonal to $V$, exact projection gives
+
+$$
+\int_{\rm step}\delta\,dt=\int c(G^2-P^2)\,d\ell_o
+=\int c(G-P)^2\,d\ell_o\ge0.
+$$
+
+At $D=32$ through time 256 all fits retained full column rank. The largest condition number was 34213. Independent time integration agreed with the squared residual within 2.55e-13 per wall step. No wall step fell below -1e-12, compared with 1824 for Trial 345 at the same depth with four cells. Within steps the negative part of $\delta$ still integrated to 0.04743 in magnitude.
+
+| $D$ | Worst relative RMS over $[248,256]$ | $\int\delta$ through 256 | Peak retained bytes | Mean ms per advance over last 256 steps |
+|---|---|---|---|---|
+| 20 | 0.00961 | 0.008731 | 16440 | 2.25 |
+| 32 | 0.00122 | 9.723e-5 | 23880 | 2.64 |
+| 48 | 8.77e-5 | 6.967e-7 | 34320 | 3.56 |
+
+Final work errors were below 4.88e-13. Timings exclude sampling and auditing.
+
+In Trial 347's omission test at $D=20$, two left returns crossed 1e-10 early by up to 146 samples at 4096 per unit. The peak before arrival was 5.30e-10. Raising the degree to 19 with 24 Gauss points removed those threshold crossings and reduced peak gap leakage before each wall's tenth hit from 7.52e-6 to 5.50e-9. Over all 18 units the peak only fell from 0.182 to 0.151. A whole-step energy bound leaves the timing of differences within the step unconstrained.
+
+#### 349. Can delayed label averages prevent early arrivals?
+
+For each direction start uniform label bins of width $1/N$ at the initial emitting wall label. Accumulate each complete bin's mean from the signed incident field using Trial 338's scattering law,
+
+$$
+\bar G=\frac{N}{1.08}\left(\int D\,dt-0.92\int G_i\,d\ell_i\right).
+$$
+
+Carry unfinished integrals across steps. Read both incoming fields before writing either result. Store the mean in its original bin or shift it forward one bin in a circular array of $\lceil0.76N\rceil+3$ doubles per direction. Here 0.76 bounds the wall separation. With increasing labels, the shifted bin begins only after all its contributing events. Each reflection adds that delay.
+
+Audit action through time 16 using six Gauss points between successive incoming and outgoing cuts. Count the raw outgoing action of unfinished bins in storage and charge $\int G^2\,d\ell_o-\bar G^2/N$ on completion. At $N=128,512,2048,8192$ both placements balanced net action within 6.51e-14. This leaves physical work with varying $c$ untested.
+
+At each of the first 48 launches add one to the drive from a random offset until step end. Draw offsets uniformly from 0.01 to 0.10 with NumPy's default generator seeded at 349. Compare the first changed bin edge at each receiver with the exact outward and return label roots. At both 128 and 8192 every unshifted arrival was early in both directions. None was early with the shift. At 8192 the greatest round-trip lead without the shift was 0.0002815 and the greatest delay with it was 0.0002700.
+
+Against Trial 347's late reference the worst relative RMS from 128 to 8192 fell from 0.289 to 0.0322 unshifted and from 1.079 to 0.121 shifted. At 8192 the arrays occupied 99664 bytes and shifted advances averaged 0.568 ms through 256 excluding observation and audit.
+
+Check interference separately. At $N=512$ over $[1,1.125]$ with unit incoming density at the left wall, choosing $D=0.92\Delta\ell_i/\Delta t$ per outgoing piece cancelled the completed means exactly. With unit drive their action was 0.01237 against 0.13059 from squaring the two contributions separately. For opposite directions consider the unit-speed string $y=\sin(x-t)-\sin(x+t)$ over one period. At 4096 equally spaced points, kinetic and strain energies from integrating $y_t^2/2,y_x^2/2$ were $(2\pi,0)$ at zero time despite zero displacement and $(0,2\pi)$ at $\pi/2$ to roundoff. Opposing waves can cancel displacement while retaining energy.
