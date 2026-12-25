@@ -456,6 +456,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do fitted tapers and live endpoint histories extend the graph? | [387](radiation.md#387-can-a-fitted-taper-retain-internal-reflection), [388](radiation.md#388-can-the-background-advance-online-too), [389](radiation.md#389-how-many-endpoint-potentials-are-necessary) |
 | What history does a variable area segment need? | [390](radiation.md#390-do-state-potentials-suffice-in-a-variable-area-duct), [391](radiation.md#391-when-is-a-cubic-memory-kernel-exact), [392](radiation.md#392-can-ordered-conversions-handle-general-tapers) |
 | What survives sampling and feedback in fitted ducts? | [393](radiation.md#393-can-three-samples-determine-a-cubic-memory), [394](radiation.md#394-does-sampled-cubic-memory-survive-feedback), [395](radiation.md#395-can-sampled-cones-conserve-work-on-the-graph) |
+| How do energy, arrival times and sampling interact in a stationary duct? | [396](radiation.md#396-does-conserving-modal-energy-preserve-arrival-times), [397](radiation.md#397-can-staggered-scattering-remove-the-reflection-image), [398](radiation.md#398-which-frequency-errors-come-from-sampling), [399](radiation.md#399-can-a-shifted-contour-recover-rigid-echoes) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6209,3 +6210,79 @@ Repeat Trial 382's tones and pulse. Harmonic columns compare both receivers with
 Pulse work defects stayed below 3.71e-14 relative to source work. On the coarsest grid a unit impulse reached the receivers at samples 1823 and 2169 with pressures 0.803767 and 0.142540. Through $128L$ the work defect was 1.47e-13 and the receiver transform matched sampled harmonics within 4.11e-12 relative.
 
 At refinement eight setup took 18.0 ms. The sparse update used 3,638,276 bytes and one state used 382,976 bytes. Trial 382's midpoint layers used the same state size and a smaller matrix, marched in 3.315 s and reached harmonic error 5.00e-6. Both sampled graphs converged at second order here. The cone balance covers fixed coefficients, a common transit step and resistive loads. It leaves moving geometry and radiation feedback open.
+
+#### 396. Does conserving modal energy preserve arrival times?
+
+Trials 396–399 isolate one stationary edge of the duct graph. Repeat Trial 394 from rest with unit length, wave speed and end impedance. Time counts transits, $n$ counts samples per transit and frequency counts cycles per transit. Unless specified, compare both outgoing waves jointly in relative Euclidean norm on $[0,16)$ against Trial 394's longer reference. Timings are single wall-clock runs. These experiments leave the production contract unchanged.
+
+For potential $\phi$ with pressure $\phi_t$, take the interior action $\tfrac12\int A(\phi_t^2-\phi_x^2)\,dx\,dt$. Use continuous polynomials of degree $d$ on 16 equal elements with 18 Gauss points each. Diagonalize the area-weighted stiffness against the mass matrix. Store modal pressure and frequency times modal potential, omitting only the constant potential. For state $X$, endpoint pressure $p=CX$, drive $D$ and reflection gains $\rho$, use componentwise port relations
+
+$$
+y=(p-D)/(1+\rho),\qquad
+\dot X=JX+C^T(p-2y),\qquad
+J=\begin{pmatrix}0&-\Omega^T\\\Omega&0\end{pmatrix},
+$$
+
+where $\Omega$ maps pressure modes to their nonzero frequency products. Precompute a dense step with three-stage Gauss collocation and drive values at all three stages. The quadratic energy change equals $\sum_i b_i p_i^T(p_i-2y_i)/n$ with Gauss weights $b_i$. At $n=1024$ the residual over the run stayed below 2e-14 relative to the unweighted stage mean square drive integrated over time.
+
+| $d$ | Pulse error | Peak right before 1 | Setup (ms) | March (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 4.82e-5 | 3.96e-10 | 5.77 | 46.8 |
+| 6 | 9.09e-9 | 3.64e-12 | 12.2 | 72.8 |
+| 8 | 6.05e-12 | 1.97e-13 | 24.9 | 126 |
+
+Check rigid frequencies by shooting $\theta'=\omega(A\cos^2\theta+\sin^2\theta/A)$ from zero to $j\pi$ across the duct. For $x=\omega_h/n$ the Gauss phase per step is $2\arg(1-x^2/10+i(x/2-x^3/120))$. At mode 31 and degree six, spatial error +0.01124 radians per transit fell to +0.000279 at $n=64$ through cancellation with temporal lag. At $n=128$ the combined error rose to +0.01106.
+
+With both gains one, degree four and $n=64$, the free step had orthogonality defect 1.49e-15 in spectral norm. A unit left drive over the first step gave relative energy drift −3.01e-11 after 4096 transits (0.746 s). Yet 43% of injected energy occupied modes above Nyquist and the right output peaked at 0.485 before arrival. Doubling $n$ eliminated above-Nyquist modes but left a peak of 0.472. The spatial approximation also matters. The smooth loaded pulse at $n=64$ gave a right early peak of 3.83e-10 and error 4.72e-5 in 2.90 ms.
+
+#### 397. Can staggered scattering remove the reflection image?
+
+Use $m$ cells and set $w$ at each interface to the right minus left midpoint value of $\log\sqrt A$. Rotate incident waves with rows $(t,-r),(r,t)$ where $r=-\tanh w$ and $t=\sqrt{1-r^2}$. Stream one cell per step. With $m=n$ every reflected path has even lag, so the reflection spectrum repeats after $n/2$ cycles per transit. With $m=2n$, square the half-step update and retain only waves arriving at even nodes. This subspace closes after two steps. The locally uniform ends allow drive injection after the pair. Both marches store $2n$ scalars.
+
+At $n=64$, compare unloaded scattering with the smooth pressure and flow solve every 1/16 cycle per transit. Over frequencies 24–32 the smooth peak reflection magnitude was 5.78e-4. The full-cell peak was 0.513 and the staggered peak 5.43e-4. Both impulses first returned at sample 16 and crossed at 64. Real samples force real transmission at Nyquist, so the smooth transmission's imaginary magnitude 0.002951 bounds the complex error from below. The staggered scheme reached that floor.
+
+For a second staggered rule use $w=(\log\sqrt A)'/m$ at interior nodes, replacing the values at 0.125 and 0.625 by $-\pi^2\log(2)/(3m^2)$ and its opposite. At $n=64$ this reduced maximum reflection error through frequency 8 from 2.83e-4 to 4.36e-5 but increased it over 24–32 from 6.88e-5 to 2.08e-4.
+
+| Loaded pulse | Error at 64 | Error at 1024 | March at 1024 (ms) |
+| --- | ---: | ---: | ---: |
+| Full cells | 1.41e-3 | 5.51e-6 | 67.5 |
+| Staggered midpoints | 3.53e-4 | 1.38e-6 | 74.4 |
+| Staggered derivative | 2.56e-4 | 9.98e-7 | 73.8 |
+
+Across powers of two from 64 to 1024, cumulative incident minus outgoing squared norm matched final stored squared norm within 1.09e-14 of drive energy. With rigid ends at 64 and 128 both staggered rules retained unit impulse energy within 5.04e-12 after 4096 transits. Extending the parity reduction to a graph requires compatible junction timing.
+
+#### 398. Which frequency errors come from sampling?
+
+Solve Trial 391's smooth wave equations at $s=2\pi i k/P$ by DOP853 with relative tolerance 2e-12 and absolute tolerance 2e-14. Close the end gains algebraically. Multiply by the continuous transform of Trial 394's drive with carrier $f_c$, then sum the conjugate frequency pairs with weight $1/P$ on a 1024-sample grid per transit. For the window transform $W$ use
+
+$$
+W(s)=\int_0^1 e^{-st}\sin^{12}(\pi t)\,dt,\qquad
+D(s)=\tfrac12[W(s-2\pi i f_c)+W(s+2\pi i f_c)].
+$$
+
+Expand the window into its 13 Fourier terms and integrate each exponential. At period $P=96$ and cutoff 88, the 8449 frequencies took 2.12 s and synthesis took 6–7 ms per drive. Independent pressure and flow integration with a sampled drive at period 64 and cutoffs 24 and 84 agreed within 2.55e-13 for carrier 2 and 1.21e-11 for off-grid carrier 61.37 respectively.
+
+Hold the high-carrier calculation fixed and vary one source of error at a time.
+
+| Change | Relative error | Interpretation |
+| --- | ---: | --- |
+| Period 16, 32, 48 | 2.54e-5, 2.80e-10, 7.66e-15 | Later echoes wrap into the record |
+| Cutoff 64, 68, 72 inclusive | 0.129, 1.14e-5, 3.74e-9 | Removing sidebands also produces early ringing |
+| Analytic drive strictly below $n/2$ for $n=64,128,160$ | 1.00, 0.130, 2.02e-12 | Band loss alone |
+| Sampled drive over those same bins | 1.39, 0.185, 2.89e-12 | Sampling folds energy into retained bins |
+
+At 64 the sampled spectrum peaked at 2.667 and the output retained 96.3% of the reference norm despite losing the carrier. Geometry can independently create large errors. At frequency 63.03 the smooth reflection magnitude was 8.08e-6. Multiplying Trial 393's continuous cubic transfers over 32, 128 and 512 cells gave absolute reflection errors 6.74e-5, 1.67e-4 and 1.37e-8. Even without time stepping, refinement was nonmonotone. Trial 394's sampled cubic march at 1024 with 256 cells gave high-carrier pulse error 4.38e-6 in 344 ms.
+
+#### 399. Can a shifted contour recover rigid echoes?
+
+With both gains one, undamped poles obstruct inversion on the imaginary axis. Propagate both wave columns at $s=\sigma+2\pi i k/P$ with $\sigma>0$, close the rigid ends and use Trial 398's sum multiplied by $e^{\sigma t}$. Evaluate
+
+$$
+W(s)=\frac{12!\,\pi^{12}(1-e^{-s})}{s\prod_{j=1}^6(s^2+4\pi^2j^2)}.
+$$
+
+Each extra period of wrapped signal carries a factor $e^{-\sigma P}$ while late reconstruction amplifies truncation and roundoff by $e^{\sigma t}$. For carrier 2, period 32 and cutoff 24, shifts 0.125, 0.875 and 2 gave errors 0.0191, 2.30e-10 and 0.00372. Even exact uniform-duct echo transfers at shift 2 gave error 7.46e-5 at both cutoffs 64 and 128.
+
+Check against pressure and flow integrated backwards from unit outgoing wave and zero flow at the rigid right end. Changing $(P,\sigma,\text{cutoff})$ from $(96,0.375,40)$ to $(128,0.3125,48)$ and halving relative tolerance from 1e-13 changed the reference by 4.20e-14. At $(64,0.5,32)$ the forward solve took 336 ms and inversion 1.39 ms with error 1.26e-13. For 128 transits, $(256,0.125,24)$ took 939 ms plus 8.81 ms and agreed within 1.10e-9 with the backward solve at $(384,0.09375,32)$ for carriers 0 and 2.
+
+The constant pressure mode contributes $D(0)/(2\int_0^1 A\,dx)$ to each outgoing wave. The drive integrals $924/4096$ and $495/4096$ give offsets 0.130510 and 0.069916. Multiplying the transformed outputs by $s=10^{-8}$ recovered the unrounded residues within 1.75e-9. Oscillations persisted around these offsets through transit 128. The contour shift weights the inversion only. Both frequency experiments require the drive in advance and establish no online feedback method for moving branches.
