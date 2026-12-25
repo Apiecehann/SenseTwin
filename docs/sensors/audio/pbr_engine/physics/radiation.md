@@ -443,6 +443,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do projection and delay affect loss and echo timing? | [347](radiation.md#347-can-a-joint-projection-protect-recent-fronts), [348](radiation.md#348-can-a-weighted-fit-guarantee-loss-over-each-wall-step), [349](radiation.md#349-can-delayed-label-averages-prevent-early-arrivals) |
 | What survives transport by a prescribed map? | [350](radiation.md#350-can-we-transport-the-fronts-separately-from-the-carrier), [351](radiation.md#351-what-does-a-known-transport-map-preserve) |
 | When do diffraction and impedance gradients matter? | [352](radiation.md#352-how-much-does-transverse-diffraction-change-a-moving-packet), [353](radiation.md#353-can-a-narrow-band-recover-the-reflected-wave-from-changing-impedance) |
+| Can moving echoes share phases or work integrals? | [354](radiation.md#354-can-overlapping-echoes-share-one-phase), [355](radiation.md#355-can-we-integrate-work-without-resolving-every-oscillation) |
+| Which Fourier bands retain coherent beams? | [356](radiation.md#356-can-many-beams-share-a-fourier-band), [357](radiation.md#357-what-does-automatic-band-selection-guarantee) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5272,3 +5274,73 @@ $$
 With 192 Gauss points all relative errors were below 3.06e-12. At 96 points the relative left field error exceeded 12 for $m=160$.
 
 For $m=40,160,640,2560$ the fraction of $\int(R^2+L^2)\,ds$ in $L$ fell from 2.07e-4 to 4.83e-8. Pure translation missed all of it. Increasing $W$ from 24 to 48 reduced relative pair error from 7.27e-4 to below 5.61e-12. At 48 relative errors in $p,v$ weighted by physical distance and in $L$ over travel time were all below 3.05e-11. Median mode updates over five batches took 13.3–14.4 microseconds for 97 modes against 15.0–250 microseconds for the full real spectrum, excluding transforms and reconstruction. The fixed bandwidth relies on this envelope and constant logarithmic impedance gradient. The short run avoids appreciable wraparound.
+
+#### 354. Can overlapping echoes share one phase?
+
+Use Trial 350's driven cavity. On each flight fit the phase $p$ and complex envelope $u$ of $G=\Re(u e^{ip})$ separately with 24 Legendre modes, absorbing the mean sampled phase into $u$. Start with $p=\omega t$ and $u=(-1)^i/(1.08j_o)$ for launch $i$. At reflection compose both fits with the label map and multiply the envelope by $-0.92j_i/(1.08j_o)$.
+
+At each wall group reflections by the eighth of a time unit containing the leading edge. Among outgoing legs numbered above 20, sort by the first degree phase coefficient divided by label width and pair neighbors. Require an intersection at least half as wide as the wider interval. If the sampled range of $q-p$ there is at most eight radians, replace $(p,u),(q,v)$ by $(p,u+ve^{i(q-p)})$ on the intersection. Keep the larger leg number and discard both exterior pieces.
+
+Compare incident signals to backward tracing on Trial 350's 8192 late random times. With an experimental limit of 48 legs, mean step times over $[224,256]$ exclude observation. Counts cover the whole run through 256.
+
+| $\omega$ | Pair rule | Merges | Peak packets | Worst relative RMS | ms per step |
+|---|---|---|---|---|---|
+| 1024 | Separate | 0 | 88 | 0.000517 | 1.24 |
+| 1024 | Eight radians | 89 | 83 | 0.0155 | 1.68 |
+| 65536 | Eight radians | 0 | 88 | 0.000526 | 1.73 |
+| 65536 | Ignore phase | 277 | 66 | 0.0341 | 1.30 |
+
+Repeat Trial 350's 48 omissions, retaining zero launches so pairing stays fixed. In both runs with merges every first crossing matched and sampled gaps stayed silent. Yet at 1024 seven omissions per wall had exactly zero difference on some eligible samples, up to 414 missing samples in one trace. At 65536 this rose to 18 per wall and 4919 samples. Intersection alone erases valid returns.
+
+Without a leg limit the eight-radian rule at 65536 rejected all 25549 candidates and peaked at 620 packets with worst late error 1.47e-8. Keeping separate packets through 72, 96 and 128 legs gave errors 9.30e-6, 2.43e-7 and 1.48e-8 with peaks of 130, 173 and 224. This decay test gives no general cutoff or work guarantee.
+
+#### 355. Can we integrate work without resolving every oscillation?
+
+Audit Trial 350's separate launch maps with 24 modes through $T=16$. Use Trial 339's work and storage with Trial 345's signed defect. For each wall input including drive, actual output and final directional field, intersect every unordered pair of supports including self pairs. Integrate in time at walls and in label at storage. For amplitudes $A_i$ and launch times $s_i$, expand each square into terms
+
+$$
+(1-\tfrac12\delta_{ij}) A_i A_j
+\left[\cos(\omega(s_i-s_j))+\cos(\omega(s_i+s_j))\right],\quad i\le j.
+$$
+
+Use symmetric products for mixed work terms. At nine equally spaced points on each overlap measure $D$, the maximum sum of absolute deviations of the two phases from their endpoint chords. Use $1+\lfloor\sqrt{D/L}\rfloor$ equal panels. On each panel scaled to $[-1,1]$ take the slope $b$ of each combined phase $\phi$ between the outermost of $m$ Gauss nodes. Project the weighted amplitude times $e^{i(\phi-bx)}$ onto $m$ Legendre modes there. Take the real part after applying
+
+$$
+\int_{-1}^1 P_k(x)e^{ibx}dx=2(i\,\mathrm{sgn}\,b)^k j_k(|b|),
+$$
+
+with spherical Bessel functions and the continuous limit at zero. This handles stationary differences without dividing by the phase derivative.
+
+At $\omega=65536$ the absolute balance residual fell from 4.83e-8 to 1.87e-10 to 9.90e-13 for $(m,L)=(16,2),(24,1),(32,0.5)$. The last run integrated 48569 panels in 1.44 s. Port, motion and bulk work were -0.432171, 0.678741 and 0.103801. Subtracting the 2.95e-12 defect left 0.3503712 stored. Self pairs alone gave 0.3493719 and differences alone gave 0.3503568 despite balance residuals below 1e-12.
+
+Check by summing fields before squaring on intervals split at every edge. Use 16 Gauss points per panel and subdivide to at most five radians by the largest absolute phase rate sampled at nine points. The five totals agreed within 1e-12 at 65536 in 10.64 s. At 1024 direct integration took 0.182 s against 0.275 s for the finest moments. Both methods reuse the same fitted maps and timings exclude their construction.
+
+For the first stored pulse at $T=0.5$ subtract a copy shifted in phase by $d=10^{-7}(s-0.25)$ at $\omega=65536$. Integrating expanded terms separately on three panels with 32 nodes gave negative storage of -1.02e-16. Grouping the squared carrier as $2\sin^2(d/2)[1-\cos(2\omega s+d)]$ gave 2.37475e-18 within 4e-15 relative of direct integration of the factored signal on 8192 panels of order 16. Even full pair integration can lose cancellation in floating point.
+
+#### 356. Can many beams share a Fourier band?
+
+On a periodic square of side 24 with unit speed and density, set $H=\pi/12$, $K=244H$, $X=K+sH$, $B=yH$ and $\Omega=\sqrt{X^2+B^2}$. On integer indices $|s|\le48, |y|\le240$ sum the complex potential coefficients of Gaussian beams with transverse centers $m$ and weights $w_m$,
+
+$$
+a_{sy}=\frac{2\pi(0.75)(0.25)}{24^2K}e^{-(0.75Hs)^2/2}
+\sum_m w_m e^{-[0.25H(y-m)]^2/2}.
+$$
+
+Pressure and velocity coefficients are $i(\Omega,X,B)a_{sy}e^{-it\Omega}$. In a frame translating at unit axial speed multiply by $e^{-i(\Omega-X)/8}$ per step. At time 8 restore the axial phase and measure relative Euclidean error across all three fields against the full spectrum. For equal beams at $\pm112$ the initial coefficients agreed with a $768^2$ transform within 2.16e-15 relative and 64 moving steps agreed with direct evolution within 3.06e-15.
+
+Keep $|s|\le24$. For 4097 equally weighted centers evenly spaced from -8 to 8, $|y|\le72$ took 7105 modes with error 1.12e-5. For the distant pair at $\pm112$ that band gave 0.99994. The union of the two bands within 64 indices of each center gave 4.99e-5 with 12642 modes. Filling the gap gave 3.86e-5 with 17297 modes. Median updates over five batches of 1000 took 5.19 and 8.42 microseconds respectively, excluding projection and queries. On the filled band replacing $\Omega$ by $X+B^2/(2K)$ or $X+2XB^2/(4X^2+B^2)$ gave errors 1.69 and 0.159.
+
+At time 4 place an equal-speed density jump from 1 to 3 at $x=4$. On the incident side add half the field mirrored about the interface with reversed normal velocity. On the other side multiply pressure by 1.5 and velocity by 0.5. For the distant pair on $768^2$ and $1152^2$ grids the full reference had zero sampled pressure and normal velocity jumps and energy agreed with incident energy within 3e-16 relative, weighting each interface trace by half. The two separate bands gave 4.99e-5 relative error in the energy norm on both grids. This prescribed plane reflection uses constant coefficients.
+
+Weights matter even for nearby centers. Subtracting the beams at $\pm8$ left only 24.1% of their separately summed energy. At the center of $e^{iBz}-r e^{-iBz}$ the phase gradient $B(1+r)/(1-r)$ diverges as $r$ approaches one. A single local direction is unreliable near a node.
+
+#### 357. What does automatic band selection guarantee?
+
+Sum Trial 356's complex amplitudes before forming $M_{sy}=|\Omega a_{sy}|^2$. For each axis independently sort marginal sums in ascending order with stable ties. Discard the longest prefix costing at most $\epsilon^2\sum M/2$ and keep the Cartesian product of surviving indices. The union of discarded rows and columns costs at most $\epsilon^2\sum M$. Since $X^2+B^2=\Omega^2$ and free evolution preserves each magnitude, one selection bounds relative field error by $\epsilon$ throughout free propagation on this finite spectrum.
+
+At $\epsilon=10^{-5}$ after 64 steps the near pair kept $y=-77$ through 77 and the distant pair kept $[-183,-42]$ and $[41,183]$. Their errors were 8.26e-6 and 8.67e-6. For 4097 nearby centers the 7104 complex amplitudes and step factors used 227328 bytes. Median projection, packing and step times over five batches were 27.7 ms, 324 microseconds and 3.42 microseconds against 25.6 microseconds per full step. Projection can dominate short runs.
+
+Two counterexamples limit this guarantee.
+
+- **Local pressure.** Use centers $(-134.7,-12.8,107.4)$ with weights $(1,-0.05i,5\times10^{-6})$. Global error was 8.80e-6. At $(7,7\times107.4/244)$ the reference peaked at 4.07e-6 in magnitude over 257 equally spaced times from 6 to 9. Relative pressure RMS error reached 1.04.
+- **Repeated forcing.** Start with unit weighted amplitude at $(s,y)=(0,0)$. After each moving step inject $6\times10^{-6}$ in the same weighted norm at $(0,112)$ with phase advanced from time zero. Reselecting each time dropped every increment. Relative error reached 0.000384 after 64 steps and 0.001536 after 256. Cancelling the main mode after 64 steps raised relative error to one. The sum of discarded norms bounds absolute error under unitary propagation. Dividing the tolerance by the step count retained every increment in both longer runs.
