@@ -467,6 +467,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do unequal delays and coincident modes affect a uniform star? | [422](radiation.md#422-can-two-phase-coordinates-resolve-the-held-star), [423](radiation.md#423-can-local-poles-recover-one-continuous-response), [424](radiation.md#424-when-can-one-asynchronous-delay-be-summed-exactly), [425](radiation.md#425-what-happens-when-tangent-poles-coincide) |
 | Which phases must survive a held graph reduction? | [426](radiation.md#426-can-the-correction-skip-unused-coefficients), [427](radiation.md#427-when-can-two-delay-series-share-a-fold), [428](radiation.md#428-which-phases-belong-to-the-ports), [429](radiation.md#429-can-a-single-free-bridge-connect-four-ports) |
 | When do Laurent expansions resolve returns and angular waves? | [430](radiation.md#430-can-two-return-axes-separate), [431](radiation.md#431-when-do-opposing-delays-share-one-phase), [432](radiation.md#432-does-angular-energy-balance-certify-the-wave), [433](radiation.md#433-do-extra-centers-resolve-the-gap) |
+| How do trace bases, sparse corrections and symmetry affect accuracy and cost? | [434](radiation.md#434-can-orthogonal-traces-resolve-the-gap), [435](radiation.md#435-can-a-gaussian-shorten-the-held-star-calculation), [436](radiation.md#436-where-should-image-multipoles-sit), [437](radiation.md#437-which-reflection-blocks-can-be-omitted) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7058,3 +7059,78 @@ At $k=24$ compare with Trial 432's $M=192$ far field. Times are medians of three
 | 88, 18 | 1024 | 158.3 | 2.46e13 | 5.11e-11 | 3.33e-14 |
 
 Moving modes improved the wall fit at fixed column count but made the columns nearly dependent. Increasing order at fixed sampling even worsened the residual. Doubling sampling recovered accuracy, though the last fit retained only 350 of 354 directions. At $k=4$ the two finest fits differed by 2.56e-15 in the far field while both differed from the centered $M=104$ solve by about 3.09e-11. Centered refinement from 96 to 104 itself changed that field by 1.31e-10. These comparisons establish neither absolute accuracy nor a speed advantage over the centered solve.
+
+#### 434. Can orthogonal traces resolve the gap?
+
+Keep Trial 433's geometry, column budget and wall check. Measure each local angle from the ray toward the other center. Retain Fourier modes through $P=M-Q$ in the normalized outgoing derivative $b$ of Trial 432. With $z=e^{i\theta}$ append the following Möbius traces and their conjugates for $0\le j<Q$.
+
+$$
+z^{P+1}\frac{\sqrt{1-a^2}}{1-az}
+\left(\frac{z-a}{1-az}\right)^j .
+$$
+
+Compute the unshifted factors by a 4096-point FFT, keep orders 0 through $E-P-1$ and orthonormalize by QR before shifting. Evaluate the resulting centered waves through order $E$ by Hankel recurrence, dividing order $n>0$ by $\prod_{r=1}^n\max(1,2(r-1)/k)$ in both numerator and wall normalization. Fit unit-norm columns as in Trial 433. At $k=24,M=64,Q=12,E=224,N=512$ the wall residual for $a=0.55,0.85,0.905$ was 1.76e-4, 1.04e-9 and 4.73e-8 respectively.
+
+Use $a=0.85,k=24$ below. Times are medians of three warmed basis constructions, assemblies and fits including expansion back to $b$. All fits retained full rank with scaled condition number about 19.1. Far differences use orders through 80 against the centered $M=192$ reference.
+
+| $M,Q$ | $E,N$ | ms | Wall residual | Relative far difference |
+|---|---|---|---|---|
+| 64, 12 | 384, 512 | 78.2 | 7.97e-10 | 9.98e-15 |
+| 80, 16 | 224, 512 | 74.7 | 4.46e-10 | 1.06e-14 |
+| 80, 16 | 384, 512 | 101.9 | 1.01e-12 | 1.01e-14 |
+| 80, 16 | 512, 1024 | 209.7 | 6.33e-13 | 1.01e-14 |
+| 88, 18 | 384, 512 | 107.8 | 1.52e-13 | 1.04e-14 |
+
+At $E=384,N=512$ across these three column budgets and $k=4,24$, peak trace Gram defect was 6.67e-16 or less. A separate Hankel ratio recurrence reproduced peak wall residuals within 1.77e-15. At $k=4$ shifting the fit grid by 0.29 step and extending the far sum to 96 changed the far field by less than 3e-15 relatively, yet the centered $M=104$ comparison stayed near 3.09e-11. These are refinement checks. The small fitted basis still requires evaluating and projecting $2E+1$ modes per cylinder.
+
+#### 435. Can a Gaussian shorten the held star calculation?
+
+Return to Trial 422's eight frequencies. Replace the sinc window alone by $\exp[-\pi((j+\alpha)/M)^2]$ and sum through $|j|\le\lceil M\sqrt{B/\pi}\rceil$. In the correction use
+
+$$
+G_M(x)=\frac{2\pi}{M}\left(e^{-\pi y^2}-\pi y\operatorname{erfc}(\sqrt{\pi}y)\right),\qquad y=M|x|.
+$$
+
+The Gaussian has infinite support. Approximate the correction by keeping the nearest sample and searching Trial 426's circular intervals with radius $\sqrt{B/\pi}/M$ through degree $\lfloor\tau B/(2D_1)\rfloor$. For positive degrees require $\pi y^2+t/\tau<B$ and apply Trial 426's sparse extraction including its positive-sign cutoff. At degree zero keep the instantaneous diagonal and the aligned middle term $2Z_2T_{22}e^{-2s}$ on that port.
+
+Measure peak relative Frobenius difference of the full matrix and peak relative difference of $o^*Hd$ for $d=(1,i,-0.5)^T$, $o=(0.5i,-1,0.75)^T$. At $(\tau,M,B)=(2,128,36)$ both agreed with 44 path levels within 5.56e-13. At $(4096,65536,20)$ compare with Trial 422's finest fold. Each frequency used 330715 aliases. Times sum search, extraction, direct summation and correction per group in one run.
+
+| Middle sign | Selected coefficients | s | Matrix before correction | Matrix after | Scalar after |
+|---|---|---|---|---|---|
+| Positive | 54843 | 1.695 | 1.48e-3 | 8.62e-13 | 7.89e-13 |
+| Negative | 238664 | 0.732 | 2.50e-6 | 3.47e-15 | 6.54e-15 |
+
+For the positive group, doubling $M$ halved the selected count to 27407 but raised direct summation from 0.712 to 1.446 s. Raising $B$ from 16 to 20 to 28 at the original width gave matrix differences 5.43e-12, 8.62e-13 and 8.63e-13. At 512 Hz and $B=20$, summing real and imaginary parts separately with `math.fsum` changed the matrix by 1.00e-12 relatively and left 4.15e-13 against the reference. At $B=24$ the careful sums for $M=32768,65536,131072$ stayed within 6.15e-14 of that careful result and about 4.10e-13 from the reference. Cancellation affects the observed floor. Neither the empirical cutoffs nor this agreement bound absolute error.
+
+#### 436. Where should image multipoles sit?
+
+For Trial 433's right center $c=1.005$, let $\mu=\operatorname{arcosh}c$ and $a=\sqrt{c^2-1}$. Static reflection generates $p_0=c$, $p_{j+1}=c-1/(c+p_j)=a\coth((j+2)\mu)$, tending to the focus $a$. For a uniform incident gradient start with $A_0=e^{i\alpha}$ and set $A_{j+1}=-\bar A_j/(c+p_j)^2$. At $z=c+u$ on the right wall check the real part of
+
+$$
+u\left[e^{-i\alpha}-\sum_{j=0}^{J-1} A_j\left((z-p_j)^{-2}+(z+p_j)^{-2}\right)\right].
+$$
+
+On Trial 433's check grid the peak magnitude fell from 0.362 at $J=10$ to 3.81e-7 at 80 and 6.60e-15 at 200. For finite $k$ borrow only the locations. Refit the outgoing Hankel amplitudes through order $M-Q$ at the centers and orders $\pm1,\ldots,\pm Q$ at each of $\pm p_j$. At $N=512$ choose $j$ from $3,5,7,9,11,\infty$ by peak residual on 512 points per wall offset half a step. Report Trial 433's separate 2048-point check at $k=24,\alpha=0.67$. All three searches picked 7. Times are medians of three warmed runs.
+
+| $M,Q$ | Focus residual | Selected residual | Selected rank | Selected far difference | One fit / search (ms) |
+|---|---|---|---|---|---|
+| 56, 8 | 5.34e-6 | 2.47e-7 | 226/226 | 1.45e-12 | 44.5 / 383 |
+| 64, 12 | 4.37e-7 | 1.47e-9 | 258/258 | 9.88e-13 | 54.4 / 452 |
+| 80, 16 | 1.99e-6 | 2.45e-11 | 314/322 | 3.65e-14 | 72.1 / 610 |
+
+At $(64,12)$ selection raised the scaled condition number from 2.62e9 to 1.08e12 and worsened the far comparison from 3.06e-13. Spreading dipoles over $j=1,\ldots,12$ retained only 250 directions and gave wall residual 3.33e-9. The same search also picked 7 at incidence 1.5 radians for $(64,12)$ and at $k=12,\alpha=0.67$ for $(44,10)$. In the latter case the centered reference changed by 3.36e-13 from order 134 to 144, exceeding the selected far difference of 4.85e-14. These tests establish no universal image index.
+
+#### 437. Which reflection blocks can be omitted?
+
+Use Trial 432 at $k=24,g=0.01$. Reflections in $x$ and $y$ commute with the centered system. For parities $\xi,\eta\in\{-1,1\}$ project the incident wave by averaging its four reflections with weights $1,\xi,\eta,\xi\eta$. Solve only the left equations for $0\le n\le M$, skipping zero for $\eta=-1$. Substitute $b_{i,-n}=\eta b_{i,n}$ and $b_{R,n}=\xi\eta(-1)^n b_{L,n}$ before solving. Summing all four solutions preserves every retained mode.
+
+| $M$ | Dense ms | Four blocks ms | Four blocks wall residual |
+|---|---|---|---|
+| 64 | 4.06 | 0.631 | 0.00239 |
+| 104 | 11.50 | 1.86 | 5.56e-5 |
+| 144 | 24.08 | 3.26 | 1.15e-6 |
+| 192 | 54.24 | 7.19 | 1.01e-8 |
+
+Times are medians of 11 warmed assemblies and solves including coefficient reconstruction. Relative differences from the same-order dense solve stayed below 1.40e-14 in $b$ and 6.22e-15 in the far field. The relative full equation residual stayed below 5.27e-15. Angular truncation remains visible on the walls.
+
+At $M=192$ the two $y$-even blocks took 4.39 ms. Odd waves vanish on the axis, giving relative far difference 2.20e-15 at zero radians but 0.134, 0.745 and 0.341 at 0.01, 0.05 and 0.1 radians. The doubly even block alone took 3.45 ms and matched the projected outgoing coefficients within 1.91e-14 relatively. Its wall residual was 8.88e-9 for $\cos(kx\cos\alpha)\cos(ky\sin\alpha)$ and 0.983 for the original plane wave. Despite flux defect 8.77e-16 it carried only 32.6% of the full scattered power and differed by 0.821 in the far field. Omit a block only when the drive or the requested observable annihilates it.
