@@ -437,6 +437,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do independent clocks exchange work and delayed waves? | [330](radiation.md#330-can-independent-clocks-resolve-a-triangle), [331](radiation.md#331-how-can-an-instantaneous-spring-exchange-work), [332](radiation.md#332-can-state-clocks-share-exact-delays), [335](radiation.md#335-what-do-unmatched-schedules-cost), [336](radiation.md#336-can-a-fixed-set-of-echo-trains-resolve-recurring-jumps) |
 | How can moving apertures preserve arrival bounds and contract in label coordinates? | [337](radiation.md#337-which-chord-bounds-a-moving-aperture), [340](radiation.md#340-can-a-finite-aperture-matrix-retain-its-support-and-contract), [341](radiation.md#341-can-a-fit-leave-earlier-rows-unchanged) |
 | How do moving walls and changing wave speeds affect work and echoes? | [338](radiation.md#338-what-work-accompanies-time-dependent-characteristic-speeds), [339](radiation.md#339-can-signed-packets-follow-the-moving-walls) |
+| How does compressing signed flights affect echoes and work? | [342](radiation.md#342-does-a-bounded-signed-fit-preserve-echo-fronts), [345](radiation.md#345-can-recent-flights-retain-their-own-edges) |
+| Can a moving aperture contract with a fixed memory window? | [343](radiation.md#343-can-a-moving-aperture-forget-old-inputs) |
+| How do finite slit models account for storage and early returns? | [344](radiation.md#344-can-finite-radial-states-conserve-slit-energy), [346](radiation.md#346-can-a-finite-slit-filter-separate-storage-from-loss) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5056,3 +5059,77 @@ $$
 For new rows $B$, compute the largest eigenpair $(\lambda,v)$ of $BL^{-T}L^{-1}B^T$ with unit $v$. While $\lambda>1$, zero forbidden entries of $G=vv^TBL^{-T}L^{-1}$ and subtract $(\lambda-0.99\sqrt\lambda)G/\|G\|_F^2$ from $B$. After at most 60 corrections recompute and scale by $\min(1,1/\sqrt\lambda)$. This bounds the added squared output by the remaining allowance while keeping earlier rows fixed.
 
 Regenerating and fitting only through 0.68 reproduced both raw and adjusted prefixes exactly at 8 and 16 apertures. The full gains were 0.999673 and 0.999671, relative trace errors 0.07736 and 0.02676. Both passed Trial 340's residual and pulse checks. At 16 the smallest final block scale was 0.790. Fitting took 36.9 seconds on the test machine, excluding matrix generation and verification. One dense double precision Gram matrix at order 2608 takes 51.9 MiB. Storage grows quadratically and this implementation repeats a dense factorization each block. The prefix check establishes neither bounded memory nor a laboratory traction work balance.
+
+#### 342. Does a bounded signed fit preserve echo fronts?
+
+Run Trial 339's alternating train in steps of $1/8$. Split each outgoing label interval at incoming piece boundaries and project the signed field onto Legendre degrees zero through nine with 20 Gauss points. For width $l$ and coefficients $p_j$, the action is $l\sum_j p_j^2/(2j+1)$. Until each direction has at most $K$ pieces, replace the adjacent pair losing least action by its joint projection. Charge both projection and merging losses at the speed at step end.
+
+At $K=32$ through time 16 the cumulative charges were 2.10e-8 and 0.000147 respectively. The work residual after both charges was below 6e-14. Worst relative RMS over both walls' $w,b$ at 512 midpoints per unit was 0.00541 against 64-node packets. Against backward tracing over $[248,256]$ it was 0.00942 at 32 and 0.000782 at 64. At 32 the two retained arrays peaked at 6144 bytes and mean advance time per 256-step block ranged from 1.04 to 1.12 ms per step, excluding trace sampling.
+
+Omitting the launch at 24.25 left all 12416 earlier samples identical at 32. Now omit each of 48 successive launches separately, sampling incident differences at 4096 midpoints per unit before the corresponding first arrival. At 32 the right and left peaks exceeded 1e-10 in 9 and 33 cases respectively, reaching 0.00161 and 0.151. At 64 the counts were still 5 and 28. A joint polynomial can change the field ahead of the new front.
+
+#### 343. Can a moving aperture forget old inputs?
+
+Keep $K$ time blocks of Trial 337's projection and masked response. Track the remaining squared label allowance $A$. Before dropping the oldest block $o$, minimize its quadratic form over the expired inputs for fixed retained inputs $r$. Replace $A$ by
+
+$$
+A_{rr}-A_{ro}A_{oo}^{-1}A_{or}.
+$$
+
+Add $0.002I/K$ to surviving blocks and append an independent $0.9978I$ for the new block. Lifetime credit per input stays below one. Use Trial 341's correction with $LL^T=A$, stopping at $\lambda\le0.999$ or 60 corrections, replacing 0.99 by 0.985 and scaling finally by $\sqrt{0.999/\max(0.999,\lambda)}$. Subtract $B^TB$ for the accepted rows. Simply deleting the expired rows and columns would ignore cross terms with earlier inputs.
+
+At 16 apertures the full masked trace error was 0.02517. With 64 and 96 blocks the truncated errors were 0.03786 and 0.02530, rising after correction to 0.03787 and 0.03166. Gains were 0.999884 and 0.999887. Both passed Trial 340's residual test, preserved all masked zeros and reproduced the prefix through 0.68 exactly. Building the full test matrices took 42.6 and 63.0 seconds.
+
+Separately use label $t+0.2\cos(a)\sin t$ at angle $a$, step $0.48/8$, eight apertures, 48 blocks and standard normal inputs with NumPy seed 343. From 80 to 1280 steps the allowance plateaued at 1179648 bytes. The longest run took 74.6 seconds with 72.5 MB peak traced allocation and cumulative squared output at most 48.5% of input at every prefix. The difference includes unused allowance and discarded response. It gives no laboratory traction work balance.
+
+#### 344. Can finite radial states conserve slit energy?
+
+Use a stationary unit slit with $m$ angular midpoints, orthonormal type IV sine transform, $n=2m$ and $h=2/n$. For mode $j$ store $u$ of length $n-j$. Build orthogonal matrices $S_\pm$ by starting with the first coordinate row and successively mixing the carried row and next coordinate row with
+
+$$
+\begin{pmatrix}e&f\\f&-e\end{pmatrix},\qquad
+e=(\pm1)^k\sqrt{(2k+1)/(n+k)},\qquad f=\sqrt{(n-k-1)/(n+k)}.
+$$
+
+For $k=j,\ldots,n-2$ emit the first result and carry the second. Multiply the final row by $e$ at $k=n-1$. Set $(v,z)=S_-^Tu$, $b=(-1)^jv$, $a=\sqrt{n/(n+j)}$, $\nu=j+1/2$, $d=\nu h/2$. For incident mode $i$ update
+
+$$
+x=\frac{i+[a(1-d)-1/a]b+\nu h\sqrt{n/(2j+1)}u_0}{a(1-d)+1/a},\qquad
+u^+=S_+(x,z)^T,\qquad o=2a(x-b)-i.
+$$
+
+Here $(x,z)^T$ stacks the scalar and remaining coordinates. Sum $h(\|u\|^2-u_0^2/2)$ over modes. With 65536 standard normal steps at $m=16$ and NumPy seed 344, cumulative $h(\|i\|^2-\|o\|^2)/4$ tracked this store within 9.30e-13 of peak storage.
+
+For $j=0,\ldots,3$ use $F_j(t)=\cos^6(\pi D/1.6)\cos((4+j)t+0.3j)$ for $t>1$ and $|D|\le0.8$, zero elsewhere, with $D=t-2.2$ wrapped to $[-1.3,1.3)$ modulo 2.6. Form $q=r\int_{-1}^1 P_j(s)F_j(t+rs)\,ds$, $w=q_t$, $L=q_r-q/(2r)$. Average $w\pm L$ at unit radius by six Gauss points per step through time 16. Compare storage every quarter unit with $\int_0^1[w^2+L^2+(\nu q/r)^2]\,dr/2$ summed over modes. Raising Legendre integral and radial quadrature from 96 to 144 points changed reference traces at 16 and energy by less than 4.1e-13 relatively.
+
+From $m=8$ to 64 relative outgoing and storage errors fell from 0.0668 and 0.0672 to 0.00105 and 0.00110. At 64 the state and dense maps took 66048 and 8552960 bytes. Median time for 2048 updates was 489 ms over five runs after warmup. The largest impulse coefficient in a bin ending no later than the midpoint chord arrival was still 0.163. Energy conservation alone leaves early angular coupling.
+
+#### 345. Can recent flights retain their own edges?
+
+Keep Trial 342's polynomial order but propagate each signed launch separately through leg $D$. At that reflection divide the current step into four equal time cells. Reflect each old packet only on cells it covers completely. Add signed outgoing coefficients per cell and restart them at leg $D-3$. This drops partial cells and repeats the reduction every four legs. It never extends an old packet into an uncovered cell.
+
+At $D=20$ repeat Trial 342's 48 omissions over 18 time units each. Both first arrivals crossed 1e-10 in the first eligible sample in every case. Peak incident difference in exact silent gaps was 3.11e-15 or less. Later returns survived above 1e-10 in 32 cases per wall. Worst relative RMS of the four difference traces reached 0.0613.
+
+For actual summed outgoing field $\tilde G$ integrate the signed defect $\delta=c(a^2/j_o-j_o\tilde G^2)$ separately on each overlap interval. Use actual action flux $j_o\tilde G^2-b^2/j_i$ in Trial 339's bulk work. Removing part of a cancelling wave can increase storage.
+
+| $D$ | Worst relative RMS over $[248,256]$ | $\int\delta$ through 256 | $\int\lvert\delta\rvert$ through 256 | Peak retained bytes |
+|---|---|---|---|---|
+| 20 | 0.0399 | 0.37176 | 2.25296 | 10080 |
+| 32 | 0.00528 | -0.05530 | 0.21672 | 13080 |
+| 48 | 0.000376 | 0.00269 | 0.01775 | 17520 |
+
+The signed balance closed within 1.11e-12 in all three runs. Depth 32 injected net energy. At 48 the last 256 advances averaged 0.822 ms each excluding sampling and the audit. These are observed queue sizes for this drive.
+
+#### 346. Can a finite slit filter separate storage from loss?
+
+Take Trial 287's aperture kernel with 16 aliases, period $64m$ and $32m$ retained taps. Divide all modes by the larger of one and the peak magnitude on an $N=4096m$ frequency grid plus $\max_j\sum_k k^2|h_{jk}|(\pi/N)^2/2$. For each resulting mode $h$ approximate a complementary filter $b$ by inverse transforming $\log(1-|H|^2)$ on twice that grid, halving the zero and Nyquist terms, deleting negative times, transforming back, exponentiating and retaining the first $32m$ time taps.
+
+Let $r_k$ be the unit impulse minus the summed autocorrelations of $h,b$ and $s=r_0-2\sum_{k>0}|r_k|$. Divide both filters by $\sqrt{1+10^{-10}+\max(0,-\min_j s_j)}$ and recompute using exact integer products over a common binary denominator. All final margins exceeded 1e-10 for $m=8,16,32$. For modal input $x$ the loss per sample before weighting by $h_{\rm step}/4=1/(4m)$ is
+
+$$
+(b*x)_t^2+s x_t^2+\sum_{k>0}|r_k|(x_t+\operatorname{sgn}(r_k)x_{t-k})^2.
+$$
+
+Expanding the squares cancels all nonzero autocorrelation lags. Storage is the sum of future squared outputs of both filters and future loss from the lag terms under zero further input. Apply the same weight and sum over modes. At 32, 8192 standard normal steps with NumPy seed 346 lost 44.6% of input squared norm cumulatively. Quarter-unit balance error stayed below 4.56e-14 of peak storage and $32m$ zero steps emptied the store. Arrays occupied 1310208 bytes including 261888 for history. Median update cost over five 512-step runs was 216 microseconds including loss and excluding storage evaluation.
+
+Average Trial 344's smooth traces over apertures by multiplying mode $j$ by $\operatorname{sinc}((j+1/2)/(2m))$ with normalized sinc. From 8 to 32 relative outgoing error fell from 0.152 to 0.01094 and storage error from 0.230 to 0.01717. At 32 cumulative loss was 1.25% of incident squared norm. Across the three grids the largest tap in a bin ending by the nearest aperture chord was below 4e-17. At 32 the midpoint test instead found a peak of 0.237 before arrival. Four extra steps removed that lead to roundoff but raised midpoint trace error from 0.01097 to 0.796. These are stationary slit results.
