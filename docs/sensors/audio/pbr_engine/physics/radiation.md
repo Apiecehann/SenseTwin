@@ -450,6 +450,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do vents affect pressure and ringing? | [363](radiation.md#363-does-a-small-vent-behave-like-a-seal), [364](radiation.md#364-what-remains-in-a-neck-after-closure), [365](radiation.md#365-does-mean-pressure-measure-ringing) |
 | Can a moving chamber and vent share a wave history? | [366](radiation.md#366-how-does-the-exterior-affect-a-moving-chamber), [367](radiation.md#367-does-the-wave-arrive-on-time), [368](radiation.md#368-how-much-air-can-be-treated-as-uniform), [369](radiation.md#369-what-does-a-moving-probe-detect-before-arrival) |
 | What changes when waves cross in moving gas? | [370](radiation.md#370-how-accurately-can-we-trace-characteristic-feet), [371](radiation.md#371-why-does-the-return-change-before-the-pulse-comes-back), [372](radiation.md#372-do-acoustic-null-labels-decouple-the-waves) |
+| Can slow amplitudes capture shear and resonance? | [373](radiation.md#373-can-one-crossing-integral-recover-the-missing-wave), [374](radiation.md#374-does-a-shear-wave-feed-back-into-sound), [375](radiation.md#375-how-far-can-two-changes-of-basis-separate-the-carrier), [376](radiation.md#376-can-potential-vorticity-eliminate-the-transverse-unknown), [377](radiation.md#377-can-fourier-modes-capture-resonant-transfer) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5650,3 +5651,111 @@ $$
 | Coupled | 2.53e-15 | 2.56e-15 | 0.06595 | 0.57271 | 6.49e-15 |
 
 The coupled field error fell from 1.53e-7 to 9.67e-9 on refining 16 steps to 32. The weighted shift satisfies the scalar energy check yet misses the entire backward component. Straightening the rays preserves coupling in this expanding gas. This single mode tests bulk propagation without a slit, junction or reflecting boundary.
+
+#### 373. Can one crossing integral recover the missing wave?
+
+On a periodic right-going simple wave label the rays by $a$, with $c(a)=1+0.04\sin a$, velocity $5(c-1)$ and $x=a+(6c-5)t$. Write $F=10(c-1)$ and $J=x_a=1+0.6F't$. Through $t=2$, $J\ge0.52$. The left-going tangent invariant $b$ is transported independently. The right-going perturbation $p$ starts at zero and is driven by $b$. With $G'=c^2$ the solution is
+
+$$
+G(d)=G(a)+2c(a)^3t,\qquad b=\cos(kd),\qquad
+p=-\frac{0.4F'(a)}{2Jc(a)^3}\int_a^d c(q)^2\cos(kq)\,dq .
+$$
+
+Use 1024 uniform labels on $[0,2\pi)$ and four Newton iterations from $a+2t$ on the unwrapped axis. The maximum foot residual was below 1e-14. Compare time midpoint quadrature with a Filon rule that integrates the cosine against the linear interpolant of $c^2$ between successive feet. The reference integrates the finite trigonometric expansion exactly. Errors are relative sampled norms weighted by $J$.
+
+| $k$ | Equal steps | Midpoint error in $p$ | Filon error in $p$ | Filon error in both invariants |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 64 | 0.00146 | 1.79e-5 | 4.99e-7 |
+| 64 | 16 | 18.7 | 2.99e-4 | 3.86e-7 |
+| 64 | 64 | 1.24 | 2.34e-5 | 3.02e-8 |
+| 64 | 1024 | 0.00261 | 6.11e-8 | 7.91e-11 |
+
+At $k=64$ and 64 steps, computing both fields took 9.99 ms by midpoint, 8.66 ms by Filon and 5.22 ms by the exact primitive in single runs. Omitting the source entirely gave only 0.00129 combined error. The small combined error hides complete loss of the generated wave. This triangular solve relies on one constant background invariant and ordered rays.
+
+#### 374. Does a shear wave feed back into sound?
+
+In uniform gas with unit sound speed and mean velocity $(2y,0)$ take a Kelvin mode $e^{ik(x+ry)}$, $r=1-2t$, $0\le t\le1$. For velocity amplitudes $u,v$ and pressure amplitude $z$ integrate
+
+$$
+(\dot u,\dot v,\dot z)=(-ikz-2v,-ikrz,-ik(u+rv)),\qquad
+(u,v,z)_0=(1/\sqrt2,1/\sqrt2,1)/2 .
+$$
+
+Resolve velocity along and across the wavevector as $a=(u+rv)/d$, $b=(v-ru)/d$, $d=\sqrt{1+r^2}$. Put $w=\sqrt{d/\sqrt2}$, $s=\int_0^t d\,dt$, $a\pm z=w e^{\mp iks}h_\pm$ and $B=w^2 b$. Then
+
+$$
+\dot h_\pm=\frac{e^{\pm iks}}{d^2}\left(-4B/w^3-r e^{\pm iks}h_\mp\right),\qquad
+\dot B=w^3(e^{-iks}h_++e^{iks}h_-).
+$$
+
+Compare RK4 over 8192 steps at $k=\pi$ against direct DOP853 with relative tolerance 5e-14 and absolute tolerance 5e-16. Check potential vorticity $P=ikdb+2z=1$ and $E=(|u|^2+|v|^2+|z|^2)/4$ using cumulative Simpson integration of $\dot E=-\Re(\bar u v)$. Report relative field norms and peak balance defects scaled by initial energy.
+
+| Evolution | Field error | Energy defect | Peak PV drift |
+| --- | ---: | ---: | ---: |
+| Freeze $h_\pm,B$ | 0.799 | 1.61e-15 | 1.96 |
+| Keep acoustic coupling only | 0.779 | 2.25e-14 | 2.02 |
+| Evolve $B$ without feedback | 0.697 | 1.14 | 1.70e-14 |
+| Full coupling | 1.60e-14 | 6.05e-15 | 2.72e-15 |
+
+Either scalar check alone can pass a wrong solution. Full coupling generated peak transverse velocity 0.343 and peak $|a-z|=0.493$. At $k=64\pi$ and 1024 steps the transformed field error was 4.39e-8 against 0.00309 for direct RK4. Relaxing the reference relative tolerance to 1e-12 changed the fields by 3.19e-13 at $\pi$ and 8.43e-12 at $64\pi$. Differences below that scale are unresolved.
+
+#### 375. How far can two changes of basis separate the carrier?
+
+Return to Trial 372 on $0\le s\le L=0.747649154$ using the unrounded endpoint $(1-1.6^{-1/5})/\beta$. Divide the two invariants by $c^3$ to get $(U,V)$ starting at $(1,0)$. For $q=2\beta/c+0.04\sin(\nu s)$ the generator is $A(k,-q)$ where
+
+$$
+A(w,r)=\begin{pmatrix}-iw&r\\r&iw\end{pmatrix},\qquad
+T_\eta(x)=I\cosh(x/2)+\begin{pmatrix}0&\eta\\\bar\eta&0\end{pmatrix}\sinh(x/2).
+$$
+
+Set $\theta=\operatorname{atanh}(q/k)$, $w=\sqrt{k^2-q^2}$, $r=\theta'/2$, $\psi=\operatorname{atanh}(r/w)$. In the basis $T_i(\theta)T_{-1}(\psi)$ the generator becomes $A(\sqrt{w^2-r^2},\psi'/2)$. This requires $|q|<k$ and $|r|<w$. For step length $h$ take generators at the two Gauss nodes in increasing order. Apply the exponential of their weighted sum with weights $h(1/4\pm1/(2\sqrt3))$, then repeat with reversed weights. Transform the initial data into this basis and restore at each output.
+
+Compare relative errors in pressure proportional to $c^9\Re(U-V)$ and the weak invariant $c^3V$. For $\nu=0$ compare with Trial 372's Bessel solution. Across 201 logarithmically spaced $k/\pi$ from 1 to 100000 with 128 intervals and interior nodes jittered uniformly by up to 0.45 steps (NumPy default generator, seed 375), maxima were 2.61e-10 and 4.69e-10 respectively. At $100000\pi$ on the uniform grid the weak error fell from 0.00113 without the basis changes to 3.47e-10 with them, taking 0.249 and 0.305 ms respectively. These are sampled errors on sparse outputs.
+
+For $\nu=7$ and $k=1000\pi$ the 128-step weak error was 7.20e-9 against DOP853 at relative tolerance 1e-13. At $k=128\pi/L$ and $\nu=2k$ the same step count missed the resonant transfer with weak error 0.428 despite peak drift of just 3.78e-15 in $|U|^2-|V|^2$. Refining to 4096 steps reduced the weak error to 5.04e-7 and raised the median march time from 0.287 to 6.82 ms. The remaining coupling can itself oscillate on the carrier scale.
+
+#### 376. Can potential vorticity eliminate the transverse unknown?
+
+In Trial 374 substitute $b=(1-2z)/(ikd)$ and set $z=wY$. Derivatives in acoustic time $s$ give
+
+$$
+Y_{ss}+(k^2+Q)Y=\frac{4}{d^4w},\qquad Q=\frac{10+3r^2}{d^6},\qquad
+a=\frac{iw}{k}(Y_s-rY/d^3).
+$$
+
+Evaluate $s=[D(1)-D(r)]/2$ with $D(r)=(rd+\operatorname{asinh}r)/2$. Fit degree $n$ Chebyshev polynomials in $2t-1$ by least squares on $2n+1$ Lobatto points. Fit a particular solution to the forced equation and a complex envelope $A$ to $A_{ss}-2ikA_s+QA=0$ with $A(0)=1$. Add multiples of $Ae^{-iks}$ and its conjugate to the particular solution to match initial pressure and longitudinal velocity. Recover both velocity components algebraically.
+
+Against Trial 374's direct reference on 32769 uniform times, degree 24 gave the following relative errors. Timings are local medians. The last two columns use identical output grids, choosing the first power-of-two RK4 step count from 16 with field and $a-z$ errors at most 1e-7 and 1e-5.
+
+| $k/\pi$ | Field | $a-z$ | Fit (ms) | Matched samples | Fit and output (ms) | Transformed RK4 (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.72e-10 | 2.98e-10 | 0.284 | 65 | 0.419 | 1.85 |
+| 8 | 3.25e-9 | 2.94e-7 | 0.283 | 257 | 0.462 | 7.35 |
+| 16 | 4.37e-10 | 6.01e-8 | 0.292 | 513 | 0.534 | 14.8 |
+| 64 | 4.96e-12 | 1.19e-9 | 0.312 | 2049 | 0.888 | 58.4 |
+| 256 | 2.15e-12 | 2.07e-10 | 0.336 | 8193 | 5.25 | 239 |
+
+At $256\pi$ the reference tolerance change shifted the field by 3.37e-11, larger than the measured discrepancy. Reconstructing all 32769 samples alone cost 21.1 to 22.0 ms across the sweep. The cheap global fit assumes known shear and phase throughout the interval. PV conservation now follows by construction.
+
+#### 377. Can Fourier modes capture resonant transfer?
+
+For Trial 375 take $k=N\pi/L$, $\nu=2k+\delta$, $\delta=2\pi j/L$. Remove the carrier by writing $(U,V)=(e^{-iks}H_+,e^{iks}H_-)$. The coupling $H_+'=-q e^{2iks}H_-$ now has a slowly varying term even at exact resonance. Write $H_\pm=\sum_{\ell=-m}^m H_{\pm,\ell}(s)e^{2i\ell ks}$, $R=-0.02i e^{i\delta s}$ and $q_0=2\beta/c$. With missing indices set to zero,
+
+$$
+(\partial_s+2i\ell k)H_{+,\ell}
+=-\bar R H_{-,\ell}-q_0H_{-,\ell-1}-R H_{-,\ell-2}.
+$$
+
+Swap signs on the component labels, conjugate coefficients and reverse index shifts for the other right-hand side. Start with only $H_{+,0}=1$. On each iteration evaluate both sources from the previous iterate. Invert the shifted Chebyshev differentiation matrices at $n$ Lobatto nodes for nonzero modes. Integrate the zero mode from zero and adjust its constant so the mode sum starts at $(1,0)$.
+
+Compare on 4097 uniform samples with DOP853 at relative tolerance 1e-13 and absolute tolerance 1e-15. The last column includes solving and reconstructing all samples.
+
+| $N$ | Detuning $j$ | Nodes, cutoff, iterations | Pressure error | Weak error | Total (ms) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 128 | 0 | 12, 3, 7 | 1.50e-12 | 2.36e-13 | 1.98 |
+| 1024 | 0.1 | 12, 3, 7 | 1.25e-11 | 3.06e-12 | 1.75 |
+| 128 | 2 | 18, 4, 9 | 2.50e-10 | 1.34e-7 | 2.78 |
+| 128 | 8 | 18, 4, 9 | 6.09e-4 | 1.17 | 2.48 |
+| 128 | 8 | 52, 4, 9 | 6.30e-10 | 9.97e-10 | 5.49 |
+
+At exact resonance in the first row the median solve alone took 0.280 ms and the solve with 129 outputs took 0.371 ms. Relaxing the reference tolerance tenfold shifted pressure and weak traces by 1.37e-11 and 1.95e-12, limiting the accuracy claim. The slow polynomials must resolve detuning. At low carrier frequency even joint refinement can fail. For $N=1$, $j=0.5$ the weak error rose from 1.06e-8 at $(12,3,7)$ to 0.0214 at $(18,4,9)$. These tests cover prescribed smooth bulk modes and establish no general convergence guarantee.
