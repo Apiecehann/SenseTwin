@@ -451,6 +451,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can a moving chamber and vent share a wave history? | [366](radiation.md#366-how-does-the-exterior-affect-a-moving-chamber), [367](radiation.md#367-does-the-wave-arrive-on-time), [368](radiation.md#368-how-much-air-can-be-treated-as-uniform), [369](radiation.md#369-what-does-a-moving-probe-detect-before-arrival) |
 | What changes when waves cross in moving gas? | [370](radiation.md#370-how-accurately-can-we-trace-characteristic-feet), [371](radiation.md#371-why-does-the-return-change-before-the-pulse-comes-back), [372](radiation.md#372-do-acoustic-null-labels-decouple-the-waves) |
 | Can slow amplitudes capture shear and resonance? | [373](radiation.md#373-can-one-crossing-integral-recover-the-missing-wave), [374](radiation.md#374-does-a-shear-wave-feed-back-into-sound), [375](radiation.md#375-how-far-can-two-changes-of-basis-separate-the-carrier), [376](radiation.md#376-can-potential-vorticity-eliminate-the-transverse-unknown), [377](radiation.md#377-can-fourier-modes-capture-resonant-transfer) |
+| How do fitted waves and feedback compare with the vessel model? | [378](radiation.md#378-can-samples-reveal-the-modulation), [379](radiation.md#379-what-does-a-moving-chamber-graph-miss), [380](radiation.md#380-can-a-closed-sum-reproduce-the-vessel-channels), [381](radiation.md#381-can-variable-impedance-ducts-close-a-harmonic-graph) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5759,3 +5760,88 @@ Compare on 4097 uniform samples with DOP853 at relative tolerance 1e-13 and abso
 | 128 | 8 | 52, 4, 9 | 6.30e-10 | 9.97e-10 | 5.49 |
 
 At exact resonance in the first row the median solve alone took 0.280 ms and the solve with 129 outputs took 0.371 ms. Relaxing the reference tolerance tenfold shifted pressure and weak traces by 1.37e-11 and 1.95e-12, limiting the accuracy claim. The slow polynomials must resolve detuning. At low carrier frequency even joint refinement can fail. For $N=1$, $j=0.5$ the weak error rose from 1.06e-8 at $(12,3,7)$ to 0.0214 at $(18,4,9)$. These tests cover prescribed smooth bulk modes and establish no general convergence guarantee.
+
+#### 378. Can samples reveal the modulation?
+
+Give the solver $k=N\pi/L$ and point access to $q$, withholding the modulation amplitude and detuning from Trial 377. Here $\beta=0.12$, $L=(1-1.6^{-0.2})/\beta$ and $q=2\beta/(1-\beta s)+A\sin((2k+2\pi j/L)s)$. Fit real $Q$ and complex $R$ in $q=Q+2\Re(R e^{2iks})$ by real least squares with $n$ Chebyshev coefficients per real component. Try $n=10,18,32,52$ in order. With NumPy's default generator seeded at 378 per case, draw 128 uniform validation points on $[0,L]$ first, then one uniform point per equal bin in $8n$ bins for each fit. Accept the first maximum validation residual below 1e-10.
+
+Classify as smooth if $\max |R|<10^{-10}$ on 257 uniform points. Otherwise report the change in unwrapped phase divided by $2\pi$. This estimates $j$ for a single tone. The solve uses the fitted envelopes directly in Trial 377 with $(n+4,4,9)$ and rejects $N<2n$. Against the same DOP853 reference and 4097 outputs, local median times include detection in the total. The amplitude was 0.04 except for the smooth control.
+
+| $N$ | Detected shift | $n$ | Pressure error | Weak error | Detection (ms) | Total (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | Smooth | 10 | 1.65e-12 | 2.02e-12 | 0.332 | 3.69 |
+| 128 | 0 | 10 | 1.50e-12 | 2.06e-13 | 0.383 | 3.62 |
+| 128 | 0.1 | 10 | 1.50e-12 | 3.87e-13 | 0.401 | 3.66 |
+| 128 | -0.5 | 18 | 1.53e-12 | 9.77e-13 | 0.957 | 4.84 |
+| 128 | 2 | 32 | 1.52e-12 | 1.83e-12 | 2.25 | 7.22 |
+| 128 | 8 | 52 | 1.01e-10 | 6.67e-10 | 5.32 | 12.5 |
+| 1024 | 0.1 | 10 | 1.25e-11 | 3.04e-12 | 0.437 | 3.00 |
+
+At $(128,0)$ the oscillation was below 5.1e-15 at all 129 uniform output points. Assuming smooth coupling from those samples gave weak error 0.977 despite invariant drift of only 2.33e-15. With independent sampling the endpoint reflection $-V/\bar U$ of magnitude 0.01493 had absolute error 4.97e-14. The detector rejected $(128,16)$ with final validation residual 2.19 and $(1,0.5)$ for low carrier. Finite validation cannot exclude hidden bands. Phase winding can also lose meaning near envelope zeros.
+
+#### 379. What does a moving chamber graph miss?
+
+Use Trial 370 as a one-dimensional proxy for feedback through the piston, chamber, neck and outlet. Keep its background stroke. With Trial 369's $y$ replace the perturbation by $q=(1-y^2)^5\sin(0.2\omega y)/\omega$, $\omega=40\pi$. Trace the background once, carrying the last entry time $\tau$ along each characteristic and resetting it to the current time at inflow. Fit cubic splines in arrival time for each delay map, the background fields and the junction Jacobians from complex steps. For each directed edge use
+
+$$
+D(t)=\tau'(t)\frac{[(\lambda_\sigma-v_{\rm grid})c^2]_{\rm entry}(\tau(t))}
+{[(\lambda_\sigma-v_{\rm grid})c^2]_{\rm exit}(t)},\qquad
+\delta w_{\rm exit}(t)=D(t)\delta w_{\rm entry}(\tau(t)).
+$$
+
+Here $\lambda_\sigma=\sigma+0.6w_\sigma+0.4w_{-\sigma}$. At the piston emit $2\dot q-\delta w_--q\partial_x(w_++w_-)$. At each junction scatter both incoming perturbations and recurse through earlier arrivals until $\tau<0.6$. Add $0.75q\partial_x w_\sigma$ at the moving probe and $q\partial_x w_-$ at the piston before readout. Differentiate pressure and the work and escape fluxes as in Trial 370. This retains repeated boundary returns while omitting distributed conversion between opposite waves.
+
+With 64 chamber cells, setup took 224 ms and the median evaluation of 1025 samples through time four took 2.49 ms. The outlet front from emission at 0.6 reached the two junctions and outlet at 1.591508, 1.836783 and 2.336628. The graph gave zero outlet signal before 2.336627. Compare relative trace norms against complex-step tracing with 2048 cells (60.1 s). The second row repeats the comparison for the slower original Trial 369 pulse against 1024 cells.
+
+| Drive | Probe pressure | Outlet pressure | Probe return | Piston return | Work | Escape |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Burst | 3.62e-5 | 2.42e-5 | 4.99e-5 | 3.25e-5 | 1.29e-6 | 2.41e-5 |
+| Slow | 3.69e-4 | 3.36e-4 | 4.84e-4 | 3.63e-4 | 4.72e-9 | 2.20e-3 |
+
+The last two columns use maximum cumulative error divided by maximum absolute reference value with 1024 flux samples per time unit. At 256 the burst errors were 0.00207 and 0.00255. Tracing at 1024 instead of 2048 changed burst outlet pressure by 3.07e-4 and escape by 4.15e-4, so smaller discrepancies do not establish accuracy. Increasing graph resolution to 256 barely changed burst trace errors. For the slow pulse the graph missed Trial 371's early return peaks of 7.65e-7 and 3.92e-7 before 2.25. A fixed background delay cannot describe how a new wave shifts an older one in flight.
+
+#### 380. Can a closed sum reproduce the vessel channels?
+
+This trial used the production [default vessel](../../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/scene_vessel.py), its [air column](../../../../../sensetwin/sensors/audio/pbr_engine/physics/graph/element_air_column.py) and [CUDA channels](../../../../../sensetwin/sensors/audio/pbr_engine/physics/modal_continuous_warp.py) at revision `73baf2bd`. The floor area couples to one end-corrected quarter-wave coordinate. Compiling `vessel_scene()` with `compile_assembly` gave 112 unit-mass modes, no rigid modes and maximum absolute constraint residual 1.88e-14. The isolated 507.998 Hz coordinate contributed 0.97061 to the assembled mode labelled `air:air_column` at 505.995 Hz with decay time $T_{60}=1.22449$ s. Retain the entire bank, including frequencies up to 5.56 MHz, to test the discrete recurrence. Sampling at 48 kHz cannot resolve those high frequencies.
+
+For each mode with floor pickup $g$, set $F=48000$, $\gamma=\log(1000)/T_{60}$, $\omega=2\pi f$, $\ell=(-\gamma+i\omega)/F$, $r=\gamma/\omega$. From rest apply $u_j=g\cos(2\pi f_d j/F)/F$ for $0\le j<M$ and zero thereafter. For $z_{j+1}=e^\ell z_j+u_j$, $m=\min(n,M)$, sum both geometric series with `expm1`,
+
+$$
+z_n=\frac{g e^{\ell(n-m)}}{2F}\sum_{h=\pm 2\pi i f_d/F}
+e^{h(m-1)}\frac{\exp(m(\ell-h))-1}{\exp(\ell-h)-1}.
+$$
+
+Recover $v=\Re z-r\Im z$ and scaled acceleration $a=-2r\Re z-(1-r^2)\Im z$. Project $v$ onto the air coordinate row and floor pickup. For complex radiation gain $G$ sum $\Re(G)v+\Im(G)a$ as a current pressure readout. Compare relative norms over 16384 steps with FP64 `continuous_channels_device` using the same kicks. Energy sums $[v^2+(1+r^2)(\Im z)^2]/2$ across modes.
+
+| Drive | $M$ | Air | Floor | Pressure | Energy | Air using labelled mode alone |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Assembled resonance | 8192 | 2.97e-13 | 2.17e-13 | 1.17e-13 | 5.14e-13 | 2.14e-4 |
+| 3 Hz higher | 16384 | 1.91e-13 | 1.22e-13 | 7.77e-14 | 2.54e-13 | 3.71e-4 |
+| Single kick | 1 | 2.97e-13 | 9.46e-15 | 1.83e-15 | 1.03e-14 | 0.0889 |
+
+The labelled mode's peak phase discrepancy stayed below 3.14e-13 rad. Work $\sum u_j(v_{j+1}-u_j/2)$ matched final energy plus losses during free propagation within 2.88e-13 relative to work. All measured free losses were nonnegative. At resonance the three totals were 0.017355, 0.001028 and 0.016327.
+
+Scene setup including the isolated build took 0.997 s. Median times over seven calls were 5.65–5.80 ms for all CUDA channels on an RTX 5070 with synchronization and resident inputs, excluding host copies, and 222–299 ms for the full CPU sum. Computing only every 512th state took 0.276–0.347 ms on CPU. These timings exclude readout. Sparse evaluation assumes known forcing. This checks the existing sampled modal model and says nothing about propagation delay to a listener or additional internal duct modes.
+
+#### 381. Can variable impedance ducts close a harmonic graph?
+
+As a proposed extension, connect three stationary lossless one-dimensional two-ports at a common pressure node with zero summed outward flow. Use Trial 378's $L,\beta$, stretches $d=(1,0.823,1.169)$, base impedances $B=(1,1.7,0.65)$, amplitudes $A=(0,0.04,-0.05)$ and shifts $j=(0,0.1,-0.25)$. For each branch take
+
+$$
+\Omega=2\pi(128d+j)/L,\quad Z=B(1-\beta s)^4\exp[2A(\cos(\Omega s)-1)/\Omega],
+\qquad p'=-ikdZQ,\quad Q'=-ikd p/Z.
+$$
+
+At $s=L$ impose $p-RQ=D$ with loads $R=(0.25,7,0.08)$ and drive $D=(1,0,0)$. For $k=N\pi/L$ and $N=127.5,127.75,128,128.25,128.5$, use Trial 378 at carrier $kd$ with $q=-(\log Z)'/2$. With $p=\sqrt Z(U-V)$ and $Q=(U+V)/\sqrt Z$, propagate initial $(1,0)$ to $(u,v)$ at the load. Map incident $(U(0),-V(L))$ to outgoing $(-V(0),U(L))$ by
+
+$$
+S_i=\frac1{\bar u}\begin{pmatrix}v&1\\ |u|^2-|v|^2&-\bar v\end{pmatrix}.
+$$
+
+Stack the blocks as $S$. Connect outgoing to incident waves through $C$ with junction $2gg^T/(g^Tg)-I$, $g_i=1/\sqrt{B_i}$, and load reflections $(R-Z(L))/(R+Z(L))$. Solve $(I-CS)a=b$ with $b$ zero at the junction and $D\sqrt{Z(L)}/(R+Z(L))$ at the loads. Reconstruct interiors using the first solution and its conjugate with components swapped.
+
+Independently integrate both pressure and flow basis columns with DOP853 at relative and absolute tolerances 1e-13 and 1e-15. Solve directly for common pressure and three initial flows. On 257 uniform points per branch, maximum relative field errors across tones were 1.24e-11 for pressure and 1.26e-11 for flow. Relaxing tolerances by 100 at $N=128$ shifted the combined reference by 5.26e-10. Receiver load pressures had relative complex error 1.10e-11 and peak phase error 1.61e-11 rad. Summing the real parts with factors $e^{ikt}$ at 4096 equispaced times on $[0,8L)$ gave relative error 1.10e-11.
+
+Keeping just $Sb+SCSb$ gave relative errors of 0.396–0.716 at the two receiving loads. Iterating the feedback through power 301 of $SC$ matched the full outgoing vector within 4.73e-16. The condition number of $I-SC$ ranged from 2.80 to 11.24. Maximum absolute defects in unitarity, reciprocity, flux, net load power and boundary conditions stayed below 2.45e-15. Median per-tone times were 2.60–5.23 ms to build the blocks, 0.0069–0.0184 ms to solve with cached blocks and 0.253–0.515 ms to reconstruct fields. Direct reference runs took 621–810 ms each.
+
+Reject a block when the largest entry magnitude of $S_i^*S_i-I$ exceeds 1e-9. Replacing the oscillatory term in $q$ by $5\sin(2ks)$ at $N=128$ produced defect 2.36e-4 and stopped assembly. Passing this power check alone cannot certify phase accuracy. Five steady tones establish neither a causal broadband transient nor a moving-boundary solver. The production vessel still uses Trial 380's single air coordinate.
