@@ -445,6 +445,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When do diffraction and impedance gradients matter? | [352](radiation.md#352-how-much-does-transverse-diffraction-change-a-moving-packet), [353](radiation.md#353-can-a-narrow-band-recover-the-reflected-wave-from-changing-impedance) |
 | Can moving echoes share phases or work integrals? | [354](radiation.md#354-can-overlapping-echoes-share-one-phase), [355](radiation.md#355-can-we-integrate-work-without-resolving-every-oscillation) |
 | Which Fourier bands retain coherent beams? | [356](radiation.md#356-can-many-beams-share-a-fourier-band), [357](radiation.md#357-what-does-automatic-band-selection-guarantee) |
+| What does keeping the residual cost and preserve? | [358](radiation.md#358-can-weak-fourier-modes-wait), [359](radiation.md#359-can-cell-means-preserve-weak-echoes) |
+| How does sealed air respond to wall motion? | [360](radiation.md#360-when-does-wall-motion-shift-pressure-phase), [361](radiation.md#361-can-rigid-startup-leave-the-air-quiet) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5344,3 +5346,85 @@ Two counterexamples limit this guarantee.
 
 - **Local pressure.** Use centers $(-134.7,-12.8,107.4)$ with weights $(1,-0.05i,5\times10^{-6})$. Global error was 8.80e-6. At $(7,7\times107.4/244)$ the reference peaked at 4.07e-6 in magnitude over 257 equally spaced times from 6 to 9. Relative pressure RMS error reached 1.04.
 - **Repeated forcing.** Start with unit weighted amplitude at $(s,y)=(0,0)$. After each moving step inject $6\times10^{-6}$ in the same weighted norm at $(0,112)$ with phase advanced from time zero. Reselecting each time dropped every increment. Relative error reached 0.000384 after 64 steps and 0.001536 after 256. Cancelling the main mode after 64 steps raised relative error to one. The sum of discarded norms bounds absolute error under unitary propagation. Dividing the tolerance by the step count retained every increment in both longer runs.
+
+#### 358. Can weak Fourier modes wait?
+
+Apply Trial 357's selection at $10^{-5}$ and advance the selected modes every step. Keep every other amplitude in a rotating frame. At step $n$ since selection, with $\theta=(\Omega-X)/8$, read $b e^{-in\theta}$ and add forcing $f e^{in\theta}$ to $b$. Reconstruct all modes before reselection. This defers work while free propagation stays diagonal. It still stores the full spectrum.
+
+For Trial 357's local pressure test, recover the spectrum after 48 steps and evaluate the same time series by exact phase advance. Relative RMS error fell from 1.04 for the selected modes alone to 2.53e-11. With 12288 selected modes out of 46657, amplitudes, indices and cached step factors occupied 1036434 bytes against 1493024 for direct stepping, excluding shared frequency grids. A step took 6.54 versus 22.4 microseconds, but a full pressure query took 1.67 versus 0.509 ms.
+
+Repeat the weak injections for 4096 steps, reversing their sign on steps 1025 through 2048 and cancelling the main mode at 2112. With reselection every 64 steps the weak magnitude went from 0.006144 at 1024 to 1.62e-16 at 2048 and recovered to 0.012288 at 4096. Relative weighted field and energy errors at reselections stayed below 9e-15 against direct stepping.
+
+Median elapsed times over five runs in ms include initialization and exclude projection and queries.
+
+| Drive | Direct | Reselect every 64 steps | Every 512 |
+| --- | ---: | ---: | ---: |
+| Three beams, 4096 free steps | 94.3 | 139 | 39.2 |
+| Weak injections, 4096 steps | 103 | 166 | 28.2 |
+
+Adding a beam centered at 107.4 with weight $10^{-5}i$ to the three beams after every step required updating the entire residual. For 256 steps with reselection every 64, elapsed time rose from 13.0 ms direct to 261 ms despite relative field error below 2e-19.
+
+#### 359. Can cell means preserve weak echoes?
+
+Use Trial 350's launch maps with 24 coefficients. For density $A\cos(\omega s)\,ds/d\ell$, mark a packet weak when $|A|$ times the sum of absolute Legendre coefficients of $ds/d\ell$ is at most $\tau$. At each wall divide each eighth of a time unit into $m$ equal cells. Integrate arriving weak packets over clipped supports by differencing $A\sin(\omega s)/\omega$ at the edges, using the continuous limit at zero. Add the incoming cell integrals, multiply by $-0.92/1.08$ and divide by outgoing label width. Promote means above $1.25\tau$ in magnitude to constant packets and clear those cells. Reflect strong packets separately.
+
+At $\omega=1024$ compare incident fields with backward tracing at 8192 uniform random times over $[248,256]$ using NumPy seed 350. Report the worse wall, peak array storage through time 256 and mean update time over the last 32 units excluding observation.
+
+| Residual | Relative RMS | Peak packets | Bytes | ms per update |
+| --- | ---: | ---: | ---: | ---: |
+| No demotion | 3.40e-10 | 620 | 158944 | 1.85 |
+| $\tau=0.01,m=16$ | 0.0110 | 67 | 20272 | 1.22 |
+| $\tau=0.01,m=128$ | 0.00534 | 387 | 124224 | 1.80 |
+| Same, promotion disabled | 0.00632 | 57 | 40512 | 1.17 |
+| $\tau=0.001,m=16$ | 0.000932 | 82 | 23760 | 1.38 |
+
+At $\tau=0.01,m=16$ audit Trial 338's balance through time 32. For reconstructed total outgoing density $g$ subtract the signed defect $\int c(a^2/j_o-j_o g^2)\,dt$ from supplied work. Split at packet and cell edges and use 16 Gauss points per subinterval. At $\omega=1024$ halving maximum width from $1/512$ to $1/1024$ gave the same net loss of 6.43e-5, yet 97 wall updates had defects below -1e-10. At $\omega=64$ widths $1/128$ and $1/256$ both gave **net gain** of 2.99e-4 with balance residual below 1.24e-13. Averaging only part of the field changes its interference with the rest and fails passivity.
+
+At 1024 omit pulse zero and compare both runs at 4096 midpoints per unit through time 32. First arrivals matched the traced supports at both walls, but differences outside those supports crossed 1e-10 at time 21.3241 and peaked at 8.14e-4. Omitting pulse 40 instead gave less than 3.17e-12 outside support over this shorter echo history. First arrival alone misses the later leakage.
+
+#### 360. When does wall motion shift pressure phase?
+
+Trial 338 prescribes $u(t)$ independently of the walls. An open reflector in stationary air and a sealed gas have different mean flows. Use unit initial length, density, sound speed and cross section with $K=4\pi$.
+
+For an ideal reflecting plane at $x=1+Vt$ in the prescribed transport model, launch and return times at the origin are $t-x$ and $t+x$. Fit the unwrapped phase of $e^{iK(t-x)}$ against return time for 4097 equally spaced hits from 2 to 10. The frequency ratio $(1-V)/(1+V)$ was 1.040816 for $V=-0.02$ and 0.960784 for $V=0.02$. For unit incident density magnitude the returned energy is the squared ratio times the return duration. Its change from incident energy agreed with Trial 338's motion work of 0.333061 and -0.307451 within 1.3e-14. This test prescribes the ambient air and omits piston flow.
+
+For sealed isentropic ideal gas take $\gamma=1.4$, $\alpha=(\gamma-1)/2$, constant end speeds $V_L,V_R$, $L=1+(V_R-V_L)t$ and $\xi=(x-V_Lt)/L$. Start with affine mean velocity $V_L+\dot L\xi$, density $1/L$ and $c=L^{-\alpha}$. Linearize about that flow. For fractional density $q\cos(K\xi)$ and relative velocity $v\sin(K\xi)$ start at $(q,v)=(1,-i)$ in arbitrary small-signal units. With $h=\dot L/L$,
+
+$$
+\dot q=-Kv/L,\qquad \dot v=Kc^2q/L-hv,\qquad
+E=\frac{c^2|q|^2+|v|^2}{4},\qquad
+\dot E=-\frac h2(\alpha c^2|q|^2+|v|^2).
+$$
+
+Pressure amplitude $c^2q/L$ has normalized phase rate $-\mathrm{Im}(v/q)/L$ at fixed material coordinate. Compare with the instantaneous frozen frequency and separate wave work from mean compression work $\int-\dot L L^{-\gamma}/\gamma\,dt$ through time 10.
+
+| End speeds | $c/L$ | Phase rate divided by $K$ | Wave work | Mean work |
+| --- | ---: | ---: | ---: | ---: |
+| 0.02, 0.02 | 1 | 1 | 0 | 0 |
+| 0, -0.02 | 1.307049 | 1.306409 | 0.153525 | 0.166718 |
+| 0, 0.02 | 0.803494 | 0.803972 | -0.098253 | -0.125594 |
+
+For $\dot L\ne0$ match initial data with $z^\nu(H_\nu^{(1)}(z),\mathrm{sgn}(\dot L)cH_{\nu-1}^{(1)}(z))$ and its conjugate, where $z=Kc/(\alpha|\dot L|)$ and $\nu=1/(2\alpha)$. For translation use $e^{iKt}(1,-i)$. Doubling classical fourth-order Runge–Kutta steps from 1024 through 8192 reduced relative state error about sixteenfold each time to at most 1.19e-7. Final wave and mean work defects were below 2.33e-9 and 1e-12. Zero perturbation stayed silent even during compression. The affine initial flow excludes startup.
+
+#### 361. Can rigid startup leave the air quiet?
+
+Start Trial 360's sealed unit duct from rest. In the translating frame solve $p_t=-v_x$, $v_t=-p_x-\dot U$ with zero relative velocity at both ends. Set $U=0.01[R(t/T)+R((t-D)/T)]$, where $R(x)=x^4(35-84x+70x^2-20x^3)$ after clipping $x$ to $[0,1]$. Shift $v\pm p$ one cell along each characteristic, subtract the speed increment and reflect to enforce the end conditions. Use equal space and time steps $1/N$ for $N=64,128,256,512$.
+
+At $x=1/4$ pressure and laboratory velocity stayed zero before time 0.25. Over four crossings after the ramps, pressure and relative velocity reversed sign every crossing. For odd $k/\pi$ from 1 to 1023 use $z=kT/2$, $\phi=k[t-(T+D)/2]$ and spherical Bessel function $j_3$. The reference sums velocity $A_k\cos\phi\sin(kx)$ and pressure $-A_k\sin\phi\cos(kx)$ with
+
+$$
+A_k=-\frac{4(0.02)}{k}\frac{105j_3(z)}{z^3}\cos(kD/2),\qquad E=\sum_k A_k^2/4.
+$$
+
+At $N=512$ the maximum probe error during coasting was below 1.33e-12 and absolute energy error below 3.06e-17. Relative energy $\int(p^2+v^2)\,dx/2$ tracked inertial work from $-\dot U$ and laboratory energy using $v+U$ tracked integrated $U[p(0)-p(1)]$ within 1e-15.
+
+| Width $T$ | Delay $D$ | Peak coast pressure magnitude | Relative-frame energy |
+| ---: | ---: | ---: | ---: |
+| 0.25 | 0 | 0.0200 | 1.81e-4 |
+| 1 | 0 | 0.0172 | 1.24e-4 |
+| 2 | 0 | 0.0100 | 5.09e-5 |
+| 4 | 0 | 0.000757 | 2.83e-7 |
+| 8 | 0 | 0.0000689 | 2.35e-9 |
+| 1 | 1 | 4.34e-18 | 2.09e-36 |
+
+Two half ramps separated by one crossing cancel every excited odd mode through $\cos(kD/2)$. Pressure still reached 0.00859 during startup. Cancellation relies on this linear lossless duct's common travel time and symmetry.
