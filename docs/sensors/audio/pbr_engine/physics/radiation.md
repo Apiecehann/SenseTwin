@@ -412,6 +412,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How does a finite rim approach the slit limit? | [256](radiation.md#256-what-does-a-blunt-strip-remove), [257](radiation.md#257-does-rim-shape-matter), [258](radiation.md#258-what-changes-with-no-penetration), [259](radiation.md#259-what-if-the-amplitude-changes) |
 | Which edge modes improve the field and work? | [260](radiation.md#260-does-one-corner-mode-improve-front-work), [261](radiation.md#261-what-do-logarithmic-modes-improve), [262](radiation.md#262-can-a-local-correction-recover-moving-edge-work), [263](radiation.md#263-can-the-matching-map-run-in-single-precision), [264](radiation.md#264-how-many-moving-edge-modes-help) |
 | How do mode selection, precision and window motion interact? | [265](radiation.md#265-can-a-static-wedge-choose-its-own-enrichment), [266](radiation.md#266-does-orthogonalization-stabilize-moving-modes), [267](radiation.md#267-what-does-single-precision-cost-in-the-march), [268](radiation.md#268-can-shifting-the-window-add-energy), [269](radiation.md#269-do-the-combined-changes-improve-held-out-pulses) |
+| Can a moving correction improve work and remain passive? | [270](radiation.md#270-can-a-symmetric-action-correct-the-moving-patch), [271](radiation.md#271-do-exponential-wave-modes-improve-the-fit), [272](radiation.md#272-when-does-a-polynomial-basis-change-the-march), [273](radiation.md#273-how-much-work-error-cancels), [274](radiation.md#274-what-can-a-passive-face-fit-reproduce), [275](radiation.md#275-do-exponential-modes-improve-the-symmetric-action) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3730,3 +3731,74 @@ In FP64 compose each phase's amplitude and correction maps into one $33\times36$
 At $n=128$ both held-out pulses had larger degree-five errors in all four measures including potential. At $n=256$ median times for 6/3 and degree five were 24.04 and 23.82 ms in FP64, 11.17 and 11.17 ms in FP32. The shared table size fixes the online dot product count. These results give no consistent accuracy advantage over 6/3.
 
 With Trial 268's free face, both precisions and $n=32,64$, degree-five cutoffs 0.125, 0.25 and 0.5 kept noise gain below 1.88 over 65536 steps. Cutoff 1 reached $1.60\times10^{22}$ at $n=32$. At cutoff 0.5 the FP64 balance there closed within 2e-15 of peak energy, yet the correction supplied 8.37% of initial energy and peak energy rose 4.51%. Finite decay with boundary losses leaves passivity unproved.
+
+#### 270. Can a symmetric action correct the moving patch?
+
+Use Trial 262's grid, defects and error measures, Trial 264's Gaussian and Trial 268's free trailing face for noise tests. Keep the same two potential levels and six local modes as 6/3. Change the correction input from 36 samples over two levels to 32 current samples on the entire correction patch. Keep the two-level amplitude estimate separate. All trials below use fixed grids with exact outer traces for driven runs. Reported timing medians use 11 alternating-order measurements after warmup at $n=256$ for 512 steps, excluding table setup unless specified.
+
+For each phase factor the six current mode columns as $A=QR$. With matching defect columns $D$, form $H=DR^{-1}$, $T=Q^TH$, $F=H-QT$. Reflect the lower triangle of $T$ into the upper to obtain $B$. Add $Mq$ to the next patch for current potential $q$, where
+
+$$
+M=QBQ^T+FQ^T+QF^T.
+$$
+
+This prioritizes the first mode. Exact matching by a symmetric map requires symmetric $T$, since $MQ=H$ would give $Q^TMQ=T$. The worst phase had $\|B-T\|_F/\|T\|_F=0.3005$. The correction adds stiffness $K_c=-4M$ and storage $S(q,p)=q^TK_cp$ for previous potential $p$. With all phase matrices embedded in fixed grid coordinates, work removed at a change of total stiffness is $(q^+)^T(K-K^+)q$. Summed over the march this equals Trial 262's charged work plus initial minus final $S$. Include the one-column translation at phase wrap.
+
+| FP64 method | Pressure | RMS amplitude | Relative work error | Table bytes | March, ms |
+|---|---:|---:|---:|---:|---:|
+| Two-level 6/3 | 6.98e-4 | 1.94e-4 | -0.02071% | 76032 | 29.26 |
+| Symmetric | 6.95e-4 | 2.26e-4 | -0.00959% | 67840 | 29.44 |
+
+The smallest eigenvalue of patch stiffness including internal springs and bottom faces was 0.04867. Yet $K-K^+$ had eigenvalues from -0.178 to 0.270 across phases, allowing energy input even for $q^+=q$. The eight-step radius at $n=12$ was 0.99887. At $n=32,64$ peak noise gain stayed below 1.82 through 65536 steps and the balance including shift loss closed within $8\times10^{-15}$ of peak energy. These finite tests include boundary losses.
+
+#### 271. Do exponential wave modes improve the fit?
+
+Use Trial 264's cell coordinates. For $h_\nu=\operatorname{Im}(z^\nu)$ put $a_\nu=h_\nu\,{}_0F_1(\nu+1,(\lambda r/2)^2)$, $s=\sinh(\lambda\tau)/\lambda$ and $b=\cosh(\lambda\tau)$. Fit the six columns
+
+$$
+h_{1/2},\quad a_{1/2}s,\quad h_{3/2},\quad
+2(a_{1/2}b-h_{1/2})/\lambda^2,\quad a_{3/2}s,\quad h_{5/2}.
+$$
+
+These sum infinite wave series with six fitted coefficients. Their zero-rate limits are Trial 264's quadratic basis. Test real and imaginary rates of magnitude $2\pi/n$ or $1/4$, correcting three or six modes. The former magnitude holds physical frequency or growth rate fixed. The latter changes it with resolution. At $n=512$ and $\lambda=2\pi/n$, using $a_{1/2}\exp(\pm\lambda\tau)$ directly in positions two and four gave worst scaled condition number 33235 versus 10.58 for the displayed combinations.
+
+At $n=256$ with three corrections, real rate 0.25 changed Gaussian relative work error from -0.02071% to +0.00369% while pressure error rose from 6.98e-4 to 7.05e-4. Correcting six gave +0.00174% and 7.08e-4. Imaginary rate $0.25i$ with three gave -0.02685% and 7.03e-4. For Trial 262's cosine at triple frequency and $n=512$, real rate 0.25 with three reduced absolute relative work error from 8.16e-4 to 9.30e-5 while RMS amplitude error rose from 4.59e-4 to 5.34e-4.
+
+For three corrections FP64 setup took 2.18 ms at zero and 2.94 ms at 0.25. March medians were 27.56 and 29.13 ms with identical table dimensions and overlapping time ranges. All tested rates and both correction counts kept noise gain below 1.82 over 65536 steps at $n=32,64$ in both precisions.
+
+#### 272. When does a polynomial basis change the march?
+
+Transform Trial 264's columns by an invertible matrix $U$. Compare monomials, the monomial coefficients of $P_m(\tau/1.5)$ for Legendre polynomial $P_m$ applied to complete wave modes of each angular order, QR within each order and QR across all columns. Normalize transformed sample columns. For full column rank and a fixed selector $P$ of original defects, $DPU(AU)^\dagger=DPA^\dagger$. Transform the amplitude functional too. Selecting the first transformed defects instead gives $DUP(AU)^\dagger$, generally a different map.
+
+At degree five the worst scaled condition numbers were 742, 584, 425 and 1 respectively. With the original selector the relative FP64 correction differences stayed below 2.4e-14 in Frobenius norm for both three and 21 defects. For all 21, joint QR reduced the FP32 pseudoinverse and product error from 1.71e-6 to 1.07e-7 with transforms prepared in FP64. Casting the finished FP64 table gave 2.62e-8. All four full corrections still gave radius 1.22016 at $n=12$.
+
+At degree two, choosing three transformed defects changed the correction by up to 34%, 124% and 90% for Legendre, separate QR and joint QR respectively, despite reproducing the first three original defects to within 3e-16. Joint QR changed Gaussian pressure error from 6.98e-4 to 7.10e-4 and RMS amplitude error from 1.94e-4 to 1.83e-4. Across these four tables FP64 march medians ranged from 30.96 to 32.94 ms.
+
+#### 273. How much work error cancels?
+
+Record each Trial 262 charge and subtract the integral of $(\pi V\beta/4)A^2$ over that step using eight Gauss points. For step residuals $e_i$, compare the signed sum, largest absolute prefix sum, $\sum|e_i|$ and the sum of absolute residuals after grouping by eight-step cycles. Use absolute work units so zero leading amplitude remains testable.
+
+| Gaussian at $n=256$ | Signed | Peak prefix | Steps | Cycles |
+|---|---:|---:|---:|---:|
+| Polynomial 6/3 | -8.88e-6 | 7.93e-4 | 0.013252 | 0.0015942 |
+| Real 0.25 with three corrections | +1.58e-6 | 7.98e-4 | 0.013251 | 0.0015943 |
+
+Exact work was 0.0428892. At $n=512$ both step sums remained near 0.013254 while cycle sums fell to 0.000801. Replacing just the second exponential column by $\tau h_{1/2}$ reduced the worst linear-mode defect residual from 0.00339 to below 5e-17 at $n=256$ and restored signed error to -8.88e-6. For the ramp $A(t)=t-0.27$, the original polynomial and exponential errors were +3.68e-4 and +3.70e-4. The smaller Gaussian endpoint error depends on cancellation.
+
+#### 274. What can a passive face fit reproduce?
+
+Suppose a symmetric stiffness correction of bounded support follows the edge past every fixed node, vanishes before and after passage and must give $K_i-K_{i+1}\succeq0$ for total stiffness at every phase. Away from the bottom the baseline diagonal is constant. Each such diagonal drop sums to zero over passage and must vanish individually. A positive semidefinite matrix with a zero diagonal entry has a zero corresponding row. Thus each drop acts only on bottom nodes, and so does the correction by telescoping. This argument assumes a complete sweep and monotone stiffness. Other storage laws or additional dynamic states need separate analysis.
+
+For $q=h_{1/2}$ on Trial 270's patch the unchanged upper three rows alone have stacked defect norm 0.10229 in stiffness units over eight phases, 18.29% of the original 0.55934. Thus even exact bottom matching cannot eliminate the leading defect under this restriction.
+
+Pair each bottom spring $2k$ with added inertia $k/2$ so the bottom acceleration divides by $1+k/8$. The associated storage is $2kq^+q+(k/2)(q^+-q)^2=2k[(q^++q)/2]^2$. Decreasing $k$ therefore removes nonnegative work for arbitrary levels. For $d=\delta_t^2q$ fit the bottom residual $a+kb$, with $a=4d-\Delta_{k=0}q$ and $b=2q+d/2$. Sort samples by distance ahead of the edge and apply increasing isotonic regression to $-a/b$ with weights $b^2$ and bounds $[0,1]$. Clipping alone gave the same answer here. The full residual norm fell from 0.55425 with geometric fractions and paired inertia to 0.29082.
+
+At $n=256$ paired Gaussian pressure error fell from 0.09296 to 0.03466 and relative work error from -3.35% to -0.481%. The fit remains much less accurate than Trial 270. With the free trailing face at $n=32,64$ no energy increase exceeded $2\times10^{-18}$ of initial energy over 65536 steps. The nonnegative release follows from the paired storage identity independently of these runs.
+
+#### 275. Do exponential modes improve the symmetric action?
+
+Build Trial 270's symmetric matrix and independent amplitude row with Trial 271's six columns. Compare zero, real and imaginary rates of magnitude 0.125, 0.25, 0.5 and $2\pi/n$. Use Trial 269's three pulses plus center 0.42 and width 0.055 at $n=128,256,512$. Count improvements against the polynomial symmetric action in FP64 using absolute work error with endpoint storage included.
+
+At real rate 0.25 none of the 12 cases improved potential, pressure or work. Median pressure error rose 4.39% and RMS amplitude error improved in nine cases. At 0.5 all 12 improved potential, three improved pressure and eight improved work. The worst amplitude error ratio reached 2.11. Changing only the readout from zero to 0.25 at zero matrix rate left the Gaussian field and both work measures unchanged at $n=256$, while RMS amplitude error changed from 2.2584e-4 to 2.2568e-4. The readout never drives the field.
+
+For the seven fixed cell rates including zero, the $n=12$ radii lay between 0.99872 and 0.99889. Every stiffness drop family had a negative eigenvalue. At 0.25 the $n=32$ noise run gained 0.206% in peak energy and the changing correction supplied 0.652% of initial energy over 65536 steps. Peak field gain stayed below 1.83 at $n=32,64$ in both precisions. The symmetric action still permits energy input.
