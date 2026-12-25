@@ -3561,7 +3561,7 @@ $$
 
 With $(\dot V,\dot W)=(-0.08,0.13)$, $2^{18}$ midpoints and $b=2^{-j}$ for $j=1,\ldots,13$, normal slip stayed below 7.1e-14. Whole-body power into the fluid matched the derivative of $\pi(b^2V^2+W^2)/2$ within 2.2e-15. Steady net power vanished to the same tolerance.
 
-For steady motion integrate power **into the body** $-\int pU\cdot n\,ds$ over the nose. With $\theta=bs$, the leading normalized density is $1/[\pi(1+s^2)]$ in units of $\pi VW^2/2$. Thus $|\theta|<kb$ captures $2\arctan(k)/\pi$ in the thin limit. At $b=2^{-28}$, midpoint integration in $\theta=b\sinh t$ with 32768 panels per side gave 0.500000, 0.844042 and 0.999883 for half-angles $b,4b,\sqrt b$. The last limit agrees with Trial 250 for $\beta=1,A=\sqrt2 W$ from the thin ellipse's tip potential. This local contribution cancels over the body. Nose speed relative to the solid grows as $(1+b)W/b$, limiting the physical use of incompressibility.
+For steady motion integrate power **into the body** $-\int pU\cdot n\,ds$ over the nose. With $\theta=bs$, the leading power density per unit $s$ is $[1+(W/V)s]/[\pi(1+s^2)]$ in units of $\pi VW^2/2$. The odd term integrates to zero over the symmetric cap, so $|\theta|<kb$ captures $2\arctan(k)/\pi$ in the thin limit. At $b=2^{-28}$, midpoint integration in $\theta=b\sinh t$ with 32768 panels per side gave 0.500000, 0.844042 and 0.999883 for half-angles $b,4b,\sqrt b$. The last limit agrees with Trial 250 for $\beta=1,A=-\sqrt2 W$ from the thin ellipse's tip potential. This local contribution cancels over the body. Nose speed relative to the solid grows as $(1+b)W/b$, limiting the physical use of incompressibility.
 
 #### 259. What if the amplitude changes?
 
