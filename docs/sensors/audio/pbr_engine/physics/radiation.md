@@ -421,6 +421,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How does the return path affect accuracy and support? | [288](radiation.md#288-can-a-lossless-hub-resolve-both-modes), [289](radiation.md#289-does-cell-support-survive-feedback) |
 | Can pair delays, spatial slopes or shifted clocks repair early returns? | [290](radiation.md#290-what-do-pair-delays-cost), [291](radiation.md#291-does-a-spatial-slope-repair-feedback), [292](radiation.md#292-can-a-shifted-clock-follow-every-chord) |
 | What if uniform feedback closes before projection? | [293](radiation.md#293-can-continuous-closure-preserve-cell-support), [294](radiation.md#294-what-do-slope-and-reporting-latency-add) |
+| How do nonuniform loads, cubic feedback and moving clocks affect closure? | [295](radiation.md#295-can-a-nonuniform-load-close-before-projection), [296](radiation.md#296-what-does-cubic-feedback-return), [297](radiation.md#297-do-shifted-clocks-recover-physical-work) |
+| Can a passive slit filter hold a static displacement? | [298](radiation.md#298-can-a-passive-filter-hold-static-displacement) |
+| How do moving nonlinear loads respond to a tone with and without bias? | [299](radiation.md#299-can-motion-and-variable-cubic-feedback-coexist), [300](radiation.md#300-how-does-a-bias-change-the-periodic-response) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4231,3 +4234,126 @@ Combine Trial 293's $192m$ period and omitted-band approximation with Trial 291'
 At 32 the divisor was 1.0000263 and the verified gain bound 0.9999826. Minimum spatial impulse prefix supply was 0.09788. The smooth cumulative balance discrepancy was below 2.7e-17 of drive energy. Scaling raised displacement error from 0.000519 to 0.000548. The nonzero DC defect limits conclusions about long static drives.
 
 Delay the completed report once, leaving the physical solve unchanged. At 32 the largest early nodal tap across blocks was 0.08658 with no shift and 0.02029 after three steps. Four steps brought it below 1.9e-15 on all three grids. Cell support already held to that tolerance. Treating the four-step-old displacement as current gave error 0.25632 at 32. Comparing at the original timestamps on the common prefix gave 0.000548. This latency changes when a result is available. It cannot establish physical point support at the original times or supply current feedback to another solver.
+
+#### 295. Can a nonuniform load close before projection?
+
+On the stationary unit slit let $c^2=0.18+0.1\cos\theta$, $a=(1-c^2)/(1+c^2)$ and $b=2c/(1+c^2)$ with $c>0$. Use $\sqrt2\sin(\nu\theta)$, $\nu=k+1/2$, with measure $d\theta/\pi$. Multiplication by $c^2$ projects to a tridiagonal matrix $B$ with diagonal 0.18 except for 0.13 at the first mode and off-diagonals 0.05. For $m$ equal cells let $F$ contain modal overlaps with $c$ times the normalized cell indicators, and $A$ the diagonal cell means of $a$. The return from the coupled solve is
+
+$$
+Y(\Omega)=2F^\mathsf T[B-\mathrm i\,\operatorname{diag}(J'_\nu/J_\nu)]^{-1}F-I.
+$$
+
+Use $32m$ modes and 48 Gauss points per cell. Recur upward for $\nu\le\Omega$ and backward from 128 extra orders above the turning region. A dense quadrature and direct Bessel check with 96 modes, eight cells and 187 frequencies from 1 to 85 differed by at most 5.28e-15. Fold $Y+A$ with Trial 287's squared sinc over four positive bands and their conjugates, subtract $A$ and set DC to $-I$. Keep the first $96m$ samples of a $192m$ transform. Apply the cell mask, divide by the larger of one and Trial 287's matrix gain bound at $8192m$, then verify at twice that resolution.
+
+For the two-mode pulse form $s=(i-ao)/b$ and $y=bo-as$ before averaging by 12-point Gauss quadrature in each dimension. Recover $o,i$ from the filtered return with midpoint coefficients and integrate $(i+o)/2$. Times cover setup through the initial bound and the median of seven warm $8m$-step marches respectively. Errors are relative Euclidean norms.
+
+| $m$ | Setup (s) | Taps (KiB) | March (ms) | Return error | Displacement error |
+|---|---|---|---|---|---|
+| 4 | 0.078 | 48 | 0.063 | 0.03169 | 0.06345 |
+| 8 | 0.507 | 384 | 0.140 | 0.008776 | 0.01723 |
+| 16 | 3.66 | 3072 | 0.653 | 0.002278 | 0.004467 |
+| 32 | 29.93 | 24576 | 5.44 | 0.000594 | 0.001220 |
+
+At eight cells doubling both modes and bands gave displacement error 0.01699. At 32 the mask removed up to 4.22e-6, leaving a nodal advance of magnitude 0.10269. The divisor was 1.00008613, verified gain bound 0.99993605 and minimum impulse prefix supply 0.08992. The DC defect reached 0.000136. The dense cell filters preserve the imposed cell support but still accumulate static displacement error.
+
+#### 296. What does cubic feedback return?
+
+Keep Trial 293's stationary $a,b,S$ and drive $s=\sin(\theta/2)\cos(1.7t)$. Solve for the internal incident wave $i$ with $o=Si$, $y=bo-as$ and
+
+$$
+D(i)=i+\gamma i^3=bs+ao,\qquad \gamma=0.5.
+$$
+
+Use $m$ angular modes and $n$ positive odd harmonics, representing each coefficient $z$ by $\sqrt2\operatorname{Re}(ze^{\mathrm i\Omega t})$ in time. From zero add 0.48 times the projected residual $bs+ao-D(i)$ until its norm is below $10^{-13}\|s\|$. Evaluate products on $2m$ angular midpoints and $8n$ uniform times. For an independent periodic reference use 64 modes and 64 odd harmonics, spherical Bessel functions with derivative corrected by $j_k/(2\Omega)$, and collocate the inverse
+
+$$
+D^{-1}(x)=2\sinh[\operatorname{asinh}(3cx/2)/3]/c,\qquad c=\sqrt{3\gamma}.
+$$
+
+Iterate the inverse on the demand until updates fall below $10^{-14}\|s\|$. The 48-by-48 reference differed by 5.90e-16. Setting $\gamma=0$ reproduced Trial 293's return within 6.95e-14. Compare zero-extended return coefficients and measure the mean loss $\langle D(i)^2-i^2\rangle$ on $3m$ by $12n$ samples.
+
+| $m=n$ | Median solve (ms) | Return error | Error without padding | Omitted cubic energy / drive energy |
+|---|---|---|---|---|
+| 1 | 0.928 | 0.03189 | 0.05117 | 0.002733 |
+| 4 | 1.84 | 8.86e-5 | 1.39e-4 | 2.39e-8 |
+| 8 | 3.23 | 1.46e-7 | 2.69e-7 | 8.35e-14 |
+| 16 | 8.93 | 1.52e-12 | 1.99e-12 | below 1e-15 |
+
+The apparent deficit of drive energy less return and loss equals the negative squared norm of the discarded part of $\gamma i^3$ within 2e-13 of drive energy. The return carried 0.840315 of the drive energy, including 0.0004165 at the third harmonic. This measures periodic balance. It leaves startup and prefix work untested.
+
+#### 297. Do shifted clocks recover physical work?
+
+Use Trial 279's positive mixed pulse at shift 0.0625, scaling radius and time by eight to the unit slit. Write $w=\partial_\tau q$, $f=\partial_r q$, $\tau=t-Vr\cos\theta$. Drive Trial 293 with $s=w/3+3f$ and compare with $y=w/3-3f$. At $m$ angular midpoints and $192m+1$ samples starting at $-4$ with spacing $1/m$, multiply laboratory spectra by $P=\exp(\mathrm i\Omega V\cos\theta)$, transform by orthonormal DST-IV, apply $Y$, then invert the angular transform and multiply by $\bar P$. Recover $w=1.5(s+y)$ and $f=(s-y)/6$ on the transformed clock. Use $q=w/(\mathrm i\Omega)$ away from DC and $q=f/\nu$ at DC.
+
+For the physical audit rotate $(f,\partial_\theta q)$ into Cartesian derivatives $(d_x,d_y)$ on the unit arc. Use $\beta=\sqrt{1-V^2}$ and
+
+$$
+p=(Vd_x-w)/\beta^2,\quad u_x=(d_x-Vw)/\beta^2,\quad u_y=d_y/\beta,\quad
+e=(p^2+|u|^2)/2,\quad F=(\beta(pu_x-Ve),\beta^2pu_y).
+$$
+
+Integrate $-F\cdot n$ around the arc and subtract signed tip power $\pi V g^2/\beta$, where $\hat g=e^{-\mathrm i\Omega}(\hat w_0+\hat f_0+\hat q_0/2)/\sqrt2$ in Trial 295's basis. Compare Simpson integrals at half-unit intervals through time eight with changes in volume storage from Trial 279. Use $\beta^3 e$ on laboratory slices and $\beta^3e-VF_x$ on constant $\tau$ slices. Raising volume quadrature from 96 to 128 changed storage by less than 1.4e-12. Normalize peak discrepancies by maximum storage on each clock.
+
+| $V$, $m=32$ | Integrated tip work | Laboratory discrepancy | Constant $\tau$ discrepancy | Laboratory discrepancy using $wf/\beta$ as inward flux |
+|---|---|---|---|---|
+| 0.25 | 1.69439 | 1.19e-6 | 1.46e-6 | 0.1775 |
+| -0.25 | -1.69439 | 1.04e-6 | 1.10e-6 | 0.1278 |
+| 0.8 | 8.74978 | 8.29e-7 | 2.13e-6 | 0.9331 |
+| -0.8 | -8.74978 | 8.48e-7 | 1.06e-6 | 0.3168 |
+
+At $V=0.8$ the laboratory discrepancy fell from 0.04263 at $m=4$ through 0.000348 and 1.36e-5. At 32 the return error was 6.66e-16 versus 0.646 without the phases. Setup took 0.274 s, phase and gain tables used 3073 KiB and a median solve took 21.45 ms. A unit impulse at node 3 reached node 31 with coefficient 0.12209 at step 13, before the chord plus clock shift allowed it at 13.09757 steps. Doubling the period left that coefficient within 3e-7. The periodic transform preserves the sampled norm while failing the laboratory arrival test.
+
+#### 298. Can a passive filter hold static displacement?
+
+Trial 294's integrated unit step contains a term growing as $1.5N(I+\sum H_j)/m$ after $N$ samples. At $N=10^7$ the largest modal displacement operator error was 14.28 at $m=32$. Instead store a finite filter $F$ and use the unit delay $z$ to write
+
+$$
+H(z)=-I+(1-z)F(z),\qquad q=(1.5/m)F*s,\qquad F(1)=C.
+$$
+
+For each folded mode $k$, the static radial solution $r^\nu$ gives $C=\sum_\nu 2mww^\mathsf T/(9\nu)$ over Trial 291's aliases. Evaluate the infinite sum with Hurwitz zeta. Put $x=(k+1/2)/(2m)$, $a=\sin(\pi x)/\pi$, $b=\cos(\pi x)/\pi$ and $Z_j=[\zeta(j,x)+(-1)^{j+1}\zeta(j,1-x)]/\pi^{j-3}$. Then
+
+$$
+9C_{00}=a^2 Z_3,\quad 9C_{01}=9C_{10}=\sqrt3(a^2 Z_4-ab Z_3),\quad
+9C_{11}=3(a^2 Z_5-2ab Z_4+b^2 Z_3).
+$$
+
+Summing the first $16384(2m)$ angular orders directly agreed within 2.19e-10. Start with Trial 294's unscaled masked taps at twice the period and duration. Adjust taps $2m,2m+1$ to impose $\sum H_j=-I$ and $\sum jH_j=-C$. Add $10^{-5}(-1,2,-1)I$ at lags $0,m/4,m/2$ to adjust loss without changing either moment. These diagonal corrections are local and the two late taps follow every chord. Form $F_j=-\sum_{\ell>j}H_\ell$.
+
+**Passivity between samples.** On $z=e^{-\mathrm i\omega}$ factor $I-H^*H=|1-z|^2G$. The symmetric taps give $G=G_0+\sum_{k>0}(G_k z^k+G_k^\mathsf T\bar z^k)$ with $G_k=\sum_{j\ge k}F_j-\sum_{j\ge0}F_j^\mathsf T F_{j+k}$, extending by zero. This removes the compulsory zero at DC. For an $M$-point grid let $r_k=k^2(\pi/M)^2/2$. On each interval subtract from the smaller endpoint minimum eigenvalue the sum for $p=1,\ldots,5$ of the larger endpoint Frobenius norm of the series with coefficients $r_k^pG_k$. Subtract a final $2\sum_k r_k^6\|G_k\|_F$. This iterates the linear interpolation error bound using the second derivative. Check at $M=2048m$ and $4096m$. The finer numerical bounds below exclude roundoff allowances. The factored and direct losses agreed within 2.31e-12.
+
+| $m$ | Spectrum (s) | $F$ (KiB) | Lower bound for $G$ | Pulse displacement error | Outgoing error |
+|---|---|---|---|---|---|
+| 8 | 1.73 | 383.75 | 0.001225 | 0.008361 | 0.01155 |
+| 16 | 7.94 | 1535.5 | 0.001122 | 0.002085 | 0.002892 |
+| 32 | 36.03 | 6143 | 0.0006868 | 0.0005254 | 0.0007308 |
+
+The maximum static operator error $\max_k(1.5/m)\|F_k(1)-C_k\|_2$ was below 6e-15. Forbidden cell taps stayed below 2.72e-15. At 32 the early nodal peak remained 0.08659.
+
+**Long holds and release.** Generate independent unit vectors $A,B$ by normalizing two standard normal arrays of shape $(m,2)$ with NumPy's default generator seeded at 298. Hold each for $N=10^7$ samples, then $-A$ for $m$ samples and zero thereafter. With $L=192m-1$ taps, evaluate direct convolutions at $L,N,N+L,2N,2N+m+L,3N$ counting from one. Errors against $(1.5/m)C$ times the current level stayed below 1.74e-15. Both release samples were zero. These six samples test settled values. A separate full convolution with durations $L,L,m,L+1$ gave minimum cumulative supply above 0.231, agreement with integrated velocity within 4.11e-14 and released norm below 3.59e-17. The moment correction applies to the stationary uniform linear load.
+
+#### 299. Can motion and variable cubic feedback coexist?
+
+Combine Trial 295's load, Trial 296's laboratory tone and cubic law, and Trial 297's constant speed. On the transformed clock project $bPs+ao-D(i)$ with $o=Si$ and recover laboratory $y=b\bar P o-as$. Here $P$ acts on each temporal harmonic at each angle. Apply Trial 296's iteration with absolute tolerance 5e-14. Independently iterate the pointwise inverse on the laboratory clock, conjugating the internal scattering by the clock shifts. The 80-by-48 and 112-by-64 reference returns differed by at most 2.58e-13 across the three speeds.
+
+| $V$ | Return fraction | Third harmonic / drive energy | Return error at $m=n=8$ | At 32 | Median solve at 32 (ms) | Mean tip power at 32 |
+|---|---|---|---|---|---|---|
+| 0.8 | 0.725015 | 0.000971 | 0.000243 | 1.94e-11 | 31.1 | 0.152626 |
+| -0.8 | 0.876393 | 0.000372 | 0.000132 | 3.65e-12 | 38.9 | -0.148999 |
+| 0 | 0.796898 | 0.000661 | 9.46e-7 | 1.49e-13 | 31.0 | 0 |
+
+At $V=0.8$ increasing only the harmonic count from 8 to 24 left error 0.000243. Increasing only angular resolution to 24 gave 3.87e-6. At 32 the full residual on 112 angles and $16n$ times was below 2.67e-11 of drive RMS across speeds. The drive less return and nonlinear loss differed from zero by less than 5.52e-14 of drive energy. Separately, with $w=(i+o)/2$, $f=(i-o)/2$, Trial 297's mean inward flux agreed with signed tip power within 1e-12 even at coarse resolution. That equality checks the internal field independently of whether the load is resolved.
+
+#### 300. How does a bias change the periodic response?
+
+Use $s=\sin(\theta/2)[0.3+\cos(1.7t)]$. The cubic mixes the bias with the tone, so retain DC and every harmonic through $n=2m$. Represent DC by its mean and keep Trial 296's normalization elsewhere. Use $2m$ angular midpoints, $4n+1$ time samples and relaxation 0.4. Set $S(0)=-1$, $q_\nu(0)=i_\nu(0)/\nu$ and $q_\nu(\Omega)=(i_\nu+o_\nu)/(2\mathrm i\Omega)$ otherwise. Compare laboratory returns and transformed displacements with the inverse iteration at 112 angles and 128 positive harmonics. Reducing the reference to 80 and 96 changed them by less than 2.72e-13 and 3.96e-16 respectively.
+
+For a purely static drive at $V=0.8$, solve $(1+a)i+\gamma i^3=bs$ independently by ten Newton steps from zero at 128 midpoints, then project and divide by $\nu$. At $(m,n)=(48,8)$ the relative displacement error was 5.38e-14 and AC leakage norm 2.96e-20. Mean inward flux and tip power both equaled 0.047184. With the tone restored, adding separate static and tone solutions at $(48,80)$ misses the change in mean displacement.
+
+| $V$ | Returned DC / drive energy | Returned positive even harmonics / drive energy | Split mean displacement error | Joint displacement error at $(48,96)$ | Joint return error | Warm solve (ms) |
+|---|---|---|---|---|---|---|
+| 0.8 | 0.144969 | 0.0001134 | 0.1393 | 5.00e-14 | 1.25e-13 | 161 |
+| -0.8 | 0.146163 | 0.0001481 | 0.0965 | 9.17e-14 | 1.03e-13 | 170 |
+| 0 | 0.143679 | 0.0000690 | 0.1552 | 3.96e-14 | 1.33e-13 | 146 |
+
+At $V=0.8$ joint displacement errors at $m=8,16,32$ were 6.81e-5, 1.04e-7 and 1.32e-12. At 48 the three full residuals on 112 angles and $8n+1$ times were below 8.19e-14 of drive RMS. Energy discrepancies were below 2.45e-14 of the incident mean square 0.295. The table gives one timed solve after warmup per speed. Sampling laboratory displacement at 257 phases using integer indices modulo 257 gave identical values after shifting by $10^{12}$ periods and recovered the mean within 1.73e-16 relative error. This checks periodic evaluation only. Trials 299 and 300 supply no causal march through a change of bias or speed.
