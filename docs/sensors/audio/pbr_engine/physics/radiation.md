@@ -434,7 +434,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do material panels affect phase, ordering and cost? | [323](radiation.md#323-does-refining-energetic-steps-recover-phase), [324](radiation.md#324-can-material-coordinates-resolve-the-late-wave), [325](radiation.md#325-can-local-panels-preserve-arrival-order), [326](radiation.md#326-how-much-does-higher-local-order-cost) |
 | How can panels follow repeated force changes? | [327](radiation.md#327-must-panels-end-at-force-changes), [328](radiation.md#328-can-reflected-pieces-share-their-original-panel) |
 | How do slit clocks affect causality and loss? | [329](radiation.md#329-can-a-scalar-slit-clock-read-the-future), [333](radiation.md#333-what-does-a-tip-return-discard), [334](radiation.md#334-can-angular-retiming-preserve-arrivals) |
-| How do independent clocks exchange work and delayed waves? | [330](radiation.md#330-can-independent-clocks-resolve-a-triangle), [331](radiation.md#331-how-can-an-instantaneous-spring-exchange-work), [332](radiation.md#332-can-state-clocks-share-exact-delays), [335](radiation.md#335-what-do-unmatched-schedules-cost) |
+| How do independent clocks exchange work and delayed waves? | [330](radiation.md#330-can-independent-clocks-resolve-a-triangle), [331](radiation.md#331-how-can-an-instantaneous-spring-exchange-work), [332](radiation.md#332-can-state-clocks-share-exact-delays), [335](radiation.md#335-what-do-unmatched-schedules-cost), [336](radiation.md#336-can-a-fixed-set-of-echo-trains-resolve-recurring-jumps) |
+| How can moving apertures preserve arrival bounds and contract in label coordinates? | [337](radiation.md#337-which-chord-bounds-a-moving-aperture), [340](radiation.md#340-can-a-finite-aperture-matrix-retain-its-support-and-contract), [341](radiation.md#341-can-a-fit-leave-earlier-rows-unchanged) |
+| How do moving walls and changing wave speeds affect work and echoes? | [338](radiation.md#338-what-work-accompanies-time-dependent-characteristic-speeds), [339](radiation.md#339-can-signed-packets-follow-the-moving-walls) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4978,3 +4980,79 @@ On each receiving interval project incoming pieces $y$ onto one cubic $\Pi y$ by
 Including loss, normalized energy and impulse defects stayed below 1.66e-15. At $n=2$ mute each drive and compare first changed state or speed blocks and both incident lines across groups. Local cuts alone led by up to 23.83 ms. Either propagation policy matched every tested first onset to the tick. First arrivals alone do not resolve later reflections.
 
 For $n=2$ extend only the schedules and queue endpoints to 12, 48 and 96 seconds. With one crossing the peak stayed at 62 pieces. With all crossings it grew to 275, 981 and 1923. At 96 seconds the two schedules required 7497 and 149656 panels respectively. These counts exclude retained diagnostic history and give no long-run waveform or stability evidence.
+
+#### 336. Can a fixed set of echo trains resolve recurring jumps?
+
+For each of Trial 335's three switches at $s$ and each line delay $D$, stream cuts at $s+kD$ for $k\ge0$, alternating groups from the source group. Bracket each cut by $\pm1/(256n)$ seconds rounded down in magnitude to whole femtoseconds. This needs three pending markers per train per group. It omits paths that change lines. Keep the 14 stage iterations and allow final change below 2e-13 after the 2e-15 check failed. The largest recorded change was 4.45e-15 or less.
+
+Measure the difference of the two incident cubic slopes across each directly excited line's cuts from $k=2$ onward. Divide by the expected jump $(-1)^{k-1}\sqrt Z F_i(s)/M_i$ and report RMS deviation from unity. Count an absent cut as zero jump. Compare duration-weighted endpoint speeds on the uncut $n=2$ grids with all crossings at $n=16$ for 12 seconds. For 48 seconds use phase $(8+3i)t$ in Trial 330's forces and compare with unbracketed straight trains at $n=8$. These are numerical comparisons within each duration.
+
+| Seconds | Cuts at $n=2$ | Panels | Peak pieces | Relative speed | Relative jump RMS |
+|---|---|---|---|---|---|
+| 12 | One crossing | 945 | 62 | 2.96e-5 | 1 |
+| 12 | Straight | 1156 | 67 | 1.55e-5 | 0.420 |
+| 12 | Bracketed | 1596 | 96 | 1.59e-5 | 0.000628 |
+| 12 | All crossings | 3018 | 275 | 1.75e-6 | 0.0732 |
+| 48 | Straight | 4670 | 71 | 2.37e-5 | 0.605 |
+| 48 | Bracketed | 6522 | 99 | 1.89e-5 | 0.000724 |
+
+Bracketing improved the 138 and 609 jump estimates much more than the speeds. Muting each drive on the bracketed 12-second grid reproduced Trial 335's first onsets to the tick. The fixed marker count assumes a fixed number of switches. Repeated new switches would add trains.
+
+#### 337. Which chord bounds a moving aperture?
+
+Divide Trial 334's semicircle into $m$ equal apertures and each aperture into four subintervals. Use its undelayed kernel at $4m$ angles with $R=0.3$. Add cuts at 0.68, 0.684 and 0.716. For each laboratory bin let $I_a$ be its label interval at angle $a$ and $N^2$ the aperture mean of $|I_a|$. Use GL8 means on each subinterval to project onto each label bin $J$ with coefficient $\langle|I_a\cap J|\rangle/(N\sqrt{4|J|})$. Return by transpose. Compare against Trial 334's two-mode traces integrated over the aperture in label measure and divided by $N$.
+
+For an input starting at $t$ minimize $T_b(T_a^{-1}(t)+2R\sin(|a-b|/2))$ over nine equally spaced samples including endpoints on each aperture, excluding nonpositive denominators. Clamp the front from below by $t$. Remove entries whose receiving bin ends at or before that front. For a unit impulse at 0.48 on aperture $m/2-1$, repeat with 513 samples per aperture. Verify flight time against distance between the moving endpoints at their respective events using
+
+$$
+z(s,a)=\frac{Re^{ia}-(R^2-s^2)/2}{1.0225-R\cos a-s^2/4}.
+$$
+
+The distance residual stayed below 5e-15. For $m=8,16$ the two sampled fronts agreed within 1.67e-16 and the first coefficient above 1e-13 in magnitude fell in the arrival bin at every receiver. Bin starts could lead by 0.045. This checks sampled aperture support, allowing adjacent apertures to touch.
+
+At 16 a unit pulse on all apertures over $[0.684,0.716]$ produced a peak of 0.0201 through 0.68 before masking and zero afterward. Masking raised the largest singular value from 0.99987 to 1.05021 and relative trace error from 0.0241 to 0.0252. Using only midpoint chords for the mask raised them to 1.46579 and 0.270. A point receiver has a different arrival condition. These gains measure label norms only.
+
+#### 338. What work accompanies time-dependent characteristic speeds?
+
+Prescribe a one-dimensional medium with two independently transported densities $G_d$ travelling at $u+dc$ for $d=\pm1$. Set $C=t+0.08\sin(2t)$, $U=0.13t+0.06\sin(1.7t)$, $c=C'$ and $u=U'$. Conserve $G_d$ along constant $\ell_d=C-d(x-U)$. This is a chosen transport and energy law. A coordinate map alone cannot establish it for a fluid with changing material properties.
+
+Use walls $X_L=0.04\sin(3t)$ and $X_R=0.64+0.08\sin(4t)$. At each wall let $j_i,j_o$ be the positive incoming and outgoing label rates $c-d(X'-u)$. Start empty, drive the left wall with $D=1$ over $[0.25,0.375)$ and otherwise use zero. With $r=0.08$ take $b=j_iG_i$, $a=[D-(1-r)b]/(1+r)$, $G_o=a/j_o$ and $w=a-b$. For action $A=\sum_d\int G_d^2\,d\ell_d$ in flight, the balance summed over walls is
+
+$$
+\frac{d(cA)}{dt}=c'A+\sum_{\rm walls}\left[w(D-rw)+\frac{j_i-j_o}{2}\left(\frac{a^2}{j_o}+\frac{b^2}{j_i}\right)\right].
+$$
+
+Use label secants on uniform steps, splitting at incoming piece boundaries. For step mean speed $\bar c$ charge bulk work $(\bar c-c_0)A_0+(c_1-\bar c)A_1$. Independent integration over launch times with flight roots from integrated speeds gave net port, motion and bulk work of -0.15382338, 0.16476805 and -0.00694466 by time 8, leaving 0.00400000. At 512 steps per unit the queue gave 0.00399966 with peak balance defect below 8e-15 of peak energy.
+
+Merging each outgoing step to its mean in label measure reduces peak pieces from 8194 to 859 but costs 0.00695 in integrated variance weighted by $\bar c$. At 128 steps per unit the first echo occupied a bin starting at 1.58594 with merging and 1.59375 without, against arrival 1.59733. Even with the loss accounted for, merging can advance the return.
+
+#### 339. Can signed packets follow the moving walls?
+
+Carry each pulse of Trial 338 separately. Solve for both arrival edges by equating labels. Interpolate $G_o$ at $k$ Chebyshev roots in its outgoing label interval, inverting the wall label at each root to evaluate the incident polynomial and scatter. Apply the drive only on the first leg of each packet. Add signed fields before squaring on overlaps. Split work and final storage integrals at packet boundaries and use $\max(24,k)$ Gauss points per piece. Compute bulk work from $\int_0^T[c(T)-c(t)]\,dA$.
+
+For one pulse, edge times through 24 legs agreed with independent integrated-speed roots within 1.07e-14. Against backward characteristic tracing at 512 midpoints per unit through time 8, worst relative RMS over both walls' $w,b$ fell from 4.46e-5 at $k=4$ to 2.48e-13 at 12. Only two legs overlapped at peak even through time 256, when stored energy had fallen to 1.08e-53.
+
+Repeat the pulse every 0.5 with alternating sign through time 16. The 32 launches took 398 legs with 42 simultaneously active at peak. At $k=32$ this required 13532 scalar roots and gave worst relative RMS 1.63e-14 or less against backward tracing. Limiting each launch to 12 legs reduced the peak to 23 but gave 0.0950 worst relative RMS against unrestricted $k=64$ and an absolute work imbalance of 0.0515. Sparse drive costs do not carry over to sustained excitation.
+
+#### 340. Can a finite aperture matrix retain its support and contract?
+
+Start with Trial 337's aperture mask and matrix $H$. For right singular vectors $V$ with singular values $\sigma>0.9999$, subtract $1.9HV\,\mathrm{diag}(1-0.9999/\sigma)V^T$ once and restore the masked zeros. Check the result by factoring $0.999999^2 I-H^TH=LL^T$ numerically. With computed inverse $W$ of $L$, require inverse residual $s=\|I-LW\|_F<1$ and factorization residual below $[(1-s)/\|W\|_F]^2$. Pad each residual by $4N\epsilon$ times the sum of matrix order $N$ and the products of factor norms for its matrix multiplications.
+
+| Apertures | Order | Corrected directions | Final gain | Relative trace error | Error scaling whole matrix to unit gain instead |
+|---|---|---|---|---|---|
+| 8 | 664 | 10 | 0.999936 | 0.07733 | 0.09088 |
+| 16 | 2608 | 54 | 0.999933 | 0.02525 | 0.06465 |
+
+Both checks passed and the future pulse gave zero through 0.68. At 16 the padded factorization residual was 1.21e-8 against a floor of 2.30e-5. Refitting only the prefix ending at 0.68 changed earlier coefficients by up to 0.000758 compared with restricting the full fit. A fixed matrix excludes future input samples, yet its construction depends on the chosen horizon.
+
+#### 341. Can a fit leave earlier rows unchanged?
+
+Order Trial 340's raw masked matrix by time. At each complete block of $m$ rows with $k$ input columns so far, pad previous fitted rows $P$ with zeros and factor the remaining allowance
+
+$$
+LL^T=\left(1-\frac{0.001}{1+k/(5m^2)}\right)^2 I-P^TP.
+$$
+
+For new rows $B$, compute the largest eigenpair $(\lambda,v)$ of $BL^{-T}L^{-1}B^T$ with unit $v$. While $\lambda>1$, zero forbidden entries of $G=vv^TBL^{-T}L^{-1}$ and subtract $(\lambda-0.99\sqrt\lambda)G/\|G\|_F^2$ from $B$. After at most 60 corrections recompute and scale by $\min(1,1/\sqrt\lambda)$. This bounds the added squared output by the remaining allowance while keeping earlier rows fixed.
+
+Regenerating and fitting only through 0.68 reproduced both raw and adjusted prefixes exactly at 8 and 16 apertures. The full gains were 0.999673 and 0.999671, relative trace errors 0.07736 and 0.02676. Both passed Trial 340's residual and pulse checks. At 16 the smallest final block scale was 0.790. Fitting took 36.9 seconds on the test machine, excluding matrix generation and verification. One dense double precision Gram matrix at order 2608 takes 51.9 MiB. Storage grows quadratically and this implementation repeats a dense factorization each block. The prefix check establishes neither bounded memory nor a laboratory traction work balance.
