@@ -471,6 +471,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When can symmetry or receiver responses be reused? | [438](radiation.md#438-can-reflection-symmetry-accelerate-the-image-fit), [439](radiation.md#439-can-receiver-adjoints-cover-an-angular-interval), [440](radiation.md#440-can-symmetric-factors-survive-unequal-radii) |
 | How far can geometry change before reuse fails? | [441](radiation.md#441-can-gmres-rescue-divergent-corrections), [442](radiation.md#442-can-rotated-pairs-share-a-factorization), [443](radiation.md#443-how-far-can-a-circle-deform), [444](radiation.md#444-when-does-radius-interpolation-pay) |
 | What can be reused as a rigid wall deforms? | [445](radiation.md#445-can-local-taylor-series-follow-the-wall), [446](radiation.md#446-can-rational-continuation-recover-the-wall-field), [447](radiation.md#447-can-source-locations-follow-the-shape), [448](radiation.md#448-can-wall-pressure-predict-both-fields) |
+| How can wall maps handle new drives and close neighbors? | [449](radiation.md#449-can-a-wall-map-accept-new-drives), [450](radiation.md#450-can-two-walls-share-one-pressure-map), [451](radiation.md#451-can-energy-balance-miss-a-wall-error), [452](radiation.md#452-can-finer-integration-resolve-a-narrow-gap) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7338,3 +7339,77 @@ Test 41 equally spaced off-node shapes from 0.10 to 0.30 against 408-source fits
 | 24 | 2.42e-10 / 1.88e-10 / 1.21e-9 | 2082 / 96 | 7.53 | 31 |
 
 Use median setup over three builds and median query cost over seven warmed batches. Break-even uses 76.46 ms for a fresh 304-source fit with both fields (median over eleven shapes). A different direct solver changes the savings. At 0.30 even uninterpolated samples from the reference fit gave near difference 1.24e-9 at 256 angles and 1.50e-13 at 512. With 512 angles, 24 nodes and 408-source training, the near difference against a 512-source fit at scale 0.90 stayed below 9.48e-11 at 0.10, 0.255, 0.29, 0.295 and 0.30. The table's timings cover only the 256-angle runs.
+
+#### 449. Can a wall map accept new drives?
+
+Trials 449-452 test static two-dimensional scattering at $k=24$ on $r=1+\epsilon\cos(3\theta)$. They establish no broadband, moving-wall or time-domain feedback result. Keep Trial 448's angular sampling and field reconstruction. Report relative Euclidean differences for complex fields and peak absolute normal derivative divided by $k$ for wall residuals.
+
+Let $S$ be the boundary single layer of Trial 447 and $K'$ its principal value target normal derivative. With the same logarithmic quadrature, tabulate a dense map at each of Trial 448's shape nodes and interpolate its entries. Recompute the incident data on the requested wall.
+
+$$
+T=kS(K'-I/2)^{-1},\qquad h=-\partial_\nu u_{\rm inc}/k,\qquad
+p=u_{\rm inc}+Th.
+$$
+
+Here $Th$ is scattered wall pressure. Test plane waves at 0.73, 2.41 and 5.62 radians, their combination with weights $(0.8,0.4i,-0.3+0.2i)$ and a cylindrical wave $H_0^{(2)}(k|x-(1.56,0)|)$. Compare all five drives on 41 shapes against independent 408-source fits at scale 0.88. Use 256 wall angles. Times follow Trial 448's median protocol for one plane wave, including both scattered fields in the query.
+
+| Shape nodes | Worst wall pressure / far / near differences | Setup ms / map MiB | Query ms | Queries to recover setup |
+|---|---|---|---|---|
+| 8 | 2.78e-4 / 1.65e-4 / 1.82e-4 | 143 / 8 | 8.16 | 12 |
+| 16 | 1.48e-7 / 9.05e-8 / 9.81e-8 | 279 / 16 | 8.27 | 24 |
+| 24 | 3.65e-10 / 5.16e-11 / 3.24e-9 | 427 / 24 | 8.85 | 38 |
+
+Break-even uses a fresh 256-point single-layer solve at 20.32 ms. Against a fresh 304-source fit at 85.40 ms the counts were 2, 4 and 6. At 24 nodes the maximum relative discrepancy between mean far power and $-(k/4)\operatorname{Im}\int\overline{Th}\,h\,ds$ was 1.97e-11.
+
+Moving the cylindrical source to $(1.32,0)$ left only 0.02 clearance at $\epsilon=0.30$. The reference fit itself missed the prescribed normal derivative by 8.48% of its peak. Compare instead with a 2048-point single-layer solve there, Fourier sampling its pressure at the original angles. Both the 24-node map and a fresh 256-point solve gave wall and far differences of 0.0134 and 0.00838. Refining the fresh solve to 1024 points reduced these to 2.04e-5 and 7.50e-8. Shape interpolation cannot resolve missing spatial detail.
+
+#### 450. Can two walls share one pressure map?
+
+Set $\epsilon=0.20$, place the second wall at $(2.4+g,0)-x(\theta)$ with reversed normals and restore incidence at 0.67 radians. Let $K$ be the principal value source normal derivative layer and $C$ its interbody counterpart with source arc weights. Here the input is incident **pressure** and the output is **total pressure**. In the matched angular coordinates both bodies share $A=I/2-K$ and $P=A^{-1}$. For external traces $f_1,f_2$ solve
+
+$$
+p_1=P(f_1+Cp_2),\qquad p_2=P(f_2+Cp_1),\qquad
+(I\mp PC)(p_1\pm p_2)=P(f_1\pm f_2).
+$$
+
+Add the two scattered far amplitudes with their translation phases. Check against a simultaneous least-squares fit of interior monopoles on both bodies using twice as many fitting points as sources per body. At gaps 1, 0.2, 0.1 and 0.05 a joint 1024-point single-layer solve agreed with 408 sources per body at scale 0.88 within 9.04e-14 in the far field. At gap 0.01 that solve differed by 0.00446 from its 768-point version. Use 768 monopoles per body at scale 0.94 there. Their peak wall residual was 7.45e-9 and 608 at scale 0.92 changed the far field by 5.03e-12.
+
+| Gap | Points per body | Wall pressure difference | Far difference | Far difference omitting returns |
+|---|---|---|---|---|
+| 1 | 256 | 6.51e-14 | 8.93e-14 | 0.256 |
+| 0.1 | 256 | 4.89e-9 | 4.95e-9 | 0.359 |
+| 0.05 | 256 | 6.59e-5 | 6.95e-5 | 0.357 |
+| 0.01 | 256 | 0.268 | 0.151 | 0.357 |
+| 0.01 | 1024 | 0.00111 | 0.000638 | 0.357 |
+
+At 256 points setup of $P$ took 13.67 ms. Reusing it took 18.68 ms per gap including far evaluation. Keeping $A$ instead cost 6.23 ms to prepare and 14.87 ms per gap solving directly with $A\mp C$. These are warmed medians of seven runs over gaps 0.1, 0.2, 0.5 and 1. Forming $PC$ still costs a dense matrix product at each separation.
+
+#### 451. Can energy balance miss a wall error?
+
+Audit the field reconstructed from Trial 448's pressure samples independently of the source fit. Maue's identity gives the scaled normal derivative of the double layer using arc derivatives and weakly singular integrals. With $\partial_s$ along the wall, measure
+
+$$
+R=\left\|k^{-1}\partial_s S\partial_s p+
+k\,\nu\cdot S(\nu p)-h\right\|_\infty.
+$$
+
+Fourier resample pressure onto 512 angles offset by 0.37 step, differentiate spectrally with zero Nyquist derivative, use logarithmic quadrature for $S$ and resample the residual to 2048 angles for peak detection. On a unit circle the operator before subtracting $h$ matched eigenvalues $-i\pi k J'_m(k)H_m^{(2)\prime}(k)/2$ within 4.93e-13 for orders 0, 1, 23, 24, 32, 80, 100 and 127. One 512-point audit including assembly took 23.81 ms at $\epsilon=0.20$ (median of seven warmed runs before peak resampling).
+
+Across 41 shapes the peak residuals for 8, 16 and 24 shape nodes were 5.10e-4, 2.46e-7 and 2.11e-9. At 0.30 independent 768- and 1024-point evaluations both gave about 2.11e-9 for 24 nodes. Training with 512 wall angles and 408 sources reduced this to about 2.5e-10.
+
+At 0.20 add $0.01e^{100i\theta}$ to 256 pressure samples from a 512-source fit at scale 0.90. Relative far and near differences were 6.86e-15 and 1.63e-9. The relative optical theorem defect was 5.88e-16, yet the 768-point wall residual rose from 8.31e-13 to 0.0256. Reusing the original 24-node pressure table after changing incidence from 0.67 to 0.73 radians gave residual 1.05 and far difference 0.820. The fixed-drive table requires a new fit when the drive changes.
+
+#### 452. Can finer integration resolve a narrow gap?
+
+Keep $N$ pressure unknowns per body in Trial 450. For targets satisfying $1.2+g-x_1\le50/N$, integrate the other wall on $M$ angles starting at the same angle $2\pi(0.27)/N$. Keep ordinary $N$-point rows elsewhere. If $U$ interpolates periodic pressure from $N$ to $M$ samples, the refined row is $C_M U$. Apply this product by taking the FFT of the arc-weighted row, keeping the low modes, averaging the two coefficients at $\pm N/2$ into one Nyquist bin and applying the $N$-point inverse FFT. At $(g,N,M)=(0.01,128,512)$ the maximum entry difference from explicit interpolation was 1.42e-15.
+
+Compare far fields with a joint 640-point single-layer solve refining every cross row with the same projection. Changing to 512 points and $3M/4$ cross samples changed the reference by at most 1.49e-13. This comparison shares quadrature. Independently check both walls with Trial 451's residual plus the other wall's differentiated double layer using 2048 staggered targets and $5M/4$ cross samples.
+
+| Gap | $N$ / $M$ | Refined rows | Far difference ordinary / local | Local peak wall residual | Setup ms | Query ms ordinary / local / all rows |
+|---|---|---|---|---|---|---|
+| 0.05 | 256 / 1024 | 26 | 6.95e-5 / 3.58e-13 | 6.56e-7 | 13.08 | 19.07 / 20.98 / 35.68 |
+| 0.01 | 256 / 5120 | 30 | 0.151 / 3.27e-7 | 0.00186 | 12.97 | 19.50 / 31.49 / 113.39 |
+| 0.01 | 512 / 5120 | 40 | 0.0711 / 1.28e-13 | 1.32e-6 | 63.82 | 78.51 / 97.92 / 258.87 |
+| 0.01 | 768 / 5120 | 48 | 0.00609 / 7.25e-14 | 9.05e-10 | 196.31 | 237.38 / 248.38 / 516.24 |
+
+Times are single-thread warmed medians of seven runs including the coupled solve and far evaluation, excluding the audit. At gap 0.01 and $N=512$, repeating the audit with 1536 targets and 5120 cross samples gave 1.42e-6. Resolving the cross integral restored far accuracy before the pressure grid resolved the wall derivative. The row selection and sample counts are empirical for these contours and gaps.
