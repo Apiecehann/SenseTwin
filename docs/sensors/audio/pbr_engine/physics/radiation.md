@@ -465,6 +465,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can pressure moments and resonant densities resolve long memories? | [417](radiation.md#417-can-pressure-moments-close-the-junction), [418](radiation.md#418-can-a-density-replace-resonant-lines) |
 | When can a junction be eliminated before folding? | [419](radiation.md#419-does-elimination-scale-to-an-unequal-star), [420](radiation.md#420-is-selective-correction-cheaper), [421](radiation.md#421-what-if-the-delays-do-not-align) |
 | How do unequal delays and coincident modes affect a uniform star? | [422](radiation.md#422-can-two-phase-coordinates-resolve-the-held-star), [423](radiation.md#423-can-local-poles-recover-one-continuous-response), [424](radiation.md#424-when-can-one-asynchronous-delay-be-summed-exactly), [425](radiation.md#425-what-happens-when-tangent-poles-coincide) |
+| Which phases must survive a held graph reduction? | [426](radiation.md#426-can-the-correction-skip-unused-coefficients), [427](radiation.md#427-when-can-two-delay-series-share-a-fold), [428](radiation.md#428-which-phases-belong-to-the-ports), [429](radiation.md#429-can-a-single-free-bridge-connect-four-ports) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6889,3 +6890,84 @@ Use $G_C$ in place of $bb^T$ with the same filter. Scaling by the inverse square
 At $\tau=4096$ use $D=(1-h,1,1+h)$ for $h=10^{-3},10^{-6},10^{-9},10^{-12},10^{-16},10^{-24},0$ and $f=0.25,0.25001,0.251,0.4,0.75$. Peak matrix error against 50-digit elimination was below 2.67e-15 and relative power discrepancy below 1.30e-12. At equal delays and $f=0.25$ the central residue had nonzero eigenvalues 0.84241 and 1.36422. Flow $(1,-1,0)$ gave $\Re(a^*p)=10240.00020$, while flow $(1/Z_i)_i$ gave pressure $\tanh(\sigma)$ at each port.
 
 Repeating the random probes, then setting their first two delays to one, gave peak matrix errors below 6.97e-15 and power discrepancies below 2.21e-12. The selected long-memory aliases reached 6.50e-13 matrix error. Equality here means identical computed pole positions after phase reduction. Good response accuracy at finite $\sigma$ cannot establish that every tiny splitting is resolved. These stationary uniform stars leave held folding on general graphs and moving junctions open.
+
+#### 426. Can the correction skip unused coefficients?
+
+Keep Trial 422's $R,s$, eight frequencies and peak relative Frobenius error through Trial 429. Times are local wall times. For the same star, sort the third branch's round-trip fractions modulo one and search circular intervals of radius $6/M$ around the negative first-branch and endpoint sum. Keep $k+l\le N$. After removing the constant matrix, each port pair needs only selected coefficients of
+
+$$
+\frac{UX+VY+WXY}{1-aX-bY+cXY},\qquad
+a=T_{11},\quad b=T_{33},\quad c=ab-T_{13}T_{31}.
+$$
+
+Obtain the numerator by multiplying Trial 422's map including $2Z_h$ by the denominator after subtracting its value at the origin. The middle round trip takes two values $\pm e^{-2/\tau}$. For the negative sign convolve the numerator with inverse coefficients $a^kb^l\sum_{j=0}^{\min(k,l)}\binom{k}{j}\binom{l}{j}(1-c/(ab))^j$, retaining at most 96 terms.
+
+For the positive sign exchange axes if necessary so $k\ge l$. Put $n=k+l+1$, $d=k-l$, $\rho=\sqrt{ab/c}$, $A=a/\rho$, $B=b/\rho$, $\theta=\arcsin(\rho\sin z)$ and $E=e^{-i\theta}$. Estimate the coefficient by
+
+$$
+\frac{A^k(-B)^l}{\pi}\Re\int
+\frac{e^{i(n\theta-dz)}E}{\cos\theta}
+\left(\frac{Ue^{iz}}A-\frac{Ve^{-iz}}B-\frac{WE}c\right)dz .
+$$
+
+Drop $d\ge n\rho+18(n\rho)^{1/3}$. With $v=d/n$, center the contour at $p=\arccos(\min(1,(v/\rho)\sqrt{(1-\rho^2)/(1-v^2)}))-\min(0.8,\sqrt{2(v/\rho-1)_+})$. Use $z=x-i(x-p)/2$ on a real interval about $p$ clipped to $[0,\pi]$. For $p^2\sin(p)n\rho>512$ use 64 Gauss–Legendre nodes and radius $\sqrt{128/(n\rho\sin p)}$. Otherwise use 112 nodes and radius $\sqrt{450/(n\rho\max(p,(450/(n\rho))^{1/3}))}$. These cutoffs are empirical.
+
+At $(\tau,N,M)=(4096,65536,131072)$ the search took 0.123 s for 1179737 hits. Positive and negative coefficients took 4.08 and 0.454 s against 5.21 and 4.76 s for the dense recurrence. Peak absolute differences were 2.69e-13 and 3.73e-14 or less. Folding took another 5.61 s and changed the saved dense result by at most 4.38e-17 relatively. At $(2,80,512)$ the contour alone took 20.3 ms against 0.682 ms dense. Agreement tests coefficient extraction at fixed truncation.
+
+#### 427. When can two delay series share a fold?
+
+Allow an arbitrary starting offset $b/m$ and step $a/m$ in samples. For argument $x$ and rate $P$, put $w=e^{-x/P}$ and use Trial 424's Euclidean sum to compute
+
+$$
+F(x,P,a/m,b/m,r)=B(0)+(w-1)B'(0),\qquad
+B(t)=e^{tb/m}L(a,b,m;r e^{ta/m},we^{-t}).
+$$
+
+For odd traversals of two delays $u,v$ in samples with return factors $1,1/2$, sum $2^{-j}F(s,R,2u,u+v+2jv,1)$ for $0\le j<80$. The held interpolation acts on the total delay. At $u=R/\sqrt2$, $v=R\sqrt{1.5}$ and $\tau=2$ the relative error against a direct $64\times64$ sum was 7.96e-13 or less. Multiplying separately folded factors gave 0.731. For $(u,v)=(768+1/13,1280+1/8)$ at $\tau=4096,2^{32}$ the shifted sum differed from a 104-alias geometric reference by at most 8.28e-25. Separate folds gave errors 3.71 and 22.0. This example relies on rapid decay in the outer index. A mixed junction can interleave the returns and give each row different coefficients.
+
+For the actual star take $RD=(u,R,1280+1/q)$. Group aliases by $j\bmod q$. At $x_j=s+2\pi iRj$ evaluate Trial 424's matrix with $C_k=F(x_j,qR,2qu,kqu,r)$ and combine $0\le j<q$ with that trial's squared hyperbolic weights. The other branches align at rate $qR$. With $u=768+1/13$, $q=2,5,8$ and both long memories, 60-digit results agreed with full $13q$-class elimination within 3.14e-45. Eight frequencies took 0.047–0.192 s. At $q=8$ using the binary64 values of $R/\sqrt2$ and $768+10^{-8}\sqrt2$, changing from 50 to 75 digits shifted results by at most 2.06e-28. At $\tau=2$ agreement with 44 path levels was within 4.48e-13. Large common periods still make enumeration expensive.
+
+#### 428. Which phases belong to the ports?
+
+Label each directed wave state $h$ by its edge delay $d_h$ in samples. Let $T$ reverse each edge then scatter at each node by $2ww^T-I$, with $w$ proportional to $1/\sqrt Z$ and normalized locally. Along a spanning tree of nonzero transitions set $g_i=g_h+d_h$ from root potential zero. For alias $j$ replace the propagation factor on $h\to i$ by
+
+$$
+e^{-sd_h/R}e^{-2\pi ij(d_h+g_h-g_i)}.
+$$
+
+This diagonal change of basis removes tree phases. Multiply each resulting port entry $(i,h)$ by $e^{-2\pi ij(g_i-g_h)}$ before averaging. Measure the residual phase group by the rank of its independent radical coordinates and the period of its purely rational subgroup modulo one, using integer Hermite reduction.
+
+Use edges $(2,0),(0,1),(0,1),(0,1),(1,3)$ with impedances $(1,1.5,0.625,1.25,0.875)$ and delays $(768,864,1024,1152,1280)+(1,3,5,7,9)/64$. Split the second edge after $380+\sqrt{13}/16$ samples with matched impedance. Its extra phase disappears because the split cannot reflect. Raising the first segment's impedance by $1/64$ restores that phase.
+
+| Variant | Edge (rank, period) | Residual (rank, period) |
+|---|---|---|
+| Matched split | (1, 64) | (0, 32) |
+| Mismatched split | (1, 64) | (1, 32) |
+| Replace all five fractions by halves, matched | (1, 2) | (0, 1) |
+| Add $(a,b,a+b,2a-b,a)$ with $(a,b)=(\sqrt2,\sqrt3)/16$, matched | (3, 64) | (2, 32) |
+| Replace third and fourth edges by $(0,4),(1,5)$ and add $(\sqrt2,\sqrt3,\sqrt5,\sqrt7,\sqrt{11})/16$, matched | (6, 1) | (5, 1) |
+
+At $\tau=2,4096$ test aliases $0$ through $63$ and $-65536,-7,65537,8388608$. Restored maps agreed with unreduced waves within 2.82e-12 and nodal pressure within 1.57e-11. The real part matched the wave Gram matrix weighted by $1-e^{-2d_h/(R\tau)}$ within 1.81e-12. For residual rank zero and period $q$, combine the weights of aliases $j,j+q$ from the $2q$-class fold with their respective port phases. The result agreed with 50-digit nodal elimination within 1.46e-12. Dropping port phases gave errors up to 934. At $f=512,\tau=4096$ the 32-class fold took 0.306 ms versus 68.4 ms for $|j|\le4096$, which still differed by 1.23e-4.
+
+#### 429. Can a single free bridge connect four ports?
+
+Join two pairs of leaves by a bridge of impedance $Z_b=1.5$ and delay $u$ samples. Use leaf impedances $(1,0.625,1.25,0.875)$ and delays $(768,1024,1152,1280)+m/(2q)$ with $m=(1,4,7,10)$. At each Trial 427 class $x_j$ compute Trial 422's $t,v$ separately on each side and put
+
+$$
+A=1/Z_b+\sum_i t_i/Z_i,\quad D=\operatorname{diag}(Z_i t_i)+vv^T/A,\quad
+l=v/A,\quad r=2/(Z_b A)-1 .
+$$
+
+Use subscripts $L,R$ for the sides. The base matrix is $\operatorname{diag}(D_L,D_R)$. Odd crossings have upper right block $2l_Ll_R^T/Z_b$, its transpose below and zero diagonal blocks. Even positive crossings have matrix $2\operatorname{diag}(r_Rl_Ll_L^T,r_Ll_Rl_R^T)/Z_b$. For entry $(i,k)$ put $h=((m_i-m_k)\bmod 2)/2$, $P=qR$, $x=x_j$. Weight these three matrices respectively by
+
+$$
+e^{xh/P}\left(1+h(e^{-x/P}-1),\
+F(x,P,2qu,qu+h,r_Lr_R),\
+F(x,P,2qu,2qu+h,r_Lr_R)\right).
+$$
+
+The shift restores the alternating port sign within a class while the exponential cancels its extra carrier delay. Combine classes as in Trial 427.
+
+For $u=864+1/13$, $q=1,4$ and $\tau=2,4096,2^{32}$ compare at 55 digits with six-node elimination over $26q$ aliases. Independently check work for drive $(1,i,-0.25,0.5-0.25i)$ by reconstructing outward edge waves $a=(p_i-dp_k)/(1-d^2)$ and $b$ with endpoints exchanged, where $d$ is the complex propagation factor. Sum $[(1-|d|^2)(|a|^2+|b|^2)+4i\Im(d)\Re(\bar a b)]/Z$ over edges, apply complex alias weights and only then take the real part.
+
+Matrix and relative work errors stayed below 1.54e-24 and 3.76e-24. For $q=4,\tau=2^{32}$ the reduction took 0.200 s against 3.23 s including the independent work check. Setting every shift to zero gave matrix error 2.02e8. At $q=4$ with binary64 bridge delays $864+\sqrt2/16$ and $864+10^{-8}\sqrt2$, the largest change from 55 to 85 digits was 1.45e-24 or less. These precision checks cover one freely chosen bridge with periodic leaves. Multiple independent feedback phases and moving graphs remain open.
