@@ -446,7 +446,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can moving echoes share phases or work integrals? | [354](radiation.md#354-can-overlapping-echoes-share-one-phase), [355](radiation.md#355-can-we-integrate-work-without-resolving-every-oscillation) |
 | Which Fourier bands retain coherent beams? | [356](radiation.md#356-can-many-beams-share-a-fourier-band), [357](radiation.md#357-what-does-automatic-band-selection-guarantee) |
 | What does keeping the residual cost and preserve? | [358](radiation.md#358-can-weak-fourier-modes-wait), [359](radiation.md#359-can-cell-means-preserve-weak-echoes) |
-| How does sealed air respond to wall motion? | [360](radiation.md#360-when-does-wall-motion-shift-pressure-phase), [361](radiation.md#361-can-rigid-startup-leave-the-air-quiet) |
+| How does sealed air respond to wall motion? | [360](radiation.md#360-when-does-wall-motion-shift-pressure-phase), [361](radiation.md#361-can-rigid-startup-leave-the-air-quiet), [362](radiation.md#362-when-can-moving-duct-pulses-share-a-history) |
+| How do vents affect pressure and ringing? | [363](radiation.md#363-does-a-small-vent-behave-like-a-seal), [364](radiation.md#364-what-remains-in-a-neck-after-closure), [365](radiation.md#365-does-mean-pressure-measure-ringing) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5428,3 +5429,78 @@ At $N=512$ the maximum probe error during coasting was below 1.33e-12 and absolu
 | 1 | 1 | 4.34e-18 | 2.09e-36 |
 
 Two half ramps separated by one crossing cancel every excited odd mode through $\cos(kD/2)$. Pressure still reached 0.00859 during startup. Cancellation relies on this linear lossless duct's common travel time and symmetry.
+
+#### 362. When can moving duct pulses share a history?
+
+Use Trial 360's sealed affine flow with $r=\dot L=\pm0.002$. In material coordinates use travel time $\tau=\int_0^t c/L\,dt$, so $c=1-r\tau/5$, $b=c'/c$ and pressure is $c^7q$. Start with zero perturbation. At $\tau_i=i/2$ for $i=0,\ldots,511$ add $(-1)^i F^{(5)}(\xi-5/16)$ to velocity alone, where $F(z)=\cos(n\pi z)\cos^{12}(4\pi z)/(n\pi)^5$ for $|z|<1/8$ and zero elsewhere.
+
+For this gas the half-integer Hankel solution has an exact traveling wave form. For each past kick sum the following profile into a period-two function $W$ at both centers $\tau_i\pm5/16$, merging identical centers by adding their three coefficients. With $D$ acting on the profile argument and $W_\pm=W(\tau+\xi)\pm W(\tau-\xi)$, use
+
+$$
+W_i(z)=\frac{(-1)^i}{2c_i^3}(D^2+3b_iD+3b_i^2)F(z),\qquad
+q=-c^2(D^3-3bD^2+3b^2D)W_+,\qquad
+v=c^3(D^3-bD^2)W_-.
+$$
+
+Expand the cosine power binomially for derivatives and project the kicks analytically onto Trial 360's modes with positive indices within 256 of $n$. Compare relative pressure and velocity trace norms at 1024 uniform random material positions and times in the first 0.48 travel units after the last kick (NumPy default generator, seed 362, times first). Errors stayed below 6.60e-11 at $n=64$ and 1.74e-8 at $n=20860$. At 16 such times project $q_k+i v_k/c$ using 65536 spatial midpoints. Maximum absolute phase errors across both rates and carriers were 2.34e-6 radians at index $n$ and 3.86e-8 at $n-2$. The high carrier's central mode fell to magnitude 0.00615. For the first 32 low-carrier kicks through $\tau=16$, integrating modal work with 256 Gauss points per interval and final energy with 4096 spatial midpoints closed the balance including kinetic jumps within 1.55e-14.
+
+At $r=0.002$, $n=20860$ the periodic history needed eight centers (256 array bytes). Independent uniform delays in $[0,0.01]$ with seed 362 left 1024 centers (32768 bytes) and errors below 1.65e-8. Median build and 1024 field query times over seven runs were 0.101 and 1.04 ms for periodic kicks versus 0.163 and 173 ms with jitter. Exact merging depends on repeated travel phases.
+
+#### 363. Does a small vent behave like a seal?
+
+Use a separate spatially uniform barotropic chamber with reservoir density one, $\gamma=1.4$, neck length $\ell=0.1$, resistance $R=0.01$ and quadratic drag $K=0.5$. Start at mass $m=1$ and outward speed $u=0$. For area $A$, density $d=m/V$ and gauge pressure $p=(d^\gamma-1)/\gamma$, prescribe
+
+$$
+X=\cos(0.2t)-1,\quad V=1+0.0005[\cos(\pi\min(t,20)/20)-1]+\epsilon X,\quad
+\dot m=-Au,\qquad \ell\dot u=\frac{d^{\gamma-1}-1}{\gamma-1}-(R+K|u|)u.
+$$
+
+Differentiate at $\epsilon=0$. For mass and speed derivatives $n,w$, set $B=d^{\gamma-2}/V$, $Z=n-dX$. Then $\dot n=-Aw$, $\ell\dot w=BZ-(R+2K|u|)w$ and $p_\epsilon=dBZ$. Integrate through 60 with DOP853, tolerances 1e-11 relative and 2e-14 absolute, sampling every 0.1.
+
+| Area | Pressure at 20 | Pressure at 60 | Pressure derivative at 60 |
+| ---: | ---: | ---: | ---: |
+| 0 | 0.0010012 | 0.0010012 | 0.157 |
+| 1e-6 | 0.0010009 | 0.0009995 | 0.155 |
+| 1e-5 | 0.0009983 | 0.0009840 | 0.141 |
+| 0.00025 | 0.0009293 | 0.0006211 | -0.195 |
+| 0.001 | 0.0007332 | 0.0000302 | -0.963 |
+| 0.004 | 0.0001974 | -0.0000188 | -1.647 |
+| 0.04 | -0.0000425 | -0.00000572 | 0.0534 |
+
+Halving the step cap from 0.2 to 0.1 changed pressure and derivative by less than 1.51e-14 and 1.88e-10. Centered differences at 1e-7 agreed within 5.35e-7. Mass, energy $V(p-d+1)/(\gamma-1)+A\ell u^2/2$ and tangent energy $(BZ^2+A\ell w^2)/2$ balanced within 2e-15, 1.19e-13 and 7.16e-11. Use input powers $-p\dot V$ and $\dot BZ^2/2-BZ(dX)^{\cdot}$ and subtract the respective drag and tangent damping powers.
+
+Continuing at fixed volume by Radau for $\max(1000,100R/A)$ left absolute pressure below 2.38e-16 for every positive area. Linearizing at rest gives pressure per unit compression $H=s(\ell s+R)/[s(\ell s+R)+A]$. Taking $s\to0$ first gives zero, while closing first gives one. Fitting 512 samples of the periodic response at angular frequencies 0.05 and 0.2 agreed within 1.63e-11. At $A=0.004$ the gain rose from 0.148 to 2.236. This model omits spatial modes. One full Python sweep including checks took 5.27 s.
+
+#### 364. What remains in a neck after closure?
+
+Shift right and left pressure waves one cell per step $1/N$ in three fixed unit-speed ducts of lengths $(1,1/4,1/2)$ and areas $(1,A,1)$. Reflect at the chamber end and match the exterior load. For incident waves $a,b$ from left and right with areas $S,T$, gate conductance fraction $g\in[0,1]$ gives flow, reflected waves and loss power
+
+$$
+Q=\frac{2g(a-b)}{1/S+1/T},\qquad (a-Q/S,b+Q/T),\qquad (p_L-p_R)Q=2(1-g)(a-b)Q.
+$$
+
+Control only the chamber junction. Changing $g$ leaves neck area and stored waves intact. At $N=512$ launch $\sin^2(2\pi x)$ over the half unit adjoining the neck from either side. With both junctions open and $A=1,0.1,\ldots,10^{-5}$, first transmission at the opposite half-unit probe followed delay 0.75 and gain $4A/(1+A)^2$ in both directions.
+
+For $A=0.01$ close abruptly from 0.25 to 0.875 during outward transmission. Flow fell from 0.01980 to zero without gate loss. Chamber excess mass 0.247525 drifted by less than 8.33e-17. Neck energy at closure was 0.003676 and outgoing pressure reached 0.01937 before reopening.
+
+Start instead at unit chamber pressure and zero velocity. With constant $g$ decreasing from 0.1 to 0.0001, maximum departure from sealed chamber mass through time four fell from 0.00436 to 3.96e-6. For $g=R(t-0.25)-R(t-0.625)+R(t-1.25)$ with $R(x)=\sin^2[\pi\,\mathrm{clip}(4x,0,1)/2]$, doubling $N$ from 64 through 1024 reduced relative output error against averaged $N=8192$ samples from 4.73e-4 to 1.82e-6. Integrated loss approached 0.000794. Each duct's mass and total energy including escaped energy and gate loss balanced within 1e-12. The full sweep took 1.75 s. The gate models resistance without mechanical shutter work.
+
+#### 365. Does mean pressure measure ringing?
+
+Drive Trial 364's initially quiet ducts at $A=0.01$ by adding piston velocity $u=(2D/T)\sin^2(\pi t/T)$ to the returning wave for $0<t<T$, with stroke $D=10^{-4}$. Use fixed delays and midpoint samples at $N=256$ through time 512. For an open gate the table gives chamber mean pressure at stroke end, peak absolute mean and quarter-chamber probe pressures over the final 32 time units, all divided by $D$, and final stored energy divided by piston work.
+
+| Duration | End mean | Late mean | Late probe | Energy fraction |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.25 | 1 | 0.00585 | 4.65 | 0.631 |
+| 8 | 0.695 | 7.91e-5 | 0.000352 | 7.81e-8 |
+| 128 | -0.000979 | 1.96e-6 | 2.88e-6 | 9.59e-11 |
+
+Sealing retained unit normalized mean and all work. The probe and exterior endpoint stayed silent before 0.25 and 1.75. Chamber and total mass defects stayed below 2.34e-16 and energy defects below 1.46e-19 including piston power $pu$ and outgoing power. For the shortest open stroke, increasing $N$ from 64 to 512 reduced relative output error against averaged $N=1024$ samples from 0.00370 to 4.35e-5.
+
+For open-gate pressure at the neck exit per piston velocity write $C=\cos\omega$, $S=\sin\omega$, $c=\cos(\omega/4)$ and $s=\sin(\omega/4)$. Compare the distributed and compact responses
+
+$$
+H=[Cc-Ss/A+i(Sc+ACs)]^{-1},\qquad H_{\rm compact}=[1+i\omega-\omega^2/(4A)]^{-1}.
+$$
+
+At angular frequencies 0.02, 0.19665225 and 3.15154073 the respective gain pairs were 1.010 / 1.010, 5.087 / 5.014 and 70.89 / 0.00404. With $N=4$ the last 64 units of 160000-unit cosine drives of amplitude 1e-8 matched the distributed prediction within 2.36e-9 after normalization. The full sweep took 10.26 s. A short stroke can leave strong local waves after the mean relaxes. This linear piston test keeps geometry fixed and does not couple Trial 362's moving gas to Trial 363's nonlinear vent.
