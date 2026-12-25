@@ -411,6 +411,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What transfers to other moving parts? | [253](radiation.md#253-what-work-balances-a-smooth-piston), [254](radiation.md#254-does-that-force-match-a-compressible-gas) |
 | How does a finite rim approach the slit limit? | [256](radiation.md#256-what-does-a-blunt-strip-remove), [257](radiation.md#257-does-rim-shape-matter), [258](radiation.md#258-what-changes-with-no-penetration), [259](radiation.md#259-what-if-the-amplitude-changes) |
 | Which edge modes improve the field and work? | [260](radiation.md#260-does-one-corner-mode-improve-front-work), [261](radiation.md#261-what-do-logarithmic-modes-improve), [262](radiation.md#262-can-a-local-correction-recover-moving-edge-work), [263](radiation.md#263-can-the-matching-map-run-in-single-precision), [264](radiation.md#264-how-many-moving-edge-modes-help) |
+| How do mode selection, precision and window motion interact? | [265](radiation.md#265-can-a-static-wedge-choose-its-own-enrichment), [266](radiation.md#266-does-orthogonalization-stabilize-moving-modes), [267](radiation.md#267-what-does-single-precision-cost-in-the-march), [268](radiation.md#268-can-shifting-the-window-add-energy), [269](radiation.md#269-do-the-combined-changes-improve-held-out-pulses) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -3661,3 +3662,71 @@ Normalize columns before taking the pseudoinverse. Fit 18 current samples per ph
 Six fitted modes with three corrections captured nearly all the pressure improvement of ten corrections with 13056 versus 43520 cached bytes. One correction gave closer work. Increasing order can destabilize the march despite accurate short runs.
 
 Initialize the four by eight patch with standard normal noise from NumPy seed 264 and zero previous field. Shift the window contents left one cell every eight steps with zero fill. Track peak field norm relative to its initial value for 4096 steps at $n=32,64$. All four rows stayed below 1.76. Correcting all 15 degree-four modes with one frame reached 70672 and 309 respectively. Two frames kept both below 2.05, yet 21 degree-five modes with two frames exceeded $10^{12}$ at step 1156 on both grids. The latter still closed the short driven energy balance within 1e-15 at $n=128$. Balance alone cannot certify stability.
+
+#### 265. Can a static wedge choose its own enrichment?
+
+Solve Laplace's equation on six equal-angle triangles from the origin to successive points on the unit circle. Subdivide each edge into $n$ parts and use linear elements. For wedge angle $\alpha$, map the angular interval to $[-1,1]$. Solve the weak eigenproblem $\int f'g'=\lambda\int fg$ there with degree-20 Legendre polynomials and 21 Gauss points. Restrict the basis to zero values at Dirichlet ends and leave Neumann ends free. Take the first four positive orders $\nu=2\sqrt\lambda/\alpha$, excluding the constant. They matched the analytic orders within 1e-10.
+
+Use $s=r^\nu\sin(\nu\theta)$ for a first Dirichlet wall and cosine for Neumann. Add one candidate $\chi_h(s-I_hs)$ with nodal interpolation $I_h$ and nodal cutoff $\chi_h$ falling linearly from one at radius 0.32 to zero at 0.64. Integrate each triangle from its nearest vertex with radial substitution $t=x^6$. For baseline solution $u$, stiffness $K$, free nodes $F$, candidate coupling $h$ and self energy $e$, reuse the free factorization and maximize the decrease in Dirichlet energy
+
+$$
+d=e-h_F^TK_{FF}^{-1}h_F,\qquad
+\Delta E=(h^Tu)^2/d,\qquad d>0.
+$$
+
+Prescribe the analytic sum on the outer chords with weights $(1,-0.35,0.23,0.16)$, replacing the first pair by $(0,1)$ for DN. At $n=16$ with 22 points per quadrature direction, compute relative gradient norm error by integrating exact flux against exact and interpolated traces with 28 points per chord. The fixed control uses the first angular mode with radial power $1/2$.
+
+| Angle and walls | Linear | Fixed | First analytic | Selected | Mode |
+|---|---:|---:|---:|---:|---:|
+| 270° NN | 0.04894 | 0.02289 | 0.01930 | 0.01930 | 1 |
+| 221° DD | 0.02874 | 0.02481 | 0.02370 | 0.02370 | 1 |
+| 307° ND | 0.29130 | 0.10489 | 0.01792 | 0.01792 | 1 |
+| 319° DN | 0.01839 | 0.01839 | 0.01839 | 0.01025 | 2 |
+
+The same choices held at $n=8$ and 16 with 14 points. At order 22 testing four candidates added 177–197 ms versus 45–50 ms for the first analytic mode alone, medians of three. This selection assumes a known static wedge and wall types. The moving trials below generate Trial 264's local wave polynomials from the prescribed slit geometry.
+
+#### 266. Does orthogonalization stabilize moving modes?
+
+At each phase let $A,D$ contain sample and defect columns divided by the corresponding sample norm. Form $B$ from current horizontal and vertical differences and bottom values weighted by $\sqrt{2k}$, all multiplied by $C$. For two frames append unscaled current minus previous samples. Factor $BA=QR$ and set $G=DR^{-1}$. Ordinary least squares in the transformed basis gives $G(AR^{-1})^\dagger$. Weighting the residual instead gives $GQ^TB$.
+
+For 15 one-frame modes the worst condition number fell from $1.87\times10^7$ to 9.67 for $AR^{-1}$. The ordinary correction changed by only 2.13e-10 in relative Frobenius norm and still reached gain 70672 at $n=32$. For 21 two-frame modes weighting alone delayed gain $10^{12}$ from step 1156 to 1720.
+
+Keep the first three columns of $G$ and replace the remaining block by its SVD reconstruction retaining only singular values at most 0.5. This rejects large defect responses per unit measured input. Recover amplitude from the full weighted fit with column scaling undone. The 21-mode fit retained 19 correction directions at every phase and reproduced the first three defects within 3e-16 in Frobenius norm. At $n=256$ pressure error fell from 0.04377 for ordinary full correction to 0.000698. Noise gain stayed below 1.83 for 4096 steps but reached $1.34\times10^5$ by 65536 steps at $n=32$ with Trial 264's shift. The cutoff is empirical.
+
+#### 267. What does single precision cost in the march?
+
+Use Trial 264's six fitted modes and three corrections (6/3). Sum neighbor minus center differences in opposite pairs to form $Lq$. With previous potential $p$, advance $q+[(q-p)+Lq/4]$ before correction. Prepare initial values, exact boundary traces and eight factored tables in FP64. Cast once for the FP32 run, including FP32 work accumulation. Time only the one-thread C++ march with MSVC optimization, AVX2 and precise floating point, alternating precision for 11 measured runs after warmup.
+
+At $n=256$ median time for 512 steps fell from 22.81 to 10.61 ms. Relative pressure error rose from 6.98e-4 to 7.14e-4 and relative work error changed from -0.02071% to -0.02065%. For a Gaussian centered at 0.36 with width 0.11 at $n=512$, pressure error rose from 7.14e-4 to 7.86e-4. Summing neighbors before subtracting four center values gave 8.30e-4 in FP32. The last time difference is more sensitive than potential, whose paired FP32 error was 3.30e-5.
+
+#### 268. Can shifting the window add energy?
+
+Trial 264's overlapping shift copied the discarded column into the left ghost for the next update. That ghost supplies boundary work. Clearing it still creates a new fixed boundary spring at the second column. For the uncorrected $n=12$ grid the eight-step spectral radii were 1.00305 and 1.00579 respectively. With zero ghosts and no correction the $n=32$ noise gain reached 43272 in 65536 steps even in FP64.
+
+Instead mirror the first column into the ghost for each stencil, multiply its acceleration by $4/3$ and clear the ghost after use. This removes the trailing spring and changes the kinetic coefficient from four to three. Shift both levels left one cell every eight steps with overlap-safe copies and zero inflow. Assume closed bottom faces at the trailing columns and zero top and right ghosts. For first and second columns $a,c$ at the current level and $b,d$ previously, append a top zero and let $T$ take vertical differences. The leapfrog energy removed by the shift is
+
+$$
+3\|a-b\|^2+\|c-d\|^2+
+\langle Ta,Tb\rangle+\langle a-c,b-d\rangle .
+$$
+
+Each cross product equals a squared midpoint norm minus one quarter the squared difference. Since $\|T\|\le2$, the two negative terms together cost at most $1.5\|a-b\|^2+0.5\|c-d\|^2$. Thus the shift can only remove energy or leave it unchanged. This bound covers the remap alone.
+
+The free trailing face gave eight-step radii 0.99873 uncorrected and 0.99874 for 6/3. Full 15- and 21-mode corrections still gave 1.05417 and 1.22016. At $n=32$ the 6/3 run ended with 0.0187% of initial energy after 65536 steps, although the correction supplied 1.02% over the run.
+
+#### 269. Do the combined changes improve held-out pulses?
+
+In FP64 compose each phase's amplitude and correction maps into one $33\times36$ table. Eight tables use 38016 bytes in FP32. Compare 6/3 with Trial 266's degree-five two-frame weighted fit at cutoff 0.5 using Trial 267's kernel and timing protocol. Driven accuracy uses exact outer traces on a fixed grid. Only the noise tests shift the window.
+
+| Gaussian center, width | $n$ | Fit | FP64 pressure | RMS amplitude error | Relative work error |
+|---|---:|---|---:|---:|---:|
+| 0.50, 0.18 | 256 | 6/3 | 6.98e-4 | 1.94e-4 | -0.02071% |
+| 0.50, 0.18 | 256 | Degree five | 6.98e-4 | 1.68e-4 | -0.02082% |
+| 0.36, 0.11 | 512 | 6/3 | 7.14e-4 | 1.50e-4 | -0.01493% |
+| 0.36, 0.11 | 512 | Degree five | 7.13e-4 | 1.29e-4 | -0.01499% |
+| 0.68, 0.075 | 512 | 6/3 | 1.090e-3 | 2.86e-4 | -0.03023% |
+| 0.68, 0.075 | 512 | Degree five | 1.093e-3 | 2.82e-4 | -0.03044% |
+
+At $n=128$ both held-out pulses had larger degree-five errors in all four measures including potential. At $n=256$ median times for 6/3 and degree five were 24.04 and 23.82 ms in FP64, 11.17 and 11.17 ms in FP32. The shared table size fixes the online dot product count. These results give no consistent accuracy advantage over 6/3.
+
+With Trial 268's free face, both precisions and $n=32,64$, degree-five cutoffs 0.125, 0.25 and 0.5 kept noise gain below 1.88 over 65536 steps. Cutoff 1 reached $1.60\times10^{22}$ at $n=32$. At cutoff 0.5 the FP64 balance there closed within 2e-15 of peak energy, yet the correction supplied 8.37% of initial energy and peak energy rose 4.51%. Finite decay with boundary losses leaves passivity unproved.
