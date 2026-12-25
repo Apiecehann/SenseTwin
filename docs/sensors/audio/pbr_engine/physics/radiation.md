@@ -429,6 +429,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Do laboratory marches remain stable and passive? | [303](radiation.md#303-can-a-short-pulse-hide-late-growth), [306](radiation.md#306-does-consistent-rate-interpolation-restore-passivity) |
 | How do tip acceleration, scalar forcing and input resolution affect work? | [307](radiation.md#307-can-a-slit-reverse-with-varying-proper-acceleration), [308](radiation.md#308-can-a-force-drive-the-transformed-mode), [311](radiation.md#311-can-sampling-miss-a-force-with-zero-impulse) |
 | What changes when the wave drives the cavity length or history is compressed? | [309](radiation.md#309-what-changes-with-a-prescribed-cavity-length), [310](radiation.md#310-can-wave-pressure-move-the-endpoint), [312](radiation.md#312-what-does-a-conservative-pressure-queue-lose) |
+| How well does finite storage preserve signed returns and cancellation? | [313](radiation.md#313-can-cells-follow-the-packet), [314](radiation.md#314-can-periodic-flux-carry-the-sign), [315](radiation.md#315-what-does-a-cubic-queue-discard), [316](radiation.md#316-can-a-return-still-cancel-after-2048-reflections), [317](radiation.md#317-do-partial-moments-improve-the-cell-shape) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4593,3 +4594,93 @@ Repeat Trial 310 keeping a FIFO of energy densities. Discard consumed intervals 
 Count early impulse only for cells ending after 3.4 and strictly before the third reference front. At 32 a positive cell ended at 3.96875. At 2048 maximum cumulative external work error was 1.52e-8 and the sampled balance defect was 2.03e-13 or less relative to initial energy. The prefix through 2.5 replayed bitwise at each resolution.
 
 At $m=64$ through time 4096 with left-end force $-4(L-1)-v$, the queue peaked at 131 entries for lengths 0.99453 to 1.01980. With fixed $L=1+1/(4m)$ the peak was 129. In that stationary control the density range fell from 0.17557 at time 16 to 0.02972 at 4096 despite relative energy drift below 4.82e-16 at integer checks. Storage depends on transit time and step density. These tests establish neither a universal memory cap nor accurate long-term waveform transport.
+
+#### 313. Can cells follow the packet?
+
+Repeat Trial 310 with $N=m$ equal material cells covering only the initial packet. Interpolate signed endpoint samples linearly and scale the entire seed to energy $E_0=0.0288$. A piece of width $d$ with endpoint values $u,v$ carries $d(u^2+uv+v^2)/3$. Accumulate $D$ times this energy over each reflected piece and include the partial sum in storage. When the cell finishes reflecting, reuse its endpoint pair on the mapped interval with a common positive gain chosen to match the accumulated energy. This preserves the cell count provided each partial cell finishes before its return. The gain requires a nonzero template.
+
+Through time 5 the maximum speed error against Trial 310's DOP853 reference fell from 1.27e-4 at $m=32$ to 3.74e-8 at 2048. The sum of absolute step impulse errors against $\Delta v_{\rm ref}-hf$ fell from 0.00125 to 2.35e-6. Against Trial 310's midpoint packet the integrated absolute pressure difference fell from 0.00183 to 1.60e-5. At 32, 128, 512 and 2048 Trial 312's early impulse was zero. The prefix through 2.5 replayed bitwise. Reversing the seed sign reversed the stored amplitudes and left the motion and pressure bitwise unchanged.
+
+Trace eight equally spaced subcell midpoints per initial cell through the computed motion, multiplying their initial interpolated amplitudes by each encountered $D$. Compare the stored fit at those mapped positions by relative RMS with equal probe weights. This isolates shape error along the recorded path and excludes initial interpolation error. In Trial 312's long runs at step $1/64$, the fixed case gave 1.50e-11 at time 4096 for $N=64$. With the spring and damper the error reached 0.158 for 64 cells and 0.0401 for 256 despite relative balance defects below 4.44e-14 at integer checks. A single gain misses changes in speed within a cell.
+
+#### 314. Can periodic flux carry the sign?
+
+Use $s=t+rL(t)$ on $-1\le r<1$. The reflection law makes $q=(1+rv)g(s)$ periodic. With $Q=q(-1)$ from Fourier interpolation and angle brackets denoting grid means, evolve
+
+$$
+P=\frac{2Q^2}{1-v^2},\qquad \dot v=f+P,\qquad
+q_t=\frac{1+rv}{L}q_r+\left(\frac{r\dot v}{1+rv}-\frac vL+\lambda\right)q,
+\qquad
+\lambda=\frac{v(2\langle g^2\rangle-P)-4\langle gq_r\rangle}{4L\langle g^2\rangle}.
+$$
+
+The correction enforces the instantaneous work law for $2L\langle g^2\rangle$ at nonzero wave energy. Sample Trial 310's analytic seed on $N$ uniform midpoints. Use Fourier differentiation and classical RK4 on its split time grid with $m=2048$. Compare $Q/(1-v)$ at step ends with DOP853 through time 5. Halving the reference step cap to 0.001 changed sampled incoming amplitudes by at most 1.11e-8.
+
+| $N$ | Relative time-weighted RMS error | Peak absolute trace before first front | Early impulse by Trial 312 |
+|---|---|---|---|
+| 33 | 0.170 | 0.0518 | 1.42e-4 |
+| 129 | 0.00376 | 1.53e-4 | 3.50e-10 |
+| 513 | 0.000875 | 3.55e-6 | 1.45e-13 |
+
+At 513 the maximum relative balance defect fell from 0.000200 with $\lambda=0$ to 4.63e-10 with correction. The uncorrected trace error was slightly smaller at 0.000863. Global interpolation still leaked ahead of the packet.
+
+For fixed $L=257/256$ start on the uniform left endpoints and multiply mode $k$ by $\exp(i\pi k/(64L))$ each step through time 4096. At 257 points the field sampled half a grid spacing away differed from a single Fourier shift by 9.79e-12 in relative RMS and from the translated analytic packet by 3.06e-5. Repeated phase updates contributed little to the representation error.
+
+#### 315. What does a cubic queue discard?
+
+Initialize $m$ packet cells with cubic Legendre fits at four Gauss points each and two zero intervals filling the rest of the cavity. On each Trial 310 step discard spent intervals and write one cubic over the outgoing interval. Project the reflected amplitude $Dg$ by integrating separately over every consumed piece with four Gauss points. For the resulting cubic $p$ and outgoing right edge $b=t+h+L^+$, charge the lost energy
+
+$$
+\ell=\int_a^z [Dg(s)-p(b-(z-s)/D)]^2\,ds/D.
+$$
+
+Compare incoming midpoint amplitudes by relative time-weighted RMS and step pressures by integrated absolute difference. Alongside DOP853 use a second reference solving the same discrete midpoint dynamics independently, retaining every affine reflection piece and integrating the analytic seed squared by its primitive. Differences from this second run include the initial fit and changes in the computed path.
+
+| $m$ through time 5 | Peak queue | Signed error vs DOP853 | Signed error vs unmerged | Cumulative loss / initial energy | Early impulse by Trial 312 |
+|---|---|---|---|---|---|
+| 32 | 69 | 0.00825 | 0.00212 | 3.84e-5 | 2.97e-11 |
+| 128 | 265 | 0.00202 | 0.00100 | 2.45e-6 | 8.33e-15 |
+| 512 | 1049 | 0.000512 | 0.000216 | 1.58e-7 | 4.37e-22 |
+| 2048 | 4186 | 0.000126 | 5.60e-5 | 9.95e-9 | 1.89e-24 |
+
+At 2048 pressure differences were 3.59e-6 against DOP853 step averages and 6.62e-7 against the unmerged run. Including loss, the relative balance defect at integer checks stayed below 7.87e-13. All prefixes through 2.5 replayed bitwise. Projection can spread a front within one output interval.
+
+With Trial 312's fixed control at $m=64$ through time 4096 the peak was 129, loss fraction 8.24e-7 and signed error over the last eight time units 0.000157 against analytic translation. With its spring and damper through time 256 the corresponding peak was 131, loss fraction 0.00190 and late error 0.0396 against the unmerged march. Doubling $m$ gave 261, 0.000271 and 0.0181. Queue size depends on how many steps fit in the active travel interval.
+
+#### 316. Can a return still cancel after 2048 reflections?
+
+Isolate repeated projection with 1024 prescribed pairs of stretches $R=1.25,1/1.25$. On $[-257/256,257/256]$ alternate grids spaced $1/m$ from the left edge and shifted by half a cell, clipping both to the domain. Project the analytic packet $g$ onto the first grid. For $k$ orthonormal Legendre modes per cell integrate basis overlaps on the common subdivision with $k$ Gauss points. Apply overlap matrix $A$ forward and its transpose backward. Each transfer takes coefficients $c$ to $Ac/\sqrt R$, charges loss $(\|c\|^2-\|Ac\|^2)/R$ and delivers work $(1-1/R)\|c\|^2$. The exact pair restores the input. This prescribed test omits endpoint feedback.
+
+Add source $j=g,-g,-g(s-0.05)$ to the returned field $u$ by projecting $j$ on the first grid. Account separately for drive work $\int j(2u+j)$ and the squared projection residual of $j$. Exact post-drive energies in units of $E_0$ are 4, 0 and 0.86750042. Use 128 Gauss points per interval split at grid and packet edges.
+
+| $m$ | $k$ | Incoming relative $L^2$ error vs $g$ | Work of $-g$ / $E_0$ | Remaining energy after $-g$ / $E_0$ |
+|---|---|---|---|---|
+| 64 | 1 | 0.979 | 0.949 | 0.950 |
+| 64 | 2 | 0.234 | -0.799 | 0.0548 |
+| 64 | 4 | 0.000124 | -0.99999916 | 1.49e-8 |
+| 256 | 4 | 9.20e-7 | -1.00000000 | 8.33e-13 |
+
+At $m=64$ the constant fit reversed the sign of cancellation work despite a transport balance defect below $5\times10^{-15}E_0$ relative to the projected start. For cubics the shifted source left $0.86749911E_0$. A probe moving at $v=1/9$ with force $2(1-v)u_{\rm post}^2/(1+v)$ and $dt=ds/(1-v)$ measured integrated absolute force error 4.18e-6 against the analytic shifted sum. Doubling quadrature order preserved these rounded results. Setting both stretches to one also gave the same cubic cancellation residual to three significant figures.
+
+#### 317. Do partial moments improve the cell shape?
+
+Repeat Trial 313's long runs. For a partially reflected cell retain the accumulated outgoing width $H$, signed area $A$, first moment $B$ about the new left edge and reflected energy. For each incoming linear piece of width $d$ with values $p,q$, let $h=d/D$ and $I=d(p+q)/2$. Add $HI+hd(p+2q)/6$ to $B$ before increasing $A$ by $I$ and $H$ by $h$. On completion form endpoints $\mu\mp\delta$ with
+
+$$
+\mu=A/H,\qquad \delta=\operatorname{clip}\left(6(B/H-A/2)/H,-|\mu|,|\mu|\right).
+$$
+
+Apply Trial 313's energy normalization to this fit. Clipping assumes one sign per cell. The packet's internal zero lies on a cell edge for both counts. A mixed-sign cell with zero mean and positive energy would leave no template to normalize. Clipping and rescaling can change the fitted moments.
+
+Let the new fit drive the motion and replay Trial 313's original rule on that same path. Use 64 subcell probes per initial cell with Trial 313's weighting. Both methods produced identical cell edges, which also matched traced endpoints at times 16, 256 and 4096.
+
+| Cells | Time | Original relative RMS error | Moment fit relative RMS error |
+|---|---|---|---|
+| 64 | 16 | 0.00999 | 0.00394 |
+| 64 | 256 | 0.0796 | 0.0141 |
+| 64 | 4096 | 0.160 | 0.0250 |
+| 256 | 16 | 0.00383 | 0.00225 |
+| 256 | 256 | 0.0212 | 0.00614 |
+| 256 | 4096 | 0.0402 | 0.00541 |
+
+No opposite signs appeared at these probes. The maximum relative balance defect at integer checks stayed below 7.32e-14. Both fixed controls with 64 cells gave 1.50e-11 at time 4096. The comparison measures transport of the represented seed on a shared discrete path. It leaves the error in the coupled trajectory open.
