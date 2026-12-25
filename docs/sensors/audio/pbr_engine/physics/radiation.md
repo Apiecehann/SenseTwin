@@ -459,6 +459,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do energy, arrival times and sampling interact in a stationary duct? | [396](radiation.md#396-does-conserving-modal-energy-preserve-arrival-times), [397](radiation.md#397-can-staggered-scattering-remove-the-reflection-image), [398](radiation.md#398-which-frequency-errors-come-from-sampling), [399](radiation.md#399-can-a-shifted-contour-recover-rigid-echoes) |
 | Can delays and poles preserve duct feedback and arrival times? | [400](radiation.md#400-do-stable-fitted-poles-survive-rigid-feedback), [401](radiation.md#401-can-four-radius-samples-give-lossless-compact-memory), [402](radiation.md#402-can-physical-modes-take-over-after-the-drive) |
 | Can a live duct drive preserve arrival times and work? | [403](radiation.md#403-can-a-sliding-window-follow-a-live-drive), [404](radiation.md#404-which-cuts-need-a-separate-echo), [405](radiation.md#405-can-the-sliding-split-generate-energy), [406](radiation.md#406-can-symmetric-windows-preserve-drive-work) |
+| Can a finite spectral tail preserve work and sharp echoes? | [407](radiation.md#407-can-a-sharp-echo-keep-its-phase-at-late-times), [408](radiation.md#408-does-a-positive-tail-recover-drive-work), [409](radiation.md#409-can-a-finite-ring-carry-the-live-tail), [410](radiation.md#410-what-changes-with-held-input-and-mean-pressure) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6492,3 +6493,94 @@ The second sum drops coherence between windows for omitted modes. It can absorb 
 **Sampled work.** Form the symmetric Toeplitz matrix $Q$ of one window with first column $\delta_{j0}+K_h[j]-(h/2)\sum_{k=0}^N b_{k,L}^2\cos(\omega_k jh)$ using Trial 403's weighted convolution kernel $K_h$. Its minimum eigenvalue went from -3.43e-12 at 176 modes to -1.49e-4 at 512. Clip negative eigenvalues to zero to get $Q_+$. Add the lower triangle of the windowed correction to the left return with half the diagonal, since work counts the return twice. This realizes $W=E+h\sum_j(w_jd)^TQ_+(w_jd)$ in exact arithmetic. On seven Gaussian hops (seed 406, last 83 samples zero) the absolute balance residual stayed below 2.89e-15. Projection took 173–180 ms. At $p=2$ it changed the chirp by 1.27e-14 relative to reference norm at 176 modes and 1.01e-7 at 512, leaving errors 4.32e-6 and 1.76e-7.
 
 This construction controls sampled left drive work only. At 176 modes and $p=14$ a unit sample still produced a right peak of 0.164 before arrival, and the projection leaves that output unchanged. Neither the work identity nor these arrival tests establish two-port passivity or justify closing a graph of coupled or moving branches.
+
+#### 407. Can a sharp echo keep its phase at late times?
+
+Trials 407–410 are experiments on Trial 402's fixed duct from rest with a prescribed left drive. Keep Trial 403's units and sample rate. These trials change no production behavior.
+
+**Endpoint transport.** For $k=n\pi$ above the shooting cutoff $N$, solve for the small shift $\delta=\omega-k$. On Trial 402's half-transit taper use a Riccati expansion in $z=1/(2i\omega)$,
+
+$$
+r_1=-g,\qquad r_{j+1}=r_j'+g\sum_{a=1}^{j-1}r_a r_{j-a},\qquad
+r=\sum_{j=1}^Q r_j z^j,\qquad P=\int_0^{1/2}gr\,dx.
+$$
+
+Differentiate spatially by Fourier series on $4(Q+1)$ equispaced points and integrate by the periodic mean. With $r$ now evaluated at the entrance (equal at both ends) and $a=e^{i\omega/4}$, use
+
+$$
+V=e^P(1-a\bar r)/(1-|r|^2),\qquad U=V+a^5\overline{rV}.
+$$
+
+Start at $\delta=A/k$ with Trial 404's $A$. Apply three Newton updates to $\delta=\arg U$ using the frequency derivative of this expression for $U$. Trial 402 then gives the two endpoint products $G_n=b_n b_{n,L}/2$.
+
+**Sum the box edges.** For each age $u$ subtract $(1,(-1)^n)^T\sin(ku)/k$ from $G_n\sin(\omega u)/\omega$. Restore the uniform sum as $1/2-\{(u-\ell)/2\}$ with Trial 404's port delay. Difference the two edges and add the constant mode times the box width. In each two-transit block centered at age $u_c$, keep $e^{i\delta u_c}$ intact. Expand only $e^{i\delta(u-u_c)}$ through degree eight for $n>N$. This avoids the growing age powers in Trial 404.
+
+Fold carriers modulo $B=2048$ for inverse FFT synthesis. Evaluate through $M=B$ explicitly. Above $M$ the residual starts at order $n^{-2}$. Within each residue $s=1,\ldots,B$ sample it at ten shifted Chebyshev roots in $x=M/n$ using the residue for periodic phases. Choose weights exact on $x^j$ for $j=2,\ldots,11$ using the Hurwitz zeta sums $(M/B)^j\zeta(j,(M+s)/B)$.
+
+**Reference.** Sum Klein–Gordon images $J_0(\sqrt{2A(u^2-j^2)})$ at integers $0\le j\le u$, even on the left and odd on the right, with half weight at zero. Replace the corresponding modes of frequency $\sqrt{k^2+2A}$ through 768 by shooting. Above 768 fit the frequency and unsigned product differences multiplied by $k^2$ in powers of $1/n$ separately modulo eight. Changing the fit from degree five on 96–512 to degree four on 128–512 and extending the residual from 32 to 128 FFT blocks changed the joint response by 1.80e-10 relative at start 4095. Both methods share the low poles.
+
+At $N=176$ the two-transit relative error at start 4095 fell from 0.394 for Trial 404 to 0.00398 for the Klein–Gordon tail and 2.12e-5, 2.28e-9 and 5.29e-11 for $Q=2,4,8$. The last difference is below reference sensitivity. At start 1 with $Q=8$ the right peak before 1.25 was 2.52e-15 and the front was unity to rounding.
+
+At $N=64,Q=8$ compare against $M=65536$ with twelve nodes and twelve local terms. The default discrepancy rose from 1.52e-16 at 4095 to 0.0243 at 262143. Increasing $M$ to 16384 with twelve nodes and terms reduced the latter to 7.90e-14 but still gave 2.02e-6 at 1048575. Fixed quadrature eventually misses oscillations across aliases. This calculation also needs the edge times.
+
+#### 408. Does a positive tail recover drive work?
+
+Stop the continuous drive at $T$. Give each additional pole its own storage with the same real left gain on injection and readout. From rest the work is
+
+$$
+W(T)=\sum_n G_{n,L}\left|\int_0^T d(t)e^{-i\omega_n t}\,dt\right|^2.
+$$
+
+Evaluate the tone integrals by shifted sinc functions. Keep 176 positive shot modes and the constant mode. All tested transport weights were positive. For Trial 405's sine at 87.296875, order eight gave 0.00525635 and 0.736355 at 128 and 4096 transits against the sliding split's -3.334 and -107.67.
+
+Positivity alone admits a misplaced resonance. At 88.5 and 4096 transits the uniform tail gave 4194304.11, the Klein–Gordon tail 589383.57 and orders two, four and eight gave 505167.73, 504798.24 and 504798.19. At the actual first omitted frequency 88.50017465237812 the order-eight work was 4194130.64.
+
+**Checks.** Shooting through 768 then using order eight through 524288 gave the same displayed order-eight results. Reducing the upper limit to 65536 changed the resonant work by 1.21e-6. For modes through 768 a separate 2048-function cosine projection of the operator with potential $g^2+g'$ agreed with shooting to 1.55e-8 relative in work at 4096 for these three tones and a constant drive. For the uniform tail at 87.296875, integrating the delayed echoes with the low-mode replacement agreed with the truncated spectral work within 1e-7 at six stops from 0.125 to 4096. These checks concern left work. Even the Klein–Gordon tail gave a right step peak of 2.67e-7 before arrival.
+
+#### 409. Can a finite ring carry the live tail?
+
+Use a two-transit real DFT at $R=1024$ samples per transit. Project out bins 0 through 176 and replace them by the shot modes with gains $c_n=b_n/\sqrt2$. For the other bins use $(1,(-1)^n)^T$ with the Nyquist gain divided by $\sqrt2$. For a hop of $H=512$ samples set $t_j=j/R$. The exact exponential update for each bin is
+
+$$
+z_n^+=e^{i\omega_n H/R}\left(z_n+c_{n,L}\sum_{j=0}^{H-1}d_j e^{-i\omega_n t_j}\right),\qquad
+E=\sum_n|z_n/R|^2.
+$$
+
+Read the old state as $\Re\sum_n c_n z_n e^{i\omega_n t_j}/R$. Add the causal convolution with the response to a unit injection, halving lag zero and subtracting half the current drive on the left. This makes the sample work $d_j(d_j+2y_{L,j})/R$ equal the energy increment for exact rotations. At 88 cycles per transit the uniform upper band accumulated scaled state norm 9.81e-11 after 4096 transits. At 88.5 the norm reached 2048 from the spurious resonance.
+
+**Dispersion.** Keep Nyquist fixed. For the other upper bins use the exact shifted hop rotation and four FFT terms $(i\delta t_j)^p/p!$, $p=0,\ldots,3$, with conjugate injection. For $\delta=A/k$ this agreed with dense evaluation within 3.68e-14 relative on five 16-transit drives. To include the first reflection set $s=-\pi^2\log(2)/k^2$, $a=e^{ik/4}$, $b=e^{5ik/4}$ and
+
+$$
+F=s(b-a),\quad \delta=A/k+\Im F,\quad
+C=1+\tfrac12[\Re(s(5b-a)/4)-A/k^2],\quad
+c_n=(C-\Re F,(-1)^n C)^T.
+$$
+
+At 88.5 over 4096 transits the work moved from 589380.82 with the mean shift to 505139.97 with reflection, versus 504798.29 with 768 shot modes and the mean shift above them. The reflection run took 2.01 s with $W-E=9.65\times10^{-8}$. State occupied 16400 bytes within 4515872 bytes of arrays. Processing 16 transits took 8.0–9.7 ms for Trial 403's chirp, random ternary levels held 32 samples (seed 409), Trial 405's sine and tones at modes 177 and 431.
+
+Point sampling still leaked. Right peaks before arrival were 5.17e-5 for a unit sample and 3.45e-5 for the box. Doubling and quadrupling the rate reduced the box peak to 1.73e-5 and 8.65e-6. Shortening hops to one eighth of a transit changed these outputs by at most 1.34e-14.
+
+#### 410. What changes with held input and mean pressure?
+
+Hold each drive sample constant for one cell and return mean pressure over that cell. Both operations contribute $h_n=\sin(\omega_n/(2R))/(\omega_n/(2R))$ with $h_0=1$. Use Trial 409's recurrence with gains multiplied by $h_n$, including full weight at bin $R$ for its shifted physical mode. Use shooting through 176 and order-eight transport above it.
+
+**Fold higher modes.** For $n>R$ fold modulo $2R$ onto bins $0\le k\le R$, reversing the shift sign for reflected frequencies. Sum the weighted moments of the signed shifts with Trial 407's $M=8192$ and twelve nodes. Combine both signs at zero and Nyquist with half weight each. For each bin construct four Gaussian nodes $\delta_i$ and positive left weights $w_i$ by matching
+
+$$
+\sum_i w_i\delta_i^j=\sum_{n\to k} G_{n,L} h_n^2(\pm\delta_n)^j,\qquad 0\le j<8.
+$$
+
+Scale shifts by 5000 and diagonalize the first shifted moment matrix in the metric of the unshifted matrix. Set the left gains to $\sqrt{w_i}$. Solve the first four moment equations with $G_{n,R}$ on the right and the product of left and right gains replacing $w_i$. This matches transmission for the prescribed left drive.
+
+**Compare like inputs.** Evaluate the same held samples by geometric sums with shooting through 768 and transport through 524288. Subtract the truncated uniform result and restore the exact uniform echo work. At 4096 transits the work was
+
+| Sine frequency | Four nodes | Held reference | Continuous sine from Trial 408 |
+| ---: | ---: | ---: | ---: |
+| 87.296875 | 0.719613289 | 0.719613289 | 0.736355075 |
+| 88.5 | 593739.44268 | 593739.44284 | 504798.19050 |
+
+The hold excites higher frequencies that fold onto the tone. At 88.5 the difference from the continuous sine is about 17.6%. Halving the reference cutoff changed the held result by 0.000101. Both runs had minimum prefix work zero and absolute final work defects below 7.34e-9. Setup took 17.7 ms and each run 2.74–2.89 s. State occupied 82000 bytes within 5194528 bytes of arrays.
+
+**Arrivals and age.** Right peaks before arrival fell to 2.18e-14 for a unit cell and 2.89e-14 for the box. Both first cell means were 0.99971061. Over two transits starting at 4095, maximum box differences from the uniform-corrected held sum were 2.29e-5, 2.10e-10 and 2.04e-10 for two, four and six nodes. Halving the reference cutoff changed it by 1.77e-9. On 4096 Gaussian samples (seed 410) switching from 512-sample hops to single samples changed outputs by at most 3.85e-13. Reversing signs from index 201 left earlier outputs unchanged.
+
+Positive weights support the exact left storage identity. Finite moment matching and the four-term FFT approximation have only been checked over the tested durations. These tests establish neither exact wavefront silence nor passivity for a coupled graph. A second drive needs its own work and cross-port checks, and moving branches still need an energy transfer rule.
