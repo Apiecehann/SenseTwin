@@ -424,6 +424,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do nonuniform loads, cubic feedback and moving clocks affect closure? | [295](radiation.md#295-can-a-nonuniform-load-close-before-projection), [296](radiation.md#296-what-does-cubic-feedback-return), [297](radiation.md#297-do-shifted-clocks-recover-physical-work) |
 | Can a passive slit filter hold a static displacement? | [298](radiation.md#298-can-a-passive-filter-hold-static-displacement) |
 | How do moving nonlinear loads respond to a tone with and without bias? | [299](radiation.md#299-can-motion-and-variable-cubic-feedback-coexist), [300](radiation.md#300-how-does-a-bias-change-the-periodic-response) |
+| How do stationary cubic feedback and static correction affect the return? | [301](radiation.md#301-does-stationary-cubic-feedback-preserve-arrivals), [305](radiation.md#305-can-the-open-filter-hold-a-nonlinear-static-load) |
+| Can a reversing slit support a work test and a causal scalar load? | [302](radiation.md#302-can-a-reversing-slit-give-an-exact-work-test), [304](radiation.md#304-can-a-cubic-load-march-through-reversal) |
+| Do laboratory marches remain stable and passive? | [303](radiation.md#303-can-a-short-pulse-hide-late-growth), [306](radiation.md#306-does-consistent-rate-interpolation-restore-passivity) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4357,3 +4360,132 @@ For a purely static drive at $V=0.8$, solve $(1+a)i+\gamma i^3=bs$ independently
 | 0 | 0.143679 | 0.0000690 | 0.1552 | 3.96e-14 | 1.33e-13 | 146 |
 
 At $V=0.8$ joint displacement errors at $m=8,16,32$ were 6.81e-5, 1.04e-7 and 1.32e-12. At 48 the three full residuals on 112 angles and $8n+1$ times were below 8.19e-14 of drive RMS. Energy discrepancies were below 2.45e-14 of the incident mean square 0.295. The table gives one timed solve after warmup per speed. Sampling laboratory displacement at 257 phases using integer indices modulo 257 gave identical values after shifting by $10^{12}$ periods and recovered the mean within 1.73e-16 relative error. This checks periodic evaluation only. Trials 299 and 300 supply no causal march through a change of bias or speed.
+
+#### 301. Does stationary cubic feedback preserve arrivals?
+
+Use Trial 287's scaled $32m$ taps at $m=8,16,32,64,128$ with $h=1/m$, zero history and orthonormal DST-IV $U$. For $d=0.18+0.1\cos\theta$ at angular midpoints set $a=(1-d)/(1+d)$ and $b=2\sqrt d/(1+d)$. With $K_j=U^\mathsf T\operatorname{diag}(H_j)U$, solve the current block by seven Newton steps from zero.
+
+$$
+o_n=K_0i_n+\sum_{j>0}K_ji_{n-j},\qquad D(i)=i+0.5i^3=bs+ao,\qquad y=bo-as,\qquad q_n=\frac h2\sum_{k\le n}(i_k+o_k).
+$$
+
+Apply 12-point Gauss averages in each coordinate to $\sin(\theta/2)$ times either levels $1,-0.7,0$ changing at times 3 and 5 or the burst $e^{-((t-3)/0.9)^2}\cos(1.2t+0.43t^2)+0.6e^{-((t-5)/0.7)^2}$. Through time 12 compare with the 128 solution averaged over coarse angular cells and, for $y$ only, time cells. Sample $q$ at right endpoints. Errors are relative Euclidean norms. Times cover one filter preparation and one audited level march respectively.
+
+| $m$ | Level $y$ | Level $q$ | Burst $y$ | Burst $q$ | Setup (s) | March (ms) |
+|---|---|---|---|---|---|---|
+| 8 | 0.00834 | 0.00776 | 0.0170 | 0.0156 | 0.071 | 9.0 |
+| 32 | 0.000777 | 0.000436 | 0.00108 | 0.000984 | 2.18 | 47.7 |
+| 64 | 0.000302 | 0.0000817 | 0.000216 | 0.000196 | 10.1 | 177 |
+
+At 128 the levels returned 0.606959 of incident squared norm and lost 0.374520 through $D(i)^2-i^2$. The remaining 0.018521 measures net sampled supply. Across both drives and a unit impulse in the last angular cell, every prefix sum of $i^2-o^2$ was nonnegative and matched the external supply less loss within 2.78e-16 of total incident squared norm.
+
+The march uses no future sample. Yet the closed impulse return before Trial 287's cell arrival had squared norm 3.35e-5 at 8 and 5.61e-5 at 128. At 32 a peak of 0.00189 occurred 14 cells away by the end of step 38, before the minimum 38.125 steps. Feedback can chain several cell couplings within one step. Holding level one to time 128 and releasing to 256 at 32 also left RMS displacement 8.54e-5. The mean velocity over times 96 to 128 had RMS 6.68e-7, consistent with solving the load against $\sum K_j$.
+
+#### 302. Can a reversing slit give an exact work test?
+
+In units $c=\rho=1$ prescribe the tip $X=\sqrt{1+t^2}-1$, $V=t/(1+X)$. For $B=x^2+y^2-t^2$, use the conformal map on the patch $D>0$ containing the observation disk.
+
+$$
+D=1+x+B/4,\quad (\tau,u,v)=(t,x+B/2,y)/D,\quad
+r=\sqrt{u^2+v^2},\quad \theta=\arg(u+\mathrm i v).
+$$
+
+The tip maps to $r=0$. With $z=s/0.4$ and $P(s)=(1-z^2)_+^5(1+0.7z)$ the regular half-order solution and its laboratory traces are
+
+$$
+\phi=\frac{\sin(\theta/2)}{\sqrt{rD}}[P(\tau+r)-P(\tau-r)],\qquad
+(p,\mathbf u)=(-\partial_t\phi,\nabla\phi).
+$$
+
+On the circle of radius 0.18 centered at the tip, halving a centered second-difference step from 1e-4 reduced the relative wave equation defect from 7.72e-8 to 2.00e-8. Compare the outgoing label $\tau-r=-0.4$ with travel from the tip at emission $t_e=-0.4/(1-0.4^2/4)$ by solving $t-t_e=|(x-X(t_e),y)|$. Over 65 angles from zero to $\pi$ arrivals ranged from -0.28121 to -0.16722 and agreed within 4.77e-13. The outgoing derivative vanished at 512 earlier samples per angle.
+
+With $A=1+X/2$ integrate inward moving-boundary flux less signed tip power from $t=-1$ to 1.
+
+$$
+E(t)=\int_{-1}^t\left[\oint(Vn_x e-p\mathbf u\cdot n)\,dl-\pi V\left(P'(t/A)/A\right)^2\right]dt,\qquad
+e=(p^2+|\mathbf u|^2)/2.
+$$
+
+Use cubic Hermite data for $P,P'$ on $n$ uniform subintervals of its support, time step $1/n$, Simpson integration and 48 Gauss angles on the doubled upper semicircle. Compare analytic differentiation of the interpolant against centered differences of the exact potential at step 2e-6. Compare storage at 33 equally spaced times against direct disk integration with 128 Gauss points per axis. Raising the order from 96 changed storage by at most 6.34e-11 on a peak of 22.397.
+
+| $n$ | Relative trace error | Peak storage error / peak storage | Median of five trace and work runs (ms) |
+|---|---|---|---|
+| 32 | 0.000162 | 0.000399 | 0.53 |
+| 128 | 2.84e-6 | 1.64e-6 | 2.19 |
+| 1024 | 5.33e-9 | 2.96e-10 | 20.7 |
+
+Signed work reached -1.43463 at reversal and ended at +0.792444. The field is prescribed. This checks the physical work formula for this trajectory independently of a feedback solver.
+
+#### 303. Can a short pulse hide late growth?
+
+Use Trial 285's sampled laboratory solve at order $16m$ per axis. Its retarded rate is the slope of piecewise linear $q$. At the load instead take $w_n=m(1.5q_n-2q_{n-1}+0.5q_{n-2})$ and $o=2w-i$. Substitute the current trace block into Trial 301's cubic law, starting Newton from the previous $i$ with maximum residual tolerance 1e-13.
+
+For a manufactured drive let $P(t)=\sin^8(\pi(t-2)/4)$ on $[2,6]$ and zero elsewhere. Set $z=t-Vr\cos\theta$, $P_\pm=P(z\pm r)$ and $B_\pm=P(z\pm r-0.5)$. Primes differentiate pulse arguments. The reduced field is
+
+$$
+q=\sin(\theta/2)(P_+-P_-)+0.12\sin(3\theta/2)
+[B'_++B'_--(B_+-B_-)/r].
+$$
+
+At $r=1$ form $w=q_z$, $f=(\partial_r q)_z-q/2$, $i=w+f$, $o=w-f$ and $s=(D(i)-ao)/b$. March from 0 to 12. For Trial 297's laboratory audit use the half-order sine interpolant for $(\partial_\theta q)_t$, subtract $V\sin\theta\,w$ and linearly delay $i+q/2$ by $1-V\cos\theta$ before averaging with weight $\sin(\theta/2)$ to get $g$. Compare integrated flux less tip work every half unit against 128-by-128 Gauss volume storage. Report maximum discrepancy divided by peak storage.
+
+At $m=32,V=0.8$ setup took 1.74 s and the march 30.5 ms. Relative return error was 0.000995 and storage discrepancy 0.00104. Extending with zeros to 64 gave peak return 0.0443 over the final four units. A unit impulse at step zero and zero-based angular index $m/8$ gave returned squared norm 615.59 and final four-unit peak 0.4075. At rest the corresponding values were 118.45 and 0.3182. Multiplying every solved trace row in sine mode $\nu$ by $1-\sin^4(\nu\pi/(2m))$ reduced the moving impulse ratio to 0.880 but raised the stationary ratio to 126.02. Short pulse accuracy alone misses the growth.
+
+#### 304. Can a cubic load march through reversal?
+
+Use Trial 302's map with one scalar half-order mode at transformed radius $R=0.3$. On the transformed clock start empty at $T=-0.7$, take $6m$ steps of $h=R/m$ and sample the drive at midpoints. Read $y_n=x_{n-2m}$ before overwriting that ring slot. With old displacement $Q$ solve
+
+$$
+(1.45-h/(4R))w+0.02w^3=d-2y+Q/(2R),\qquad
+x=w+y,\quad Q^+=Q+hw.
+$$
+
+Use six Newton steps from the linear solution. This imposes force $x+y-(Q+hw/2)/(2R)$ plus resistance $0.45w+0.02w^3$. First manufacture $d$ from $Q=P(\tau+R)-P(\tau-R)$, $x=P'(\tau+R)$ and $y=P'(\tau-R)$. Reconstruct $P$ by accumulating $hx$ at labels $\tau+R$ and fitting a backward cubic through four successive endpoints ending at the first endpoint at or above each query. Compare Trial 302's traces at 1101 times on $[-0.55,0.55]$ and 48 angles. Even allowing one coarsest step beyond the incoming label, the mapped port precedes sampled observations by at least 0.00328 laboratory units. The inverse clock at angle $\theta$ is $t=\tau/[1-R\cos\theta+(R^2-\tau^2)/4]$.
+
+Then drive independently with $4\sin^4(\pi(\tau-T)/0.6)$ for the first 0.6 units and zero thereafter. Compare midpoint values with a continuous delay solution on three successive intervals of length $2R$. Integrate $Q'=w$ by DOP853 with maximum step 0.02, recovering $y$ from prior dense solutions and inverting the monotone cubic with $h=0$. Tightening relative tolerance from 2e-11 to 2e-13 with absolute tolerance one hundredth as large changed reference values by less than 9.49e-13 relatively at $m=512$.
+
+| $m$ | Manufactured laboratory trace error | Independent drive $Q$ error | $w$ error | $y$ error | Median of seven independent marches (ms) |
+|---|---|---|---|---|---|
+| 8 | 0.01335 | 0.00248 | 0.00187 | 0.00134 | 0.098 |
+| 64 | 0.000125 | 3.87e-5 | 2.90e-5 | 2.09e-5 | 0.787 |
+| 512 | 1.92e-6 | 6.04e-7 | 4.54e-7 | 3.26e-7 | 6.56 |
+
+For both drives at every doubling from 8 to 512 the first return was exactly at index $2m$ and stopping after $3m$ steps reproduced the prefix bitwise. Storage $h\sum(x^2-y^2)-(Q^+)^2/(4R)$ stayed nonnegative and agreed with $h\sum w(d-0.45w-0.02w^3)$ within 1.35e-14 of peak storage. This is a transformed scalar balance. Separately, Simpson integration of reconstructed laboratory tip power at 4097 times over the observation interval gave independent-drive work -0.421214 through reversal and -0.211855 overall at 512. A synchronous transformed port spans different laboratory times around the arc. The scalar test leaves spatially varying laboratory feedback open.
+
+#### 305. Can the open filter hold a nonlinear static load?
+
+Repair Trial 301's open scattering taps before closing the load. In each mode $\nu=k+1/2$ set $x=\nu/(2m)$ and $C=(\sin(\pi x)/\pi)^2[\zeta(3,x)+\zeta(3,1-x)]$. Impose $\sum H_j=-1$ and $\sum jH_j=-C$ by the minimum Euclidean norm correction over $2m\le j<3m$. At 128 this alone gave Trial 298's factored loss $G(0)=-1.09918$ in mode 122. Add $0.0023\sin^2(\pi x)(-1,2,-1)$ at lags $0,m/8,m/4$ to preserve both moments. Form $F_j=-\sum_{\ell>j}H_\ell$, recover $H=-1+(1-z)F$ and compute $q=U^\mathsf T(F*Ui)/(2m)$.
+
+Apply Trial 298's scalar interval bound at $2048m$ and $4096m$ frequencies. At every doubling from 8 through 128 both numerical lower bounds exceeded 0.0001899, excluding roundoff allowances. Direct and factored loss differed by at most 1.04e-10. Maximum forbidden open stencil coefficient was below 7.43e-17. Neither check establishes closed spatial support. At 64 the reversal errors against 128 were 0.000303 in return and 0.0000867 in displacement.
+
+Hold each of $1,-0.7,0$ for 256 time units with Trial 301's angular shape. At each plateau solve $(1+a)i+0.5i^3=bs$ and compare against $U^\mathsf T CUi/(2m)$. For the continuous static reference solve pointwise at 512 angular midpoints, divide each sine coefficient by $\nu$ and average over coarse cells. Halving reference resolution changed results by less than 2.85e-16 relatively for nonzero levels.
+
+| $m$ | Relative static error at 1 | At -0.7 | Released RMS displacement |
+|---|---|---|---|
+| 8 | 0.00318 | 0.00321 | 2.56e-17 |
+| 16 | 0.000810 | 0.000817 | 1.07e-16 |
+| 32 | 0.000204 | 0.000206 | 1.76e-16 |
+
+Nonzero plateaus matched the discrete prediction within 1.01e-15 relatively. RMS change over each final 32 units was below 8.53e-16. Finite convolution agreed with accumulated velocity within 2.55e-14 pointwise. These runs tested the stationary load and recorded no separate timing.
+
+#### 306. Does consistent rate interpolation restore passivity?
+
+Repeat Trial 303 with the same BDF2 velocity at the load and under the retarded integral. For delay $(k+b)h$ interpolate both $w$ and $i$ between nodes $n-k$ and $n-k-1$ with weights $1-b,b$. The resulting coefficients on four successive displacements, newest first, are $m(1.5(1-b),-2+3.5b,0.5-2.5b,0.5b)$. At $m=32$ the single-run measurements were
+
+| $V$ | Setup (s) | March to 12 (ms) | Relative return error | Relative displacement error | Storage discrepancy | Impulse squared return to 256 |
+|---|---|---|---|---|---|---|
+| 0 | 2.63 | 30.6 | 0.000324 | 0.00118 | 0.00148 | 0.7881 |
+| 0.8 | 2.61 | 35.0 | 0.00102 | 0.00376 | 0.00151 | 0.7533 |
+| -0.8 | 2.63 | 35.2 | 0.00123 | 0.00515 | 0.00294 | 0.7342 |
+
+Peak returns over the final four units through 256 fell below 5.52e-11 for the impulse and 1.38e-12 for the manufactured drive. Holding $s=((1+a)i+0.5i^3)/b$ with $i=\sin(\theta/2)$ through 128 gave relative displacement error 0.000200 against $2i$. After release the stationary final four-unit return still reached 1.59e-5. The stationary impulse also gave 0.001318 before the center chord arrival even after allowing $1+\pi$ steps of slack. This time-causal march still leaks across space.
+
+**Energy counterexample.** Linearize at zero. Write the solved trace as $q=A(z)q+B(z)i$ with unit delay $z$, let $d=m(1.5-2z+0.5z^2)$ and use diagonal $L=b/(1+a)$. Eliminate $i$ to get
+
+$$
+M=I-A-B\operatorname{diag}(2ad/(1+a)),\qquad Y=2dLM^{-1}BL-I.
+$$
+
+On $z=\exp(-2\pi\mathrm i j/8192)$ for $0\le j\le4096$, the unwrapped change in $\arg\det M$ divided by $\pi$ went from $(-10,-10,0)$ in Trial 303 to approximately zero at all three speeds in table order. This sampled diagnostic cannot prove stability. Peak singular values of $Y$ were 3.361, 3.456 and 1.992 at bins 1976, 1930 and 2983.
+
+For the corresponding unit right singular vector $v$ drive the full cubic march with $s_n=\epsilon\Re(v\exp(2\pi\mathrm i jn/8192))$ for $64m$ steps followed by as many zeros. At rest $\sum y^2/\sum s^2$ was **8.797** at $\epsilon=0.01$ and 1.698 at one. The stationary result alone disproves sampled port passivity despite decay of the tested impulse. At $V=0.8,-0.8$ the small-drive ratios were 10.787 and 3.843. Those ratios omit moving-boundary and tip work. The physical flux comparison above covers the smooth manufactured field and supplies no exact laboratory energy balance for these tones.
