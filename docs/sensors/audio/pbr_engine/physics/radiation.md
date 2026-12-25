@@ -472,6 +472,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How far can geometry change before reuse fails? | [441](radiation.md#441-can-gmres-rescue-divergent-corrections), [442](radiation.md#442-can-rotated-pairs-share-a-factorization), [443](radiation.md#443-how-far-can-a-circle-deform), [444](radiation.md#444-when-does-radius-interpolation-pay) |
 | What can be reused as a rigid wall deforms? | [445](radiation.md#445-can-local-taylor-series-follow-the-wall), [446](radiation.md#446-can-rational-continuation-recover-the-wall-field), [447](radiation.md#447-can-source-locations-follow-the-shape), [448](radiation.md#448-can-wall-pressure-predict-both-fields) |
 | How can wall maps handle new drives and close neighbors? | [449](radiation.md#449-can-a-wall-map-accept-new-drives), [450](radiation.md#450-can-two-walls-share-one-pressure-map), [451](radiation.md#451-can-energy-balance-miss-a-wall-error), [452](radiation.md#452-can-finer-integration-resolve-a-narrow-gap) |
+| Can adapted pressure modes and corrected integration reduce gap costs? | [453](radiation.md#453-can-fewer-pressure-modes-resolve-the-gap), [454](radiation.md#454-can-the-cross-layer-integrate-its-nearest-singularity-analytically), [457](radiation.md#457-what-does-combining-the-spatial-methods-save) |
+| Can passive loads retain repeated returns and long tails? | [455](radiation.md#455-can-two-spherical-dipoles-retain-every-delayed-return), [456](radiation.md#456-can-a-positive-mixture-retain-the-cylindrical-tail) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7413,3 +7415,101 @@ Compare far fields with a joint 640-point single-layer solve refining every cros
 | 0.01 | 768 / 5120 | 48 | 0.00609 / 7.25e-14 | 9.05e-10 | 196.31 | 237.38 / 248.38 / 516.24 |
 
 Times are single-thread warmed medians of seven runs including the coupled solve and far evaluation, excluding the audit. At gap 0.01 and $N=512$, repeating the audit with 1536 targets and 5120 cross samples gave 1.42e-6. Resolving the cross integral restored far accuracy before the pressure grid resolved the wall derivative. The row selection and sample counts are empirical for these contours and gaps.
+
+#### 453. Can fewer pressure modes resolve the gap?
+
+Keep Trial 452's two walls at $k=24$, gap 0.01 and incidence 0.67 radians. Concentrate oscillations near the facing tips by replacing the highest $Q$ Fourier modes on each side of zero. For $z=e^{i\theta}$ and $p=96-Q$ take $1,z,\ldots,z^p$, the following functions and all nonconstant conjugates.
+
+$$
+\phi_j=z^{p+1}\frac{\sqrt{1-a^2}}{1-az}
+\left(\frac{z-a}{1-az}\right)^j,\qquad 0\le j<Q.
+$$
+
+The squared prefactor is the angular Jacobian of the Möbius map on the circle. This preserves continuous angular orthogonality while increasing angular resolution near $z=1$. Sample the 193 columns in $B$ at $N$ angles. Project Trial 450's equations with $B^*/N$ on the left and $B$ on the right, sampling the basis directly at $M=5120$ angles for Trial 452's close source rows. Solve both parity systems and reconstruct pressure. Compare with Trial 452's joint reference and evaluate the continuous expansion on the independent 2048-target, 6400-source derivative grid.
+
+| $Q$ | $a$ | $N$ | Relative far difference | Peak wall residual |
+|---|---|---|---|---|
+| 0 | — | 768 | 8.34e-6 | 5.29e-3 |
+| 24 | 0.85 | 512 | 2.13e-10 | 1.66e-4 |
+| 24 | 0.85 | 768 | 5.78e-14 | 7.71e-10 |
+| 24 | 0.94 | 768 | 0.00878 | 235 |
+| 24 | 0.94 | 1792 | 4.22e-14 | 2.56e-9 |
+
+Concentrating modes also raises the integration cost. At $a=0.85$, $Q=24$, $N=768$, reducing $M$ to 768 raised the residual to 0.0141. With full refinement setup and query including far evaluation took 93.2 and 148.2 ms against 154.4 and 215.8 ms for Trial 452 in this series. Both reduced solves together took only 1.55 ms. Spatial timings below use the same warmed seven-run median convention and exclude independent audits.
+
+#### 454. Can the cross layer integrate its nearest singularity analytically?
+
+For each close target in Trial 452, write $w=2.4+g-x(\theta_{\rm target})$ in complex coordinates. Find the nearby lower half-plane preimage $s$ of $w$ under $y(s)=(1+0.2\cos 3s)e^{is}$ by eight Newton steps from $-i\log(w/1.2)$. Tested roots had $|y(s)-w|<2\times10^{-15}$. For $\rho=e^{\operatorname{Im}s}$ define
+
+$$
+H=1+\rho^2-2\rho\cos(\theta-\operatorname{Re}s),\qquad
+P=(1-\rho^2)/H,\qquad L=\log H.
+$$
+
+Replace the sampled pole and logarithm by their Fourier sums $P_m,L_m$ through order $m/2$ with half weight at both Nyquist endpoints. For positive order $j$ their coefficients are $e^{-ijs}$ and $-e^{-ijs}/j$, with means 1 and 0 and conjugate negative orders. With $m=N+192$, $d=y(\theta)-w$, $r=|d|$ and arc weight $\Delta\ell$, add to the ordinary weighted double layer
+
+$$
+\frac{P_m-P}{2m}+
+\frac{k J_1(kr)}{4\pi}\frac{\nu\cdot d}{r}\Delta\ell\,(L_m-L).
+$$
+
+Match the first angle and project back as in Trial 452. At $g=0.0025$, $N=512$, the maximum entry difference from 20480-point integration fell from 1.17e-4 without padding to 3.45e-10 with 96 extra angles and 5.86e-14 with 192. The 42 close rows took 5.21 ms versus 84.92 ms and the whole query took 100.04 versus 179.26 ms. Both methods still gave wall residual 0.00141 on 2048 targets with 25600 close source angles. At $N=768$ the corrected residual was 4.58e-5 despite a far difference of 2.04e-11 against a 1280-point joint solve. The correction requires a resolved smooth remainder and the appropriate complex root for each close target.
+
+#### 455. Can two spherical dipoles retain every delayed return?
+
+Use a separate scalar test in units of radius, sound speed and characteristic impedance one. The outgoing spherical dipole has impedance $Z=s(s+1)/((s+1)^2+1)$ for Laplace variable $s$. Realize its reflection $(Z-1)/(Z+1)$ exactly in continuous time. For incident wave $a$, reflected wave $b$ and radiation output $f$,
+
+$$
+\dot x=v,\qquad \dot v=a-x-3v/2,\qquad
+b=-x-v/2,\qquad f=a+b-v,\qquad
+\frac{d}{dt}\left[(x+v)^2+v^2/2\right]=a^2-b^2-f^2.
+$$
+
+Use implicit midpoint with outputs at the midpoint. Start at rest and delay each reflection by two time units before it reaches the opposite end. At the first end mix the delayed return $d$ with drive $u$ by $a=Tu+Rd$, tap $e=Td-Ru$, $R=0.85$, $T=\sqrt{1-R^2}$. Each round trip multiplies the wave by $R[(Z-1)e^{-2s}/(Z+1)]^2$. Count both load energies and the squared waves in both delay buffers times the step. At 128 steps per unit an impulse first reached the radiation outputs at samples 0 and 256 and returned to the tap at 512. Impulse and seeded noise outputs agreed within 1.95e-16 in relative Euclidean norm with the discrete frequency solution using $s=2iF\tan(\omega/(2F))$ in the loads at rate $F$.
+
+For both time trials use $u=P(t)+0.7P(q)\cos(38q^2)$, $q=(t-5.125)/2$, $P(t)=[4t(1-t)]^5$ on $[0,1]$ and zero elsewhere. Compare 128 time units against the continuous transfer sampled at rate 256 over period 2048. Doubling both changed the reference by 2.54e-14. From rate 64 to 128 the second radiation output error fell from 5.75e-4 to 1.43e-4. Tap error at 128 was 1.59e-6 versus 0.126 with only one return. Peak prefix energy defect across the tested rates was below 6.5e-16 of input energy. Streaming both loads and logging outputs at rate 256 took 1.37 µs per sample (median of seven warmed runs).
+
+#### 456. Can a positive mixture retain the cylindrical tail?
+
+Replace each load in Trial 455 by the outgoing cylindrical monopole $Z=K_0(s)/K_1(s)$. Its reflection $B=(Z-1)/(Z+1)$ has a continuum of decay rates. With modified Bessel functions on the positive real axis,
+
+$$
+B(s)=-\int_0^\infty\frac{x}{s+x}w(x)\,dx,\qquad
+w(x)=\frac{2}{x^2[(K_0(x)-K_1(x))^2+\pi^2(I_0(x)+I_1(x))^2]}.
+$$
+
+To see why the cut suffices, write $e^s(K_1+K_0)$ as the Laplace transform in $u$ of
+
+$$
+\sqrt{1+2/u}=1+\frac1\pi\int_0^2\frac{\sqrt{(2-t)/t}}{u+t}\,dt.
+$$
+
+Writing $1/(u+t)$ as an integral of exponentials makes the transform a positive Stieltjes transform, with imaginary part opposite in sign to $\operatorname{Im}s$ off the real axis and positive values for real $s>0$. Thus the denominator has no zeros off the cut. On its upper lip at $-x$, $K_0$ continues to $K_0-i\pi I_0$ and $K_1$ to $-K_1-i\pi I_1$. Using $K_1I_0+K_0I_1=1/x$ gives $\operatorname{Im}B(-x+i0)=\pi xw(x)$. Integrating around the cut gives the formula since $B$ is bounded near zero and decays as $-1/(4s)$ at infinity. The limit $B(0)=-1$ fixes unit mass.
+
+Apply Gauss–Legendre quadrature in $\log x$ on panels of width 4 from $-36$ to 4. Normalize the positive masses $w_j$ to sum to one. Advance $\dot y_j=x_j(a-y_j)$ by midpoint, denote midpoint values by $z_j$ and return $b=-\sum_j w_jz_j$. With $E=\sum_j w_j y_j^2/x_j$ and step $h$,
+
+$$
+a^2-b^2=\Delta E/h+\sum_jw_j[(a-z_j)^2+(z_j+b)^2].
+$$
+
+This proves passivity for any such rule. Accuracy depends on which rates it resolves. Test 2601 log-spaced frequencies from $10^{-10}$ to $10^3$ and compare the tap over $1024\le t<2048$ with exact Bessel loads under the same midpoint substitution at rate 64.
+
+| States per load | Max absolute $B$ error | Max relative $Z$ error | Relative tap tail error | µs per sample for both loads |
+|---|---|---|---|---|
+| 80 | 3.24e-4 | 6.51e-4 | 6.38e-4 | 8.71 |
+| 160 | 7.11e-8 | 1.42e-7 | 1.35e-7 | 8.48 |
+| 200 | 1.41e-9 | 1.00e-7 | 9.20e-10 | 8.44 |
+| 60, starting at $-8$ | 6.64e-4 | 0.651 | 0.0212 | 6.55 |
+
+Times are warmed medians of seven 8192-sample runs. For 200 states the peak energy defect over 128 time units was below 4.53e-16 of input across impulse, noise and pulse tests. Separately, compare with continuous Bessel loads by Fourier inversion on $\operatorname{Re}s=20/16384$ at rate 256 and period 16384. Halving rate and period with the same total exponential damping changed the tap tail by 1.45e-11. Over all 2048 time units the first reflected wave error fell from 2.42e-4 at rate 64 to 6.04e-5 at 128. Keeping one return missed 98.9% of the tap tail in relative norm.
+
+#### 457. What does combining the spatial methods save?
+
+Keep Trial 453's 193 coefficients. Cache the self projection and both far projections, applying the second body's translation phase at query time. Fourier resample the basis to 192 source angles for ordinary cross rows. Where $1.2+g-x_1\le50/192$, apply Trial 454's corrected rows to the full $N$-point basis. Project all rows onto the original test functions before the parity solves.
+
+| Gap | $N$ | $a$ | Close rows | Setup ms, direct / combined | Query ms, direct / combined | Relative far difference between methods |
+|---|---|---|---|---|---|---|
+| 0.01 | 768 | 0.85 | 108 | 88.24 / 137.73 | 140.38 / 48.03 | 1.08e-13 |
+| 0.0025 | 1280 | 0.915 | 182 | 220.37 / 299.78 | 426.33 / 98.58 | 3.62e-13 |
+
+Direct integration used 5120 and 20480 close source angles respectively at incidence 0.67. The first query recovered the extra setup cost in both paired runs. At gap 0.01 the held-out angles 0, 0.73 and 1.57 radians gave at most 1.74e-13 far difference from the joint reference and 1.50e-9 peak wall residual. Reducing ordinary sources to 128 and the cutoff to $35/128$ raised these maxima to 6.53e-8 and 9.80e-8. At gap 0.0025 the original $(N,a)=(768,0.85)$ gave residual 3.78e-5. Retuning both as in the table reduced it to 1.87e-8, or 1.93e-8 on the alternate 1536-target audit. These tests combine spatial approximations at one frequency. Coupling them to the scalar time experiments as a broadband moving-wall solver remains untested.
