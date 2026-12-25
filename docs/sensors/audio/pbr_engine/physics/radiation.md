@@ -470,6 +470,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do trace bases, sparse corrections and symmetry affect accuracy and cost? | [434](radiation.md#434-can-orthogonal-traces-resolve-the-gap), [435](radiation.md#435-can-a-gaussian-shorten-the-held-star-calculation), [436](radiation.md#436-where-should-image-multipoles-sit), [437](radiation.md#437-which-reflection-blocks-can-be-omitted) |
 | When can symmetry or receiver responses be reused? | [438](radiation.md#438-can-reflection-symmetry-accelerate-the-image-fit), [439](radiation.md#439-can-receiver-adjoints-cover-an-angular-interval), [440](radiation.md#440-can-symmetric-factors-survive-unequal-radii) |
 | How far can geometry change before reuse fails? | [441](radiation.md#441-can-gmres-rescue-divergent-corrections), [442](radiation.md#442-can-rotated-pairs-share-a-factorization), [443](radiation.md#443-how-far-can-a-circle-deform), [444](radiation.md#444-when-does-radius-interpolation-pay) |
+| What can be reused as a rigid wall deforms? | [445](radiation.md#445-can-local-taylor-series-follow-the-wall), [446](radiation.md#446-can-rational-continuation-recover-the-wall-field), [447](radiation.md#447-can-source-locations-follow-the-shape), [448](radiation.md#448-can-wall-pressure-predict-both-fields) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7271,3 +7272,69 @@ Accept each block at relative residual at most 1e-11. Fall back to a direct solv
 | 96 | 323 / 129 | 1.67e-13 / 1.67e-13 | 3.01 / 4.42 | 119 / 243 |
 
 Compute break-even by dividing setup time by savings per query and rounding up using unrounded timings. With 96 nodes the raw solution arrays alone used 642048 bytes. Changing incidence to 0.73 without rebuilding raised their worst far difference to 1.16. The factors still apply because only the forcing changed. Checking took up to seven corrections for 96 nodes and kept the difference below 8.84e-12. With 12 nodes three of 82 blocks needed direct solves. At the original incidence and $\epsilon=-0.2$, increasing direct order from 104 to 192 changed the far field by 5.24e-8 and reduced the 2048-point wall residual from 5.13e-4 to 4.25e-7. Interpolation accuracy cannot remove this discretization error.
+
+#### 445. Can local Taylor series follow the wall?
+
+Trials 445–448 keep Trial 443's rigid wall, $k=24$ and incident plane wave $e^{-ik d\cdot x}$ at angle 0.67. Use its source fitting convention, compare complex fields by relative Euclidean norm on each receiver set and sample the far field at 512 angles offset by 0.37 step. The peak wall residual measures $|\partial_\nu u_{\rm total}|/k$ on 2048 staggered points. All reuse results assume this fixed drive.
+
+At anchor $a$ freeze 288 sources at scale 0.86. Expand the Neumann matrix and forcing in $h=\epsilon-a$ through degree 14. Use the unnormalized normal $N=R e_r-R'e_\theta$ on both sides. For each source $y$ expand the entry $-N\cdot(x-y)H_1^{(2)}(k r)/r$ with $r=|x-y|$. Reuse the truncated singular value decomposition at the anchor to compute source and far coefficients
+
+$$
+u_j=A_0^\dagger\left(b_j-\sum_{\ell=1}^j A_\ell u_{j-\ell}\right),\qquad
+F_j(\hat s)=\sum_m u_{jm} e^{ik\hat s\cdot y_m}.
+$$
+
+Start at zero and advance to 0.30 in steps of 0.005. Rebuild at the current shape whenever the predicted peak residual using unit normals on 384 angles offset by 0.29 step exceeds 1e-7. Rebuilds occurred at 0.05, 0.10, 0.15, 0.195, 0.235 and 0.27. The independent wall check peaked at 7.38e-8. The largest far difference against fresh 384-source fits at scale 0.88 was 2.03e-8.
+
+At 0.15 setup took 403 ms. Seven queries through 0.18 took 221 ms with checks and 0.206 ms for far polynomials alone (medians of seven warmed runs). Over four paired runs the complete checked sweep took 4.96 s median including rebuilds, slower than 4.51 s for fresh 288-source fits with far evaluation and no extra wall check.
+
+#### 446. Can rational continuation recover the wall field?
+
+Apply diagonal Padé approximation to each outgoing Hankel coefficient from Trial 443 after undoing the derivative normalization. Use incident cutoff 80, retain $|n|\le80$ and set $t=\epsilon/0.2$. For the resulting degree $2d$ series $C_n(t)$ solve for degree $d$ polynomials with $Q_n(0)=1$ and $Q_n C_n-P_n=O(t^{2d+1})$. Evaluate $P_n/Q_n$.
+
+To separate approximation error from the effect of expanding about one center, project a fresh 400-source fit at scale 0.88 onto the same modes using $c_n=\sum_m u_m J_n(k|y_m|)e^{-in\arg y_m}$. Compare far fields against the unprojected fit.
+
+| $\epsilon$ | Far difference, $d=20$ | Far difference, $d=32$ | Peak wall residual, $d=32$ | Peak wall residual, projected fit |
+|---|---|---|---|---|
+| 0.15 | 7.05e-11 | 5.91e-14 | 3002 | 3002 |
+| 0.20 | 1.95e-6 | 8.66e-12 | 1.00e8 | 9.98e7 |
+| 0.25 | 0.00651 | 1.25e-7 | 1.56e12 | 1.86e12 |
+| 0.30 | 0.168 | 2.05e-4 | 1.96e15 | 2.57e16 |
+
+The unprojected residual stayed below 6.18e-10. At 0.20 increasing the projection cutoff from 56 to 80 raised the residual from 8.15e5 to 9.98e7. High orders can grow rapidly toward the recessed wall even when their far contributions are tiny. The rational fit also becomes sensitive. At $d=32$ the worst system condition number reached 3.22e16 and changing the incident cutoff to 84 changed the far field at 0.30 by 6.41e-5. Median setup including the series took 94.6 ms and 101 coefficient evaluations across 0.10–0.30 took 2.11 ms excluding field synthesis.
+
+#### 447. Can source locations follow the shape?
+
+At $\epsilon=0.20$ take 192 candidate angles at each radial scale 0.55, 0.70 and 0.84. On 288 fitting points repeatedly choose the remaining column $v$ maximizing $|b^*v|/\|v\|_2$, skipping norms below 1e-11. Project that direction out of the forcing $b$ and all columns. After 144 selections retain the angles and scales. Reposition the sources on each new scaled wall and refit strengths by least squares using the original columns for that geometry.
+
+Independently solve the exterior single-layer equation $(-I/2+K')\sigma=-\partial_\nu u_{\rm inc}$ with kernel $G=-iH_0^{(2)}(kr)/4$ and target normal derivative $K'$. Use uniform angular quadrature with Fourier integration of the periodic logarithm and diagonal $-\kappa/(4\pi)$ before arc weighting. At 0.10, 0.15, 0.20, 0.30 and 0.40 the 384- and 512-point far fields agreed within 6.33e-14.
+
+For eleven equally spaced shapes from 0.20 to 0.30 compare against the 512-point solution. Times include fitting and far evaluation, with medians of seven warmed batches.
+
+| Placement | Worst far difference | Peak wall residual | Largest matrix condition number | ms per batch |
+|---|---|---|---|---|
+| Uniform 144, scale 0.90 | 1.61e-5 | 0.00490 | 2116 | 207.16 |
+| Reused 144 | 3.69e-7 | 0.000521 | 9.94e6 | 203.19 |
+| Uniform 176, scale 0.90 | 4.24e-7 | 0.000455 | 13283 | 303.93 |
+
+Charging the full 359 ms training solve as setup gives break-even at 40 queries against 176 uniform sources and about 996 against 144 using batch averages. The latter estimate depends on a small timing difference. At 0.40 reuse gave far difference 4.67e-5 and peak residual 0.00673. Selecting afresh reduced these to 1.27e-5 and 0.00534. Check conditioning and wall accuracy as the shape departs from training.
+
+#### 448. Can wall pressure predict both fields?
+
+Store total pressure $p$ at 256 fixed polar angles offset by 0.27 step using 304-source fits at scale 0.86. Use Trial 444's barycentric interpolation at nodes $\epsilon_j=0.2+0.1\cos\theta_j$. Recompute wall positions $x_j$ and outward normals weighted by arc length $w_j$ at the requested shape. With zero total normal derivative, the Kirchhoff representation gives scattered far amplitude and scattered near pressure
+
+$$
+F(\hat s)=\frac{k}{4}\sum_j p_j e^{ik\hat s\cdot x_j}\hat s\cdot w_j,\qquad
+u_s(z)=-\frac{ik}{4}\sum_j p_j H_1^{(2)}(k r_j)
+\frac{(z-x_j)\cdot w_j}{r_j},\qquad r_j=|z-x_j|.
+$$
+
+Test 41 equally spaced off-node shapes from 0.10 to 0.30 against 408-source fits at scale 0.88. Use 32 near receivers at radius 1.42 offset by 0.26 step. The pressure column compares total wall values. It does not measure the Neumann residual of the reconstructed field.
+
+| Nodes | Worst pressure / far / near differences | Setup ms / pressure KiB | ms per query for both fields | Queries to recover setup |
+|---|---|---|---|---|
+| 8 | 5.28e-4 / 3.08e-4 / 3.35e-4 | 682 / 32 | 7.25 | 10 |
+| 16 | 2.78e-7 / 1.66e-7 / 1.79e-7 | 1373 / 64 | 7.54 | 20 |
+| 24 | 2.42e-10 / 1.88e-10 / 1.21e-9 | 2082 / 96 | 7.53 | 31 |
+
+Use median setup over three builds and median query cost over seven warmed batches. Break-even uses 76.46 ms for a fresh 304-source fit with both fields (median over eleven shapes). A different direct solver changes the savings. At 0.30 even uninterpolated samples from the reference fit gave near difference 1.24e-9 at 256 angles and 1.50e-13 at 512. With 512 angles, 24 nodes and 408-source training, the near difference against a 512-source fit at scale 0.90 stayed below 9.48e-11 at 0.10, 0.255, 0.29, 0.295 and 0.30. The table's timings cover only the 256-angle runs.
