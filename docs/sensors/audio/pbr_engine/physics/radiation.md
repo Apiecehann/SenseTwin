@@ -454,6 +454,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do fitted waves and feedback compare with the vessel model? | [378](radiation.md#378-can-samples-reveal-the-modulation), [379](radiation.md#379-what-does-a-moving-chamber-graph-miss), [380](radiation.md#380-can-a-closed-sum-reproduce-the-vessel-channels), [381](radiation.md#381-can-variable-impedance-ducts-close-a-harmonic-graph) |
 | Which duct graphs support causal feedback and distributed returns? | [382](radiation.md#382-can-the-stationary-graph-carry-a-pulse), [383](radiation.md#383-can-moving-branches-balance-work-during-a-chirp), [384](radiation.md#384-can-endpoint-histories-recover-distributed-conversion), [385](radiation.md#385-where-do-endpoint-delays-fail), [386](radiation.md#386-can-the-tangent-graph-run-one-sample-at-a-time) |
 | How do fitted tapers and live endpoint histories extend the graph? | [387](radiation.md#387-can-a-fitted-taper-retain-internal-reflection), [388](radiation.md#388-can-the-background-advance-online-too), [389](radiation.md#389-how-many-endpoint-potentials-are-necessary) |
+| What history does a variable area segment need? | [390](radiation.md#390-do-state-potentials-suffice-in-a-variable-area-duct), [391](radiation.md#391-when-is-a-cubic-memory-kernel-exact), [392](radiation.md#392-can-ordered-conversions-handle-general-tapers) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6043,3 +6044,80 @@ Thus the first $n$ projections have distinct lowest powers and are independent a
 **Check.** Use $t=u+\epsilon v$, $x=u^2/2-c^2/(2q)+\epsilon w$ with $d=1/[q(1+2q)]$, $v=u^2+d(c^2-1)$ and $w=2u^3/3-2dquc^2+0.37$. Differentiate at fixed $(t,x)$ and $\epsilon=0$ to get $y_+=(w-(t+c)v)/c$, $y_-=((t-c)v-w)/c$. Here $G=-1/c$. For $(R,T)=(-0.3,0.45),(0.2,0.8),(0.55,0.63)$ follow $c=1+q(R-t)$ to time $T$. Compare the ray with the initial horizontal path followed by the vertical path at the final position.
 
 With 48 Gauss points per leg and $n=1,2,3,4$, maximum absolute circulation was 1.10e-14 and corrected arrival error at most 4.11e-15. Omitting the integral gave peak errors from 0.0794 to 0.118. At $n=1.5$ truncating after $j=1,3,6,12$ gave errors 1.09e-3, 1.89e-7, 3.97e-11 and 1.98e-15. With 96 points and cutoff 24 all five exponents gave arrival errors below 1.75e-15. This checks the segment identity only. No timing was recorded.
+
+#### 390. Do state potentials suffice in a variable area duct?
+
+For smooth isentropic flow in arbitrary static area $S(x)>0$, set $h'=c^2/\rho$, $p'=c^2$, $M=S\rho u$, $H=h+u^2/2$. A local conservation law $E_t+F_x=0$ depending only on $(\rho,u,S)$ must match the independent spatial slopes in $(S\rho)_t=-M_x$, $u_t=-H_x$. Hence
+
+$$
+dF=(E_\rho/S)dM+E_u\,dH,\qquad
+S^2\rho^2 F_{MM}=c^2 F_{HH}.
+$$
+
+The second equation follows from equality of mixed density derivatives. At fixed nonzero $M,H$ the ratio $S^2\rho^2/c^2=M^2/[2(H-h)c^2]$ cannot stay constant as $\rho$ varies for an open interval of heads. That would require both $c^2$ and $hc^2$ constant. Thus both second derivatives vanish on open state sets by continuity. Up to a constant flux and static density the basis of pairs is
+
+$$
+(S\rho,M),\quad (u,H),\quad (S\rho H-Sp,MH).
+$$
+
+For $p=\rho^{1.4}/1.4$, complex steps of size 1e-25 on 1024 independent local states and slopes (NumPy default generator, seed 390, uniform $\rho,u,S$ in $[0.6,1.4],[-0.7,0.7],[0.5,2]$, slopes in $[-2,2]$) gave residuals below 7.35e-15. Momentum retained $pS_x$ within 2.00e-15.
+
+**Counterexample at rest.** Differentiate these laws and integrate $\delta E\,dx-\delta F\,dt$ on a positive ray. Take $\rho=c=1$, $r=\sqrt S=1.25-0.25\cos(2\pi x)$, $P,Q=r(\delta u\pm c\,\delta\rho/\rho)$ respectively. In $a=(x+t)/2,b=(x-t)/2$ solve the characteristic initial value problem on the unit square
+
+$$
+P_a=-(r'/r)Q,\quad Q_b=-(r'/r)P,\qquad
+P(0,b)=0,\quad Q(a,0)=2r(a)^2r'(a).
+$$
+
+Along $b=0$ all three integrals vanish because $\int_0^1 Q/r\,da=\int_0^1 rQ\,da=0$. Yet $P(1,0)=-2\int_0^1 r(r')^2\,da=-5\pi^2/16$. Recover the same solution from its diagonal Cauchy data by integrating each equation from $a=b$. Both solves used integrated Legendre interpolants on 30, 46 or 62 Gauss nodes plus endpoints per axis, iterating from zero to maximum update below 2e-14. Recovered moments and exit error stayed below 1.78e-15.
+
+**Unsteady check.** Set $S=e^{4x}, U=1/2,\rho=e^{-4Ut}$ and follow $x'=U+c$ from zero to time one. Write $B=S\rho$, $A=\sqrt{B/c}$ and $y_\pm=\delta u\pm c\,\delta\rho/\rho$. Linearization gives $(Ay_+)'=T y_-$ along the ray with $T=-2A(c-U/5)$. The three integrands are $y_-$ times $(-B,c,B(Uc-H))$. Project $T$ onto these weights by least squares with measure $t(1-t)dt$. Multiply the residual by $t(1-t)$ and normalize in ordinary $L^2$ to prescribe $y_-$. With zero initial $y_+$, 48 and 96 Gauss nodes gave moments below 5.84e-13 in magnitude and $y_+(1)=0.0060279544$. These tests rule out recovery from these conserved differences alone. They leave geometry-dependent histories and other nonlocal data open.
+
+#### 391. When is a cubic memory kernel exact?
+
+In Trial 387's travel coordinate remove the drift factor $e^{sD}$, where $s$ is Laplace frequency and $D=\int u\,dx/(c^2-u^2)$. Use Trial 385's basis $B(J)$ with $J=r^2$. On $0\le\xi\le h$ take $r=b(\xi+a)^2+d/(\xi+a)>0$, $a>0$, $p=1/(\xi+a)$ and $g=r'/r$. The stripped wave amplitudes satisfy $w_\pm'=\mp s w_\pm+g w_\mp$. For $\sigma=(1,-1)$ substitution using $g'=2p^2-g^2$ gives a fundamental matrix $E\operatorname{diag}(e^{-s\xi},e^{s\xi})$ with
+
+$$
+E_{ij}=\delta_{ij}+\frac{p\sigma_j+(g+p)\sigma_i}{2s}
++\frac{p(g+p)\sigma_i\sigma_j}{2s^2},\qquad \det E=1.
+$$
+
+Scale the stripped transfer by $e^{-sh}$ to get $M=E_R\operatorname{diag}(e^{-2hs},1)E_L^{-1}$. The undelayed outer product of column two of $E_R$ and row two of $E_L^{-1}$ gives coefficients $C_k$ of $s^{-k}$ for $k=1,\ldots,4$. Between the endpoint impulses at zero and $2h$ the kernel is $\sum C_k t^{k-1}/(k-1)!$. Beyond $2h$ the two polynomial pieces cancel because a nonzero polynomial tail would give a pole at zero, whereas the original finite interval ODE transfer is entire. The scattering matrix is
+
+$$
+\mathcal S=\frac{1}{M_{22}}
+\begin{pmatrix}-M_{21}&e^{-s(h+D)}\\e^{-s(h-D)}&M_{12}\end{pmatrix}.
+$$
+
+There is no zero of $M_{22}$ for $\Re s\ge0$. For stripped fields $\partial_\xi\Re(H^*Q)=-\Re(s)(J|H|^2+|Q|^2/J)$ excludes nonzero outgoing waves with zero incidence. Compact support applies to the transfer kernels. Division by $M_{22}$ retains repeated reflections.
+
+**Checks.** Set $h=1,D=0.25,a=0.5$ and $(b,d)=(0,1),(1,0),(1,1)$. Integrate the polynomial with 160 Gauss points at $\omega=0,10^{-15},10^{-6},0.3,2\pi,7\pi,31\pi$. Against direct head and flow integration by DOP853 (relative and absolute tolerances 1e-13 and 1e-15), peak entry error was below 1.12e-12 and peak unitarity defect below 3.25e-14.
+
+For the mixed profile drive only the left input with $\sin^8(\pi(t-0.25))\cos(6\pi t)$ on $[0.25,1.25]$. Use uniform convolution weights $1/n$ with the first and last three scaled by $3/8,7/6,23/24$ inward. Solve for current outputs including the zero lag. Against a 64-unit Fourier calculation at 512 samples per unit with direct DC, relative joint output errors for $n=32,64,128,256,512$ were 2.44e-4, 1.60e-5, 1.02e-6, 6.40e-8 and 4.01e-9. Transmission was zero before time one. Excess output energy relative to input fell from 7.65e-5 to 5.01e-10, so discrete passivity remains unproved.
+
+A ring of $2n+1$ input and output triples supports four sliding moments per channel. Remove the oldest sample, shift powers by the binomial rule, correct endpoint weights and insert the new triple. Recompute moments at each wrap. Peak difference from direct filtering stayed below 3.51e-16 with 1,656 to 24,696 bytes for ring and moments alone. No runtime was measured.
+
+#### 392. Can ordered conversions handle general tapers?
+
+Use Trial 391's stationary wave equations with integrable $g$. Remove free propagation from each wave and iterate the remaining coupling. Each conversion reverses direction. For ordered positions $0<t_1<\cdots<t_j<h$ the bottom row acquires the phase $e^{-2sp}$ with $p=t_j-t_{j-1}+\cdots+(-1)^{j-1}t_1$. Integrating over positions at fixed alternating sum gives
+
+$$
+K_1(p,q)=g(p),\qquad K_{j+1}(p,q)=\int_0^q g(p+y)K_j(y,p)\,dy,\qquad
+I_j=\int_0^h e^{-2sp}K_j(p,h-p)\,dp.
+$$
+
+Here $p+q$ bounds the last position. Fixing the previous alternating sum $y$ puts the new conversion at $p+y$. Symmetry of the absolute product over the ordered simplex gives $|I_j|\le\|g\|_1^j/j!$ for $\Re s\ge0$. On the imaginary axis set $\alpha=1+\sum_{j\ {\rm even},j>0}I_j$, $\beta=\sum_{j\ {\rm odd}}I_j$. Then $M_{22}=\alpha,M_{21}=\beta,M_{12}=e^{-2sh}\bar\beta$. Already $I_1$ probes a Fourier component. A shifted Legendre polynomial above any fixed moment cutoff has zero moments through that cutoff but a nonzero transform at some frequencies. Finite ordinary moments therefore cannot recover general reflection.
+
+**Resolution test.** In Trial 385's unit duct place $S=d^{-\sin^2(2\pi(x-a))}$ on $[a,a+0.5]$ with unit area elsewhere, $a=0.125,0.375$. Solve $Suc^5=m$, $c^2=1+0.2(m^2-u^2)$ on the subsonic branch, $J=Sc^4$. Build kernels on the taper alone using Gauss nodes in travel distance, integrated Legendre interpolation in the second argument and periodic continuation of this profile for the auxiliary square grid. Multiply $\beta$ by $e^{-2sa/(1-m^2)}$ and use total travel length and drift in scattering. For truncated sums multiply forward transmission by $\Delta=|\alpha|^2-|\beta|^2$ to retain the computed transfer determinant.
+
+Compare maximum absolute scattering entry error against Trial 385's split DOP853 reference at $\omega/\pi=0,2,7,31$ and also $\omega=10^{-15}$ at the first position. The first two columns vary order at 144 nodes. The last two vary nodes at order 24.
+
+| $(m,d)$ | Order 8 | Order 16 | 24 nodes | 48 nodes |
+| --- | ---: | ---: | ---: | ---: |
+| $(0,2)$ | 4.17e-8 | 6.17e-13 | 0.245 | 6.17e-13 |
+| $(0.2,2)$ | 9.72e-8 | 1.24e-12 | 0.502 | 1.15e-12 |
+| $(0,16)$ | 0.0186 | 5.87e-8 | 1.06 | 6.11e-13 |
+
+For depth 16 at 144 nodes, omitting conversion missed 0.981 and first order missed 3.92. Order 24 reached 6.05e-13. Relaxing ODE tolerances by 100 changed references across cases by up to 1.20e-10. Splitting a positive determinant equally between transmissions at order eight reduced the strong case unitarity defect to 4.45e-16 or less while leaving 0.00912 error. This frequency correction supplies no causal time update.
+
+At 48 nodes, preparation took 0.011–0.0371 s per profile. Nodes and two summed weight arrays occupied 1,152 bytes. Over 10,000 repeated Python evaluations at $31\pi$ and $a=0.125$, one frequency took 7.69–7.85 microseconds on average. These are isolated stationary two-port measurements. A graph with evolving backgrounds, junction feedback and radiation still needs a causal realization and a work check.
