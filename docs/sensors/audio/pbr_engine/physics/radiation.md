@@ -430,6 +430,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do tip acceleration, scalar forcing and input resolution affect work? | [307](radiation.md#307-can-a-slit-reverse-with-varying-proper-acceleration), [308](radiation.md#308-can-a-force-drive-the-transformed-mode), [311](radiation.md#311-can-sampling-miss-a-force-with-zero-impulse) |
 | What changes when the wave drives the cavity length or history is compressed? | [309](radiation.md#309-what-changes-with-a-prescribed-cavity-length), [310](radiation.md#310-can-wave-pressure-move-the-endpoint), [312](radiation.md#312-what-does-a-conservative-pressure-queue-lose) |
 | How well does finite storage preserve signed returns and cancellation? | [313](radiation.md#313-can-cells-follow-the-packet), [314](radiation.md#314-can-periodic-flux-carry-the-sign), [315](radiation.md#315-what-does-a-cubic-queue-discard), [316](radiation.md#316-can-a-return-still-cancel-after-2048-reflections), [317](radiation.md#317-do-partial-moments-improve-the-cell-shape) |
+| How much error comes from merging cells and how much from the time step? | [318](radiation.md#318-can-a-fixed-number-of-cubics-follow-the-packet), [319](radiation.md#319-what-changes-without-merging), [320](radiation.md#320-how-do-the-earlier-fits-compare), [321](radiation.md#321-does-midpoint-damping-resolve-the-late-wave), [322](radiation.md#322-what-happens-when-only-the-time-step-shrinks) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -4684,3 +4685,90 @@ Let the new fit drive the motion and replay Trial 313's original rule on that sa
 | 256 | 4096 | 0.0402 | 0.00541 |
 
 No opposite signs appeared at these probes. The maximum relative balance defect at integer checks stayed below 7.32e-14. Both fixed controls with 64 cells gave 1.50e-11 at time 4096. The comparison measures transport of the represented seed on a shared discrete path. It leaves the error in the coupled trajectory open.
+
+#### 318. Can a fixed number of cubics follow the packet?
+
+Repeat Trial 310 through time 4096 with $h=1/m$, $m=64$ and force $f=-4(L-1)-v$ held from each step start. Fit the seed on $N$ equal material cells by Trial 315's four-point Gauss rule. Omit empty space. Move complete cells by the reflection map. When the step cuts a cell, keep the unconsumed part and send the reflected part separately. Snap the new left edge to the previous right edge for discrepancies below 1e-10.
+
+To free one slot before a cut, exclude the cell being cut and consider touching neighbours from the same initial half of the packet. For each pair with combined interval $I$ and current field $u$, project onto cubics on $I$ using four Gauss points per piece. Choose the first pair minimizing
+
+$$
+J=\int_I (u-q)^2\,ds,\qquad
+q=\frac{\|u\|_{L^2(I)}}{\|\Pi_3u\|_{L^2(I)}}\Pi_3u.
+$$
+
+This requires an eligible pair and a nonzero projection. Separating the two lobes protects their common edge. The accumulated score measures local changes of shape. Rescaling preserves pair energy, so this score is neither dissipated energy nor a bound on trajectory error.
+
+Compare against Trial 319's unmerged run at the same step. Each run advances its own endpoint. Report maximum speed difference and relative RMS differences in incoming midpoint amplitude $g$, step pressure $p=2E/[h(1+w)]$ and power $pw$. Use the entire run except for the late column, which covers the last eight time units.
+
+| $N$ | $\sum J/E_0$ | Max speed difference | $g$ | Late $g$ | $p$ | $pw$ |
+|---|---|---|---|---|---|---|
+| 32 | 5.62e-5 | 4.23e-5 | 0.0147 | 0.0323 | 0.00414 | 0.000794 |
+| 64 | 2.46e-5 | 5.21e-5 | 0.0121 | 0.0153 | 0.00520 | 0.000990 |
+| 128 | 1.01e-5 | 3.00e-6 | 0.00498 | 0.00739 | 0.000757 | 0.000160 |
+| 256 | 3.86e-6 | 1.17e-6 | 0.00293 | 0.00410 | 0.000308 | 0.0000500 |
+
+Pressure and speed differences increased from 32 to 64 despite the smaller score. The maximum integer-time defect in wave plus kinetic energy less $E_0+\sum hfw$ stayed below $1.55\times10^{-13}E_0$. With 64 cells the prefix through 256 replayed bitwise, including after reversing the seed and undoing the sign on $g$. At fixed $L=257/256$ the relative RMS difference from analytic translation was 5.78e-7 through 256.
+
+#### 319. What changes without merging?
+
+Keep every affine piece of Trial 315's discrete reference, including silent intervals. On a piece starting at $s_0$ use seed label $u=u_0+d(s-s_0)$ and amplitude $d\,g_0(u)$, where $d$ accumulates reflection factors. For $F'=g_0^2$, the energy through $s$ on this piece is $d[F(u)-F(u_0)]$. Sum whole piece energies and the cut contribution. At $m=64$ through time 64, length, speed, signed amplitude and cumulative held-force work each agreed with Trial 315's implementation within 2.02e-13 in absolute value. At $m=256$ the queue reached 1048577 pieces by time 4096.
+
+Now compare independent runs at $m$ and $2m$. Sample the fine incoming wave at the coarse midpoint using the second fine step's left edge. Compare endpoint states at common times and average the two fine pressures before forming $h\sum|p_m-\bar p_{2m}|$. The first three columns of differences give relative RMS for $g$ from time zero.
+
+| $m$ | Through 16 | Through 256 | Through 4096 | Last eight | Max speed difference through 4096 | Integrated pressure difference through 4096 |
+|---|---|---|---|---|---|---|
+| 64 | 0.0101 | 0.181 | 0.437 | 0.767 | 0.00310 | 8.09 |
+| 128 | 0.00538 | 0.113 | 0.353 | 0.656 | 0.00204 | 5.38 |
+
+The late waveform remains sensitive to time resolution even with every split retained. Trial 318 measures how well the compressed run follows a particular discrete solution.
+
+#### 320. How do the earlier fits compare?
+
+Use Trial 318's independent trajectories and metrics at $m=64$. Let Trial 317's linear moment fit drive its own motion. Also start Trial 315's outgoing cubic projection with 64 packet cells.
+
+| Fit | Peak cells | Max speed difference | $g$ | Late $g$ | $p$ | $pw$ |
+|---|---|---|---|---|---|---|
+| Linear | 32 | 0.00256 | 0.434 | 0.794 | 0.380 | 0.0666 |
+| Linear | 64 | 0.00106 | 0.190 | 0.352 | 0.122 | 0.0184 |
+| Linear | 128 | 0.000341 | 0.0612 | 0.0635 | 0.0320 | 0.00481 |
+| Linear | 256 | 0.0000824 | 0.0165 | 0.0149 | 0.00782 | 0.00119 |
+| One cubic per step | 131 | 0.00471 | 0.766 | 1.16 | 0.674 | 0.134 |
+
+The outgoing projection discarded $0.0211E_0$. The linear fits balanced to within $7.32\times10^{-14}E_0$ at integer checks. Trial 317 sampled material probes on a shared path. Here changes in travel time also affect the sampled sign and pressure. Equal cell counts give different storage and computational costs across fits.
+
+#### 321. Does midpoint damping resolve the late wave?
+
+In Trial 319's unmerged solve evaluate the continuous spring and damper at the midpoint with $f=-4(L+hw/2-1)-w$. Multiplying the step impulse by $w$ gives the balance
+
+$$
+E_{\rm wave}+\tfrac12 v^2+2(L-1)^2+\sum hw^2=E_0.
+$$
+
+Through 4096 the maximum relative defect at integer checks stayed below 7.29e-14 for $m=64,128,256,512$. Applying this same diagnostic to the held force gave 0.0266, 0.0131 and 0.00648 for the first three rates. The held force has its own work balance in Trial 318.
+
+Sample both runs at 16384 subinterval midpoints per time unit over the last nine units. Compare $g_m(t)$ on $[4087.5,4095.5)$ with $g_{2m}(t+\tau)$. Report relative RMS first at zero shift, then at the grid shift in $[-0.5,0.5]$ minimizing squared difference, using the corresponding fine signal for normalization. The pressure column uses Trial 319's unshifted full run.
+
+| Force | $m$ | Raw $g$ | Best $\tau$ | Aligned $g$ | Integrated pressure difference |
+|---|---|---|---|---|---|
+| Held | 64 | 0.788 | 0.02856 | 0.175 | 8.09 |
+| Held | 128 | 0.656 | 0.01160 | 0.152 | 5.38 |
+| Midpoint | 64 | 0.788 | 0.02948 | 0.167 | 7.76 |
+| Midpoint | 128 | 0.654 | 0.01160 | 0.143 | 4.95 |
+| Midpoint | 256 | 0.537 | 0.00360 | 0.122 | 2.85 |
+
+Alignment uses future samples offline. It shows how much of the discrepancy a constant timing shift can explain. Even the finest pair differs appreciably after alignment. Midpoint work balance alone gives little evidence of late waveform accuracy.
+
+#### 322. What happens when only the time step shrinks?
+
+Keep Trial 318's 128 material cubics and held force. Compare each run against Trial 319 at the same rate through 4096.
+
+| $m$ | Merges | Max speed difference | $g$ | Late $g$ | $p$ | $pw$ |
+|---|---|---|---|---|---|---|
+| 64 | 244003 | 3.00e-6 | 0.00498 | 0.00739 | 0.000757 | 0.000160 |
+| 128 | 488421 | 4.30e-6 | 0.00435 | 0.00826 | 0.000874 | 0.000224 |
+| 256 | 977096 | 1.08e-5 | 0.00602 | 0.0123 | 0.00271 | 0.000490 |
+
+At the two higher rates the queue held 128 cells after every step. Summing Python object sizes once per identity for the retained queue, cells, coefficients and associated values gave 78744 to 82076 bytes at times 0, 16, 256, 1024 and 4096. These samples exclude transient workspace and process overhead. The separate diagnostic history of eight double precision values per step took 32 and 64 MiB respectively.
+
+Between successive compressed runs Trial 319's late relative RMS differences were 0.768 and 0.652, close to the unmerged results. The fixed queue tracks each discrete run much more closely than successive rates track each other. Refining time alone increased late compression error here, even as $\sum J/E_0$ fell to 5.20e-6.
