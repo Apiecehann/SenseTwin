@@ -455,6 +455,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which duct graphs support causal feedback and distributed returns? | [382](radiation.md#382-can-the-stationary-graph-carry-a-pulse), [383](radiation.md#383-can-moving-branches-balance-work-during-a-chirp), [384](radiation.md#384-can-endpoint-histories-recover-distributed-conversion), [385](radiation.md#385-where-do-endpoint-delays-fail), [386](radiation.md#386-can-the-tangent-graph-run-one-sample-at-a-time) |
 | How do fitted tapers and live endpoint histories extend the graph? | [387](radiation.md#387-can-a-fitted-taper-retain-internal-reflection), [388](radiation.md#388-can-the-background-advance-online-too), [389](radiation.md#389-how-many-endpoint-potentials-are-necessary) |
 | What history does a variable area segment need? | [390](radiation.md#390-do-state-potentials-suffice-in-a-variable-area-duct), [391](radiation.md#391-when-is-a-cubic-memory-kernel-exact), [392](radiation.md#392-can-ordered-conversions-handle-general-tapers) |
+| What survives sampling and feedback in fitted ducts? | [393](radiation.md#393-can-three-samples-determine-a-cubic-memory), [394](radiation.md#394-does-sampled-cubic-memory-survive-feedback), [395](radiation.md#395-can-sampled-cones-conserve-work-on-the-graph) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -6121,3 +6122,90 @@ Compare maximum absolute scattering entry error against Trial 385's split DOP853
 For depth 16 at 144 nodes, omitting conversion missed 0.981 and first order missed 3.92. Order 24 reached 6.05e-13. Relaxing ODE tolerances by 100 changed references across cases by up to 1.20e-10. Splitting a positive determinant equally between transmissions at order eight reduced the strong case unitarity defect to 4.45e-16 or less while leaving 0.00912 error. This frequency correction supplies no causal time update.
 
 At 48 nodes, preparation took 0.011–0.0371 s per profile. Nodes and two summed weight arrays occupied 1,152 bytes. Over 10,000 repeated Python evaluations at $31\pi$ and $a=0.125$, one frequency took 7.69–7.85 microseconds on average. These are isolated stationary two-port measurements. A graph with evolving backgrounds, junction feedback and radiation still needs a causal realization and a work check.
+
+#### 393. Can three samples determine a cubic memory?
+
+On Trial 387's travel grid set $v=2\xi/h-1$. Normalize the radius by its midpoint and take the reciprocal if the midpoint exceeds the endpoint mean. This reverses the sign of $g$ in Trial 391, so conjugating the transfer by $\operatorname{diag}(1,-1)$ restores the original waves. The transformed samples at $-1,0,1$ are $A-d,1,A+d$ with $A\ge1$ by convexity of the reciprocal. This lets a family with nonnegative curvature fit either sense of bending.
+
+Set $\delta=3(A-1)$ and solve $k^2(2A+1-dk)=\delta$ with $k$ opposite in sign to $d$ (positive branch for $d=0$). Require $\delta<2A+1+|d|$ for this branch to have $|k|<1$. Starting at $\sqrt{\delta/(2A+1)}$, iterate $z\gets\sqrt{\delta/(2A+1+|d|z)}$ sixteen times for $z=|k|$. The tested residuals were below 1e-13. With $B=(d+kA)/(1+k^2/3)$ and $T=1+kv$ the interpolant is
+
+$$
+f(v)=\frac{1+B(v+kv^2+k^2v^3/3)}{T}.
+$$
+
+The numerator has derivative $BT^2$ and positive endpoints, so $f>0$. It satisfies $f''=2(k/T)^2f$ in $v$. Use Trial 391 with $p=2k/(hT)$ and $g+p=2BT/(hf)$. Integrate the cubic in shifted Legendre form using $\int_{-1}^1 P_j(v)e^{-i\omega hv}\,dv=2(-i)^j j_j(\omega h)$ with spherical Bessel functions. Restore free propagation and drift before scattering.
+
+For smooth positive profiles on resolved cells, $k,B=O(h)$. Matching three points leaves a leading radius error proportional to $h^3(v^3-v)$, also after inversion. In the head and flow equations the coefficients depend on radius without derivatives. At fixed frequency the constant part of the propagation weight integrates this odd error to zero. Variation of the weight contributes another factor of $h$, giving local transfer error $O(h^5)$ and fourth order overall on aligned smooth pieces.
+
+Repeat Trial 392's scattering test. Entries are peak absolute errors for cubic memory / Trial 387 on identical grids, using the through solution for Trial 387 below $10^{-10}$.
+
+| Mach, depth | 64 cells | 128 cells | 512 cells |
+| --- | ---: | ---: | ---: |
+| 0, 2 | 8.30e-6 / 8.62e-7 | 4.48e-7 / 5.52e-8 | 1.68e-9 / 2.17e-10 |
+| 0.2, 2 | 2.00e-5 / 6.70e-7 | 9.25e-7 / 4.19e-8 | 3.36e-9 / 1.77e-10 |
+| 0, 16 | 7.27e-5 / 7.75e-6 | 3.75e-6 / 4.95e-7 | 1.38e-8 / 1.95e-9 |
+
+Over powers of two from 8 to 2048 cells the cubic unitarity defect stayed below 1.32e-13. Yet at depth 16 the error rose from 0.0109 to 0.0149 between 16 and 32 cells. For Mach 0.2, start 0.125 and 512 cells, the shared grid took 3.42 ms. Fitting took 439 / 47.4 microseconds and evaluation at $31\pi$ took 336 / 115 microseconds (medians of seven batches of 50). The cubic fit buys finite transfer memory at higher harmonic cost.
+
+#### 394. Does sampled cubic memory survive feedback?
+
+Use Trial 392's unit duct at rest with depth two and start 0.125. Split into $M$ equal cells with $h=1/M$. At $n$ samples per unit, keep $2nh$ past inputs and outputs per port in a ring. Apply Trial 391's Gregory endpoint weights to Trial 393's kernels. For incident $a$ and outgoing $y$, form
+
+$$
+y+K_{22}*y=a_{\rm opposite}(t-h)+
+\operatorname{diag}(-K_{21},K_{12})*a,
+$$
+
+where $K$ excludes endpoint impulses. Exchange adjacent outgoing waves as inputs and reflect the outer outputs with gains $(0.4,-0.6)$. Add $\sin^{12}(\pi t)\cos(4\pi t)$ on $[0,1)$ at the left. Solve the zero-lag terms together at each interface and separately at each end before advancing the ring.
+
+At 1024 samples per unit integrate the smooth harmonic head and flow equations by DOP853, close the same feedback algebraically and invert the Fourier series. Increasing period from 64 to 96, cutoff from 24 to 32 cycles per unit and tightening relative and absolute tolerances from 2e-11 and 2e-13 by ten changed both outputs jointly by 2.55e-13 relative over $[0,16)$. Compare with the longer reference using relative Euclidean norms. Both marches from rest gave exact zeros before times 0.25 and 1 at left and right.
+
+| $M$ | Linear radius | Cubic memory | Cubic memory on $[4,16)$ |
+| ---: | ---: | ---: | ---: |
+| 16 | 0.0251 | 5.45e-4 | 1.51e-3 |
+| 32 | 0.00619 | 2.91e-5 | 8.13e-5 |
+| 64 | 0.00155 | 1.78e-6 | 4.98e-6 |
+| 128 | 3.86e-4 | 1.11e-7 | 3.10e-7 |
+
+At $M=128$ the cubic march took 0.334 s for 16,384 samples with 143,360 bytes of persistent arrays. Holding $M=16$ fixed over 32 time units, errors against the same fit at $n=2048$ were 3.60e-5, 2.19e-6, 1.33e-7 and 8.16e-9 for $n=64,128,256,512$.
+
+**Lossless failure.** At $M=16,n=256$ the outgoing energy exceeded incident energy by 1.11e-7 of drive energy through time 128 even with the lossy ends. Advance each ring basis vector one unforced step and rotate to a common slot. At $n=64,128$ the spectral radii raised to power $n$ were both about 0.5503. With hard ends $(1,1)$ the dominant poles were $-1.00005034,-1.00001231$. A unit left impulse produced peak absolute outputs of 2.56, 32.4, 737 and 13,929 in successive 1024-unit windows at $n=64$, and 1.06, 3.01, 11.0 and 35.2 at $n=128$. This sampled cubic rule is unstable under lossless feedback.
+
+#### 395. Can sampled cones conserve work on the graph?
+
+On Trial 382's stationary graph interpolate $r=1/\sqrt Z$ linearly in transit time between successive endpoints $l,b$. For $x=s\Delta$, Trial 387 with $V=0$ gives the exact cone admittance mapping endpoint pressures to flows into the cell,
+
+$$
+Y=\begin{pmatrix}
+l^2\coth x+l(b-l)/x&-lb/\sinh x\\
+-lb/\sinh x&b^2\coth x+b(l-b)/x
+\end{pmatrix}.
+$$
+
+Keep the full transit delay $z^{-1}=e^{-x}$ and replace $x$ only in the explicit slope denominators by $2u$, where $u=(z-1)/(z+1)$. Then
+
+$$
+Y_{\rm sampled}=kk^T/u+u\,mm^T,\qquad
+k=\sqrt{lb/2}\binom{1}{-1},\qquad m=\frac1{\sqrt2}\binom{l}{b}.
+$$
+
+Assemble these columns in $F$ with one row per pressure node, sharing the junction row. Let $S$ give signs $+1,-1$ on the respective columns. With state $h$ initially zero, node pressure $p$, load conductance $G$ (zero internally) and drive vector $D$, use
+
+$$
+(FF^T+G)p=GD-Fh,\qquad h_{\rm next}=S(h+2F^Tp).
+$$
+
+The off-diagonal terms of each column pair cancel in $FF^T$, so pressure solves locally. Expanding the square gives the change in storage $\Delta\|h\|^2/4$ per step as $\Delta p^TF(h+F^Tp)=-\Delta(D^TQ+Q^TRQ)$ with load flows $Q=G(p-D)$ restricted to the ends. Positive resistances thus dissipate energy with zero drive.
+
+Repeat Trial 382's tones and pulse. Harmonic columns compare both receivers with the smooth Trial 381 reference. Pulse errors compare common samples with the next refinement. Times are single runs.
+
+| Refinement | Exact cones | Sampled cones | Pulse | March (s) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.95e-4 | 7.43e-4 | 4.25e-4 | 0.200 |
+| 2 | 1.51e-4 | 1.90e-4 | 1.09e-4 | 0.733 |
+| 4 | 3.80e-5 | 4.77e-5 | 2.74e-5 | 3.15 |
+| 8 | 9.51e-6 | 1.19e-5 | - | 11.0 |
+
+Pulse work defects stayed below 3.71e-14 relative to source work. On the coarsest grid a unit impulse reached the receivers at samples 1823 and 2169 with pressures 0.803767 and 0.142540. Through $128L$ the work defect was 1.47e-13 and the receiver transform matched sampled harmonics within 4.11e-12 relative.
+
+At refinement eight setup took 18.0 ms. The sparse update used 3,638,276 bytes and one state used 382,976 bytes. Trial 382's midpoint layers used the same state size and a smaller matrix, marched in 3.315 s and reached harmonic error 5.00e-6. Both sampled graphs converged at second order here. The cone balance covers fixed coefficients, a common transit step and resistive loads. It leaves moving geometry and radiation feedback open.
