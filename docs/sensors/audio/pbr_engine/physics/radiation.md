@@ -452,6 +452,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What changes when waves cross in moving gas? | [370](radiation.md#370-how-accurately-can-we-trace-characteristic-feet), [371](radiation.md#371-why-does-the-return-change-before-the-pulse-comes-back), [372](radiation.md#372-do-acoustic-null-labels-decouple-the-waves) |
 | Can slow amplitudes capture shear and resonance? | [373](radiation.md#373-can-one-crossing-integral-recover-the-missing-wave), [374](radiation.md#374-does-a-shear-wave-feed-back-into-sound), [375](radiation.md#375-how-far-can-two-changes-of-basis-separate-the-carrier), [376](radiation.md#376-can-potential-vorticity-eliminate-the-transverse-unknown), [377](radiation.md#377-can-fourier-modes-capture-resonant-transfer) |
 | How do fitted waves and feedback compare with the vessel model? | [378](radiation.md#378-can-samples-reveal-the-modulation), [379](radiation.md#379-what-does-a-moving-chamber-graph-miss), [380](radiation.md#380-can-a-closed-sum-reproduce-the-vessel-channels), [381](radiation.md#381-can-variable-impedance-ducts-close-a-harmonic-graph) |
+| Which duct graphs support causal feedback and distributed returns? | [382](radiation.md#382-can-the-stationary-graph-carry-a-pulse), [383](radiation.md#383-can-moving-branches-balance-work-during-a-chirp), [384](radiation.md#384-can-endpoint-histories-recover-distributed-conversion), [385](radiation.md#385-where-do-endpoint-delays-fail), [386](radiation.md#386-can-the-tangent-graph-run-one-sample-at-a-time) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -5845,3 +5846,100 @@ Independently integrate both pressure and flow basis columns with DOP853 at rela
 Keeping just $Sb+SCSb$ gave relative errors of 0.396–0.716 at the two receiving loads. Iterating the feedback through power 301 of $SC$ matched the full outgoing vector within 4.73e-16. The condition number of $I-SC$ ranged from 2.80 to 11.24. Maximum absolute defects in unitarity, reciprocity, flux, net load power and boundary conditions stayed below 2.45e-15. Median per-tone times were 2.60–5.23 ms to build the blocks, 0.0069–0.0184 ms to solve with cached blocks and 0.253–0.515 ms to reconstruct fields. Direct reference runs took 621–810 ms each.
 
 Reject a block when the largest entry magnitude of $S_i^*S_i-I$ exceeds 1e-9. Replacing the oscillatory term in $q$ by $5\sin(2ks)$ at $N=128$ produced defect 2.36e-4 and stopped assembly. Passing this power check alone cannot certify phase accuracy. Five steady tones establish neither a causal broadband transient nor a moving-boundary solver. The production vessel still uses Trial 380's single air coordinate.
+
+#### 382. Can the stationary graph carry a pulse?
+
+Discretize Trial 381's three branches into $m(1000,823,1169)$ equal transit steps of duration $\Delta=L/(1000m)$ with midpoint impedances. From rest advance each power-normalized traveling wave by one layer per step. Between impedances $Z_l,Z_r$ scatter with
+
+$$
+r=(Z_r-Z_l)/(Z_r+Z_l),\qquad
+S=\begin{pmatrix}r&\sqrt{1-r^2}\\\sqrt{1-r^2}&-r\end{pmatrix}.
+$$
+
+Use Trial 381's junction and loads with the adjacent layer impedances. At $m=1$ a unit impulse reached the receivers at samples 1823 and 2169 with pressures 0.803779 and 0.142531. The first interface returned 7.71e-5 at sample two to the source, well before the junction echo. Compare the receiver impulse transforms with direct harmonic propagation through the same layers at $N=0,0.25,0.5,1,4,16,64,127.5,128,128.5,256$. Truncating at $8,32,64,128$ times $L$ gave relative norm errors 0.185, 5.76e-4, 9.09e-7 and 4.10e-12. Long feedback tails matter even for a short drive.
+
+Drive the first load for $0\le t<8L$ with $D=[1-(8t/L-1)^2]_+^5\cos(128\pi t/L)$. At $m=1$ convolution with the impulse matched all pressures within 4.43e-15 relative. Across refinements the discrete work $-\Delta\sum DQ_1$ matched $\Delta(\sum_{i,j}R_i Q_{ij}^2+\|x_{\rm final}\|^2)$ within 1.12e-12 relative, where $x$ collects the traveling waves.
+
+| $m$ | Harmonic receiver error against smooth Trial 381 equations | Pulse receiver error against next refinement at common times | March (s) |
+| ---: | ---: | ---: | ---: |
+| 1 | 3.18e-4 | 1.82e-4 | 0.064 |
+| 2 | 7.99e-5 | 4.58e-5 | 0.226 |
+| 4 | 2.00e-5 | 1.15e-5 | 0.831 |
+| 8 | 5.00e-6 | — | 3.315 |
+
+The first time is a five-run median and the others are single runs. At $m=8$ the sparse matrix and one state took 1,340,420 and 382,976 bytes, excluding traces and working space. The common clock here exploits commensurate stationary transit times.
+
+#### 383. Can moving branches balance work during a chirp?
+
+Test a prescribed affine model on three unit intervals with common transformed time $0\le s\le4$, $C=1-\beta s$, $\beta=\pm0.04$, $r=\beta/C$. Use Trial 381's $B,R$ and define $H=B^{-1/2}\exp(dx+e\sin(4\pi x))$ with $d=(0.6,-0.8,0.35)$ and $e=(0.22,0.31,-0.2)$. The scaled pressure and velocity start at zero and satisfy
+
+$$
+z_s=-H^{-2}(H^2v)_x-rz,\qquad v_s=-z_x-5rv,\qquad p=C^6z.
+$$
+
+Match $z$ and balance $H^2v$ at the node. Set $z-RH^2v=D$ at each tip. Drive only the first with $\sin^6(\pi u)\cos(2\pi(u+5u^2))$ for $u=2s\in[0,1]$. For $(a,b)=H(z+v,z-v)/2$, apply implicit midpoint locally with step $h=1/n$, $g=(\log H)'$ at cell centers and $r$ at midstep, then shift in opposite directions by one cell and scatter at the boundaries.
+
+$$
+M=\begin{pmatrix}-3r&2r+g\\2r-g&-3r\end{pmatrix},\quad
+\Delta E=-rh^2\sum[(\bar a+\bar b)^2+5(\bar a-\bar b)^2]
++h\sum_{\rm tips}(b_{\rm in}^2-a_{\rm out}^2).
+$$
+
+Here $M$ generates the local step, bars denote midpoint values and $E=h\sum(a^2+b^2)$ is scaled storage. The skew taper terms cancel in the balance. At $n=1024$ cumulative motion work and inward flux were respectively $(-0.0251583,0.0299993)$ for positive $\beta$ and $(0.0416888,-0.0119110)$ for negative $\beta$. Maximum absolute balance defect stayed below 1.61e-15. This checks the scaled system with prescribed motion. Compression can supply energy.
+
+Compare with projected RK4 on the $z,v$ equations at 2048 intervals, time step $1/8192$, eighth-order centered differences inside and fourth-order near boundaries. Doubling from 1024 intervals changed tip traces by at most 2.17e-6 relative. For $n=128,256,512,1024$ the worst relative pressure norm across both signs and all tips fell from 0.0120 through 0.00292 and 7.26e-4 to 1.82e-4. Both receivers stayed zero through $s=2$. Omitting $g$ at the finest resolution raised the worst error to 0.0570. Three-run median marches took 10.6 ms at 128 and 172–178 ms at 1024 against 23.6–24.2 s for the fine reference. Independently moving branches with different clocks remain untested.
+
+#### 384. Can endpoint histories recover distributed conversion?
+
+For Trial 379's smooth, constant-area segments let $y_\sigma=\delta w_\sigma$ be the Eulerian tangent, $c=1+0.1(w_+-w_-)$ and $L_\sigma=\partial_t+\lambda_\sigma\partial_x$. Define two potentials by
+
+$$
+(P_x,Q_x)=\sum_{\nu=\pm1}(1,h_\nu)y_\nu,\quad
+(P_t,Q_t)=-\sum_{\nu=\pm1}\lambda_\nu(1,h_\nu)y_\nu,\quad
+h_\nu=w_\nu+2w_{-\nu}-5\nu.
+$$
+
+These differential forms are exact within each smooth segment. For weights $b_\nu=1$ or $h_\nu$, both $b_\nu$ and $\lambda_\nu b_\nu$ have equal mixed derivatives in the sense $\partial_- b_+=\partial_+ b_-$ and likewise for the flux weights. Thus they are gradients of a conserved density and flux by $L_\nu w_\nu=0$. Linearization gives the displayed compatibility. At an endpoint moving with speed $V$ integrate $-\sum_\nu(\lambda_\nu-V)(1,h_\nu)y_\nu$ from zero initial perturbation, keeping separate traces across each junction.
+
+Along one ray $K=3w_\sigma+15\sigma$ is constant, $h_{-\sigma}-K=-10\sigma c$ and $\lambda_\sigma-\lambda_{-\sigma}=2\sigma c$. Hence $L_\sigma(Q-KP)=-20c^2 y_{-\sigma}$. Writing $G=\partial_x w_\sigma$, differentiation of the background equation gives $L_\sigma G=-(0.6G+0.4\partial_x w_{-\sigma})G$ and $L_\sigma c=-0.2c\partial_x w_{-\sigma}$. Therefore $G/c^2$ evolves with the same homogeneous rate $-0.6G$ as $y_\sigma$, whose remaining source is $-0.4G y_{-\sigma}$. Subtracting the corresponding particular solution gives the exact segment identity
+
+$$
+y_{\sigma,\rm exit}=D(t)y_{\sigma,\rm entry}(\tau)
++0.02(G/c^2)_{\rm exit}\,[\Delta Q-K\Delta P],
+$$
+
+where $D$ is Trial 379's gain and each difference subtracts the retarded entry value from the current exit value. This derivation uses the stated characteristic speeds and smooth background, with no shock crossing.
+
+Keep Trial 379's scattering, drives and observations. Use seven arrivals comprising three forward traversals, two backward traversals with zero incoming outlet wave and two probe rays. At background resolution $m$ and tangent rate $n=16m$, integrate each last step with the degree-five interpolant through six backward samples, using zero prehistory. Interpolate delayed values on eight consecutive samples starting three before the lower bracketing index, clamped at zero. Iterate all arrivals over $[0,4]$ from zero until maximum change falls below 1e-13. The slow pulse took 15 passes and the burst 14.
+
+| $m$ | Setup (s) | Median slow / burst solve (s) | Slow / burst outlet relative norm error against Trial 379 volume references |
+| ---: | ---: | ---: | ---: |
+| 64 | 0.236 | 0.045 / 0.040 | 6.25e-7 / 2.09e-5 |
+| 128 | 0.503 | 0.106 / 0.103 | 5.25e-7 / 2.06e-5 |
+| 256 | 1.130 | 0.346 / 0.273 | 5.20e-7 / 2.06e-5 |
+
+At common samples before 2.25 the finest slow probe and piston returns peaked at 7.65e-7 and 3.92e-7, matching Trial 371 within 9.79e-12 and 4.55e-11 absolute. The burst outlet changed by only 4.41e-8 relative between the two finest graphs. Its work and escape discrepancies against the volume reference were 8.10e-8 and 2.78e-5 in peak-normalized maximum norm. Refinement agreement alone cannot resolve the larger reference discrepancy.
+
+#### 385. Where do endpoint delays fail?
+
+Trial 384 relies on source-free background invariants inside each segment. A steady taper introduces area sources. On $[0,1]$ take $A=2^{-\sin^2(2\pi(x-a))}$ on $[a,a+0.5]$ and one elsewhere. Shift $a$ from 0.125 to 0.375. For inlet Mach $m=0,0.2$ solve $Auc^5=m$, $c^2=1+0.2(m^2-u^2)$ on the subsonic branch (peak Mach 0.4371 or less). Both end states and both one-way travel times are unchanged by translation. The reflected wave nevertheless gains the round-trip phase factor $\exp[-i\omega\,0.5/(1-m^2)]$ from the extra uniform inlet length. At rest and $\omega=2\pi$ the reflection changes sign with magnitude 0.499822. A model supplied only those end states and transit times cannot distinguish the two ducts.
+
+For reproducibility, propagate both harmonic perturbation columns of head and mass flow with $b=Ac^5$, $J=b/c$ and
+
+$$
+F'=\frac{-i\omega}{c^2-u^2}
+\begin{pmatrix}-u&c^2/b\\b&-u\end{pmatrix}F,\quad
+F(0)=B(1),\quad B(J)=\begin{pmatrix}1/\sqrt J&1/\sqrt J\\\sqrt J&-\sqrt J\end{pmatrix}.
+$$
+
+Convert $B(1)^{-1}F(1)$ to scattering by solving for the left-going inlet wave. DOP853 split at taper ends with relative and absolute tolerances 1e-13 and 1e-15 confirmed the reflection phase law and unchanged transmission within 1e-14 absolute at $\omega/\pi=2,7,31$. Relaxing both tolerances by 100 changed entries by at most 1.20e-10. At $m=0.2,\omega=2\pi$ pure delays missed reflection by 0.5021 and transmission by 0.1708 despite unitary scattering.
+
+One remedy retains internal conversion. Multiply midpoint layers $B(J)\operatorname{diag}(\exp[-i\omega/(n(u\pm c))])B(J)^{-1}$ in propagation order. At $m=0.2,\omega=31\pi$ the largest absolute scattering error fell from 0.182 at 32 layers to 0.00779 at 64, 9.63e-5 at 512 and 2.40e-5 at 1024. Even the 32-layer unitarity defect was below 1.6e-15. This harmonic test measures resolution, with no timing recorded.
+
+#### 386. Can the tangent graph run one sample at a time?
+
+Keep Trial 384's background and cubic splines prescribed offline. Read seven past triples of emitted wave and two entry potentials from a circular buffer of $\lfloor5n/4\rfloor+4$ slots per ray. Measured delays ranged from 0.22699 to just over one. Treat negative entry times as zero history and reject any active eight-point stencil reaching the current sample or overwritten data. Require zero drive before 0.6. In the six-point integral only the current endpoint rate remains unknown. Substitute the affine scattering relations into that term, solve the resulting seven simultaneous linear equations, then store the current triples. Integrate work and escape by Simpson pairs with a backward quadratic last interval on odd samples.
+
+Over both drives and all three resolutions, maximum absolute differences from batch stayed below 1.52e-12 for arrivals and 7.70e-13 for outputs. Cumulative flux differences stayed below 2.82e-18 on even samples and 3.19e-9 on odd samples. Predrive arrivals were zero. Interpolation left slow outlet amplitudes up to 6.83e-11 before 2.336627 at the coarsest setting and 5.48e-13 at the finest. At $n=4096$ burst work minus escape differed from independently recorded volume energy variation by at most 1.24e-11 absolute. This compares first variations against external data and supplies no independent graph storage law.
+
+At $n=2048$ the persistent tangent arrays occupied 431,472 bytes at horizons one, two and four when discarding outputs. The separate four-unit background spline occupied 1,216,520 bytes and took 0.487 s to prepare. The batch object's direct arrays occupied 8,520,720 bytes excluding splines. These counts omit transient allocations and Python overhead. With outputs captured, streaming took 0.877–0.879 s through time four versus 0.095–0.100 s for batch evaluation. Only the tangent history is bounded by the delay window. An unknown evolving background would require its own causal update.
