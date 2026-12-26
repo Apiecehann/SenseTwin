@@ -485,6 +485,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can local corrections restore sharp returns to a finite spectrum? | [482](radiation.md#482-can-local-jumps-repair-a-gaussian-filter), [483](radiation.md#483-can-a-late-point-skip-distant-edges), [484](radiation.md#484-does-compact-support-help-with-three-delays) |
 | What information survives folding a flight into a standing wave? | [485](radiation.md#485-what-must-a-standing-wave-retain) |
 | When can local corrections share work? | [486](radiation.md#486-can-nearby-returns-share-a-contour), [487](radiation.md#487-can-moments-replace-edge-and-sample-pairs) |
+| What can local and global eigenspaces compress? | [488](radiation.md#488-can-scattering-eigenchannels-keep-fixed-delays), [489](radiation.md#489-can-a-small-solve-retain-the-physical-delays), [490](radiation.md#490-how-many-global-modes-connect-two-junctions) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8088,3 +8089,85 @@ For 256 midpoints over the last unit, compare five warmed runs by median time in
 | 128 | 48.9 / 5.34 | 177 / 132 / 67.2 | 6.07e-13 |
 
 At 128 the peak correction difference from explicit pairs was 6.37e-15 with signed jumps and 1.75e-12 or less with componentwise absolute jumps. Cancellation affects this comparison. Moments cut correction work but still require the edges. Direct prefix accumulation remained fastest for these fixed graph box windows.
+
+#### 488. Can scattering eigenchannels keep fixed delays?
+
+Launch $e_1 f$ with either the smooth pulse $[1-(5t-1)^2]^5$ on $[0,0.4]$ or the unit box on $[0.137,0.391)$, zero elsewhere. Each return delays component $j$ by $d_j$ then scatters by $Q=I-2pp^T$ with $p=(1,2,2)^T/3$. With $D=\operatorname{diag}(d)$ the obstruction to independent channels is
+
+$$
+[Q,D]_{ij}=-2p_i p_j(d_j-d_i).
+$$
+
+Equal delays give exact separation. For unequal delays choose orthonormal columns $B=(b_1,b_2,p)$ by diagonalizing the compression of $D$ to the repeated $+1$ eigenspace $p^\perp$. Freeze each channel at $\tau_k=b_k^T D b_k$ and sum $b_k b_k^T e_1\lambda_k^n f(t-n\tau_k)$ over $n\ge0$ with $\lambda=(1,1,-1)$. This drops coupling to $p$. Rotating the first two columns by $\pi/4$ before taking the diagonal also drops coupling within $p^\perp$.
+
+Compare against scattering grouped by traversal counts, merging equal delays. Measure relative flight $L^2$ error on the **physical** intervals $[T-d_j,T]$ by integrating packet overlaps with 11 Gauss nodes per smooth intersection and exact box lengths. Use conserved launch energy for the reference norm. At unit delays and $T=128$ the active amplitudes agreed within 4e-15. For $d=(1,1,1.001)$ the first two frozen delays are $1,1+0.005/9$ or, after rotation, both $1+0.0025/9$.
+
+| $T$ | Compressed delay basis, smooth / box | Rotated basis, smooth / box |
+|---|---|---|
+| 2 | 0.00268 / 0.0279 | 0.00363 / 0.0483 |
+| 128 | 0.00266 / 0.0300 | 0.393 / 0.497 |
+| 1024 | 0.00153 / 0.0401 | 1.33 / 1.33 |
+| 4096 | 0.00190 / 0.0500 | 1.17 / 0.980 |
+
+Fourteen nodes confirmed the 1024 row. There both bases gave relative energy defects below 5e-13 despite the rotated field error. Energy conservation on the surrogate intervals of length $\tau_k$ gives no such guarantee on the physical intervals. At 4096 the smooth physical energy defect reached 1.14e-6 in magnitude.
+
+For $d=(0.503,\sqrt{0.5},\sqrt{0.75})$ at 128 even the compressed delay basis gave errors 1.32 / 1.18 and excess energies 6.49% / 4.92%. Constructing active packets took 117 ms by traversal counts versus 0.0912 ms frozen (seven warmed runs, medians excluding overlaps). The cheaper construction lost the return timing.
+
+#### 489. Can a small solve retain the physical delays?
+
+At each Laplace sample solve $(I-QZ)x=b$ with $Z=\operatorname{diag}(e^{-sd_j})$. For an ordered product $Q=H_1\cdots H_r$ of Householder reflections with real normals $U=(u_1,\ldots,u_r)$, let $R$ take the strict upper triangle of $U^TU$ and half its diagonal, zero below. Expanding the product gives $Q=I-UR^{-1}U^T$. Preserve the order even for nonorthogonal normals. With $A=I-Z$ computed using $-\operatorname{expm1}(-sd_j)$, eliminate the branch amplitudes from $Ax+Ut=b$ and $Rt=U^TZx$ to obtain
+
+$$
+(R+U^TZA^{-1}U)t=U^TZA^{-1}b,\qquad x=A^{-1}(b-Ut).
+$$
+
+For one reflection this is a scalar division. Test 129 equally spaced samples from $0.01$ to $0.01+1600i$. Use Trial 488's three distinct delays with $u_1=(1,2,2)^T$ and $b=e_1$. For larger sizes restart NumPy default_rng at seed 489 per case and draw uniform delays on $[0.5,1)$, standard normal $U$, then independent standard normal real and imaginary parts of $b$. Report median ms per sweep over seven warmed runs excluding model setup.
+
+| Branches | Reflections | Dense / reduced ms | Maximum relative difference from dense |
+|---|---|---|---|
+| 3 | 1 | 1.01 / 0.730 | 1.28e-14 |
+| 128 | 1 | 26.9 / 1.65 | 1.45e-14 |
+| 512 | 1 | 1356 / 5.02 | 1.47e-14 |
+| 128 | 4 | 27.8 / 2.53 | 1.92e-14 |
+| 128 | 16 | 25.4 / 4.53 | 5.81e-14 |
+| 128 | 64 | 25.0 / 20.2 | 3.06e-13 |
+| 128 | 128 | 25.2 / 101 | 4.61e-13 |
+
+The reduced work scales as $O(nr^2+r^3)$ for $n$ branches and one right hand side. At full rank the extra assembly cost outweighed any savings. These times cover transformed responses only.
+
+Near a single branch pole keep $x_k$ explicit for $k=\arg\min_j |A_{jj}|$. With $J$ the other rows, $V=U_J^TZ_J A_J^{-1}$ and $h=U_{k,:}^T$, solve
+
+$$
+\begin{pmatrix}R+VU_J&-Z_{kk}h\\h^T&A_{kk}\end{pmatrix}
+\binom{t}{x_k}=\binom{Vb_J}{b_k}.
+$$
+
+Recover only $x_J$ by division. At $\Im s=2\pi/d_1$ the three-branch system had condition number 4.75. As $\Re s$ fell through $10^{-5},10^{-9},10^{-12}$ the scalar relative error against a 65-digit dense reference grew from 7.85e-12 through 3.22e-9 to 3.72e-5. Keeping the branch explicit held it below 1.2e-15. The cancellation arose in recovery of $x_1$.
+
+At the network resonance $\omega=4.171464104266646$ solving $\sum_j u_{j1}^2\cot(\omega d_j/2)=0$, the full condition number reached 2.66e12 at $s=10^{-12}+i\omega$. Dense, scalar and explicit-branch errors were 2.71e-4, 5.06e-5 and 3.21e-4. At $s=10^{-12}$ the condition number was 3.76e12 yet scalar error was only 1.54e-16 with residual norm 2.22e-4 and solution norm 1.77e12. Keeping one branch repairs an isolated elimination singularity. It cannot remove genuine network poles.
+
+#### 490. How many global modes connect two junctions?
+
+Use six directed flights with $d=(0.503,\sqrt8/4,\sqrt5/4,\sqrt6/4,\sqrt{12}/4,\sqrt5/4)$. Swap arrivals 3 and 6 by $P$ before scattering with $Q=\operatorname{diag}(S,S)P$, $S=2\mathbf1\mathbf1^T/3-I_3$. Launch Trial 488's pulses on flight 1. Compute independent packet references by advancing traversal counts for the five distinct lengths and accumulating integer weights from $3Q$ with common denominator $3^n$ at traversal $n$.
+
+For $F(\omega)=Qe^{-i\omega D}$ sum its eigenphases in $[0,2\pi)$ to get $\phi(\omega)$. Count positive crossings relative to $\epsilon=0.01$ by rounding
+
+$$
+N(\omega)=\frac{\phi(\omega)-\phi(\epsilon)+(\omega-\epsilon)\operatorname{tr} D}{2\pi}.
+$$
+
+Assume no positive crossing below $\epsilon$. Bisect each count jump 55 times on $[0,1600]$ and add the zero mode separately. For each root take the smallest right singular vector of $(I-F)D^{-1/2}$ and multiply by $D^{-1/2}$ to obtain $v$ with $v^*Dv=1$. The largest minimum singular value was 2.61e-13 or less and the minimum frequency spacing was 0.0695. This extraction assumes simple modes. A repeated crossing would require the full nullspace.
+
+Set $a_\omega=\overline{v_1}\int f(t)e^{-i\omega t}\,dt$. Sum $a_\omega v e^{i\omega t}$ with conjugate partners for positive frequencies and count zero once. Each pair contributes $2|a_\omega|^2$ to flight energy. Compare with packets on all physical intervals at $T=6,10$, splitting at pulse edges and on a grid of spacing at most $1/535$ with 11 Gauss nodes per piece.
+
+| Cutoff | Positive pairs | Relative flight error, smooth / box | Synthesis at 10 in ms |
+|---|---|---|---|
+| 100 | 60 | 1.00e-4 / 0.159 | 0.467 |
+| 400 | 242 | 4.35e-8 / 0.0795 | 1.62 |
+| 1600 | 969 | 2.12e-11 / 0.0395 | 5.92 |
+
+Both horizons agreed to the figures shown. Fourteen nodes confirmed the last row at 10. Integrated squared error plus retained energy matched launch energy within 1.1e-14 relative. Ranking pairs separately by each pulse's energy within the 969 pairs and retaining zero gave 5% error or less at 6 with 19 smooth or 399 box pairs. One fewer gave 5.45% or 5.003%. Even all pairs gave about 0.22224 on flight 4 at $0.137+d_1+d_3\pm10^{-12}$ where the box changed from zero to $4/9$.
+
+Synthesis times cover both pulses on flight 4 at 256 midpoints over the last unit with coefficients ready (five warmed runs, medians). Building the full basis took 366 ms and projecting both pulses took 0.127 ms. Packet construction grew from 2920 entries in 14.6 ms at 6 to 31075 in 156 ms at 10. Evaluating the same windows from those lists took 2.75 and 21.9 ms. Reusing the basis amortizes its cost. The pair selection test measured error only.
+
+Finally set $d_2=d_1+\delta$. At equality the antisymmetric mode on flights 1 and 2 at $\pi/d_1$ is dark at the second junction. Its remote energy $\sum_{j=4}^6 d_j|v_j|^2$ was 3.11e-32 despite $|v_1|=0.997$. For $\delta=10^{-2},10^{-3},10^{-4}$ the nearest mode gave 8.25e-4, 7.52e-6 and 7.45e-8. A remote observation alone can miss a strongly excited part of the global state.
