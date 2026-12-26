@@ -505,6 +505,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do moving lines, solver precision and wall work affect accuracy? | [550](radiation.md#550-how-much-does-relative-geometry-save-for-moving-lines), [551](radiation.md#551-when-does-mixed-precision-need-a-complex-residual), [552](radiation.md#552-does-causal-propagation-recover-moving-wall-work), [553](radiation.md#553-can-a-smooth-cutoff-preserve-complex-feedback) |
 | How accurate are moving echoes and coupled wall work? | [554](radiation.md#554-how-accurately-do-moving-lines-exchange-delayed-signals), [555](radiation.md#555-does-a-free-piston-balance-work-across-two-ducts), [556](radiation.md#556-how-does-wall-motion-affect-radial-echo-work), [557](radiation.md#557-can-positive-quadrature-preserve-delayed-feedback) |
 | How do first arrivals and later echoes differ? | [558](radiation.md#558-can-geometry-recover-the-first-moving-echo), [559](radiation.md#559-should-adaptive-intervals-follow-known-fronts), [560](radiation.md#560-how-long-does-an-exact-start-protect-branching-echoes), [561](radiation.md#561-how-much-does-physical-rise-time-matter) |
+| How do timing and storage affect branching echoes? | [562](radiation.md#562-can-merging-jumps-preserve-arrival-times-and-work), [563](radiation.md#563-does-a-passive-fractional-delay-respect-the-front), [564](radiation.md#564-how-much-drift-does-a-shared-clock-introduce), [565](radiation.md#565-when-does-sparse-storage-fill-up), [566](radiation.md#566-what-do-cubic-cells-buy-for-real-ramps) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9613,3 +9614,73 @@ Repeat Trial 560 with each input jump multiplied at age $s$ by $u^2(3-2u)$ for $
 | 1/4 | 3.66e-6 / 3.41e-6 | 14.7 / 28.0 | 7.08e-7 | 2.76e-4 / 2.76e-4 |
 
 Storage uses left rectangles clipped to each delay window. Applying the same rule to exact samples isolates its bias. For width 1/4 and $m=4$, raising $F$ from 64 to 512 reduced waveform error from 0.00169 to 3.41e-6 while the storage estimate remained limited by integration. A finite rise time changes the physical input. Its improvement applies when that rise is part of the source model, and even then the isolated fifth arrival still leaks.
+
+#### 562. Can merging jumps preserve arrival times and work?
+
+Use Trial 560 with $g=0.999$ throughout Trials 562–566 unless stated otherwise. Waveform errors are relative norms over both lines on $[0,T)$. Grid errors use samples at rate 512. Continuous errors integrate the squared difference and reference power between all breakpoints before taking the square root of their ratio. Storage errors are signed relative to the continuous reference $E=\sum_i\int_{T-\tau_i}^T y_i^2\,dt$. Timings are local median march times excluding reference construction.
+
+In each half-unit block, emit the unmerged response to the drive and returning jumps. For feedback only, sum signed jump vectors in each half-open bin of width $1/B$ and keep the latest actual time. Retain at most $\lceil B\sqrt2\rceil+1$ records of three scalars each. This can delay a contribution by less than one bin per merge. The isolated fifth arrival of Trial 560 was on time at $B=512$. Adding a jump on the other line halfway to the next bin edge delayed it by 0.000901.
+
+| $T$ | $B$ | Peak records | Grid error | Merged storage error | Work gap / $E$ | ms, three runs |
+|---|---|---|---|---|---|---|
+| 128 | 512 | 634 | 0.0816 | 0.00318 | -0.00949 | 34.4 |
+| 128 | 8192 | 5187 | 0.00893 | -0.000508 | 0.000511 | 59.5 |
+| 192 | 64 | 91 | 0.894 | 4.92 | 0.0904 | 38.7 |
+| 192 | 8192 | 8217 | 0.0154 | -0.000204 | 0.00138 | 129 |
+
+The gap is integrated emitted power less returning power and final merged storage. Replacing emitted power with the power of the merged history closed that balance within 3.4e-12 in absolute units. Preserving the sum of jumps can still change the energy of the emitted signal.
+
+#### 563. Does a passive fractional delay respect the front?
+
+At rate $F=512$ write $F\sqrt2=k+\delta$ with integer part $k$. After $k$ samples of delay, transform the delayed sample $x$ and state $s$ into return and next state $(ax+bs,bx-as)$ with $a=(1-\delta)/(1+\delta)$ and $b=\sqrt{1-a^2}$. Compare rounding up to $k+1$ samples. Each uses 1240 history scalars including three source values. For returning vector $v$ and scalar drive $u$, sum $[u(2y_2-u)-(1-g^2)\|v\|^2]/F$ from rest. This equals the sum of squared ring entries plus $s^2$, all divided by $F$, within 1e-10. Rounding up takes $s=0$.
+
+| Trial 561 width at $T=128$ | Grid error, all-pass / round up | Discrete storage error, all-pass / round up | ms, five runs |
+|---|---|---|---|
+| Step | 0.0430 / 0.353 | -0.00242 / -0.130 | 7.42 / 6.00 |
+| 1/32 | 3.83e-4 / 0.325 | 3.36e-4 / -0.136 | 8.56 / 7.27 |
+| 1/4 | 6.16e-6 / 0.171 | 2.76e-4 / -0.0455 | 8.44 / 6.96 |
+
+For width 1/4 the all-pass state held 0.000288 energy units. Integrating exact samples by clipped rectangles alone gave a relative bias of 2.76e-4. For a step the all-pass passed 0.687 in magnitude at tick 724 before the physical arrival at 724.077. The isolated order-80 group with 40 long legs peaked at 0.0341 before its front. Discrete passivity permits early arrivals.
+
+#### 564. How much drift does a shared clock introduce?
+
+For delays $(1,r)$ search integer $q$ up to a budget and both integers $p$ bracketing $qr$. Set $F=\min(q,p/r)$ and minimize $\epsilon=\max(q,p/r)/F-1$, breaking ties toward larger $q$. This gives fixed rings of $q+p$ values. Neither delay advances a front. A path of duration at most $T$ accumulates at most $T\epsilon$ lag, plus less than one tick for rounding the source up. Hold levels between ticks.
+
+| $q,p$ at $T=128$, $r=\sqrt2$ | Path lag bound | Continuous / grid error | Model storage error | ms, seven runs |
+|---|---|---|---|---|
+| 512, 725 (round up) | 0.163 | 0.357 / 0.353 | -0.130 | 1.40 |
+| 408, 577 | 1.92e-4 | 0.0584 / 0.0580 | -0.00295 | 1.19 |
+| 2378, 3363 | 5.66e-6 | 0.0222 / 0.0224 | -1.07e-4 | 3.52 |
+| 8119, 11482 | 9.71e-7 | 0.0123 / 0.0152 | 1.21e-5 | 10.3 |
+
+Storage uses windows $(q/F,p/F)$. The absolute work balance defect at full block boundaries stayed below 3e-12 through $T=256$. At $(2378,3363)$ changing only propagation gave continuous error 0.00182 at 128. Rounding only the drive gave 0.0222. With $r=1.5$ and $(512,768)$ the delays were exact and grid error was 1.22e-14, yet continuous error was 0.0448 from the off-grid drive.
+
+#### 565. When does sparse storage fill up?
+
+Keep Trial 564's integer clock. In each block of $q$ ticks evaluate only the union of rounded source times and previous record times shifted by $q$ or $p$. Store a tick and both resulting levels for the last $p$ ticks plus one predecessor. The cap is fixed at $p+1$ records, but occupancy grows as echoes branch. The first return on line 1 was at $p/F$. Integrating Trial 563's supply and loss over the held intervals balanced model storage within 6.2e-12 through $T=256$.
+
+| $F=q$, $p$ | $T$ | Peak records | Continuous error | Storage error, physical / model windows | Sparse ms, five runs |
+|---|---|---|---|---|---|
+| 19024, 26904 | 32 | 627 | 0.00824 | -3.34e-6 / -3.28e-6 | 1.22 |
+| 19024, 26904 | 128 | 9386 | 0.00799 | -6.58e-5 / -6.58e-5 | 30.3 |
+| 19024, 26904 | 256 | 25538 | 0.0118 | 2.52e-5 / 2.52e-5 | 245 |
+| $2^{32}$, 6074001000 | 256 | 38115 | 5.11e-5 | 1.13e-9 / 1.13e-9 | 266 |
+
+At 19024 the dense march took 5.29, 24.7 and 52.4 ms respectively. By 256 peak traced allocation was 2.96 MB sparse versus 1.43 MB dense. Through 512 both implementations agreed bit for bit at every tick, also with source times $jP+0.15\sin j$. Peak occupancy reached 26905 without jitter and 26847 with it. Finer ticks at a fixed ratio reduce source rounding while the path drift bound stays unchanged.
+
+#### 566. What do cubic cells buy for real ramps?
+
+For the physical ramps of Trial 561 use $F=q$ and carry cubic Hermite cells through both rings, mixing coefficients independently. Each cell stores endpoint values and derivatives divided by $q$, for $4(q+p)$ ring scalars plus four source values. Hold the old level and zero slope through the first tick at or after each onset, then use the analytic ramp and slope. This prevents interpolation across the onset from anticipating it. Adjacent values and slopes matched exactly and line 1 stayed zero before tick $p$.
+
+Use the Hermite basis vector $h$ on the unit interval and metric $\int_0^1 hh^T\,dx/q$ for work, loss and storage. Four-point Gauss integration also gives continuous errors exactly up to roundoff after splitting at cell edges and all reference ramp starts and ends. The maximum absolute balance defect was below 2.9e-12.
+
+| $T$, width | $q,p$ | Continuous error, cubic / held ramp | Cubic storage error | ms, cubic / held, five runs |
+|---|---|---|---|---|
+| 128, 1/4 | 408, 577 | 2.11e-4 / 0.00478 | -9.44e-5 | 4.78 / 2.57 |
+| 128, 1/4 | 2378, 3363 | 6.21e-6 / 7.99e-4 | -2.78e-6 | 9.78 / 4.75 |
+| 128, 1/32 | 2378, 3363 | 2.11e-5 / 0.00263 | -4.59e-6 | 9.47 / 5.22 |
+| 256, 1/4 | 2378, 3363 | 1.25e-5 / 0.00105 | 4.18e-6 | 22.0 / 11.8 |
+
+At $T=128$ the exact ramps of widths 1/4 and 1/32 differed from the step response by 0.461 and 0.183 continuously. For a step target, holding the actual steps at $(2378,3363)$ gave 0.0222. Cubic cells improve representation of a real rise while leaving clock drift in place.
+
+The padded integer path recurrence used for Trial 563 first overflowed at order 130. Trial 566 used Python integers with explicit zero padding for all orders. The earlier comparisons through 128 cannot reach the affected order. Trial 562 used a separate integer recurrence and Trials 564–565 propagated scaled floating-point coefficients.
