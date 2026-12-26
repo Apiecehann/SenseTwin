@@ -503,6 +503,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do pivot choices and precision affect cancellation? | [542](radiation.md#542-which-zeros-survive-a-change-of-basis), [543](radiation.md#543-can-a-singleton-cycle-prevent-cancellation), [544](radiation.md#544-can-wiring-alone-choose-the-pivots), [545](radiation.md#545-how-much-does-fixed-point-recovery-cost) |
 | Can precision and solver reuse keep up with changing inputs? | [546](radiation.md#546-can-one-moving-angle-anchor-all-six-rotations), [547](radiation.md#547-can-the-solve-choose-its-own-precision), [548](radiation.md#548-when-does-motion-invalidate-inverse-reuse), [549](radiation.md#549-can-a-real-solve-handle-motion-of-every-body) |
 | How do moving lines, solver precision and wall work affect accuracy? | [550](radiation.md#550-how-much-does-relative-geometry-save-for-moving-lines), [551](radiation.md#551-when-does-mixed-precision-need-a-complex-residual), [552](radiation.md#552-does-causal-propagation-recover-moving-wall-work), [553](radiation.md#553-can-a-smooth-cutoff-preserve-complex-feedback) |
+| How accurate are moving echoes and coupled wall work? | [554](radiation.md#554-how-accurately-do-moving-lines-exchange-delayed-signals), [555](radiation.md#555-does-a-free-piston-balance-work-across-two-ducts), [556](radiation.md#556-how-does-wall-motion-affect-radial-echo-work), [557](radiation.md#557-can-positive-quadrature-preserve-delayed-feedback) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9450,3 +9451,93 @@ At $g=10$ compare peak port error and the change in port error across the centra
 | 10, 24 | 236 / 277 | 7.00e-11 / 6.93e-11 | 7.00e-11 / 2.22e-16 | 1.09e-10 / 9.47e-11 |
 
 At $k=10$ the full port change across the central poses was 3.07e-9. Blending suppressed the jump even at order 12, while accurate transfer required higher order. Across gains 1, 10 and 100 the full system's maximum condition number was 1.463. This tests a cutoff crossing in well-conditioned frozen systems. High gain alone supplied little conditioning stress.
+
+#### 554. How accurately do moving lines exchange delayed signals?
+
+Give each of three lines one scalar signal. For $i=0,1,2$ take centers $(0,0,0),(4,0,0),(2,3,2)$ and positions $X_i(t,x)=C_i+(x\cos\theta_i,x\sin\theta_i,0.2\sin(0.3t+i))$ with $\theta_i=0.12t+i$. Use 24 equally spaced points on $[-1,1]$ and normalize each row of NumPy `default_rng(550).uniform(0.5,1.5,(3,24))`. For reduced order $q$, match each row's Legendre moments through degree $q-1$ on common Gauss–Legendre nodes.
+
+Drive line zero with $b(t)=\sin^4(\pi t/3)(1+0.5\cos(8t))$ on $[0,3]$ and zero elsewhere. For each receiver point $a$ and source point $c$, set $R=X_i(t,x_a)-X_j(s,x_c)$, $r=\|R\|$ and $D=1-R\cdot\partial_s X_j/r$. Use four Newton steps from $t-4$ to solve $t-s=r$. March from rest in unit blocks over $[0,24)$, keeping seven time units of signal history at rate $F$.
+
+$$
+y_i(t)=\delta_{i0}b(t)+g\sum_{j\ne i}\sum_{a,c}w_{ia}w_{jc}\frac{y_j(s)}{rD}.
+$$
+
+At $F=64$ compare cubic interpolation on offsets $-1,0,1,2$ from $\lfloor Fs\rfloor$ with backward extrapolation on $-3,-2,-1,0$. Measure relative $\ell_2$ error across lines and common samples after subtracting the drive, against the centered 24-point run at $F=128$. Times are medians of five warmed centered marches at $g=0.65$.
+
+| Points | Seconds | Centered error at $g=0.65,1.9,3$ | Backward error at $g=0.65$ |
+|---|---|---|---|
+| 10 | 0.144 | 7.24e-3, 4.81e-3, 1.73e-3 | 7.24e-3 |
+| 14 | 0.274 | 8.70e-4, 5.77e-4, 2.07e-4 | 8.70e-4 |
+| 22 | 0.821 | 1.30e-6, 8.67e-7, 3.12e-7 | 5.49e-6 |
+| 24 | 0.932 | 1.71e-7, 1.15e-7, 4.17e-8 | 4.32e-6 |
+
+At full order and gain 0.65, freezing both poses at reception took 0.169 s but gave 0.196 error. Omitting only $D$ gave 0.0329 error. Refining the reference to 256 changed the response by 1.14e-8.
+
+Minimizing arrival time over point pairs per leg gave first arrivals 2.93478026 and 3.55481093 and earliest return 6.27567583. Centered sampling read completed blocks yet leaked up to 1.98e-11 before these fronts across gains. Backward sampling showed zero before them but first registered the return at 6.296875 at gain 0.65. At gain 3 the last four time units had 2.46 times the drive norm. Finite history establishes neither stability nor mechanical energy balance.
+
+#### 555. Does a free piston balance work across two ducts?
+
+Split an initially resting unit-density gas on $[0,2]$ with a unit-mass piston at 1. Use Trial 552's pressure law, pulse $S$, inward signs $D$ and characteristic flights. Drive the outer walls with velocities $w_L=0.006S(0,0.8)$ and $w_R=-0.004S(5.1,1.2)$. For invariant $a_i$ arriving at piston position $X$ from duct $i$, solve
+
+$$
+\dot X=V,\quad \dot V=p_L-p_R,\quad p_i=(1+a_i-D_iV)^3/3,\qquad q_i^{\rm return}=a_i-2D_iV.
+$$
+
+Add $2D_iw_i$ to the returning invariant at each outer wall. March to 12 with Trial 552's two-unit spline history and half-unit blocks. Start each block at constant piston position and speed, recompute arrivals and integrate acceleration then velocity by cumulative Simpson quadrature 14 times. Final updates were below 1e-12.
+
+Every half unit reconstruct both ducts as in Trial 552. Compare $\sum_i\int h_i\,dx+V^2/2$ with outer gauge work $W[p-1/3]$. Trace error is relative $\ell_2$ against rate 4096 over all four boundary density perturbations and piston speed. Times here and in Trial 556 are medians of five warmed marches excluding storage checks.
+
+| $F$ | ms | Trace error | Peak work mismatch | Peak duct mass error |
+|---|---|---|---|---|
+| 64 | 122 | 2.65e-5 | 1.43e-10 | 6.57e-9 |
+| 256 | 152 | 6.61e-8 | 2.44e-13 | 2.42e-11 |
+| 512 | 226 | 3.80e-9 | 1.82e-14 | 5.53e-13 |
+| 1024 | 331 | 2.51e-10 | 9.80e-16 | 2.71e-14 |
+
+At 4096 the right wall remained undisturbed through time 2 and reached 0.00678 peak density perturbation before 5. Final gas energies 4.29266e-6 and 5.88117e-6 plus piston energy 9.41145e-9 matched work 1.01832e-5 before rounding within 1.2e-17. At 512, suppressing outer reflections or fixing flight speed magnitude at one raised trace error to 0.880 or 0.154 respectively. This coupling assumes smooth one-dimensional flow.
+
+#### 556. How does wall motion affect radial echo work?
+
+Use linear acoustics with unit density and sound speed between prescribed radii initially 1 and 2. Replace the fourth power in Trial 552's pulse by six to obtain $P$. Integrate the velocities $v_L=0.024P(0,0.5)-0.012P(3.1,1.7)$ and $v_R=0.045P(0.625,1.5)-0.03P(4.7,1.5)$ for the radii.
+
+At radius $r$ with inward sign $d$, write the potential as $\phi=[f(t-dr)+g(t+dr)]/r$ with outgoing $f$ and incident $g$. Primes denote argument derivatives. Enforce $\partial_r\phi=v$ and integrate the outgoing value along the moving wall.
+
+$$
+f'=g'-d[(f+g)/r+rv],\qquad
+\frac{d}{dt}f(t-dr)=(1-dv)f',\qquad p=-(f'+g')/r.
+$$
+
+Start from rest and march to 8 in half-unit blocks. Spline the opposite wall's last two units of values and derivatives in characteristic coordinates. Solve the banded system from Simpson endpoint and cubic Hermite midpoint equations on each pair of steps. Every block compare storage per unit solid angle with cumulative net flux by Simpson integration using $2F+1$ radial samples.
+
+$$
+e=(p^2+(\partial_r\phi)^2)/2,\qquad \int_{r_L}^{r_R}r^2e\,dr=\int_0^t\sum_i d_i r_i^2 v_i(p_i-e_i)\,dt.
+$$
+
+At rate 16384, pressure work alone ended at 7.18415e-4 and missed storage by up to 1.15e-4. Including the moving volume sweep gave 7.55392e-4 and peak mismatch 1.47e-14. This is a linear wave energy identity. Trial 555 instead balances nonlinear gas and piston energy.
+
+| $F$ and band solve | ms | Relative wall pressure error vs double 16384 | Peak net mismatch |
+|---|---|---|---|
+| 256 double | 10.8 | 4.43e-8 | 2.96e-11 |
+| 1024 double | 18.2 | 1.44e-10 | 7.94e-14 |
+| 1024 single | 17.5 | 6.97e-5 | 2.83e-7 |
+| 1024 single + one correction | 19.9 | 8.71e-10 | 3.91e-12 |
+| 1024 single + two corrections | 21.0 | 1.44e-10 | 7.93e-14 |
+
+Double residuals with single correction solves recovered accuracy at extra cost. Replacing moving flights by a unit delay at 1024 in double precision gave 0.240 relative pressure error and 2.86e-4 net mismatch.
+
+#### 557. Can positive quadrature preserve delayed feedback?
+
+Repeat Trial 554 at $F=64$ with separate nodes for each line. For its discrete weights $w$ and abscissas $x$, take the thin QR basis $Q$ of $\operatorname{diag}(\sqrt w)$ times the Legendre matrix through degree $q-1$. Diagonalize $Q^T\operatorname{diag}(x)Q$. Use eigenvalues as Gauss nodes and squared first eigenvector components times total mass as weights. For Lobatto use $q-2$ interior Gauss nodes for weights $(1-x^2)w$, divide the resulting weights by $1-y^2$ at each new node $y$ and restore mass and first moment with the endpoints.
+
+For orders 6, 8, 10, 12, 14, 18 and 22 both adapted rules kept positive weights. Legendre moment discrepancies through degrees $2q-1$ and $2q-3$ respectively stayed below 2.81e-14. Shared nodes gave a minimum weight of -0.0549 at 22. Full order reproduced Trial 554 bit for bit. Times include all three gains and rule construction, medians of three warmed runs. Errors use gain 0.65.
+
+| Rule and order | Seconds | Error vs full 64 | Error vs full 128 | Return time shift |
+|---|---|---|---|---|
+| Shared 14 | 0.298 | 8.69e-4 | 8.70e-4 | 0.0257 |
+| Gauss 10 | 0.153 | 2.29e-5 | 2.29e-5 | 0.00646 |
+| Gauss 14 | 0.338 | 7.77e-7 | 7.90e-7 | 0.000727 |
+| Lobatto 14 | 0.337 | 9.75e-7 | 9.87e-7 | 0.000842 |
+| Gauss 18 | 0.529 | 1.27e-7 | 2.02e-7 | 0.000158 |
+| Full 24 | 0.955 | 0 | 1.71e-7 | 0 |
+
+Lobatto preserved the geometric arrival at line 2 at every tested order. At 14 its signal still reached 3.45e-12 before the full geometric fronts across lines. Positive weights and endpoints do not guarantee strict fronts. Trials 554 and 557 test prescribed motion with scalar feedback in three dimensions. Neither the duct nor the radial work check establishes coupled dynamics for arbitrary three-dimensional bodies.
