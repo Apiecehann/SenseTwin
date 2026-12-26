@@ -502,6 +502,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do cycles and exact constraints affect weak fields? | [538](radiation.md#538-can-wiring-reveal-the-cycles-to-scale), [539](radiation.md#539-when-can-a-detected-null-space-be-treated-as-exact), [540](radiation.md#540-can-a-weak-field-leak-between-drives), [541](radiation.md#541-which-cycles-need-a-coupled-solve) |
 | How do pivot choices and precision affect cancellation? | [542](radiation.md#542-which-zeros-survive-a-change-of-basis), [543](radiation.md#543-can-a-singleton-cycle-prevent-cancellation), [544](radiation.md#544-can-wiring-alone-choose-the-pivots), [545](radiation.md#545-how-much-does-fixed-point-recovery-cost) |
 | Can precision and solver reuse keep up with changing inputs? | [546](radiation.md#546-can-one-moving-angle-anchor-all-six-rotations), [547](radiation.md#547-can-the-solve-choose-its-own-precision), [548](radiation.md#548-when-does-motion-invalidate-inverse-reuse), [549](radiation.md#549-can-a-real-solve-handle-motion-of-every-body) |
+| How do moving lines, solver precision and wall work affect accuracy? | [550](radiation.md#550-how-much-does-relative-geometry-save-for-moving-lines), [551](radiation.md#551-when-does-mixed-precision-need-a-complex-residual), [552](radiation.md#552-does-causal-propagation-recover-moving-wall-work), [553](radiation.md#553-can-a-smooth-cutoff-preserve-complex-feedback) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9353,3 +9354,99 @@ Raise the cap to 256 and require recomputed column residual norms below 1e-12. T
 | 1024 / 1 | 40.49 / 39.27 | 41 / 43 |
 
 Checked warm results against Trial 548's dense solve kept port, field, Gram and power scores below 3.79e-14. Warm starts saved few iterations and sometimes cost more. These synthetic timings depend on coupling strength and the real symmetric kernel. They establish no production runtime or moving-boundary energy guarantee.
+
+#### 550. How much does relative geometry save for moving lines?
+
+Place pairs of parallel unit-half-length lines along $x$ at the corners of a cube of side 12 in lexicographic order. Offset the second center of each pair along $x$ by alternately 2.05 and 5. Give each line $n$ equally spaced sources on $[-1,1]$ with normalized uniform weights drawn on $[0.5,1.5]$ (NumPy default generator, seed 550). With seed 1550 choose distinct movers each of 12 frames. Reset their centers and axes to base plus uniform component offsets within 0.01 and 0.1 respectively, then normalize axes. Keep other poses.
+
+For each changed unordered pair use center difference $d=c_i-c_j$ and axes $u_i,u_j$. Contract the kernel with both weight vectors to form the symmetric impedance $Z$.
+
+$$
+r^2=d^Td+x^2+y^2+2d^T(xu_i-yu_j)-2xyu_i^Tu_j,\qquad
+H(r)=\frac{\sin(kr)+i\cos(kr)}{kr}.
+$$
+
+Keep full real self terms with the sinc limit at zero and omit imaginary self terms. Full relative assembly at $n=64$ agreed with Cartesian distances within 1.95e-15 per entry. For center distances at least 3 replace each line by $q$ Gauss-Legendre nodes matching its first $q$ Legendre moments. For node $t$ with quadrature weight $a$, use weight $a\sum_{\ell<q}(\ell+1/2)P_\ell(t)\sum_j w_jP_\ell(x_j)$.
+
+Solve $(I+Z)Y=B=(e_1,e_2)$ and return $P=2Y-B$. Compare peak entry errors to full assembly and check $P^*P+4Y^*\Re(Z_{\rm full})Y-I$. Times are medians of five frame means including geometry, assembly and solve, excluding setup. Both paths reuse unchanged pairs.
+
+| $n,k$, movers | $q$ | Full / reduced ms | Port error | Power defect |
+|---|---|---|---|---|
+| 64, 2, 1 | 12 | 1.340 / 0.131 | 7.11e-12 | 2.28e-13 |
+| 64, 2, 4 | 12 | 4.824 / 0.274 | 7.11e-12 | 2.30e-13 |
+| 64, 2, 16 | 12 | 10.228 / 0.514 | 7.08e-12 | 2.34e-13 |
+| 64, 10, 16 | 12 | 10.887 / 0.577 | 1.55e-5 | 3.48e-9 |
+| 64, 10, 16 | 24 | 10.887 / 2.337 | 1.70e-11 | 3.55e-15 |
+| 14, 2, 1 | 12 | 0.105 / 0.116 | 5.40e-11 | 1.62e-12 |
+
+At $n=64,k=2$ with all moving, reduced geometry took 0.025 ms and kernel evaluation 0.456 ms. Reducing even the closest pairs cut total time to 0.302 ms but raised port error to 9.56e-5 despite a 2.10e-11 power defect. The speedup measures fewer kernel samples. Each pose is a frozen transfer.
+
+#### 551. When does mixed precision need a complex residual?
+
+Return to Trial 549's synthetic real symmetric $K$, separate from the line impedance. Form one triangle of $M=I+K^2$ by symmetric rank update, factor by Cholesky and solve $MZ=B$. Mixed precision forms, factors and solves in single precision, accumulating corrections to $Z$ in double precision using $B-Z-K(KZ)$. Require maximum column residual norm below 1e-12 within six checks. Recover $Y=Z-iKZ$.
+
+Move every body for 24 frames after initialization. Medians of five run means in ms per frame include assembly, recovery and residual checks. Compare to the dense NumPy solution outside timing.
+
+| Bodies / gain | Warm CG | Complex symmetric direct | Double Cholesky | Mixed | Peak corrections |
+|---|---|---|---|---|---|
+| 256 / 1 | 1.43 | 2.77 | 1.19 | 1.04 | 1 |
+| 256 / 10 | 5.35 | 2.63 | 1.14 | 1.07 | 2 |
+| 512 / 1 | 7.27 | 12.18 | 6.77 | 5.51 | 1 |
+| 512 / 4 | 12.14 | 12.22 | 6.77 | 5.74 | 2 |
+| 512 / 10 | 21.17 | 12.06 | 6.62 | 5.72 | 2 |
+
+Across gains 1, 4 and 10 the four Trial 538 scores stayed below 3.52e-13. At 512 bodies over the initial pose and 12 moves, double Cholesky missed tolerance on all 13 poses at gain 200. Mixed passed there but failed all 13 at both 500 and 1000. Complex direct passed through 1000.
+
+Since $M=(I+iK)^*(I+iK)$ squares the condition number, also test refining $Y$ directly. Recompute $R=B-(I+iK)Y$ in double precision and add $(I-iK)M^{-1}R$ using the same single precision factors separately on real and imaginary parts. Allow ten checks. At gains 500 and 1000 this took up to six and eight corrections, averaging 4.95 and 6.10 ms per solve excluding assembly. Residuals passed but relative Gram errors reached 1.09e-12 and 1.19e-12 against complex direct. Two poses failed at 2000. Both the residual and the check budget changed.
+
+#### 552. Does causal propagation recover moving wall work?
+
+Use a separate smooth one-dimensional isentropic Euler cavity with $p=\rho^3/3$, initially at rest with unit density on $[0,1]$. In dimensionless time let $S(a,w)=\sin^4(\pi(t-a)/w)$ on $[a,a+w]$ and zero elsewhere. Let $R(a)=z^3(10-15z+6z^2)$ for $z$ clipped from $4(t-a)$ to $[0,1]$. Integrate the prescribed wall velocities.
+
+$$
+v_L=0.004S(0,0.5)-0.006S(3.1,1.7),\qquad
+v_R=0.009[R(0.625)-R(1.625)]-0.007S(4.7,1.5).
+$$
+
+For inward signs $D_L=1,D_R=-1$, the outgoing invariant $q_i=\rho_i-1+D_iv_i$ travels at $D_i(1+q_i)$. For arrival at wall $j$ solve for launch time $s$ and reflect.
+
+$$
+(t-s)(1+q_i(s))=D_i[x_j(t)-x_i(s)],\qquad
+q_j(t)=q_i(s)+2D_jv_j(t).
+$$
+
+March to 8 in half-unit blocks with cubic splines over the preceding two units and zero prehistory. Use five Newton steps from $t-1$ and check that the derivative of the left side minus the right side with respect to $s$ is negative, the absolute residual is below 1e-11 and the launch lies inside history. Every half unit independently reconstruct both invariants $a,b$ by interpolating their characteristic positions onto $2F+1$ uniform spatial points for rate $F$. Recover $\rho=1+(a+b)/2,u=(a-b)/2$. Use Simpson integration in space for storage and in time for work.
+
+$$
+e=\rho u^2/2+\rho^3/6,\quad h=e-\rho/2+1/3,\quad
+W[f]=\int_0^t\sum_i D_iv_i f_i\,dt,\quad
+\int e\,dx-1/6=W[p],\quad \int h\,dx=W[p-1/3].
+$$
+
+At $F=16384$ final pressure work was -0.002637073583 and gauge work was 7.542641707e-5. Peak mass, total energy and excess energy discrepancies were 8.87e-14, 3.03e-14 and 5.55e-17. Using fixed-surface flux $W[p-1/3+h]$ omits the moving boundary sweep and missed excess storage by up to 1.25e-6.
+
+Independently trace launches at 0.125 and 0.375. Intersect speed 1.001 with $x_R=1+0.009(t-0.75)$, then return at speed magnitude 0.984 to $x_L(0.5)$. The predicted echo crossings of $q_L=-0.016$ at 2.1452963973 and 2.3991649848 agreed within 1.78e-15 before rounding.
+
+| $F$ | Median march ms over five runs | Relative wall density perturbation error vs 16384 | Peak echo time error | Peak excess mismatch |
+|---|---|---|---|---|
+| 64 | 18.34 | 1.61e-4 | 2.71e-6 | 7.18e-9 |
+| 256 | 21.62 | 4.53e-7 | 9.44e-9 | 4.15e-12 |
+| 1024 | 30.45 | 3.62e-9 | 5.61e-11 | 9.83e-15 |
+| 2048 | 42.75 | 2.55e-10 | 3.32e-12 | 1.38e-15 |
+
+Holding propagation speed magnitude at one at $F=1024$ gave 0.200 relative density perturbation error and 2.05e-6 excess mismatch. This work check assumes smooth characteristics and prescribed impermeable walls. It does not validate the frozen line model.
+
+#### 553. Can a smooth cutoff preserve complex feedback?
+
+Translate Trial 550's second 64-source line along $x$ from 2.88 to 3.12 in steps of 0.001, replacing 3 by $3\pm10^{-7}$. Keep axes fixed. Compare switching to reduced pairs at center distance 3 with blending full to reduced impedance over $[2.9,3.1]$ using $t^2(3-2t)$ for $t=(r_{\rm center}-2.9)/0.2$. Solve $(I+gZ)Y=B$ directly. With $G=4g\Re(Z_{\rm full})$, measure field error by the square root of the peak entry magnitude of $\Delta Y^*G\Delta Y$ and power defect by the peak of $P^*P+Y^*GY-I$.
+
+At $g=10$ compare peak port error and the change in port error across the central pair of poses. Times include pair updates, solve and port recovery, as medians of five trajectory means. Full evaluation took 954 and 733 µs per pose for $k=2$ and 10.
+
+| $k,q$ | Hard / smooth µs | Hard / smooth port error | Hard / smooth crossing error change | Smooth field / power errors |
+|---|---|---|---|---|
+| 2, 8 | 108 / 141 | 7.15e-8 / 5.76e-8 | 7.08e-8 / 8.82e-14 | 1.87e-7 / 5.48e-8 |
+| 2, 12 | 122 / 160 | 2.31e-10 / 1.39e-10 | 2.31e-10 / 2.22e-16 | 3.61e-10 / 1.05e-11 |
+| 10, 12 | 139 / 180 | 9.18e-5 / 8.88e-5 | 9.17e-5 / 1.61e-10 | 1.24e-4 / 7.83e-5 |
+| 10, 24 | 236 / 277 | 7.00e-11 / 6.93e-11 | 7.00e-11 / 2.22e-16 | 1.09e-10 / 9.47e-11 |
+
+At $k=10$ the full port change across the central poses was 3.07e-9. Blending suppressed the jump even at order 12, while accurate transfer required higher order. Across gains 1, 10 and 100 the full system's maximum condition number was 1.463. This tests a cutoff crossing in well-conditioned frozen systems. High gain alone supplied little conditioning stress.
