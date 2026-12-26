@@ -474,6 +474,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How can wall maps handle new drives and close neighbors? | [449](radiation.md#449-can-a-wall-map-accept-new-drives), [450](radiation.md#450-can-two-walls-share-one-pressure-map), [451](radiation.md#451-can-energy-balance-miss-a-wall-error), [452](radiation.md#452-can-finer-integration-resolve-a-narrow-gap) |
 | Can adapted pressure modes and corrected integration reduce gap costs? | [453](radiation.md#453-can-fewer-pressure-modes-resolve-the-gap), [454](radiation.md#454-can-the-cross-layer-integrate-its-nearest-singularity-analytically), [457](radiation.md#457-what-does-combining-the-spatial-methods-save) |
 | Can passive loads retain repeated returns and long tails? | [455](radiation.md#455-can-two-spherical-dipoles-retain-every-delayed-return), [456](radiation.md#456-can-a-positive-mixture-retain-the-cylindrical-tail) |
+| How do angular delays and sphere pair propagation affect feedback? | [458](radiation.md#458-can-three-axial-modes-exchange-energy-passively), [459](radiation.md#459-what-changes-with-the-sphere-pair-green-function), [461](radiation.md#461-where-does-energy-go-under-angular-projection) |
+| How can broadband returns between rigid walls be computed faster? | [460](radiation.md#460-how-important-are-broadband-returns-between-lobed-walls), [462](radiation.md#462-can-fixed-distance-nodes-predict-new-cross-matrices) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7513,3 +7515,96 @@ Keep Trial 453's 193 coefficients. Cache the self projection and both far projec
 | 0.0025 | 1280 | 0.915 | 182 | 220.37 / 299.78 | 426.33 / 98.58 | 3.62e-13 |
 
 Direct integration used 5120 and 20480 close source angles respectively at incidence 0.67. The first query recovered the extra setup cost in both paired runs. At gap 0.01 the held-out angles 0, 0.73 and 1.57 radians gave at most 1.74e-13 far difference from the joint reference and 1.50e-9 peak wall residual. Reducing ordinary sources to 128 and the cutoff to $35/128$ raised these maxima to 6.53e-8 and 9.80e-8. At gap 0.0025 the original $(N,a)=(768,0.85)$ gave residual 3.78e-5. Retuning both as in the table reduced it to 1.87e-8, or 1.93e-8 on the alternate 1536-target audit. These tests combine spatial approximations at one frequency. Coupling them to the scalar time experiments as a broadband moving-wall solver remains untested.
+
+#### 458. Can three axial modes exchange energy passively?
+
+Extend Trial 455 to degrees $\ell=0,1,2$ at each end. Use its pulse for 128 time units, drive only degree zero and set $R=0.65$. The reflection and radiation transfers are $B_\ell=N_\ell/D_\ell$ and $F_\ell=s^{\ell+1}/D_\ell$.
+
+$$
+\begin{aligned}
+D&=(s+1/2,\ s^2+1.5s+1,\ s^3+3.5s^2+6s+4.5),\\
+N&=(-1/2,\ -s/2-1,\ -s^2/2-3s-4.5).
+\end{aligned}
+$$
+
+Solve $D_\ell(\partial_t)x_\ell=a_\ell$ by implicit midpoint. In ascending derivative order through $\ell$, the storage matrices are $1/2$, Trial 455's dipole form and $\left(\begin{smallmatrix}13.5&13.5&4.5\\13.5&15&6\\4.5&6&3.5\end{smallmatrix}\right)$. Each quadratic storage increases by the step times incident power less reflected and radiated powers.
+
+At the three Gauss-Legendre nodes on $[-1,1]$ set $Q_{j\ell}=\sqrt{w_j/2}\,\phi_\ell(\mu_j)$ with $\phi_\ell=\sqrt{2\ell+1}P_\ell$. Launch $Qb$, delay its components by $(2,2.25,2.5)$ and apply $Q^T$ at the opposite end. Orthogonality preserves power. Unequal delays mix degrees. This is a constructed passive network with prescribed transit times. It does not solve the exterior of two spheres.
+
+At rate 128 the impulse reached the right outputs at sample 256 and returned at 512. Impulse and noise agreed with the discrete frequency solve within 2.91e-15 relative. Including both buffers, peak cumulative energy error across tests was below 6.14e-15 of input. Against the continuous transfer at rate 256 and period 1024, right pulse error fell from 6.58e-4 at rate 64 to 4.11e-5 at 256. Tap error at 256 was 5.76e-7 versus 0.138 for one return. Doubling reference rate and period changed the combined trace by 2.26e-14. At rate 128, streaming without logging took 5.88 µs per sample over 65536 steps (median of seven warmed runs).
+
+#### 459. What changes with the sphere pair Green function?
+
+On two unit spheres with centers $D=4$ apart, take the first two modes of Trial 458 about axes pointing toward each other. With normalized area measures, define the one-way kernel by
+
+$$
+H(t)=3\iint\phi(\mu_y)\phi(\mu_x)^T
+\frac{\delta(t-|y-x|)}{|y-x|}\,\frac{dS_x\,dS_y}{(4\pi)^2}.
+$$
+
+The path distribution on $[2,6]$ follows from the geometry. The factor three and loop $y=H*(u e_0+0.85z)$, $z=H*y$ are synthetic. This tests projected propagation without solving rigid boundary conditions. For path length $r$, integrate the following density over source distance $l$ to the receiving center from $\max(3,r-1)$ to $\min(5,r+1)$.
+
+$$
+\frac{3}{4D}\begin{pmatrix}1&U\\V&UV\end{pmatrix},\quad
+U=\frac{\sqrt3(D^2+1-l^2)}{2D},\qquad
+V=\frac{\sqrt3(l^2+1-r^2)(l^2+D^2-1)}{4Dl^2}.
+$$
+
+Use eight Gauss points in each variable, splitting each time cell between adjacent taps by linear weights. For tap decompositions $H_j=U_j S_j V_j^T$, Cauchy-Schwarz bounds the frequency gain by $\sqrt{\|\sum U_j S_j U_j^T\|_2\|\sum V_j S_j V_j^T\|_2}<0.828$ at rates 32, 64 and 128. This bounds the discrete loop for the chosen scaling.
+
+Independently evaluate the continuous transfer with $s=i\omega$, $m=j_0(\omega)$ and $p=\sqrt3j_1(\omega)/\omega$ by continuity at zero.
+
+$$
+\widehat H=\frac{3e^{-sD}}D
+\begin{pmatrix}
+m^2&mp(s+1/D)\\
+mp(s+1/D)&p^2(s^2+2s/D+2/D^2)
+\end{pmatrix}.
+$$
+
+For Trial 455's pulse the forward and return errors fell from 1.87e-4 and 1.22e-4 at rate 32 to 1.18e-5 and 7.64e-6 at 128. Doubling reference rate 256 and period 512 changed each trace by less than 7.58e-14. At rate 128, giving every entry the monopole delay profile with its own static gain raised return error to 0.426. Placing all static gains at the center delay raised it to 3.77. First impulse arrivals were samples 256 and 512. Noise agreed with the same taps in frequency space within 3.94e-16. Streaming both directions took 6.18 µs per sample over 8192 steps (median of seven warmed runs).
+
+#### 460. How important are broadband returns between lobed walls?
+
+Use Trial 450's stationary rigid pair at gap 0.5 and incidence 0.67 radians. Solve $(A\mp C)(p_1\pm p_2)=f_1\pm f_2$ on $s=0.25+2\pi i j/64$ through angular frequency 32. Use the source normal derivative of $K_0(sr)/(2\pi)$ with logarithmic product integration on each wall. Delay the incident plane pulse $[1-(t/2-1)^2]^{12}\cos(6t)$ on $[0,4]$ by three time units at the origin. Transform with 160 Gauss points and invert at rate 32 on $[0,24)$, restoring $e^{0.25t}$.
+
+| Approximation | Relative midpoint scattered pressure error | Midpoint from time 12 | Left tip total pressure error |
+|---|---|---|---|
+| Isolated walls | 0.434 | 1.165 | 0.884 |
+| One cross interaction | 0.208 | 0.657 | 0.279 |
+
+Computing 326 frequencies took 5.20 s at 128 nodes per wall and 11.95 s at 192. The midpoint and tip traces differed by 2.19e-9 and 9.22e-12. Increasing period to 96 at 128 nodes changed both by less than 1.41e-10. Independently fitting 256 interior monopoles per wall at scale 0.85 to twice as many normal constraints matched the midpoint within 7.92e-9 relative at angular frequencies 1, 4, 6, 8, 12 and 16 on the shifted line. The real-frequency flux defect there was below 6.20e-14.
+
+At 96 nodes, flatten each cross matrix into one row. Removing each pair delay by multiplying by $e^{sr}$ reduced the singular value rank needed for 1e-8 relative Frobenius error from 36 to six. Fitting the basis on even frequencies and projecting odd matrices gave 8.73e-9 odd error after restoring delays at rank six. Projection still requires those odd matrices. Trial 462 tests prediction.
+
+#### 461. Where does energy go under angular projection?
+
+Replace Trial 458's three lines by a prescribed continuum $\tau=2.25+\mu/4$. For sample rate $F$, hold launches constant within a step and average arrivals over each step. With $m=F/2$, panel $j=0,\ldots,m-1$ uses $\mu=-1+2(j+r)/m$, $0\le r\le1$. Add to taps $2F+j$ and $2F+j+1$ respectively
+
+$$
+\int_0^1 (1-r,r)\,\phi(\mu)\phi(\mu)^T\,dr/m.
+$$
+
+Three Gauss points per panel integrate these degree-five polynomials exactly. The taps sum to the identity. For a separate continuous reference, expand $\phi\phi^T$ through Legendre degree four and replace each $P_n$ by $e^{-2.25i\omega}(-i)^n j_n(\omega/4)$.
+
+Count energy still in flight. Of the arriving energy, charge the part outside the three modes to angular loss and the variance of the retained modes within each step to averaging loss. Six Gauss points in step phase integrate the squared instantaneous projection. This balance assumes discarded components never feed back. At rate 128 the pulse lost 1.03e-4 and 5.33e-7 of input respectively. Peak cumulative defect was below 5.97e-15. Impulse and pulse matched the discrete spectral solve within 1.88e-14. Using just three global Gauss rays with fractional delays changed the right impulse by 17.4% relative.
+
+| Rate | Tap error against continuous reference | Right radiation error | µs per sample without logging |
+|---|---|---|---|
+| 64 | 1.34e-5 | 7.08e-4 | 4.96 |
+| 128 | 3.36e-6 | 1.77e-4 | 5.18 |
+| 256 | 8.41e-7 | 4.44e-5 | 5.79 |
+
+Times are medians of seven warmed 8192-step runs. The finite history realizes the chosen angular transit and averaging rule. General exterior scattering can return energy through omitted modes.
+
+#### 462. Can fixed distance nodes predict new cross matrices?
+
+For Trial 460's cross layer let $W$ contain the source arc weight times the source normal dotted with the unit vector to the target, divided by $2\pi$. Interpolate only $g(z)=ze^zK_1(z)$ using cardinal polynomials $L_j$ at 22 Chebyshev roots in log distance over radii $[0.125,6]$. Cache the geometry weights and restore the exact delay for every pair.
+
+$$
+C(s,r)\approx e^{-sr}\frac{W}{r}\sum_j L_j(\log r)\,g(sr_j).
+$$
+
+At 128 nodes per wall and gaps 0.25, 0.5 and 1, the worst relative cross matrix difference from direct evaluation was 7.73e-14. Interpolating without extracting delay gave up to 1.48. Midpoint, tip and late midpoint differences stayed below 2.29e-13, 1.73e-13 and 1.07e-11 on the same grid. These measure interpolation alone. At gaps 0.16 and 0.71, 73 logarithmically spaced frequencies from 0.001 to 64 on $\operatorname{Re}s=0.05$ gave at most 1.02e-13 matrix difference.
+
+At gap 0.5 the complex weights occupied 5.50 MiB and took 4.09 ms to prepare. Median totals from three paired runs over 326 frequencies fell from 1.145 to 0.178 s for cross assembly and from 5.009 to 4.077 s including self assembly, solves and inversion for both traces. The full calculation still evaluates dense pair delays offline. These timings establish neither a finite-state realization nor passive feedback under motion.
