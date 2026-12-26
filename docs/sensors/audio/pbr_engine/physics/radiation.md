@@ -476,9 +476,10 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can passive loads retain repeated returns and long tails? | [455](radiation.md#455-can-two-spherical-dipoles-retain-every-delayed-return), [456](radiation.md#456-can-a-positive-mixture-retain-the-cylindrical-tail) |
 | How do angular delays and sphere pair propagation affect feedback? | [458](radiation.md#458-can-three-axial-modes-exchange-energy-passively), [459](radiation.md#459-what-changes-with-the-sphere-pair-green-function), [461](radiation.md#461-where-does-energy-go-under-angular-projection) |
 | How can broadband returns between rigid walls be computed faster? | [460](radiation.md#460-how-important-are-broadband-returns-between-lobed-walls), [462](radiation.md#462-can-fixed-distance-nodes-predict-new-cross-matrices) |
-| How does motion affect arrivals and work? | [463](radiation.md#463-can-moving-patches-reuse-retarded-times), [465](radiation.md#465-can-a-moving-wall-preserve-sharp-returns-and-work), [466](radiation.md#466-does-guarding-retarded-time-make-a-block-causal), [468](radiation.md#468-does-a-characteristic-mesh-preserve-moving-wall-work) |
+| How does motion affect arrivals and work? | [463](radiation.md#463-can-moving-patches-reuse-retarded-times), [465](radiation.md#465-can-a-moving-wall-preserve-sharp-returns-and-work), [466](radiation.md#466-does-guarding-retarded-time-make-a-block-causal), [468](radiation.md#468-does-a-characteristic-mesh-preserve-moving-wall-work), [474](radiation.md#474-can-an-enriched-action-follow-a-curved-wall) |
 | How accurately can a sampled path preserve the front and tail? | [464](radiation.md#464-can-a-short-delay-line-retain-a-long-tail), [467](radiation.md#467-what-does-strict-fractional-delay-cost), [469](radiation.md#469-what-does-exact-packet-timing-cost), [470](radiation.md#470-how-much-gain-comes-from-the-physical-derivative) |
-| What does storing delayed waves cost in a lossless network? | [469](radiation.md#469-what-does-exact-packet-timing-cost), [471](radiation.md#471-what-does-bounded-delay-storage-dissipate) |
+| What does storing delayed waves cost in a lossless network? | [469](radiation.md#469-what-does-exact-packet-timing-cost), [471](radiation.md#471-what-does-bounded-delay-storage-dissipate), [473](radiation.md#473-what-drifts-on-a-common-delay-grid), [475](radiation.md#475-can-bounded-segments-avoid-extra-jumps) |
+| Can an exact front coexist with a dissipative projection? | [472](radiation.md#472-can-exact-fronts-and-projected-waves-gain-energy-together), [476](radiation.md#476-when-is-a-fixed-front-infeasible) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7758,3 +7759,87 @@ At rate 256 through time 32 integrate relative $L^2$ errors with 11 Gauss nodes 
 Across rates 64, 256 and 1024 the normalized sum of stored energy and numerical loss differed from one by at most 1.45e-14. Degree five at rate 256 started the box contribution in the cell beginning at 0.63671875 and gave 0.369 just before 0.640. At 1024 the error with the box fell to 0.00998 but the value just before the edge was 0.411. Reading completed history permits scheduling these delays while projection still spreads a front within cells.
 
 At rate 256 with degree five and the box, median times over five warmed runs without trace recording or transfer loss audits were 10.5, 40.5 and 161 ms through times 8, 32 and 128. Ring storage stayed fixed. These checks isolate projection loss in a stationary network with a single launch. They leave moving, coupled acoustic feedback open.
+
+#### 472. Can exact fronts and projected waves gain energy together?
+
+In Trial 469 split the launch into the smooth pulse and $A e^{-\beta(t-0.137)}$ on the box interval. Transport the latter as exact packets $F$ and the former as Trial 471's Legendre approximation $S$. Clip the basis to zero in the known gaps $[0.4,D_1)$ and $[D_1+0.4,2D_1)$, rescaling it on the retained cell pieces. Recompute overlap integrals at changed cells and their delayed images. At rate 256 the degree five smooth return before 0.503 peaked at 3.37e-12 on the last 0.003 without clipping and zero with it. The packet jump at 0.640 was 0.8 for $A=1$.
+
+Let $e$ be the smooth launch plus scattered delayed $S$ minus $S$. Write $E_T$ for Trial 469's in-flight integral and use both channels over $[0,T]$ for the inner product. Orthogonal scattering, disjoint launch and returns, and cell projection give
+
+$$
+E_T(S+F)+\|e\|^2+2\langle e,F\rangle=E_{\rm launch}.
+$$
+
+At $T=32$, split 11-node Gauss integration at packet edges, cell cuts, delayed cuts and storage limits. For $A=1,\beta=8$ at rate 256, relative $L^2$ errors against Trial 469's integer expansion were 0.00903, 8.34e-7 and 1.50e-12 for degrees zero, two and five. At degree five the mixed term in storage was 46.4% of launch energy. With $A=-2,\beta=0$, rate 64 and degree zero, the residual square and cross term were 0.03973 and -0.06435 of launch energy. Storage reached **1.02462** despite balance closing within 4e-14.
+
+At rate 256 and degree five the smooth rings occupied 14928 bytes. Through times 8, 32 and 128 five warmed runs gave median smooth times of 12.9, 42.7 and 159 ms without recording. Packet scheduling alone took 0.377, 5.14 and 81.1 ms with 17, 65 and 256 pending at peak. The fixed ring size excludes this growing queue and offline waveform evaluation.
+
+#### 473. What drifts on a common delay grid?
+
+Set $h=D_1/q$ and replace $D_2$ by $ph$ in Trial 469. Start the outgoing packet coefficients at $(1,0)$ with zero past and scatter the first component from $q$ ticks ago and the second from $p$ ticks ago. The rings take $q+p$ scalars. A path using the second delay $b$ times shifts by $b(ph-D_2)$. For $(q,p)=(69,97)$ the jump at 0.640 stayed fixed but the second channel's box contribution still read 0.48 just after the exact drop to zero at 1.347106781.
+
+At time 128 integrate relative waveform errors with 11 Gauss nodes between successive edges of either packet expansion. For the box alone at 512 integrate squared differences of the cumulative jumps directly. Times are medians of five warmed runs through 128 for coefficient generation alone and with one midpoint output per tick using the last $\lceil0.4/h\rceil$ coefficients per channel.
+
+| $(q,p)$ | Smooth | With box | Box alone at 512 | Ticks | Coefficients (ms) | With output (ms) |
+|---|---|---|---|---|---|---|
+| 32, 45 | 0.152 | 0.202 | 0.565 | 8144 | 1.58 | 11.7 |
+| 69, 97 | 0.00591 | 0.0350 | 0.109 | 17559 | 3.99 | 20.6 |
+| 796, 1119 | 1.76e-6 | 0.000601 | 0.00188 | 202561 | 43.6 | 284 |
+
+With the box, storage at 128 matched launch energy within 2.05e-14 relative using the modified delays. Using the original integration windows gave a deficit of 5.41e-5 for the coarsest grid. Conservation for the modified network cannot certify the original arrival times.
+
+#### 474. Can an enriched action follow a curved wall?
+
+Use Trial 465's exact return map $R$. For $0\le z<R(0)$ write $t_n=R^n(z)$ and $J_n=dt_n/dz$. Each return divides the Jacobian by $g$. Grid $z$ at spacing $1/F$, inserting the box edges and the preimages of 1, 5.125 and 7.125. Project with 16 Gauss nodes onto degree $p-1$ Legendre modes on each interval. For outgoing and incoming derivatives use
+
+$$
+a_{-1}=0,\qquad a_n=a_{n-1}+P[J_n\,\mathrm{drive}(t_n)],
+\qquad (f,i)(t_n)=(a_n,a_{n-1})/J_n.
+$$
+
+Integrate the coefficients to form a degree $p$ field by subtracting the incoming primitive from the outgoing one on Trial 468's strip. Separate changes of characteristic coordinates cancel between the two derivatives and the area element in the action. On each reference triangle $x,y\ge0,\ x+y\le1$ test the usual nodal variations plus bubbles $xy(1-x-y)P_{p-2}$ and shared diagonal variations $y(1-x-y)P_{p-1}(y)$, where $P_j$ here denotes polynomials through degree $j$. These probe the mixed derivative and diagonal flux jump. At $p=6$ the weighted moment matrices had ranks 15 and 6. At $F=16$ ten Gauss nodes per axis after substituting $y=(1-x)v$ gave peak nodal, bubble and diagonal residuals of 5.77e-13, 7.95e-15 and 1.10e-13 or less. Perturbing one interior value by 0.01 raised them to 0.0604, 0.000821 and 0.00150.
+
+Against Trial 465's backtracking at 65536 midpoints through time 32, $p=6$ gave relative incoming errors 2.16e-6, 3.48e-8 and 5.64e-10 at rates 16, 32 and 64. At 32 all 32 edges agreed within 1.07e-14. Omitting the box cuts gave error 0.0455 and amplitude 0.420 just before the first return. Medians over seven warmed runs were 1.10 ms to build 19 cycles and 67.6 ms to evaluate the trace by inverse mapping.
+
+At rate 32 integrate Trial 465's work in physical time and both traveling energies in space with 12 and 16 Gauss nodes per smooth piece. Source work 0.82135230 plus wall work -0.05605790 gave energy 0.76529440, including 0.14977663 from the smooth and box cross term. Peak absolute imbalance at half-unit checks stayed below 7.93e-14. This offline test assumes known scalar motion and drive. It checks stationarity of the constructed field without establishing uniqueness.
+
+#### 475. Can bounded segments avoid extra jumps?
+
+Launch only Trial 469's box. Both delays exceed a half-unit block, so scatter the two previous blocks' delayed constant segments at their combined breakpoints. Identify each arrival by its original offset and two traversal counts. To retain at most $K$ segments per block, repeatedly replace the cheapest adjacent pair of widths $a,b$ and vector values $x,y$ by its weighted mean. Charge the exact energy decrease
+
+$$
+\Delta E=\frac{ab}{a+b}\|x-y\|^2.
+$$
+
+Protect the first and last segments from merging to preserve values at block boundaries. Compare the resulting trace against the integer expansion on the union of breakpoints. At time 256 the history occupied at most $2K$ segments, excluding the current block, merge heap and offline trace. Times are medians of five warmed marches without recording.
+
+| $K$ | Peak segments before merging in one block | Relative error | Loss / launch energy | Time (ms) |
+|---|---|---|---|---|
+| 16 | 23 | 0.350 | 0.278 | 17.4 |
+| 64 | 79 | 0.110 | 0.0330 | 63.2 |
+| 128 | 148 | 0.0551 | 0.00749 | 121 |
+
+For $K=64$ without protection, 430 jumps of norm above 1e-10 occurred outside the reference edge set, starting at time 31. With protection none did in the tested runs. The jump at 0.640 remained 0.8. Storage plus cumulative loss matched launch energy 0.254 within 1.57e-13 relative across both variants. Protection still permits erasing interior edges and changing their amplitudes.
+
+#### 476. When is a fixed front infeasible?
+
+In Trial 472 let $x$ be the sum of the smooth launch, scattered delayed smooth history and exact front $F$ on a cell and $P$ the clipped orthogonal projection. Keeping $F$ fixes the component $r=(I-P)F$ outside the correction space. A corrected output $y=F+S$ with $S$ in that space can satisfy $\|y\|^2\le\|x\|^2$ exactly when $B=\|x\|^2-\|r\|^2\ge0$. For feasible cells use
+
+$$
+S=\min(1,\sqrt B/\|Px\|)\,Px-PF,
+$$
+
+taking the projected term as zero if $Px=0$. For negative $B$ even $S=-PF$ injects energy. Audit the signed cell loss $\langle x-y,x+y\rangle$ with 14 Gauss nodes per piece, including all cross terms.
+
+At $T=32$, $A=-2$ and rate 64, constant corrections with the minimum-energy fallback had 4 infeasible cells for $\beta=0$ and 69 for $\beta=8$ using a threshold of -1e-16. The worst cell losses were -0.00123 and -0.01199 of launch energy despite final storage fractions of 0.949 and 0.724. Retrying each negative budget with quadratics gave the following results with 11-node construction. Earlier corrections affect later budgets.
+
+| Rate | $\beta$ | Cells retried | Storage / launch energy | Relative error | Preparation (ms) | March (ms) |
+|---|---|---|---|---|---|---|
+| 64 | 0 | 4 | 0.947 | 0.0634 | 79.8 | 43.6 |
+| 64 | 8 | 104 | 0.624 | 0.300 | 79.2 | 45.5 |
+| 256 | 0 | 1 | 0.995 | 0.00781 | 167 | 163 |
+| 256 | 8 | 18 | 0.964 | 0.0375 | 171 | 168 |
+
+All retries succeeded here. With 11 or 14 nodes the minimum normalized loss stayed above -6.35e-15 and the balance defect below 4.38e-14 in magnitude. Probes at offsets of $\pm10^{-12}$ reproduced the 2852 nonzero packet jumps within 8.58e-11. None coincided with a grid boundary. At rate 64 and $\beta=8$, using quadratics everywhere reduced error to 0.000190 and retained 0.999586 of launch energy. Feasibility alone permits substantial dissipation.
+
+The adaptive runs allocated full quadratic rings (1896 and 7464 bytes), recorded output and used packet and quadrature data prepared for the entire horizon. March times are medians of five warmed runs. These tests give neither a bounded online front representation nor a passivity guarantee for moving coupled feedback.
