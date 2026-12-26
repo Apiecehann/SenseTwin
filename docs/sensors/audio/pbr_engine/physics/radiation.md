@@ -491,6 +491,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How does switching redistribute stored energy? | [496](radiation.md#496-what-does-switching-cost-in-a-finite-basis), [497](radiation.md#497-can-a-packet-carry-the-switch-mismatch) |
 | Can different pulse shapes share propagation work? | [498](radiation.md#498-can-several-pulse-shapes-share-one-front-queue), [499](radiation.md#499-can-one-probe-reuse-side-moments) |
 | Can fronts survive repeated switching? | [500](radiation.md#500-can-envelope-jumps-handle-repeated-switches) |
+| What limits late queries on the two-junction control? | [501](radiation.md#501-can-contour-inversion-recover-a-late-probe), [502](radiation.md#502-can-a-scalar-phase-give-the-residues), [503](radiation.md#503-can-squaring-skip-the-projected-march) |
+| Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8433,3 +8435,98 @@ $$
 $$
 
 Total energy differed from unity by less than 2.17e-14 at the tested endpoints 6, 10, 16 and 20. At 20 a single switch, the fixed eight switches and continued switching every 0.730 units (28 switches) left 7356, 39803 and 55925 pending groups respectively. March times excluding reconstruction and audit were 262, 1528 and 1978 ms. The last case retained 127334 individual flight jumps. Energy balance alone cannot verify the later waveform. This recurrence exploits a shared carrier, fixed delays and known switch times.
+
+#### 501. Can contour inversion recover a late probe?
+
+Trials 501–503 are special controls on Trial 490's fixed two-junction network. Trials 504–506 allow arbitrary wiring within the stated propagation and junction models. All timings are local Python measurements. Repeated timings use the median of five after warmup.
+
+Each flight carries a scalar wave along a fixed delay. Connectivity alone supplies no model for moving geometry, three-dimensional diffraction or radiation into an exterior continuum. Trials 504 and 505 use closed lossless networks. Trial 506 also tests a prescribed attenuation filter.
+
+For flight 4 evaluate Trial 493's transfer $H$ with $X_j=e^{-sd_j}$. For the box, triangle and quadratic in Trial 499 use $h=0.254/m$ with $m=1,2,3$ and $F_m(s)=he^{-0.137s}[(1-e^{-hs})/(hs)]^m$. Also transform Trial 490's smooth pulse using $1536e^{-0.2s}j_5(z)/z^5$ with $z=-0.2is$ and spherical Bessel function $j_5$. Sum in blocks of 8192,
+
+$$
+s_k=(a+2\pi ik)/P,\qquad
+y(t)\approx P^{-1}\Re\sum_{k=0}^{\lfloor P\Omega/(2\pi)\rfloor}
+(2-\delta_{k0})e^{s_kt}H(s_k)F(s_k).
+$$
+
+With $P=4T$, $a=20$ and $\Omega=1600$, relative errors against packets at 256 midpoints in $[15,16]$ were 0.0471, 3.36e-4, 6.30e-6 and 2.61e-9 respectively. At $\Omega=25600$ the box still gave 0.22220 on both sides of the first front at offsets $\pm10^{-12}$, where packets gave zero and $4/9$. One four-pulse sample cost 10.8 ms at $T=16$ and 83.5 ms at 128 for $\Omega=1600$. The frequency count grew from 16298 to 130380.
+
+Periodic repetition of the damped response adds $\sum_{j\ge1}e^{-ja}y(t+jP)$ within the first period. For the smooth pulse at 10 with $P=20$, $a=4$ and $\Omega=1600$, the first four future copies predicted 0.002952270 of bias within 2.8e-10. Keeping $P=64$ and $a=20$ through 128 amplified the past copy $e^{20}y(64)$ to about 64.7 million against a target of 0.13341. Keeping the frequency count fixed instead by scaling $\Omega=1600(16/T)$ raised the quadratic absolute error at 128 from 1.99e-7 to 4.27e-5 against Trial 499.
+
+#### 502. Can a scalar phase give the residues?
+
+For each side of Trial 493 with loop delays $a,b$, set $x=e^{-i\omega a}$, $y=e^{-i\omega b}$, $Z=3+x+y-xy$ and $L=\sum_jd_j/2$. With principal arguments the phase and its derivative are
+
+$$
+\phi=L\omega+\sum_{\rm sides}\arg Z,\qquad
+\phi'=d_3+\sum_{\rm sides}\frac{2(a|1+y|^2+b|1+x|^2)}{|Z|^2}.
+$$
+
+Bracket $\phi=k\pi$ by $(k\pm1)\pi/L$ clipped at zero. Use 12 bisections then six Newton steps with bisection fallback. At each root the flight 4 residue is $2e^{-i\omega(d_1+d_3)}\prod_{\rm sides}[(1+y)/Z]/\phi'$. Multiply by $F_m(i\omega)$, double positive frequencies and take the real part after phase advance. This reduction assumes nonsingular side factors and the single connector.
+
+Through 1600 the 969 positive roots plus zero agreed with Trial 490 within 9.10e-13 in frequency and 3.68e-11 in residue. Setup took 2.70 ms and one three-pulse query at 128 took 21.2 microseconds. Relative errors on Trial 501's window were 0.0471, 3.35e-4 and 6.25e-6. At 25600 they fell to 0.0113, 5.45e-6 and 6.72e-9.
+
+For $m>1$ bound the doubled residue by $1/\sqrt{d_1d_4}$ using delay normalization. The phase correction has magnitude below $\pi$, so at most $3+L(u-\Omega)/\pi$ roots lie in $(\Omega,u]$. Integrating the decreasing transform envelope against this count bounds the absolute tail by
+
+$$
+\frac{h}{\sqrt{d_1d_4}}\left(\frac{2}{h\Omega}\right)^m
+\left(3+\frac{L\Omega}{\pi(m-1)}\right).
+$$
+
+At 1600 this gives 0.0216 and 2.40e-4 for the triangle and quadratic. The box lacks this summable bound. Phase drift is separate. Against 45-digit refinement of the same truncated series with the same binary delays, box discrepancies at $1024,10^9,10^{12}$ were 1.75e-13, 2.78e-6 and 0.00149. Using exact decimal and radical delays for the reference changed the last discrepancy to 0.00165.
+
+#### 503. Can squaring skip the projected march?
+
+Use Trial 495 with $n=8$. Initialize both pulses through the first scattering before any return. Apply one 15-cell batch to the identity to form $A$. Store $A^{2^j}$ by squaring, apply the powers selected by the binary batch count and march the remaining cells directly.
+
+With $p=8$ the state had 1488 entries per pulse. Fifteen matrices took 253 MiB and 1.42 s to build. Their nonzero fraction rose from 1.47% to 66.1%. At 8192 a cached query took 9.86 ms versus 373 ms marching. At 65536 building 18 powers and applying seven plus seven remaining cells took 1.70 s versus 3.01 s marching. Relative state discrepancies were below 3.73e-12.
+
+Against packets at 10 the smooth and box relative flight errors were 2.68e-8 and 0.0730. At 65536 the smooth error against modes through 1600 was 8.67e-7 and Trial 495's box bounds were 0.103039 to 0.103063 with both 36 and 46 Gauss nodes per cell piece. Squaring preserves the projection error. Reuse requires the same linear update throughout the skipped interval.
+
+#### 504. Can arbitrary wiring preserve repeated modes?
+
+Represent each directed flight by one outgoing amplitude. Reverse paired ports with permutation $P$ and scatter locally with $Q=(\bigoplus_v S_v)P$. For arbitrary finite wiring, fixed positive delays $D=\operatorname{diag}(d)$ and real orthogonal memoryless junctions, $U=Qe^{-i\omega D}$ is unitary. Eigenphases decrease with frequency since $iU^*U'=D$. For their sum $\Theta$ wrapped individually into $[0,2\pi)$, count positive crossings away from endpoints by
+
+$$
+N(\omega)=\frac{\Theta(\omega)-\Theta(0^+)+\omega\operatorname{tr}D}{2\pi}.
+$$
+
+Count unit eigenvalues at zero separately and assign each $2\pi$ in the right limit. Bisect each count jump 53 times. For multiplicity $r$ take the $r$ right null vectors of $(I-U)D^{-1/2}$ as orthonormal columns of $W$ and set $V=D^{-1/2}W$. The residue of $(I-Qe^{-sD})^{-1}$ at $i\omega$ is $VV^*$ because $V^*DV=I$. Use its first column for a launch on the first flight. Group roots within 1e-10 and check nullity at 1e-11. Positive repeats were accepted only for known duplicates. Unresolved clusters still need independent checks.
+
+Use the lexicographic edges of $K_4$ on vertices 0 through 3 followed by another $(0,1)$, with delays $\sqrt{(5,6,7,8,10,11,13)}/4$. Sort ports by vertex then edge. Take successive QR orthogonal factors of standard normal matrices of sizes 4, 4, 3, 3 from NumPy's default generator seeded with 504. These lossless mixers need not be reciprocal acoustic junctions.
+
+Through 400 the 645 nonnegative roots took 1.59 s to recover. Check residues by averaging $z(I-Qe^{-(i\omega+z)D})^{-1}$ on 24 equally spaced points of radius the smaller of 0.02 and one fifth the minimum distinct gap. Maximum first-column discrepancy was 3.95e-14 or less. Through 15 two disconnected copies gave 48 roots at 24 frequencies. Scaling the second copy's delays by $1+10^{-6}$ gave 47 distinct frequencies, minimum gap 6.55e-7 and contour discrepancy 3.22e-10. The undriven copy stayed silent in both tests.
+
+At 3 compare both Trial 490 pulses with 74 packet starts across all flights using 9 and 12 Gauss nodes per piece split at fronts and spaced at most $1/140$ apart. Raising the cutoff from 100 to 400 reduced relative smooth and box errors from 9.35e-5 and 0.159 to 4.30e-8 and 0.0795. Retained energy plus squared error matched launch energy within 4.45e-16 relatively. Synthesizing 256 midpoints over $[2,3]$ on the last flight at 400 took about 3.9 ms for both pulses.
+
+#### 505. Can arbitrary wiring share a powered update?
+
+Use Trial 504's assembly with paired edges $(0,1),(0,1),(1,2),(2,0),(2,3),(4,5)$ and one self-return at 2. Assign Trial 504's seven delays in that order. Keep incident ports in edge order. At degree $k$ use the equal-admittance pressure junction $S=2\mathbf1\mathbf1^T/k-I$ or cyclically advance the port index as a routing control. Both are lossless. Launch both pulses on the first flight from 0. Use a common grid with $h=0.254/8$, 32 cells per flight and 17 per batch. Trial 495's projection applies edge by edge before scattering, so Trial 503's powers require no special connector. This setup needs at least one full cell per delay and a launch completed before the first batch returns.
+
+At 4.5 compare with 2691 packet starts under pressure scattering, splitting at fronts and cell edges with 12 and 15 Gauss nodes. Increasing $p$ from 2 to 4 reduced relative smooth and box errors from 0.0111 and 0.160 to 4.60e-5 and 0.105. The disconnected edge remained exactly silent.
+
+At $p=4$ the 1664-dimensional batch matrix took 24.7 ms to form. Squaring took another 1.80 s and the 14 matrices occupied 296 MiB. At 8192 the cached jump took 11.6 ms versus 469 ms for repeated sparse multiplication and agreed within 4.85e-13 relatively. Energy losses were 3.93e-5 and 0.0367 of launch energy. For cyclic routing, summing delays by traversal counts gave an independent waveform reference through 11917 flight starts at 8192. Relative errors were 4.11e-4 and 0.173. This long waveform check covers routing alone.
+
+#### 506. When can a nodal solve replace path doubling?
+
+Use arbitrary paired edges with equal-admittance junctions as in Trial 505. At complex frequency $s$ give both directions of edge $e$ the same factor $z_e=(1-\eta)e^{-sd_e}/(1+\eta s/20)$. Solve $x=b+Fx$ with $F=Q\operatorname{diag}(z)$. For an edge from $i$ to $j$ let $\bar e$ denote the reverse. With $r_i$ half the degree, collect the shared junction amplitude $u_i$ by
+
+$$
+r_i u_i=\sum_{e:i\to j}z_e x_{\bar e},\qquad
+x_e=\frac{b_e+u_i-z_e(b_{\bar e}+u_j)}{1-z_e^2}.
+$$
+
+Substitute the second equation into the first to solve for one unknown per vertex. This elimination relies on the shared pressure law. Alternatively initialize $y=b$, $G=F$ and repeat $y\gets y+Gy$, $G\gets G^2$ for $k$ rounds. Then $x-y=F^{2^k}x$. Choose the least $k$ with $[(1-\eta)e^{-\sigma\min d}/(1+\eta\sigma/20)]^{2^k}\le10^{-12}$ for $\sigma=\Re s>0$.
+
+Reset NumPy's default generator to seed 506 per graph. Use complete graphs in lexicographic order or a 24-vertex ring followed by 24 chords sampled without replacement from sorted nonedges. Draw independent uniform delays on $[0.5,1]$ per edge and standard normal real and imaginary drives per direction. Sweep 129 evenly spaced angular frequencies from zero to 1600 at $\sigma=0.01$. Each entry gives milliseconds for the full sweep at $\eta=0$ and 0.2 respectively.
+
+| Graph | Directed solve | Nodal solve | Doubling (13 / 7 rounds) |
+|---|---|---|---|
+| $K_4$ | 1.14 / 1.05 | 1.81 / 1.75 | 3.25 / 1.94 |
+| Ring with chords | 16.0 / 15.7 | 3.29 / 3.01 | 187 / 93.7 |
+| $K_{12}$ | 59.1 / 41.8 | 2.97 / 2.72 | 447 / 230 |
+
+Maximum relative discrepancy from the directed solve was below 3.34e-13. These are frequency responses. The sweep alone supplies no transient error bound.
+
+For lossless $K_4$ at $s=i\pi/d_1$ the directed condition number was 8.27 but the first edge denominator nearly vanished. Against 65-digit elimination the nodal relative error was 0.0820. For $|1-z_e^2|\le10^{-4}$ retain both edge unknowns and impose $x_e+z_ex_{\bar e}=b_e+u_i$ directly. The resulting six-variable solve reduced error below 1.41e-15 for real shifts 0, 1e-12 and 1e-5. At zero shift the unitary iteration had relative error one after 13 rounds. Near the genuine network pole at $s=10^{-12}$ the directed condition number reached 3.00e12 and even retaining every edge left 4.77e-5 relative error. The guard removes local division failures only.
