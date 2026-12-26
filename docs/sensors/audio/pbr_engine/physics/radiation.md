@@ -500,6 +500,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How can a solver preserve small phase differences and check the resulting fields? | [530](radiation.md#530-can-symbolic-paths-preserve-phase-cancellation), [531](radiation.md#531-which-phases-can-a-spanning-forest-remove), [532](radiation.md#532-can-a-precision-selector-check-every-field), [533](radiation.md#533-can-the-compiler-discover-a-shared-phase-difference), [534](radiation.md#534-which-input-should-the-phase-difference-replace) |
 | How do nonlinear phases and weak coupling affect field accuracy and cost? | [535](radiation.md#535-can-polynomial-division-preserve-a-nonlinear-phase), [536](radiation.md#536-when-is-checking-the-phase-worth-its-cost), [537](radiation.md#537-what-does-a-known-ring-add-to-phase-correction) |
 | How do cycles and exact constraints affect weak fields? | [538](radiation.md#538-can-wiring-reveal-the-cycles-to-scale), [539](radiation.md#539-when-can-a-detected-null-space-be-treated-as-exact), [540](radiation.md#540-can-a-weak-field-leak-between-drives), [541](radiation.md#541-which-cycles-need-a-coupled-solve) |
+| How do pivot choices and precision affect cancellation? | [542](radiation.md#542-which-zeros-survive-a-change-of-basis), [543](radiation.md#543-can-a-singleton-cycle-prevent-cancellation), [544](radiation.md#544-can-wiring-alone-choose-the-pivots), [545](radiation.md#545-how-much-does-fixed-point-recovery-cost) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9219,3 +9220,56 @@ Replace $M$ by $(M-M^*)/2$ initially and after each elimination. While the large
 | Seed 5411, 128 connected wirings with linked cycles | 1.78e-15 / 4.06e-10 / 7.06e-15 | 3.44e-15 |
 
 For each fresh sample use one generator, drawing Trial 538's parameters after each accepted permutation. Always eliminating every cycle on the original sample gave 0.996 peak port error. Stopping at the ratio threshold but using the coupled solve everywhere still missed 1e-10 field error three times. With the two branches only linked stress wiring 71 at $d=10^{-6}$ missed that target, despite 3.33e-16 power defect. The threshold is empirical. At $d=10^{-11}$ median times over five batches of 100 were 99-111 µs on original wirings 2, 5 and 23 and 251-331 µs on 22 and 25. Dense solves with rational phase evaluation took 52-61 µs on those five wirings.
+
+#### 542. Which zeros survive a change of basis?
+
+Use Trial 540 with $0.7$ replaced throughout by $a$ and $G_{33}=t$. Also test $G=\operatorname{diag}(1,1,a,a+t)$ with rows of $W$ equal to $(1,0),(1,0),(1,1),(-1,1)$ and swap entries two and four of $D$. For $R=I$ and $R=I-vv^T/15$, $v=(1,2,3,4)^T$, compute
+
+$$
+A=\begin{pmatrix}iRGR^T&RW\\-W^TR^T&I\end{pmatrix},\quad
+B=\binom{0}{iI},\quad C=(R^T\ \ 0),\quad Z=CA^{-1}B.
+$$
+
+Recover $P,U$ as in Trial 540. A missing perfect matching in the pattern of $A$ bordered by column $B_k$, row $C_j$ and a zero corner proves $Z_{jk}=0$ for invertible $A$. Mixing hides all four zeros of the first family at $t=0$. The second family's two zeros already escape matching in the original basis. Instead solve symbolically with a common denominator and expand the projected numerators. Compare masking the numerical solve at identically zero numerators with evaluating the generated rational expressions directly in binary64.
+
+Use $a=0.7$ on the original seeds and draw $a$ uniformly on $[0.5,1.5]$ after $X$ on seeds 5960–5967. Use $d=10^{-k}$ for $k=3,6,9,11,12,16,20$ and specialize $t=0$ before generation or retain $t$ and evaluate at $2^{-66}$. Trials 542–545 use Trial 538's scores and a field threshold of 1e-10. Convert the 120-digit reference to complex binary64 before scoring, including the separately computed reference Gram here. Later trials form both Grams after conversion. Tiny differences and zeros therefore measure agreement with rounded values.
+
+Across 896 evaluations the generated expressions kept peak port, field, Gram and power errors below 4.48e-16, 1.62e-14, 3.17e-15 and 8.89e-16. With mixing and tiny $t$, even the symbolic mask missed the field threshold in 94 of 112 first-family cases and 93 of 112 second-family cases. Setting $t$ to zero in the generated solution gave up to 4.52 field error. Median setup over seven runs took 2.15–3.01 ms for matching and 4.86–24.0 ms for symbolic generation. Generated solves took 10.2–23.4 µs on each sweep's last case over seven batches of 100.
+
+#### 543. Can a singleton cycle prevent cancellation?
+
+On Trial 541's linked wiring 71 at $d=10^{-6}$, recovery of channel 2 for drive two added terms near $\pm4.32\times10^6$ (zero-based channels). Find the first one-channel cycle whose site partner belongs to a cycle. Eliminate this pair first if its coupling magnitude exceeds every cycle diagonal magnitude, then resume Trial 541. This reduced the largest term to about 0.0623. Separately trace dependencies from each output to both inputs of its site and recursively to their sources. Set each recovered field to zero for drives outside this closure. Both drives reached channel 2 here, so only the pivot change explains the improvement to 3.65e-16 field error.
+
+Repeat Trial 541's three samples and draw linked wirings as there with seeds 543, 5431 and 5432 (128, 192 and 128 wirings). Add $k=5,7$ for these three and $k=8$ for the last two. Across 5920 cases peak port, field, Gram and power errors were 1.12e-13, 1.12e-13, 1.13e-13 and 2.24e-13. Unreachable reference entries stayed below 7.41e-122. On wiring 71 at $k=3,6,11$ combined setup took 16.7 µs and solves 164–202 µs versus 201–209 µs for Trial 541 and 55–57 µs dense (medians of five batches of 100).
+
+#### 544. Can wiring alone choose the pivots?
+
+Cache Trial 541's layout. Label each shared site by the other cycle and the sign of the local rotation coupling. Pick the first cycle with exactly one distinct such label and eliminate that pair. If none qualifies and three cycles remain, choose the first pair in lexicographic order with a nonempty, single-sign coupling. Repeat on the remaining original site links until neither rule applies. Cache these indices and use Trial 541's Schur updates and scaled finish without Trial 543's mask. Compare with dynamic magnitude selection and with retaining all cycles.
+
+| Linked cases | Peak field error, static / dynamic / retained | Static power defect |
+|---|---|---|
+| Seed 5411, 896 | 1.84e-11 / 4.06e-10 / 7.96e-5 | 3.55e-15 |
+| Seed 544, 64 new wirings, 448 | 6.75e-13 / 3.05e-14 / 1.15e-7 | 1.33e-15 |
+| Seed 5411 wirings, redraw only $x,\theta/d$ with seed 1544 at $k=3,6,11,20$, 512 | 6.53e-12 / 1.87e-9 / 2.07e-5 | 1.78e-14 |
+
+At $k=11$ on seed 5411 wirings 0, 11, 43 and 71, static setup took 53–111 µs and solves 61–86 µs versus 63–141 µs dynamic with cached layout (seven batches of 200, medians).
+
+On wirings 43, 73 and 116 set all angle multipliers to one or move each one binary64 step toward its original value before scaling. Across seven scales all three methods missed the field threshold 15 times in 42 cases, reaching 1.27e6 field error despite power defect below 2.47e-13. Adding all 128 wirings with equal angles at $k=3,6,11$ gave 32 static misses in 426 evaluations including repeats. Eight misses had no oppositely oriented site pair between distinct paths or cycles. That test would miss necessary fallbacks. Repeating the direct reference solve at 60 digits kept field differences below 7.01e-46 after conversion.
+
+#### 545. How much does fixed-point recovery cost?
+
+Use Python integers with **192 fractional bits** for the direct feedback solve. Inputs, Trial 541's phase residuals and returned fields use FP64. With $w$ mapping inputs to sources, $j'$ the partner of channel $j$ and the last two rows of $Y$ fixed to the drive identity, solve
+
+$$
+Y_j-e^{-iq_j}\left(\cos\theta\,Y_{w(j)}-(-1)^j\sin\theta\,Y_{w(j')}\right)=0.
+$$
+
+Truncate angles to the fixed grid. Accumulate cosine and sine Taylor terms through degrees 18 and 19 or stop when the cosine term reaches one grid unit in magnitude or less. Round products and quotients down to the grid. Use sparse Gaussian elimination with partial pivoting by the sum of absolute real and imaginary parts.
+
+| Seed 5411 stress sample | Static FP64 field misses | Peak fixed-point field difference | Peak fixed-point power defect |
+|---|---|---|---|
+| Equal angles, 384 | 17 | 1.23e-32 | 2.22e-16 |
+| Move each scaled angle one step toward its original angle, 384 | 19 | 8.60e-36 | 2.22e-16 |
+| Trial 544's 42 cases with perturbations before scaling or equality | 15 | 6.22e-31 | 2.22e-16 |
+
+Use $k=3,6,11$ for the first two rows. Across all rows fixed-point port and Gram differences stayed below 4.21e-47 and 1.60e-37 after conversion. Equal angles at $k=3$ on wirings 43, 73 and 116 took 154–187 µs versus 47–53 µs for cached static FP64 (medians of five batches of 30). These small-angle tests establish neither a minimum precision nor a bound for larger angles.
