@@ -498,6 +498,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do loss, dispersion and weak rotations affect graph solvers? | [521](radiation.md#521-where-does-a-passive-dispersive-leaf-store-energy), [522](radiation.md#522-can-contours-count-damped-poles), [523](radiation.md#523-can-paired-ports-preserve-weak-rotations), [524](radiation.md#524-does-passive-time-stepping-preserve-fronts), [525](radiation.md#525-do-residues-predict-passive-modal-decay) |
 | Which pole and rotation data survive parameter changes and graph reduction? | [526](radiation.md#526-can-simple-poles-follow-changing-loss), [527](radiation.md#527-which-angle-should-be-stored), [528](radiation.md#528-what-if-the-two-paths-differ), [529](radiation.md#529-which-rotation-chains-can-be-fused) |
 | How can a solver preserve small phase differences and check the resulting fields? | [530](radiation.md#530-can-symbolic-paths-preserve-phase-cancellation), [531](radiation.md#531-which-phases-can-a-spanning-forest-remove), [532](radiation.md#532-can-a-precision-selector-check-every-field), [533](radiation.md#533-can-the-compiler-discover-a-shared-phase-difference), [534](radiation.md#534-which-input-should-the-phase-difference-replace) |
+| How do nonlinear phases and weak coupling affect field accuracy and cost? | [535](radiation.md#535-can-polynomial-division-preserve-a-nonlinear-phase), [536](radiation.md#536-when-is-checking-the-phase-worth-its-cost), [537](radiation.md#537-what-does-a-known-ring-add-to-phase-correction) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9083,3 +9084,65 @@ Verify the inverse substitution symbolically. Choose the lowest total exponent o
 Repeat Trial 533's first two families with common phase $x$, first retaining $r$ and then setting $r=x$. The compiler replaced $x$ in the first sweep and $y$ in the second, preserving the separate multiplier $x$ in $xq$. Across 312 cases against 120 digits, maximum port and scaled field errors stayed below 1.38e-15, relative squared norm error below 1.17e-15 and balance defect below 2.61e-15. Trial 533 reached 1.71 port error. With the same timing method the new solves took 7.68–8.35 µs and the final family compiled in 83.7 ms.
 
 For $q=x^2-2y$ starting at $(x,y,b)=(1/512,1/524288,0)$ with independent $r$, no eligible form was found. The 78 cases reached 0.0488 port error and 0.0937 balance defect. The operation count selects among algebraically equivalent expressions without estimating their accuracy. Trials 530, 533 and 534 cover this two-rotation feedback model. Trial 531's freedom to change the wiring does not extend these symbolic reductions to arbitrary scattering laws.
+
+#### 535. Can polynomial division preserve a nonlinear phase?
+
+Keep Trial 534's port phase extraction. For each multivariate factor $f$ of the imaginary exponent derivatives that uses only nonmatrix inputs, introduce $Q$ and divide every exponent $p$ by $f-Q$ in lexicographic order $(s,c,d,x,y,b,h,r,\ell,Q)$. Verify that substituting $Q=f$ in the remainder recovers $p$. Minimize the total operation count of the remainders, including the unchanged option. Evaluate the selected integer polynomial by aligning the exact binary monomials to a common power-of-two denominator and rounding their sum once.
+
+Apply Trial 533's 78 cases per starting point with common phase $b$ and independent $r$, then set both to $x$. The last row uses only the second setting and adds products of two eligible factors from the same derivative, retaining multiplicities.
+
+| Differential phase | Initial $(x,y,b)$ |
+|---|---|
+| $x^2-2y$ | $(1/512,1/524288,0)$ |
+| $x^2-2y^2$ | $(\sqrt{2}/512,1/512,0)$ |
+| $x^3-3yb$ | $(3/512,9/512^2,1/512)$ |
+| $x^2+3yb-5b^2$ | $(3,4,3)/2048$ |
+| $x^2-y^2$ | $(1,\pm1,0)/512$ |
+
+On the first 624 cases Trial 534 reached 1.72 port error. Even after division, rounding individual monomials gave 0.323 port error despite balance defect below 1.84e-15. For the last 156 cases neither single factor won the cost comparison. Including $(x-y)(x+y)$ reduced peak port error from 0.147 to below 9.73e-16. Across all 780 cases against 120 digits, rounding once held absolute port and scaled field errors below 1.11e-15, relative squared norm error below 1.18e-15 and balance defect below 1.84e-15. With Trial 533's timing method, the first four families took 7.89–9.58 µs per $(p,z)$ and the paired case took 8.50 µs. The last compilation in each sweep took 85.9 and 107 ms respectively. The search covers one shared polynomial at a time.
+
+#### 536. When is checking the phase worth its cost?
+
+Use Trial 528's expanded solve with $\lambda=1-r$ and common phase $x$ restored at the port and middle fields. Compare ordinary binary64 evaluation of $q=x^2-2y$ and $q=x^2-y^2$ with adding the split-product residual of $x^2$ to the first difference and using $(x-y)(x+y)$ for the second. For the residual split $x$ with multiplier $2^{27}+1$. Try ordinary evaluation first, retry with the stable formula if the estimated error exceeds budget and reject if both fail.
+
+With $\epsilon=2^{-53}$ allow $e=2\epsilon(x^2+|q|)$ for the first ordinary phase and add $2\epsilon y^2$ for the second. Use $2\epsilon|q|$ and $4\epsilon|q|$ respectively for stable evaluation. Set $B=|d|+|q|+\ell$, $\rho=|r|s^2$ and $Z=|z|$. Estimate denominator and feedback errors by
+
+$$
+E_D=[\rho+|d|+5(|q|+|h|+\ell+e)]e+32\epsilon(|h|+\rho|q|+B^2+\ell),
+\qquad E_z=\frac{2e+32\epsilon B+ZE_D}{|D|-E_D}.
+$$
+
+Reject a nonpositive denominator. For first fields $f=c-sz,g=s+cz$ use $E_f=|s|E_z+32\epsilon(|c|+|s|Z)$ and interchange $s,c$ for $E_g$. Reuse both margins in the middle, adding $e(|f|+E_f)$ to the first. Allow $E_p=BE_z+2(1+Z+E_z)e+32\epsilon(1+BZ)$. For six fields $Y$ and margins $E$, score the maximum of $E_p$, each $E_j/\max(1,|Y_j|)$ and $(2+v)v+16\epsilon$ with $v=\|E\|_2/\|Y\|_2$.
+
+Use Python seed 1536, looping over phases in order and $m=10^{-k}$ for $k=3,6,9,12,16,20$. Per scale draw 64 cases. Draw $x$ uniformly on $[0.001,0.004]$, set $y$ to binary64 $x^2/2$ or $x$ respectively, choose a direction and move $x$ by 0–100 representable steps uniformly. Draw $a$ uniformly on $[-1.5,1.5]$, choose $d=\pm m$, cycle $r$ through $(0,m,x,U)$ and take $h=m^2V,\ell=m^2W$ with fresh independent uniform $U,V\in[-1,1],W\in[0,1)$ each case.
+
+| Method | Peak absolute port / scaled field / relative squared norm error against 120 digits | Median µs per six fields over seven sweeps |
+|---|---|---|
+| Ordinary | 0.0618 / 0.114 / 0.215 | 2.23 |
+| Always stable | 8.56e-15 / 8.56e-15 / 8.89e-15 | 2.35 |
+| Select at 1e-10 | 3.50e-12 / 4.03e-12 / 3.78e-12 | 9.22 |
+
+Of 768 cases the selector kept 293 ordinary solves and retried 475, including 52 already within budget. All passed. At 1e-13 it rejected 55 cases that stable evaluation solved within budget. The estimates are empirical diagnostics. For these two phases always using the stable formula cost only 0.12 µs extra over ordinary evaluation.
+
+#### 537. What does a known ring add to phase correction?
+
+At six sites apply $\operatorname{diag}(e^{-iq_j},e^{-ib_j})R(\theta_j)$ to two incoming channels. Connect the first channels in site order around a ring. With NumPy default generator seeds 537–544 permute the second channels and cut the permutation before the first site and a uniformly chosen other position to form two driven paths. Draw six $x_j$ uniformly on $[0.001,0.004]$, set $y_j$ to binary64 $x_j^2/2$, then draw $b_j$ uniformly on $[0,1)$ and $\theta_j/d$ on $[0.5,1.5)$. Evaluate $q_j=x_j^2-2y_j$ directly or by rounding the exact rational difference once. Use $d=10^{-k}$ for $k=3,6,9,11,12,16,20$.
+
+Write the twelve equations including the two drive columns as $A=I-P+\Delta$, with $P$ selecting the wired inputs. For incoming selectors $u,v$, set $t=\operatorname{expm1}(-iq)$ and accumulate the first channel correction as
+
+$$
+\Delta_1=[2\sin^2(\theta/2)(1+t)-t]u+(1+t)\sin(\theta)v.
+$$
+
+Replace the first ring row and column by their respective ring sums divided by $d$, computing these sums from $\Delta$ alone since $I-P$ cancels. At their intersection use the ring block sum divided by $d^2$. Solve for both drives, divide the first unknown by $d$ and add it to the other five ring unknowns. Compare the resulting field matrix $Y$ and its Gram matrix $Y^*Y$ with 120-digit solves.
+
+| Method at $d=10^{-20}$ | Peak absolute port / scaled internal field / relative Frobenius Gram error | Peak entrywise unitarity defect | Median µs |
+|---|---|---|---|
+| Dense, direct phase | 2.35 / 5.26e18 / 2.74e37 | 1.87 | 25.3 |
+| Dense, exact difference | 2.48e-15 / 2.08e3 / 3.59e6 | 3.55e-15 | 49.0 |
+| Ring sums, direct phase | 1.79 / 4.58e18 / 2.08e37 | 4.44e-16 | 34.3 |
+| Ring sums, exact difference | 3.60e-16 / 3.48e-16 / 5.41e-16 | 6.66e-16 | 65.6 |
+
+Times include phase evaluation for seed 544 over seven batches of 100 with one OpenBLAS thread. Across all 56 rings the combined method kept port, field and Gram errors below 7.43e-16, 6.90e-16 and 1.01e-15 respectively, with unitarity defect below 1.45e-15. Either correction alone could leave large field errors despite accurate port balance.
+
+As a control at $d=0.4$ shuffle the twelve outputs and two drives until the sites are connected and both drives feed sites. Both dense methods kept port, field and Gram errors below 6.15e-16 across eight seeds. The reduction assumes a known ring and coupling scale. The shuffled control tests dense solves only and gives no procedure for finding weak modes on arbitrary wiring.
