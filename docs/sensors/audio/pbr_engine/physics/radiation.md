@@ -489,6 +489,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What must a reduced junction model retain? | [491](radiation.md#491-can-local-corrections-restore-sharp-fronts), [492](radiation.md#492-can-a-dark-state-be-released), [493](radiation.md#493-can-one-probe-avoid-enumerating-returns) |
 | Which fronts survive finite storage? | [494](radiation.md#494-how-many-fronts-remain-in-flight), [495](radiation.md#495-can-fixed-storage-preserve-later-jumps) |
 | How does switching redistribute stored energy? | [496](radiation.md#496-what-does-switching-cost-in-a-finite-basis), [497](radiation.md#497-can-a-packet-carry-the-switch-mismatch) |
+| Can different pulse shapes share propagation work? | [498](radiation.md#498-can-several-pulse-shapes-share-one-front-queue), [499](radiation.md#499-can-one-probe-reuse-side-moments) |
+| Can fronts survive repeated switching? | [500](radiation.md#500-can-envelope-jumps-handle-repeated-switches) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8358,3 +8360,76 @@ The quotient tends to $h/2$ at zero. Subtract packet coefficients $p$ from histo
 Fourteen Gauss nodes confirmed the 11-node results at 1600. At width 0.256 and cutoff 400 the antinode packet alone held 1.025835 energy and its cross term with the modes was -0.963637. Including both in $\|P\|^2+\sum_j(|c_j|^2+2\Re(\bar c_j p_j))$ over signed modes matched integrated energy within 3.1e-14.
 
 The wider taper reduced the required cutoff but increased evaluation work. With inputs ready at cutoff 400, both phases on 256 flight 4 midpoints over the last unit at 10 took 11.1 / 19.6 ms for widths 0.064 / 0.256 versus 5.24 ms for direct packets. Packet construction took 29.6 / 30.9 ms versus 27.7 ms direct. At width 0.256 the maximum sample discrepancy was below 2.68e-10. This test covers one switch only. It leaves the growing path count and the treatment of earlier packets at later switches unresolved.
+
+#### 498. Can several pulse shapes share one front queue?
+
+On Trial 494's graph launch a unit front on flight 1 at 0.137. For width $W=0.254$, degree $n$ and $h=W/(n+1)$, replace each resulting start $s$ of weight $p$ by the same translated cardinal spline stencil,
+
+$$
+\frac{p}{n!h^n}\sum_{i=0}^{n+1}(-1)^i\binom{n+1}{i}(t-s-ih)_+^n.
+$$
+
+Use a right-continuous step for degree zero. Fixed scattering commutes with every shift in the stencil. Queue only the starts and keep arrivals for another $W$ after exit. For flight $j$ subtract $d_j$ from the arrival times to recover start times. At 6 and 10 the retained lists matched the corresponding restrictions of the full histories.
+
+For each knot $x$ with signed coefficient $m$, the global expansion uses prefix sums of $m(-x)^i$ through order $n$. Alternatively carry Taylor coefficients $c_i$ at successive knots. Across a gap $r$ set $c_i'=\sum_{j=i}^n\binom ji r^{j-i}c_j$, then add the new $m$ to $c_n'$. For local recovery divide each flight interval into $4(n+1)$ equal parts. Restart each part $[l,r)$ from zero using only starts in $[l-W,r)$ and their knots through $r$. This limits the distance over which cancellation errors accumulate.
+
+Compare full-history recovery with direct packet sums of B-splines. Split at reference knots, use $n+1$ Gauss nodes per piece and divide the flight error norm by the launch norm.
+
+| Time | Degree | Global powers | Taylor | Local Taylor |
+|---|---|---|---|---|
+| 10 | 0 | 4.81e-15 | 4.81e-15 | 1.08e-15 |
+| 10 | 1 | 5.48e-13 | 1.91e-13 | 1.95e-14 |
+| 10 | 2 | 3.73e-10 | 1.02e-11 | 4.73e-14 |
+| 10 | 5 | 0.00910 | 9.61e-5 | 4.13e-13 |
+| 6 | 5 | 2.69e-4 | 5.61e-6 | 2.63e-12 |
+
+Nine nodes confirmed the degree-five trend. Local relative energy defects stayed below 9.4e-13. At $t_*\pm10^{-12}$ the box gave zero then $4/9$ on flight 4.
+
+Timings here and in Trials 499 and 500 are local Python medians of five after warmup. At 10 / 16 the shared march took 42.0 / 522 ms and extracting 10251 / 68273 weighted starts took 12.9 / 97.7 ms. Recovering 256 points per flight took another 6.05 / 35.5 ms for degree one and 40.1 / 239 ms for degree five. The finite retention time still left 23713 queued and 7032 recent arrival groups at 16.
+
+#### 499. Can one probe reuse side moments?
+
+Use the rational factors $BR^k$ from Trial 493. In round-trip layer $k$ let $(x,p)$ and $(y,q)$ be the two sides' delays and weights, including $d_1+(2k+1)d_3$ in $x$. For each $x$ set $u=t-0.137-x$ and $z=(u-y)/W$. Sum $pq$ times each of Trial 498's first three shapes on $0\le z<1$. The box is one, the triangle is $1-|2z-1|$, and the quadratic is $3/4-v^2$ for $v=|3z-3/2|\le1/2$ and $(3/2-v)^2/2$ elsewhere in the support.
+
+Sort $y$ and accumulate three prefixes of $q$, $qa$ and $qa^2$ with $a=y/W-\lfloor y/W\rfloor$. Split the window $(u-W,u]$ at the shape knots and at $W\lfloor u/W\rfloor$. Within each piece $b=z+a$ is constant. Prefix differences $M_i$ give the sums weighted by $1,z,z^2$ as
+
+$$
+M_0,\quad bM_0-M_1,\quad b^2M_0-2bM_1+M_2.
+$$
+
+This shares the side expansion and avoids listing every pair. On 256 flight 4 midpoints over the last unit at 6, 10 and 16, relative sample norms of the errors against direct packets stayed below 1.53e-14. The box jumped from zero to $4/9$ at $t_*$ and from zero to $-4/27$ at $t_*+d_1$, including the new value at each edge.
+
+| Time | Side entries across layers | One query for all three shapes (ms) | Peak traced MiB |
+|---|---|---|---|
+| 16 | 2871 | 2.90 | 0.134 |
+| 32 | 22973 | 10.1 | 0.537 |
+| 64 | 183694 | 47.7 | 2.17 |
+| 128 | 1469059 | 298 | 8.90 |
+
+Each query rebuilt the layers. At 128 the quadratic differed from explicit summation of the same side pairs by 5.83e-16 absolute, versus 1.25e-9 using uncentered powers of $y/W$. Swapping sides kept all three errors below 1.09e-14. These long checks share the factorization and cover one sample each. The probe gives neither the full flight state nor a fixed work bound.
+
+#### 500. Can envelope jumps handle repeated switches?
+
+Use Trial 496's dark launch and write the field as $A(t)e^{ikt}$ with piecewise constant complex envelope. Its imaginary and real parts give the node and antinode experiments. Start with incoming envelope $c=b$. At an event combine all arriving envelope jumps into $r$ and change scattering from $Q_-$ to $Q_+$, equal between switches. The outgoing jump and incoming update are
+
+$$
+\Delta=(Q_+-Q_-)c+Q_+r,\qquad c\gets c+r.
+$$
+
+Queue $e^{-ikd_j}\Delta_j$ at delay $d_j$, using exactly $-1$ for the two equal-loop phases. Group by integer milliseconds for the switches and equal loops plus traversal counts for the three remaining distinct lengths. A coincident arrival therefore sees the new junction once. At zero $\Delta=b+Q'b$ has norm 3.25623. The node has zero value jump but derivative jump norm $k\|\Delta\|=20.3375$. Propagating only instantaneous real signal jumps would miss this release.
+
+At $T$ reconstruct each flight by adding its pending jumps in order to $c_j$, dividing by the flight phase and shifting times back by $d_j$. Compare at 6 against packets split at every switch with 11 and 14 Gauss nodes per integration piece.
+
+| Switch times | Arrival ties | Node / antinode flight error | March (ms) |
+|---|---|---|---|
+| 0 | 0 | 1.14e-13 / 8.96e-14 | 2.84 |
+| $0.730j$, $0\le j<8$ | 0 | 2.24e-14 / 1.95e-14 | 6.04 |
+| $0.503j$, $0\le j<5$ | 3 | 1.91e-14 / 1.86e-14 | 2.61 |
+
+For an envelope $A$ constant on a segment of duration $h$ centered at $m$, integrate node and antinode energies with the minus and plus signs respectively,
+
+$$
+\frac h2\left(|A|^2\mp\Re(A^2e^{2ikm})\operatorname{sinc}(kh)\right).
+$$
+
+Total energy differed from unity by less than 2.17e-14 at the tested endpoints 6, 10, 16 and 20. At 20 a single switch, the fixed eight switches and continued switching every 0.730 units (28 switches) left 7356, 39803 and 55925 pending groups respectively. March times excluding reconstruction and audit were 262, 1528 and 1978 ms. The last case retained 127334 individual flight jumps. Energy balance alone cannot verify the later waveform. This recurrence exploits a shared carrier, fixed delays and known switch times.
