@@ -483,6 +483,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can a late packet or window be queried without replay? | [477](radiation.md#477-can-one-packet-be-recovered-in-isolation), [478](radiation.md#478-can-adjacent-packet-coefficients-share-work), [481](radiation.md#481-can-a-whole-window-share-the-packet-scan) |
 | How do spectral truncation and clustered modes affect a lossless network? | [479](radiation.md#479-what-does-a-finite-spectrum-preserve), [480](radiation.md#480-can-unitary-crossings-count-clustered-modes) |
 | Can local corrections restore sharp returns to a finite spectrum? | [482](radiation.md#482-can-local-jumps-repair-a-gaussian-filter), [483](radiation.md#483-can-a-late-point-skip-distant-edges), [484](radiation.md#484-does-compact-support-help-with-three-delays) |
+| What information survives folding a flight into a standing wave? | [485](radiation.md#485-what-must-a-standing-wave-retain) |
+| When can local corrections share work? | [486](radiation.md#486-can-nearby-returns-share-a-contour), [487](radiation.md#487-can-moments-replace-edge-and-sample-pairs) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8020,3 +8022,69 @@ where the sign at zero is positive. All tested radii are smaller than the launch
 Use Trial 480's integer reference with energy 0.254 and 14 Gauss nodes per piece after 11-node checks at 8 and 16. At $(400,0.032)$ channel two gave -0.000130 and -0.444575 at $0.640\pm10^{-12}$. The jump is already close to $-4/9$ despite the earlier leakage over 1001 probes starting at 0.625. At $(1600,0.032)$ the largest channel sum of absolute filtered coefficients above cutoff through 6400 was 1.36e-12 or less.
 
 For 256 midpoints over the last unit at $(1600,0.032)$, doubling $T$ from 64 to 128 raised the number of local edges from 14045 to 56388 and edge and sample pairs from 216315 to 868368. Generating sorted edges by scattering successive triangular count layers costs cubic work through $T$. At 128 generation took 108 ms and playback took 167 ms including 160 ms for corrections. These five-run warmed medians exclude the spectral build. Generating paired edges for a direct prefix sum took 106 ms and playback took 1.59 ms with relative disagreement 2.23e-12. Direct accumulation was faster for this box window. These checks measure reconstruction in fixed discrete delay networks. They leave the physical accuracy of a radiation model, moving geometry and coupled feedback untested.
+
+#### 485. What must a standing wave retain?
+
+Fold each Trial 480 flight at a reflecting wall. With $L_j=D_j/2$ and distance $x\in[0,L_j]$ from that wall, pair $f,b=y_j(T-L_j\pm x)$ in plus and minus order. The energy density is $f^2+b^2$ and the signed flux is $f^2-b^2$. A standing mode has two temporal quadratures. Only at the wall must its two traveling values coincide at every instant.
+
+For each simple positive root normalize $r_j\propto p_j/\sin(\omega L_j)$ so $\sum_j D_j r_j^2=1$. From the traveling coefficients $c_j$ including the positive frequency doubling, take $A=\sum_j D_j r_j e^{-i\omega L_j}c_j$. With $z_j=r_j A e^{i\omega T}$ reconstruct
+
+$$
+f,b=c_{0j}+\sum_{\omega>0}\left[\cos(\omega x)\Re z_j\mp\sin(\omega x)\Im z_j\right].
+$$
+
+Keep both zero modes in $c_0$ with $p^Tc_0=0$. The same factorization $c_j=e^{i\omega L_j}r_j A$ gives traveling synthesis one complex launch amplitude per positive root too. Changing basis alone saves no launch amplitudes. This formula assumes the tested roots avoid sine zeros.
+
+At $T=16$ use the integer packet reference with 14 Gauss nodes per piece split at folded edges and a uniform spacing at most $3/1600$. At cutoff 1600 the peak difference from traveling synthesis was 1.74e-13 or less. Relative flight errors for smooth, box and combined launches were 2.01e-11, 0.0395 and 0.0253 in either basis. An 11-node recheck gave the same rounded errors. The box error fell from 0.158 at cutoff 100 to 0.0790 at 400 before reaching 0.0395.
+
+Forcing $f=b$ throughout each snapshot gives zero flux. Even the least squares choice $(f+b)/2$ for both directions lost half the in-flight energy at $T=0.22$, when the pulse traveled one way. At 16 its box error was 0.575 and it lost 33.0% of the energy. Even requiring only equal directional energies per branch gives a relative error floor $\sqrt{\sum_j(\sqrt{E_{fj}}-\sqrt{E_{bj}})^2/(2E)}$ by the reverse triangle inequality, 0.155 for that box with total energy $E$.
+
+#### 486. Can nearby returns share a contour?
+
+Test only Trial 483's two local Gaussian edge corrections. When $qD_2\approx pD_1$, the nonnegative count pairs on a row $qa+pb=\mathrm{constant}$ advance by $(p,-q)$. Take the first Euclidean convergent $p/q$ of $D_2/D_1$ with $|\delta|=|qD_2-pD_1|\le R$. Intersect rows with the strip in integer ticks. Split at changes of $s$ and of the sign of $u=(T-e-aD_1-bD_2)/\sigma$, assigning zero to the positive side. This keeps the step discontinuity out of each interpolation interval.
+
+On one shared contour the packet integrand advances by a constant ratio. Include the parity factor $s^d$ at the first packet and sum the phases **before integration**. For $m$ packets use
+
+$$
+r=i[(p-q)\theta-s(p+q)z]+\mathbf1_{s<0}i\pi((p+q)\bmod 2),\qquad
+G=\sum_{k=0}^{m-1}e^{kr}=\frac{\operatorname{expm1}(mr)}{\operatorname{expm1}(r)}.
+$$
+
+Multiply the first integrand by $wG+w'(G'-(m-1)G/2)$ where $G'$ differentiates in $r$, $w=\mathbf1_{u\ge0}-\Phi(u)$ at the block midpoint and $w'$ is its slope per packet, $-\Phi'(u)\delta/\sigma$. Use exact endpoint weights for pairs. Reverse the sum and slope if $\Re r>0$. Reduce the imaginary increment modulo $2\pi$. For $|mr|<10^{-4}$ use $G\approx m e^{cr}(1+vr^2/2)$ and $G'-cG\approx m e^{cr}vr$ with $c=(m-1)/2$, $v=(m^2-1)/12$.
+
+Use Trial 483's contour at midpoint counts. Discard blocks failing its live cutoff at the endpoint nearest $a=b$ and recheck the midpoint. At the far endpoint call the saddle parameter $\alpha$ and retain a group only if $h\alpha^2\sin\alpha>2048$ and $(m-1)(p+q)\le2\sqrt{h\sin\alpha}$. For $m>2$ also require $(m-1)|\delta|/\sigma\le10^{-5}$. Bisect failures down to individual packets. These guards are empirical.
+
+Compare individual and grouped integrations with the same row search and cached nodes (seven warmed runs, medians). For detuning $\epsilon$ use $D_2=7D_1/5+\epsilon$ and $T=65536(D_1+D_2)+0.137$. Other rows use Trial 483's delays.
+
+| Case | Edge hits | Nodes, individual / grouped | Local time in ms, individual / grouped | Peak component difference |
+|---|---|---|---|---|
+| $\epsilon=10^{-12}$ | 22470 | 869168 / 75632 | 258 / 28.3 | 2.31e-12 |
+| $\epsilon=10^{-9}$ | 22470 | 869168 / 537584 | 239 / 194 | 3.25e-13 |
+| $T=524288$ | 2143 | 82656 / 82656 | 18.7 / 26.2 | 6.08e-18 |
+| $T=2097152$ | 4369 | 170656 / 112288 | 51.8 / 41.5 | 7.49e-13 |
+
+At 524288 the guards left all retained packets separate and grouping cost extra time. Adding 48 nodes changed grouped components by at most 7.29e-13 across the table. This checks integration on the selected intervals only. Independent traversal scattering agreed within 7.95e-14 at 8192 with the original delays, at exact resonance with multiplier 8192 and at the edge and one tick either side with multiplier 4096 and detuning $10^{-12}$. The larger cases share the contour approximation with their baseline. Timings exclude modal construction and synthesis.
+
+#### 487. Can moments replace edge and sample pairs?
+
+For Trial 484's three delays at $(\Omega,R)=(1600,0.032)$ write the correction as a right-continuous prefix of signed jumps minus the same jumps weighted by the smooth spline CDF $C$. Keep the prefix exact in edge ordering. Approximate only $C$, obtained by subtracting Trial 484's unit correction from the step. Add the result to the filtered modal field.
+
+Bin times from $T-1$ with width $h=R/4$ and local coordinates $x,y\in[-1,1]$ for sample and edge. For source bin $i+k$ and target bin $i$ interpolate $C(h[(x-y)/2-k])$ on a tensor grid of $n$ Chebyshev roots per axis for $-4\le k\le4$. If $B_k$ is the resulting Chebyshev coefficient matrix and $V(x)=(T_0(x),\ldots,T_{n-1}(x))^T$, the smooth sum is
+
+$$
+M_j=\sum_{e\in j} V(y_e)J_e^T,\qquad
+S_i(x)=\sum_{j<i-4}\sum_{e\in j}J_e^T+V(x)^T\sum_{k=-4}^4 B_k M_{i+k}.
+$$
+
+Use edges in $[T-1-R,T+R]$ for both correction terms. Earlier jumps cancel. A direct box reference instead keeps both edges of every packet overlapping the window.
+
+At 16 the relative flight error against integer packets fell through 3.58e-4, 1.44e-7, 2.78e-11 and 2.69e-13 for $n=4,8,12,16$ with 14 Gauss nodes per piece. Eleven nodes confirmed the last value. Across 807 interior edges at order 16, probes at offsets $\pm10^{-12}$ gave peak jump error 3.28e-14 or less and values at the edges agreed with right limits within 3.71e-13.
+
+For 256 midpoints over the last unit, compare five warmed runs by median time in ms. Correction times reuse sorted edges and transfer matrices. Full times include scattering, sorting and all applicable setup and synthesis. Building modes and order 16 transfers separately took 52.7 and 0.172 ms.
+
+| $T$ | Correction only, pairs / moments | Full pairs / moments / direct prefix | Relative moment result error against direct |
+|---|---|---|---|
+| 64 | 17.1 / 1.49 | 85.2 / 71.8 / 10.6 | 3.81e-13 |
+| 128 | 48.9 / 5.34 | 177 / 132 / 67.2 | 6.07e-13 |
+
+At 128 the peak correction difference from explicit pairs was 6.37e-15 with signed jumps and 1.75e-12 or less with componentwise absolute jumps. Cancellation affects this comparison. Moments cut correction work but still require the edges. Direct prefix accumulation remained fastest for these fixed graph box windows.
