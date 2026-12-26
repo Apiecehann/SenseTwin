@@ -476,6 +476,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can passive loads retain repeated returns and long tails? | [455](radiation.md#455-can-two-spherical-dipoles-retain-every-delayed-return), [456](radiation.md#456-can-a-positive-mixture-retain-the-cylindrical-tail) |
 | How do angular delays and sphere pair propagation affect feedback? | [458](radiation.md#458-can-three-axial-modes-exchange-energy-passively), [459](radiation.md#459-what-changes-with-the-sphere-pair-green-function), [461](radiation.md#461-where-does-energy-go-under-angular-projection) |
 | How can broadband returns between rigid walls be computed faster? | [460](radiation.md#460-how-important-are-broadband-returns-between-lobed-walls), [462](radiation.md#462-can-fixed-distance-nodes-predict-new-cross-matrices) |
+| How does motion affect arrivals and work? | [463](radiation.md#463-can-moving-patches-reuse-retarded-times), [465](radiation.md#465-can-a-moving-wall-preserve-sharp-returns-and-work), [466](radiation.md#466-does-guarding-retarded-time-make-a-block-causal) |
+| How accurately can a sampled path preserve the front and tail? | [464](radiation.md#464-can-a-short-delay-line-retain-a-long-tail), [467](radiation.md#467-what-does-strict-fractional-delay-cost) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7608,3 +7610,75 @@ $$
 At 128 nodes per wall and gaps 0.25, 0.5 and 1, the worst relative cross matrix difference from direct evaluation was 7.73e-14. Interpolating without extracting delay gave up to 1.48. Midpoint, tip and late midpoint differences stayed below 2.29e-13, 1.73e-13 and 1.07e-11 on the same grid. These measure interpolation alone. At gaps 0.16 and 0.71, 73 logarithmically spaced frequencies from 0.001 to 64 on $\operatorname{Re}s=0.05$ gave at most 1.02e-13 matrix difference.
 
 At gap 0.5 the complex weights occupied 5.50 MiB and took 4.09 ms to prepare. Median totals from three paired runs over 326 frequencies fell from 1.145 to 0.178 s for cross assembly and from 5.009 to 4.077 s including self assembly, solves and inversion for both traces. The full calculation still evaluates dense pair delays offline. These timings establish neither a finite-state realization nor passive feedback under motion.
+
+#### 463. Can moving patches reuse retarded times?
+
+Trials 463–467 test separate scalar propagation and reflection problems. They leave coupled moving acoustic feedback untested. Use unit wave speed, zero initial history and relative sampled $L^2$ waveform errors unless specified otherwise.
+
+For parallel squares of side two, average over each transverse offset $a,b$ independently with density $(2-|a|)/4$ on $[-2,2]$ and likewise for $b$. Use 12 Gauss points on each half. At reception time $t$, solve for emission time $u$ and weight the signal by $A$.
+
+$$
+(x,y,z)=(4-0.06t-0.18u,a+0.1t,b-0.08u),\quad
+t-u=r=\|(x,y,z)\|,\qquad A=\frac{1}{4\pi(r-0.18x-0.08z)}.
+$$
+
+Launch $[1-(u/2-1)^2]_+^{12}\cos(6u)$, where brackets denote the positive part. At rate 64 on $[0,10)$, five Newton steps from $t-4$ agreed with the retarded quadratic root within 1.63e-15. Omitting the source Jacobian gave 0.174 error. Freezing both positions at reception gave 1.71 and produced a signal before $4/1.06$.
+
+Fit $u$ and $A$ separately at eight Chebyshev extrema per offset over the arrivals of $u=0$ through 4. Gate each contribution to that interval. Error was 6.03e-10 versus 0.414 for fitting the weighted pulse at 16 nodes. Sampling at $(j+0.37)/128$ against spatial order 20 gave 6.14e-10 and zero before the front. Median times over five warmed runs for 640 samples were 0.58 ms setup, 66.8 ms evaluation, 127 ms Newton and 24.1 ms quadratic. The fit assumes known motion over the entire arrival interval.
+
+#### 464. Can a short delay line retain a long tail?
+
+Cascade two fixed scalar factors $srK_1(sr)$ at radii 0.503 and 4.673. For rate $F$, let $h=1/F$, $d=\lfloor Fr\rfloor$, $P(v)=\sqrt{v_+(v_++2r)}$. Keep the exact linear interpolation taps $F[P(v+h)-2P(v)+P(v-h)]$ at $v=kh-r$, $k=d,d+1,d+2$. For $k=d+3+j$ use
+
+$$
+-F\int_{-20}^{12} r e^{-r\lambda}I_1(r\lambda)
+(1-e^{-h\lambda})^2 e^{-((d+2+j)h-r)\lambda}\,d\log\lambda .
+$$
+
+Use 18 Gauss nodes per interval of width four in log rate. Each of 144 states decays by $e^{-h\lambda}$ and receives input delayed by $d+3$ samples. At rate 128, impulse onsets were 64 and 662. Linear interpolation can start before geometric arrival. Impulse and white noise matched convolution with the full discrete taps within 7.59e-12. Median cascade cost was 4.48 µs per sample over seven runs of 8192 samples.
+
+For Trials 464, 465 and 467 use $B(t)=[4t(1-t)]_+^5$, $q=(t-5.125)/2$ and drive $B(t)+0.7B(q)\cos(38q^2)$. Compare against shifted Laplace inversion at rate 256 and period 16384, replacing the late interval $[1024,2048)$ with independent branch cut integration over decay rates 0 to 0.1. At rates 64, 128 and 256 the cascade errors through 2048 were 0.0393, 0.00461 and 0.00264. Late errors stayed below 1.44e-9. At rate 256 with 12 nodes per interval, raising the log cutoff from -20 to -8 increased late error from 1.60e-6 to 0.0105. Retaining slow states matters even when the full trace barely changes.
+
+#### 465. Can a moving wall preserve sharp returns and work?
+
+In a one-dimensional scalar Dirichlet cavity set $L(s)=1+0.09\sin(1.2s)+0.06\sin(\sqrt{2}s)$. Launch at $u=s-L(s)$ and return at $t=s+L(s)$. For the signed derivative amplitudes used here, incoming $i(t)=g f(u)$ with $g=(1-L'(s))/(1+L'(s))$ and outgoing $f=i+\text{drive}$. Add a unit box on $[0.137,0.391)$ to Trial 464's drive. Source work integrates $f^2-i^2$ in time. Since $dt=du/g$, wall work integrates $(g-1)f(u)^2$ over launches reaching the wall.
+
+Advance half a time unit at once. Split the launch history at both edges and each return, projecting onto degree five Legendre polynomials with 16 Gauss nodes per cell. Retain 2.5 time units. Through time 32, increasing rate from 8 to 64 reduced incoming error against independent characteristic backtracking from 3.06e-4 to 1.71e-9. All 32 edge times matched bracketed roots within 1.07e-14. With only the initial edges split, rate 64 gave 0.0357 error and an isolated box leaked amplitude 0.376 in the 0.1 before the second return. Splitting every return gave zero there. Setting $g=1$ gave 0.152 waveform error.
+
+At rate 64, source work 0.821352298 and wall work -0.056057899 summed to the independently integrated final energy 0.765294399 within rounding. Peak absolute balance defect at block ends was 1.35e-10. History peaked at 164 cells. Seven warmed marches without the audit took a median 20.4 ms each. This check uses prescribed scalar wall motion.
+
+#### 466. Does guarding retarded time make a block causal?
+
+Repeat Trial 463 at rate 128 with $x=X(t)-S(u)$ and gain denominator $4\pi(r-xS'(u)-0.08z)$.
+
+$$
+X(t)=4-0.06t-0.16h\tanh((t-5.25)/h),\qquad
+S(u)=0.18u+0.24h\tanh((u-1.9)/h).
+$$
+
+Launch $[1-(v/0.3-1)^2]_+^4\cos(24v)$ for $v=u-1.6$. On each completed block interpolate emission time and gain from six samples nearest Chebyshev extrema. Cap fitted time at $t$, then subtract $[u+r-t]_+/0.57+10^{-13}$ from it, keeping the fitted gain. The source speed stays below 0.43, so the residual increases with emission time at a rate of at least 0.57. Direct Newton times agreed with bisection within 2.63e-14.
+
+| Width $h$ | Guarded error at order 56, 64 samples | Guarded error at order 56, 16 samples | Direct order 12 versus 56 | Direct order 44 versus 56 |
+|---|---|---|---|---|
+| 1 | 4.36e-4 | 1.93e-7 | 0.152 | 3.66e-6 |
+| 0.055 | 0.269 | 0.00415 | 0.0894 | 2.65e-4 |
+
+Guarded errors compare with direct evaluation at the same spatial order. For the sharper motion at order 12, guarding 64-sample blocks removed 19 early offset samples and left 36 late ones at onset. Adding $0.1[t-5.75]_+$ to $X$ left earlier blocks unchanged but altered samples through 5.75 inside the affected block by up to 1.32% of peak. The fit needs the completed receiver block and access to past source motion and signal. The largest sampled lag was 6.401 time units. Analytic histories were available here.
+
+For that sharp case at order 12, median times over five runs for 1280 samples were 77.5 ms direct, 17.1 ms fitted and 30.3 ms guarded with blocks of 64. At 16 samples they were 70.8, 37.1 and 50.3 ms. These costs exclude spatial refinement.
+
+#### 467. What does strict fractional delay cost?
+
+For Trial 464's cascade set $D=\lceil Fr\rceil$, $b=D-Fr$. In sample units integrate the negative derivative of the Lagrange interpolant of input at lags $D+j$ against $(a+Fr)/\sqrt{a(a+2Fr)}$ for age $a\ge0$, evaluating the polynomial at $a-b$. On cell $k\le a-b<k+1$ use six consecutive indices starting at $\max(k-2,j_{\min})$. Strict quintics use $j_{\min}=0$, centered ones use $-3$. Integrate taps through $j=8$ in $\sqrt a$ and continue with exponential states from Trial 464 using 24 Gauss points per log interval and the polynomial derivative weights.
+
+At rate 256 compare the first 32 time units with shifted Laplace inversion at rate 4096 and period 256. Gains are maximum sampled magnitudes of the cascade impulse FFT over this window.
+
+| Reconstruction | First and cascade onset samples | Cascade error | Peak gain |
+|---|---|---|---|
+| Linear, centered | 128, 1324 | 0.00264 | 572 |
+| Quintic, strict | 129, 1326 | 2.80e-6 | 555083 |
+| Quintic, centered | 126, 1320 | 1.19e-8 | 966 |
+
+The geometric cascade delay is 1325.056 samples. Centering admits early arrivals. Strict extrapolation amplifies high frequencies despite small smooth pulse error. Factoring out both travel times and testing strict quintics on local clocks gave 2.70e-7 against the delay-free reference and peak gain 26245. Both local onsets are zero. Physical transport must still restore the delays. All three quintic variants matched order-32 discrete noise convolution within 2.97e-15.
+
+Subtract a second cascade with radii 0.50205 and 4.67395. The exact traces differ by only 8.35e-4 relative despite equal total travel time. Rounding each leg independently gave totals of 1325 and 1326 samples and relative error 95.8 in the difference. Strict fractional reconstruction gave 5.43e-4. Cancellation tests expose timing errors that individual traces can hide. These measurements establish no passivity guarantee.
