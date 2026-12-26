@@ -508,6 +508,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do timing and storage affect branching echoes? | [562](radiation.md#562-can-merging-jumps-preserve-arrival-times-and-work), [563](radiation.md#563-does-a-passive-fractional-delay-respect-the-front), [564](radiation.md#564-how-much-drift-does-a-shared-clock-introduce), [565](radiation.md#565-when-does-sparse-storage-fill-up), [566](radiation.md#566-what-do-cubic-cells-buy-for-real-ramps) |
 | Can fractional transfers preserve energy and arrival times? | [567](radiation.md#567-can-orthogonal-projection-balance-fractional-delays), [568](radiation.md#568-can-hermite-samples-preserve-the-front), [569](radiation.md#569-what-if-each-line-has-its-own-clock), [570](radiation.md#570-how-far-do-scheduled-fronts-protect-echoes) |
 | Can causal delay corrections use the available damping? | [571](radiation.md#571-can-past-cells-correct-a-rounded-delay), [572](radiation.md#572-can-a-polynomial-travel-with-the-wave), [573](radiation.md#573-how-much-damping-can-pay-for-extrapolation), [574](radiation.md#574-can-one-clock-serve-many-delays), [575](radiation.md#575-can-a-cap-smooth-the-clock-crossing) |
+| How do moving paths affect arrival, norm and physical work? | [576](radiation.md#576-can-a-moving-delay-preserve-wave-norm-and-fronts), [577](radiation.md#577-which-motion-changes-the-sound), [578](radiation.md#578-can-three-ducts-exchange-physical-work-through-moving-pistons), [579](radiation.md#579-do-more-modes-resolve-the-moving-tail), [580](radiation.md#580-when-does-the-smooth-duct-model-fail) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9824,3 +9825,103 @@ To join the two sides of a ceiling jump use $(1-u)H_x+uzH_{1+x}$ with $r=\max(0,
 | Spread | 0.12337 | 0.07726 | -0.158 | 247744 | 12.0 |
 
 Ring bytes count four doubles per cell. Matching the first moment gave little waveform benefit here and increased the physical energy discrepancy. These bounds apply to fixed filters. Continuity across static configurations supplies no stability guarantee for time-varying delays.
+
+#### 576. Can a moving delay preserve wave norm and fronts?
+
+Put nodes 0 to 3 at the binary corners of a unit square, with heights $z_i=b_i+0.05\sin(\omega_i t+i)$, $b=(0,0.55,-0.25,0.37)$ and $\omega=\sqrt{(2,3,5,7)}$ componentwise. On all twelve directed links solve $t-s=\|x_j(t)-x_i(s)\|$ at unit wave speed. With $n$ pointing from launch to reception, $J=ds/dt=(1-n\cdot v_j(t))/(1-n\cdot v_i(s))$. Transport $\sqrt J\,y_{i\to j}(s)$ to preserve the integrated squared signal by substitution. Scatter each incoming triple by twice its mean minus each component. From rest add $\sin^6(2\pi t)$ on $0\to1$ for $0\le t<0.5$.
+
+Use $F$ cells per unit time, $K=4$ orthonormal Legendre modes per cell and unit blocks. Four Newton steps at endpoints supply a cubic Hermite approximation to $s(t)$. Split at mapped source cell boundaries and project with $Q=5$ Gauss points per piece. Check injected squared norm $W$ (including the cross term) against $E=\sum_e\int_{s_e(T)}^T y_e^2\,dt$ plus accumulated squared projection residual $L$. This measures numerical loss in a normalized model. It gives no mechanical work law for moving surfaces.
+
+| $F$, $T=512$ | Relative $L^2$ vs $2F$, full / last unit | $L/W$ | Peak live bytes | March seconds |
+|---|---|---|---|---|
+| 128 | 0.00551 / 0.0163 | 6.58e-4 | 61664 | 1.20 |
+| 256 | 0.00132 / 0.00438 | 5.51e-5 | 123104 | 2.32 |
+| 512 | 0.000267 / 0.000977 | 3.22e-6 | 245888 | 4.12 |
+
+The maximum absolute balance defect was below 2.7e-14 for $W=0.112793$. Live bytes count unexpired coefficients at block ends. The allocated ring uses $2F$ cells per link at $8K$ bytes each. March times include projection loss and exclude storage audits and reference comparisons.
+
+For an isolated unit pulse of duration one at $F=128$, repeat $0\to1\to2\to3\to0$ ten times without scattering. The continuous leading edge arrived at 54.1449485 with gain 1.27314. Whole cells started 16.55 ticks early with peak early magnitude 0.642 sampled at 257 points per cell. Holding one tick per leg started 15.45 ticks late and raised the smooth network error at $T=128$ from 5.27e-6 to 1.31. Cutting the first cell at each solved arrival gave zero measured advance and relative leading amplitude error 1.28e-9. This test tracks one front and leaves the cost of overlapping scattered fronts open.
+
+#### 577. Which motion changes the sound?
+
+Use four scalar scatterers $x_i=P_i+A_i\sin(\omega_i t+i)$ with rows in node order.
+
+| $i$ | $P_i$ | $A_i$ | $\omega_i$ |
+|---|---|---|---|
+| 0 | (0,0,0) | (0.2,0.1,0) | 0.34 |
+| 1 | (3,0,0) | (-0.1,0,0.2) | 0.47 |
+| 2 | (0,3,0) | (0.1,-0.2,0.1) | 0.55 |
+| 3 | (2,2,2) | (0,0.1,-0.2) | 0.61 |
+
+For uniform wind $w$ solve $t-s=r=\|x_i(t)-x_j(s)-w(t-s)\|$ by five Newton steps from $t-3$. Let $n$ be the normalized displacement and $D=1-n\cdot(v_j(s)-w)$. Each node sums the other three retarded signals with gain $0.68/(rD)$. Add $\sin^4(\pi t/4)e^{16\mathrm{i}t}$ to node 0's outgoing signal on $[0,4)$. The clock derivative $(1-n\cdot(v_i(t)-w))/D$ agreed with centered differences at step 1e-5 to 2.64e-10.
+
+Start in still air. Subtract $O+Bt$ from all positions with $O=(12,-21,31)$ and $B=(0.21,-0.11,0.07)$. Subtracting $B$ from wind too cancels the boost in both displacement and velocity relative to air. Compare incoming signals through $T=32$ at $F=64$ and propagate a separate launch at zero along 0–1–3–2–0–3–1–2–0.
+
+| Case | Relative $L^2$ vs lab | Eight-leg arrival |
+|---|---|---|
+| Lab | 0 | 25.088453 |
+| Changed frame | 2.13e-14 | 25.088453 |
+| Moved bodies, wind kept zero | 1.732 | 26.275771 |
+| Lab distances at reception, gain $0.68/r$ | 0.974 | 25.169675 |
+
+With zero oscillation, rigid translation at $B$ changed the static result by 1.485 despite $J=1$. Stationary bodies in wind $-B$ reproduced the translation to 5.23e-15. A frame offset of $10^8 O$ raised the oscillating case's discrepancy to 2.07e-6 through coordinate cancellation.
+
+Cubic interpolation from one sample before the launch interval through one after it used only completed blocks. A ten-unit ring held $40F$ complex doubles. Against $F=512$, rates 32, 64 and 128 gave errors 0.00150, 7.78e-5 and 4.92e-6 in 13.1, 22.0 and 37.0 ms (median of five marches). Moving the stencil two samples earlier forced extrapolation and gave 0.538 at 64.
+
+#### 578. Can three ducts exchange physical work through moving pistons?
+
+Start four walls at rest at $0,1,2,3$ with unit gas density and sound speed. For wall numbers $j=1,\ldots,4$ prescribe outer velocities and inner applied forces using $f_j=0.00045\sin((1+0.27j)t+0.0007jt^2)\sin^2(0.13jt)$. Inner masses 1.2 and 1.5 accelerate under left minus right gauge pressure plus applied force.
+
+For density $1+r$, velocity $u$ and pressure $p=((1+r)^3-1)/3$, the smooth characteristic variables $q_d=r+du$ travel at $d(1+q_d)$ for $d=\pm1$. At a wall emitting in direction $d$, set $r=q_{-d}+dV$ from incoming data and wall speed $V$. For the opposite wall at $Y(t)$ solve
+
+$$
+dX(s)+(t-s)(1+q_d(s))=dY(t)
+$$
+
+using the emitting wall history $X$. This continuous law includes both wall motion and amplitude-dependent travel. Use cubic splines over two past units, four Newton updates from $t-1$, and thirteen iterations of cumulative Simpson integration for the coupled walls per half-unit block. The five-block ring stores four positions and six outgoing traces in $200F$ bytes.
+
+| $F$, $T=128$ | Relative $L^2$ vs 1024, inner displacement / velocity / all wall density perturbations | Peak absolute total work defect |
+|---|---|---|
+| 64 | 1.33e-7 / 3.24e-7 / 9.10e-7 | 5.97e-13 |
+| 128 | 6.72e-9 / 1.65e-8 / 4.88e-8 | 1.39e-13 |
+| 256 | 4.03e-10 / 9.94e-10 / 2.96e-9 | 8.60e-15 |
+| 512 | 2.45e-11 / 5.93e-11 / 1.80e-10 | 4.32e-16 |
+
+At block ends reconstruct each duct on $2F$ equal spatial intervals and integrate $(1+r)u^2/2+r^2(3+r)/6$. Compare each gas energy with integrated $p_LV_L-p_RV_R$. Adding piston kinetic energy leaves only outer wall work and applied force work. At 1024 these inputs were 3.247e-6 and 8.351e-6, with 4.244e-6 in gas and 7.355e-6 in pistons. Peak duct mass error was 4.67e-15.
+
+Setting travel speed magnitude to one while retaining moving endpoints raised density error to 0.0399 at 256. At 128 the unaudited median of three marches took 0.146, 0.581 and 2.37 s for durations 8, 32 and 128 with traced peaks of 368–371 kB. Multiplying the drive by 30 broke the 1e-11 launch residual check after 20.5 at this rate.
+
+#### 579. Do more modes resolve the moving tail?
+
+Repeat Trial 576 against $(K,F,Q)=(8,256,12)$ through 512. Integrate waveform differences on reference cells with sixteen Gauss points. Holding $KF$ fixed keeps ring allocation constant.
+
+| $K,F,Q$ | Relative $L^2$ | $L/W$ | Peak live bytes | March seconds |
+|---|---|---|---|---|
+| 4,64,5 | 0.02062 | 0.00515 | 30944 | 0.818 |
+| 8,32,9 | 0.01574 | 0.00235 | 31232 | 0.713 |
+| 16,16,17 | 0.01421 | 0.00168 | 31744 | 0.961 |
+| 4,128,5 | 0.00595 | 0.000658 | 61664 | 1.21 |
+| 8,64,9 | 0.00422 | 0.000265 | 61888 | 1.33 |
+| 16,32,17 | 0.00372 | 0.000177 | 62464 | 2.20 |
+| 8,128,9 | 0.000944 | 1.87e-5 | 123328 | 2.85 |
+
+At $K=8,F=32$, increasing $Q$ from 8 to 24 reduced peak balance defect divided by $W$ from 1.06e-9 to 3.17e-13 with unchanged waveform error to seven significant figures. With fixed nodes in space the $Q=9$ waveform error fell to 6.19e-10. Increasing degree leaves the cubic approximation to moving geometry unchanged.
+
+Apply a Hann window over the last eight units and sum squared real FFT magnitudes across links. The reference fraction above 32 cycles per unit rose from 8.97e-15 at $T=8$ to 1.08442% at 512. A separate $K=8,Q=12$ check over 504–512 gave 1.082872%, 1.084420% and 1.084487% for $F=128,256,512$ at four midpoint samples per cell. Fixing sampling at 1024 per unit gave 1.082832% and 1.084488% at the two extreme rates. The high-frequency tail persists under refinement, though the reference itself loses $8.81\,10^{-7}$ of injected norm through projection.
+
+#### 580. When does the smooth duct model fail?
+
+Repeat Trial 578 at thirty times the drive. Bracket launches in the two units preceding each block and bisect when Newton leaves the bracket or the negative residual derivative $G=1+q_d-dX'-(t-s)q_d'$ is nonpositive. Wall solves through the block ending at 21.5 reached residual below 1e-13 in at most six updates. Even at 8192 the minimum $G$ at these roots exceeded 0.365. The earlier four-step failure alone could not locate a shock.
+
+Inside a duct the characteristic map folds when $G=0$. For $q_d'>0$ search launch times at half-tick spacing for $t=s+(1+q_d-dX')/q_d'$ in the current block before the ray exits. Refine the earliest candidate by local minimization within 0.51 tick. Clipping matters because rays extended beyond a wall can cross outside the gas.
+
+| $F$ | Estimated first fold time | Minimum sampled interior $G$ through 21.25 | Peak absolute work defect through 21.25 |
+|---|---|---|---|
+| 128 | 21.401361 | 0.219 | 8.21e-9 |
+| 512 | 21.259410 | 0.0184 | 4.76e-10 |
+| 1024 | 21.260031 | 0.0182 | 5.16e-13 |
+| 2048 | 21.257582 | 0.0139 | 3.36e-14 |
+| 4096 | 21.257465 | 0.0136 | 2.93e-15 |
+| 8192 | 21.257462 | 0.0136 | 3.13e-15 |
+
+For the audit integrate each direction from the launch reaching the opposite wall to the current time with seven Gauss points per spline piece. Weight $q_d^2(3+q_d)/12$ and $(1+q_d)/2$ by $G$ for energy and mass. At 8192 stored energy was 0.00152615 at 21.25. The estimated first fold came from a rightward launch at 20.692299 in the third duct, at position 2.59888 with the far wall at 2.99818. Beyond this event a single smooth trace no longer defines the interior field. The test stops before assigning any post-shock energy loss.
