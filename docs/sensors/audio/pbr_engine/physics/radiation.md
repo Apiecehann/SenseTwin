@@ -492,7 +492,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can different pulse shapes share propagation work? | [498](radiation.md#498-can-several-pulse-shapes-share-one-front-queue), [499](radiation.md#499-can-one-probe-reuse-side-moments) |
 | Can fronts survive repeated switching? | [500](radiation.md#500-can-envelope-jumps-handle-repeated-switches) |
 | What limits late queries on the two-junction control? | [501](radiation.md#501-can-contour-inversion-recover-a-late-probe), [502](radiation.md#502-can-a-scalar-phase-give-the-residues), [503](radiation.md#503-can-squaring-skip-the-projected-march) |
-| Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling) |
+| Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling), [507](radiation.md#507-can-pressure-elimination-recover-invisible-cycles), [508](radiation.md#508-can-real-nodal-inertia-count-every-mode), [509](radiation.md#509-do-mixed-junction-ranks-still-permit-sparse-elimination), [510](radiation.md#510-can-a-directed-cut-preserve-the-full-phase-count) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8530,3 +8530,98 @@ Reset NumPy's default generator to seed 506 per graph. Use complete graphs in le
 Maximum relative discrepancy from the directed solve was below 3.34e-13. These are frequency responses. The sweep alone supplies no transient error bound.
 
 For lossless $K_4$ at $s=i\pi/d_1$ the directed condition number was 8.27 but the first edge denominator nearly vanished. Against 65-digit elimination the nodal relative error was 0.0820. For $|1-z_e^2|\le10^{-4}$ retain both edge unknowns and impose $x_e+z_ex_{\bar e}=b_e+u_i$ directly. The resulting six-variable solve reduced error below 1.41e-15 for real shifts 0, 1e-12 and 1e-5. At zero shift the unitary iteration had relative error one after 13 rounds. Near the genuine network pole at $s=10^{-12}$ the directed condition number reached 3.00e12 and even retaining every edge left 4.77e-5 relative error. The guard removes local division failures only.
+
+#### 507. Can pressure elimination recover invisible cycles?
+
+Use Trial 504's seven edges with Trial 505's equal-admittance junctions. Find frequencies and multiplicities by Trial 504 through 401 and retain frequencies through 400. At each frequency form Trial 506's homogeneous equations with $\eta=0$ and its $10^{-4}$ guard. Take the right nullspace by SVD at threshold $10^{-10}$ and reconstruct all directed amplitudes $X$ from the retained coordinates. If $D^{1/2}X=WR$ is a thin QR factorization, the full residue is $D^{-1/2}WW^*D^{-1/2}$. This normalizes the entire eigenspace even at a multiple root.
+
+Count invisible modes by the nullity of the map from this eigenspace to sums of outgoing amplitudes at each vertex, with rank tolerance $10^{-10}$. With equal delays on the two parallel edges, opposite waves on those edges can cancel at both vertices. Setting just those delays to one gave a simple mode at $\pi$ with zero vertex sums but first diagonal residue 0.25. The guard retained four flight coordinates alongside four pressures.
+
+| Delays | Frequencies | Modes | Invisible modes | Residue recovery alone (ms) |
+|---|---:|---:|---:|---:|
+| Trial 504 | 643 | 647 | 4 | 38.7 |
+| Parallel pair set to one | 711 | 715 | 131 | 45.2 |
+| All one | 509 | 893 | 448 | 32.1 |
+
+Across these single runs the largest absolute residue entry discrepancy was below 1.34e-12 against directed SVD and 1.48e-10 against Trial 504's contour check. Repeating its packet comparison at time 3 and cutoff 400 gave relative errors below 4.31e-8 for the smooth pulse and 0.0796 for the box.
+
+#### 508. Can real nodal inertia count every mode?
+
+Keep Trial 507's junctions and equal positive delays in the two directions of each edge. Let $E,V,C$ count edges, incident vertices and connected components. The zero multiplicity is $E-V+2C$ from one constant pressure per component and $E-V+C$ independent circulations. For each edge $ij$ write $\omega d_e=n\pi+x$ using the nearest integer $n$, set $a=(-1)^n$, $b=(1,-a)^T$ and $t=-\tan(x/2)$. Add the following contribution to a real symmetric matrix $A$, accumulating both ends even for a loop.
+
+$$
+\begin{cases}
+tI_2+bb^T/\sin x & |x|>0.01,\\
+\begin{pmatrix}tI_2&b\\ b^T&-\sin x\end{pmatrix} & |x|\le0.01.
+\end{cases}
+$$
+
+The second form adds one coordinate per guarded edge. Away from roots the number of nonnegative modes below $\omega>0$ is
+
+$$
+E-V+C+n_-(A)+\sum_e\left(n_e-\mathbf1_{\{x_e<0\ \text{or edge guarded}\}}\right).
+$$
+
+Here $n_-$ counts negative eigenvalues. Without guards the edge sum counts fixed-end modes and the nodal matrix has diagonal contributions $\cot(\omega d_e)$ and coupling $-\csc(\omega d_e)$. Its two edge eigenvalues decrease between poles, so each downward zero crossing adds its multiplicity. Just above zero the nodal matrix has one negative direction per component. Eliminating a guarded coordinate restores the ordinary edge block and contributes a negative pivot for $x>0$, which explains the offset. Across $x=0$ the augmented block stays finite and the adjusted edge count stays constant, so a genuine crossing there survives.
+
+Bisect all positive count jumps in batches for 53 steps and group as in Trial 504. Take the eigenvectors of $A$ nearest zero in the counted multiplicity. For endpoint values $p$ use $q=b^Tp/\sin x$ or the guarded coordinate, then lift to $p-i(tp+bq)$ and normalize as in Trial 507. The table gives median milliseconds over three runs for search and basis recovery separately. The directed reference uses batched eigenphases and SVD.
+
+| Graph and cutoff | Modes | Nodal search / recovery | Directed search / recovery |
+|---|---:|---:|---:|
+| Trial 507 original, 400 | 647 | 41.69 / 2.36 | 1124.30 / 16.40 |
+| All one, 15 | 36 | 8.16 / 0.95 | 25.20 / 0.61 |
+| Loop and two links, 15 | 14 | 4.55 / 0.47 | 2.99 / 0.09 |
+| $K_8$, 15 | 113 | 24.50 / 1.53 | 2871.84 / 43.17 |
+
+Use $(0,0),(0,1),(2,3)$ with delays $1,0.73,1$ for the loop test and Trial 506's complete graph generator for $K_8$. Also test two copies of the original through 15 with the second scaled by 1 or 1.000001 and a single graph with delays $1+j10^{-6}$ for $j=0,\ldots,6$. Maximum absolute frequency and residue entry differences were below 1.14e-13 and 2.40e-11. Guarding only exact zeros increased the all-one frequency discrepancy from 3.56e-15 or less to 2.24e-8. Many simultaneous guards can expand the solve to $V+E$.
+
+#### 509. Do mixed junction ranks still permit sparse elimination?
+
+For paired equal delays per edge let $P$ reverse flights, $Z=e^{-sD}$ and $S=VV^T-I$ with local blocks of $V$ equal to $\sqrt2$ times orthonormal columns. Each vertex may choose its own reflection rank. With $B=I+ZP$, solve $x=b+SZPx$ by setting $y=V^TZPx$. Then $Bx=b+Vy$ and $V^Tx=y+V^Tb$. Let $G$ retain Trial 506's guarded directions and let $F$ invert $B$ on other pairs and vanish on $G$. Solve
+
+$$
+\begin{pmatrix}V^TFV-I&V_G^T\\V_G&-B_{GG}\end{pmatrix}
+\binom{y}{x_G}=\binom{V^T(I-F)b}{-b_G}.
+$$
+
+Recover the other directions from $F(b+Vy)$. Precompute sparse product indices and weights, then assemble and refactor at each frequency. For a pole freeze the guard set and call the displayed right side $f$. Lift its matrix's null basis $N$ to $X$ by homogeneous recovery. Differentiating the symmetric system gives the driven residue $X(X^TZDPX)^{-1}N^Tf$ since $B'=-ZDP$. Use ordinary transposes here.
+
+Reset NumPy's default generator to 509 per graph. Start with a ring of $n$ vertices and draw one uniform target per vertex. For local wiring replace targets with fresh forward offsets uniform on 2 through 5 modulo $n$. Append $(0,0),(0,1)$ after these extra edges. Draw uniform delays on $[0.5,1]$, then QR factors of standard normal blocks of degree by rank in vertex order, then independent standard normal real and imaginary drives. Alternate ranks 1 and 2 starting at 1. Time nine equally spaced frequencies from 0 to 1600 at real shift 0.01. Entries give median milliseconds per frequency over five warmed sweeps using SciPy sparse LU, with factor nonzeros at 600.
+
+| Wiring | Directed / reduced size | Directed / reduced time | Directed / reduced factor nonzeros |
+|---|---:|---:|---:|
+| Local, 512 vertices | 2052 / 768 | 2.90 / 1.46 | 37672 / 15286 |
+| Uniform, 512 vertices | 2052 / 768 | 32.06 / 11.41 | 424823 / 168041 |
+| Uniform, 256 vertices | 1028 / 384 | 5.72 / 2.00 | 111776 / 42106 |
+| Same with rank half the degree rounded down | 1028 / 447 | 5.90 / 4.28 | 111421 / 85093 |
+
+Wiring and rank both affect fill. At 32 vertices with uniform targets dense reduced solves took 0.064 ms versus 0.150 ms sparse. Across sizes 8, 32, 64, 128, 256 and 512 the maximum relative reduced discrepancy from directed sparse solves was below 5.38e-13.
+
+For eight vertices with uniform targets at $s=i\pi/d_1$ the guard expanded 12 variables to 14 and reduced relative error against 65-digit elimination from 0.107 to 1.41e-15. At $s=10^{-12}$ retaining all directions still left 3.90e-5 error. Using Trial 504's frequencies and a 24-point contour with radius capped at one fifth of each nearest distinct gap and 0.02, the maximum relative driven residue discrepancy was below 7.79e-13 for 70 modes at 65 frequencies below 15, including six zero modes.
+
+#### 510. Can a directed cut preserve the full phase count?
+
+Return to Trial 504's orthogonal $Q$ and independent positive flight delays. In index order add a flight to the interior whenever its inclusion leaves the interior dependency graph acyclic, using $j\to i$ for $Q_{ij}\ne0$. Keep the remainder on the cut. Put the cut first and the $m$ interior flights in topological order. Partition $U=Qe^{-i\omega D}$ by cut and interior. The strictly lower triangular interior block makes the following solve exact at every frequency.
+
+$$
+H=(I-U_{ii})^{-1}U_{ic},\qquad K=U_{cc}+U_{ci}H,\qquad
+L=\binom{I}{H},\qquad UL=\binom K H.
+$$
+
+Taking Gram matrices gives $K^*K=I$. Differentiate the last identity and multiply on the left by $(UL)^*$. The $H^*H'$ terms cancel, leaving $iK^*K'=L^*DL>0$. For $J=\operatorname{diag}(0,I_m)$, triangularity gives $\det(I-U^*J)=1$. Factoring $U-J=U(I-U^*J)$ and separately eliminating its interior gives
+
+$$
+\det U=\det(U-J)=(-1)^m\det K.
+$$
+
+Thus Trial 504's count uses wrapped phases of $K$ with the **full** $\operatorname{tr}D$. Lift a basis $Y$ of $\ker(I-K)$ to $X=LY$ and undo the port permutation after forming $X(X^*DX)^{-1}X^*$. This retains multiplicity since the interior is uniquely determined.
+
+Through 100 Trial 504's network retained seven of 14 flights and gave 162 modes. Replacing delays with independent uniform draws on $[0.5,1]$ from NumPy's default generator seeded with 510 gave 159. Two disconnected copies through 15 gave 48 modes at 24 frequencies or 47 when the second delays were scaled by 1.000001. The second copy stayed silent. Draw 36 more delays for the following tests through 12. Use successive QR factors of standard normal matrices for the mixers. Times are single runs including search and recovery, with the full method returning the first residue column and the cut method returning all columns.
+
+| Wiring | Cut size | Modes | Full / cut (ms) |
+|---|---:|---:|---:|
+| Three independent 12-flight cycles | 3 | 54 | 349 / 89.6 |
+| Twelve three-port mixers in a ring, block diagonal shifted right three columns | 3 | 53 | 821 / 90.4 |
+| Dense 36-port mixer | 36 | 53 | 680 / 774 |
+
+The routing frequencies agreed with integer multiples of $2\pi$ divided by each cycle delay sum within 1.78e-15. Across all tests maximum absolute frequency and full residue entry differences against directed calculations were below 2.85e-14 and 4.58e-15. The greedy cut depends on ordering and need not be minimal. Dense self-coupling forced every flight onto the cut and erased the speed advantage.
