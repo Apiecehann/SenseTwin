@@ -506,6 +506,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How accurate are moving echoes and coupled wall work? | [554](radiation.md#554-how-accurately-do-moving-lines-exchange-delayed-signals), [555](radiation.md#555-does-a-free-piston-balance-work-across-two-ducts), [556](radiation.md#556-how-does-wall-motion-affect-radial-echo-work), [557](radiation.md#557-can-positive-quadrature-preserve-delayed-feedback) |
 | How do first arrivals and later echoes differ? | [558](radiation.md#558-can-geometry-recover-the-first-moving-echo), [559](radiation.md#559-should-adaptive-intervals-follow-known-fronts), [560](radiation.md#560-how-long-does-an-exact-start-protect-branching-echoes), [561](radiation.md#561-how-much-does-physical-rise-time-matter) |
 | How do timing and storage affect branching echoes? | [562](radiation.md#562-can-merging-jumps-preserve-arrival-times-and-work), [563](radiation.md#563-does-a-passive-fractional-delay-respect-the-front), [564](radiation.md#564-how-much-drift-does-a-shared-clock-introduce), [565](radiation.md#565-when-does-sparse-storage-fill-up), [566](radiation.md#566-what-do-cubic-cells-buy-for-real-ramps) |
+| Can fractional transfers preserve energy and arrival times? | [567](radiation.md#567-can-orthogonal-projection-balance-fractional-delays), [568](radiation.md#568-can-hermite-samples-preserve-the-front), [569](radiation.md#569-what-if-each-line-has-its-own-clock), [570](radiation.md#570-how-far-do-scheduled-fronts-protect-echoes) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9684,3 +9685,66 @@ Use the Hermite basis vector $h$ on the unit interval and metric $\int_0^1 hh^T\
 At $T=128$ the exact ramps of widths 1/4 and 1/32 differed from the step response by 0.461 and 0.183 continuously. For a step target, holding the actual steps at $(2378,3363)$ gave 0.0222. Cubic cells improve representation of a real rise while leaving clock drift in place.
 
 The padded integer path recurrence used for Trial 563 first overflowed at order 130. Trial 566 used Python integers with explicit zero padding for all orders. The earlier comparisons through 128 cannot reach the affected order. Trial 562 used a separate integer recurrence and Trials 564–565 propagated scaled floating-point coefficients.
+
+#### 567. Can orthogonal projection balance fractional delays?
+
+Trials 567–570 repeat Trials 560–561 from rest at $g=0.999$. Compare the superposed output $y$ with the path sum by continuous relative $L^2$ error on both lines. Integrate on the union of cell edges and reference breakpoints with four Gauss points per piece. Report storage error $S/E-1$ using squared outputs over the two physical delay windows, including partial cells, with reference storage $E$. Times cover the march alone, medians of five warmed runs except three in Trial 570.
+
+For delayed returns $v$ and scalar drive $u$, form $z=gHv+(0,u)^T$. Store $y=\Pi z$ on each cell of length $1/F$ in modes $\sqrt{2j+1}P_j(2x-1)$ for Legendre degrees 0 through 3 and local coordinate $0\le x\le1$. With $F\sqrt2=p+\delta$, $p$ integral, read long-line cells $n-p-1,n-p$ at $x+1-\delta,x-\delta$ on either side of $\delta$. Integrate products of source and destination modes separately on both overlaps to precompute two shift matrices. Split drive integrals at ramp endpoints. History takes $4(F+p+1)+4$ scalars including the drive.
+
+Orthogonality gives $W=S+D$ at full cell boundaries, where $W=\int_0^T[u(2z_2-u)-(1-g^2)\|v\|^2]\,dt$ and $D=\int_0^T\|z-y\|^2\,dt$ is discarded energy. The maximum absolute residual at unit block ends was below 2e-11 through $T=256$. The loss $D$ measures projection within the march. Storage error compares two different trajectories.
+
+| $F$ at $T=128$ | Width | Continuous error | Storage error | $D/E$ | ms |
+|---|---|---|---|---|---|
+| 512 | 0 | 0.0151 | -7.91e-4 | 8.58e-4 | 12.3 |
+| 2378 | 0 | 0.00576 | -9.21e-5 | 1.03e-4 | 23.8 |
+| 2378 | 1/32 | 6.90e-8 | 2.69e-13 | 1.54e-14 | 26.0 |
+| 2378 | 1/4 | 1.13e-9 | -2.66e-15 | 4.64e-18 | 27.8 |
+
+A whole-cell fit can anticipate a front. At $F=512$ the first step gave a peak of 0.394 on line 1 before $\sqrt2$. Following just the long, short, short, short, long sequence gave 0.106 before $3+2\sqrt2$. At 2378 these peaks fell to 0.00190 and 0.000947. The later measurement isolates one contribution because earlier echoes already occupy the full signal.
+
+#### 568. Can Hermite samples preserve the front?
+
+Store values and slopes divided by $F$ at ticks, using $2(F+\lceil F\sqrt2\rceil)+4$ history scalars. Evaluate the long return and its scaled slope at fraction $\lceil F\sqrt2\rceil-F\sqrt2$ between ticks by cubic Hermite interpolation, forcing zero at ticks before the first return. Scatter both quantities with the sampled drive and slope. Compare using only the left tangent, carrying its slope unchanged. Reconstruct between ticks by the same rule.
+
+| Reconstruction at $T=128$, $F=512$ | Width | Continuous error | Storage error | $(W_y-S)/E$ | ms |
+|---|---|---|---|---|---|
+| Hermite | 0 | 0.0293 | -0.00427 | 0.00274 | 2.70 |
+| Hermite | 1/32 | 6.76e-5 | -2.91e-6 | -2.34e-7 | 6.87 |
+| Hermite | 1/4 | 1.11e-6 | -4.14e-8 | -1.50e-8 | 4.48 |
+| Left tangent | 1/32 | 0.542 | 1.55 | -1.64 | 5.18 |
+
+Here $W_y$ uses the physical drive, reconstructed $y_2$ in the supply and physically delayed reconstructions in the attenuation term. The signed residual has no orthogonal loss interpretation. For width 1/32 the tangent storage error reached 7.30 at $T=192$.
+
+At 512 the reconstructed Hermite step peaked at 0.0136 before the first return despite zero earlier ticks. Starting afresh with Trial 560's exact order-four group and applying one long shift gave an isolated fifth peak of 0.0109. For width 1/32 these peaks were 4.07e-5 and 2.91e-5. The left tangent gave zero in these probes.
+
+#### 569. What if each line has its own clock?
+
+Use held cells of duration $h_i=\tau_i/q$ and half-unit blocks for steps. Each flight takes exactly $q$ local cells. Average each scattered component over its destination cell by integrating overlapping held values, including the drive. Publish at cell start or one local cell later. The latter requires $q+4$ history values per line versus $q+3$ for immediate publication, plus three drive levels overall.
+
+| Publication at $T=128$, $q=2378$ | Continuous error | Storage error | First line 1 lag | ms |
+|---|---|---|---|---|
+| Start | 0.0241 | -0.00384 | -4.20e-4 | 28.2 |
+| One cell later | 0.248 | -0.0511 | 8.41e-4 | 25.8 |
+| Left sample at start | 2.03e6 | 2.42e14 | 6.25e-8 | 12.5 |
+
+For means, subtract completed cells' integrated squared deviations from their means from $W-S$. With immediate publication the remainder integrates $z_i^2-y_i^2$ over each unfinished cell up to $T$. With deferred publication it counts accumulated $z_i^2$ in that partial cell plus energy still queued for release from the previous mean. At the deferred setting above the discarded and pending fractions of $E$ were 0.00456 and 1.92e-5. Accounting for both left absolute defects below 2.1e-11 through 256 for both mean schemes. Left sampling lacks this identity and amplified errors severely.
+
+For an isolated unit step alternating 40 long and 40 short flights without attenuation at $q=2378$, immediate means reached 0.436 before the physical arrival. Deferred means and left samples stayed zero until 0.0291 and 0.0274 after it respectively. Deferral accumulates latency at every transfer.
+
+#### 570. How far do scheduled fronts protect echoes?
+
+Split Trial 567's base mesh at $jP+a+b\sqrt2$ and at each such time plus the rise width, for nonnegative integers with $a+b\le5$. Round the period, delays, width and local base edges to multiples of $2^{-44}$ before adding times. In each unit block integrate on the union of destination and shifted history edges, then project onto the destination cells. Keep only cells intersecting the delay windows. Balance uses the rounded windows while the path reference retains physical times. Peak history counts below include edges and coefficients in 64-bit words, excluding source history, offsets and workspace.
+
+| $T,F$ | Width | Continuous error | Storage error | $D/E$ | Peak words | ms |
+|---|---|---|---|---|---|---|
+| 128, 2378 | 0 | 0.00544 | -8.03e-5 | 8.98e-5 | 29017 | 358 |
+| 128, 2378 | 1/32 | 6.52e-8 | -4.37e-12 | 1.36e-14 | 29322 | 352 |
+| 128, 2378 | 1/4 | 1.06e-9 | -2.48e-12 | 3.95e-18 | 29307 | 360 |
+| 256, 512 | 0 | 0.0215 | -8.14e-4 | 9.43e-4 | 6497 | 147 |
+| 256, 512 | 1/32 | 9.71e-6 | -1.44e-9 | 6.44e-10 | 6802 | 155 |
+| 256, 512 | 1/4 | 1.65e-7 | -4.90e-12 | 1.96e-13 | 6787 | 151 |
+
+The maximum absolute $W-S-D$ defect stayed below 2.8e-12. At $T=128$, $F=2378$ scheduling reduced step error by about 6% at 15 times the march cost.
+
+Perturb the second source level by 0.001 and divide the difference of two full marches by 0.001. It vanished before the scheduled direct onset $P$ and first return $P+\sqrt2$. On the isolated sequence long, short, short, short, long, long, both this perturbation and the original first onset had zero early peaks through five flights. At 2378 the sixth step peaks were 0.0580 and 0.00100 respectively. For width 1/32 they were 2.57e-7 and 3.61e-14. These checks concern scheduled times and selected contributions. A finite schedule leaves later arrivals exposed.
