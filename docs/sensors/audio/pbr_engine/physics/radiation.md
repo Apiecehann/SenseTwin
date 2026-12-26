@@ -496,6 +496,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When does graph preprocessing pay off? | [511](radiation.md#511-can-a-feedback-cut-handle-interior-forcing), [512](radiation.md#512-does-recursive-separation-beat-cached-sparse-orderings), [513](radiation.md#513-what-can-a-recursive-scattering-cache-reuse), [514](radiation.md#514-can-spectral-partitioning-recover-locality-after-relabeling) |
 | How can a graph solver detect hidden modes and unreliable edits? | [515](radiation.md#515-can-a-scattering-tree-recover-modal-residues), [516](radiation.md#516-which-solver-should-handle-local-edits), [517](radiation.md#517-can-elimination-retain-hidden-modes), [518](radiation.md#518-can-cayley-inertia-count-arbitrary-unitary-networks), [519](radiation.md#519-does-successful-fallback-guarantee-accurate-ports), [520](radiation.md#520-what-does-guarded-modal-recovery-cost-end-to-end) |
 | How do loss, dispersion and weak rotations affect graph solvers? | [521](radiation.md#521-where-does-a-passive-dispersive-leaf-store-energy), [522](radiation.md#522-can-contours-count-damped-poles), [523](radiation.md#523-can-paired-ports-preserve-weak-rotations), [524](radiation.md#524-does-passive-time-stepping-preserve-fronts), [525](radiation.md#525-do-residues-predict-passive-modal-decay) |
+| Which pole and rotation data survive parameter changes and graph reduction? | [526](radiation.md#526-can-simple-poles-follow-changing-loss), [527](radiation.md#527-which-angle-should-be-stored), [528](radiation.md#528-what-if-the-two-paths-differ), [529](radiation.md#529-which-rotation-chains-can-be-fused) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8951,3 +8952,63 @@ At the isolated filter pole $-2.2$ the minimum singular value of $F$ was 1.685. 
 | Same, second delays scaled by 1.000001 | 32 / 32 | 542 / 19.27 / 22.42 | 1.24e-9 / 3.26e-10 |
 
 Three-run medians favored full recovery despite Schur orders of two or three. The scaled pair reached a minimum gap of 4.87e-8. Scaling instead by 1.00000001 triggered cluster rejection below imaginary part 2.37. Both residuals stayed below 5.06e-14 on accepted cases, yet dropping the state derivative still passed the residual tests while changing residue entries by up to 0.268. Decay imbalance relative to loss stayed below 5.82e-14 with storage and reached 0.585 without it. The decay check tests modal fields, while contours check residue normalization. Arbitrary connectivity here allows fixed wiring of these linear elements. These finite searches establish neither spectral completeness nor accuracy for moving boundaries or general dispersive media.
+
+#### 526. Can simple poles follow changing loss?
+
+Use Trial 525 with diagonal damping $\Gamma$. In $[-0.5,0.3]+i[-0.2,15]$ eliminate the leaf states and write $A=sI+\Gamma-2I$, $B=EQ$. With left and right minimum singular vectors $u,v$ of $P$, predict the pole shift by
+
+$$
+P=A+4I-AB,\quad P'=I+(AD-I)B,\qquad
+\delta s=-\frac{u^*\delta\Gamma(I-B)v}{u^*P'v}.
+$$
+
+At the target repeat five corrections with $P$ replacing $\delta\Gamma(I-B)$ and recompute the singular vectors each time. Change all losses from zero to 0.2, then raise the first four to 0.9 on Trial 504 or the first three on Trial 524's permuted construction with seed 526. Compare with fresh reduced searches using Trial 522's strips. Both methods check full system singular values (smallest below $10^{-10}$, next above $10^{-9}$), separation above $3\times10^{-8}$, local unit windings and total winding at spacing 0.003.
+
+| Wiring | Simple poles | Uniform change, track / fresh ms | Local change, track / fresh ms |
+|---|---:|---:|---:|
+| Trial 504 | 32 | 78.6 / 134.6 | 77.8 / 132.7 |
+| Permuted | 40 | 149.5 / 234.1 | 143.1 / 236.2 |
+
+Three-run medians exclude initial seeding. Tracking alone took 6.5–16.5 ms. The largest prediction error was 0.0297 or less and matched roots agreed within 1.78e-15 after correction. Duplicate and missing root controls failed the checks. In the permuted box cropped to real part above $-0.2$ and imaginary part below 0.68, the local change moved one pole out and brought in $-0.159719+0.673063i$. Independent searches counted four at both endpoints. A wider search exposed the exchange. Sampled windings and simple-root tracking give no guarantee at crossings or unresolved clusters.
+
+#### 527. Which angle should be stored?
+
+Rotate $(1,z)$ by $a=0.4$ and then by $-a+d$ to obtain $(p,z)$. For small nonzero $d$, solve $z=\cot(d/2)$ and evaluate $p=\cos d-z\sin d=-1$. Reject zero. Compare both rotations' four outputs and their squared norm with a 120-digit linear solve for the intended decimal parameters and separately for the stored binary parameters. Scale each field error by $\max(1,|y_{\rm ref}|)$ and use relative squared norm error.
+
+For $d=\pm10^{-k}$, $k=3,\ldots,18$, storing $d$ separately kept both errors below 3.38e-16 in FP64 and 2.09e-7 in FP32 against both references. Median times at $10^{-6}$ were 2.24 and 2.45 µs over seven batches of 500. Direct division by $1-\cos d$ failed at $10^{-8}$ in FP64 and $10^{-6}$ in FP32.
+
+Storing the rounded second angle instead gave the following errors even though adding the two stored angles was exact. The port remained $-1$ in both rows.
+
+| Precision and intended $d$ | Recovered offset | Field error, stored / intended | Squared norm error, intended | First positive offset rounded away in sweep |
+|---|---:|---:|---:|---:|
+| FP64, 1e-16 | 1.11022e-16 | 1.53e-17 / 0.0993 | 0.189 | 1e-17 |
+| FP32, 1e-6 | 1.01328e-6 | 5.26e-8 / 0.0131 | 0.0260 | 1e-8 |
+
+#### 528. What if the two paths differ?
+
+Insert $\operatorname{diag}(e^{-\ell-iq},1)e^{-0.25i}$ between Trial 527's rotations and apply $e^{0.25i}\operatorname{diag}(1,e^{-it})$ after them. Set $s=\sin a,c=\cos a,u=\cos d,v=\sin d,w=s^2u-scv$ and retain $t=h-\lambda s^2q$ as separate terms. For rotation matrix $R$, use
+
+$$
+M=R(d)+\operatorname{expm1}(-\ell-iq)R(d-a)
+\begin{pmatrix}c&-s\\0&0\end{pmatrix},\quad
+z=e^{-it}M_{21}/D,\quad p=M_{11}+M_{12}z.
+$$
+
+Expand $D=1-e^{-it}M_{22}$ before combining the linear phases. With $r(x)=e^{-ix}-1+ix$ use
+
+$$
+D=2\sin^2(d/2)+i[uh+(1-\lambda)us^2q-scvq]
+-w[r(t+q)+e^{-i(t+q)}\operatorname{expm1}(-\ell)]-(u-w)r(t).
+$$
+
+Use $-2\sin^2(x/2)$ for the real part of $r$ and the series for $x-\sin x$ through degree seven. Test $d=10^{-k}$ for $k=3,6,9,12,16,20$, $h=0.2d^2$ and $(q/d,\ell/d^2,\lambda)$ equal to $(0.8,0,0),(0,0.3,0),(0.8,0,1),(0.8,0.3,1)$. Against an 80-digit six-field solve, absolute port, scaled field and relative squared norm errors stayed below 1e-13. So did $|1-|p|^2-(1-e^{-2\ell})|x_1|^2|$ for first rotation output $x$. The all-zero closure was rejected.
+
+For the last triple at $d=10^{-9}$, compensated, ordinary exponential increments and direct matrix multiplication gave port errors 3.51e-16, 4.76e-8 and 1.82 in 14.1, 14.7 and 15.6 µs respectively using Trial 527's timing method. At $10^{-20}$ direct multiplication still balanced within 6e-41 despite port error 1.82. Even an accurate solve with $t$ rounded in advance changed the lossless compensated case's port by 1.97 there. The series assumes small phases and the paired paths must retain differential propagation.
+
+#### 529. Which rotation chains can be fused?
+
+Match wire labels in arbitrary node order with one driver and one consumer per internal wire. Follow chains and cycles only where both outputs feed the same next rotation and both intervening phases vanish. Reverse the angle sign and carry the swapped order through when the pair reverses. Accurately sum the signed angle terms, keep the final outgoing phases and apply Trial 523 to the reduced graph. Recover each intermediate pair from its chain input by rotating through the rounded prefix and then its summation residual. Include all original outputs in $Y$ and $Y^*Y$.
+
+Split each rotation of angle $d$ into $0.4$ followed by the separate terms $(-0.4,d)$, reverse alternate pairs with sign correction and shuffle with seed 529. Use Trial 523's connected random cases with seeds 523, 527, 528 and 529 and its six-site ring with seed 523, weak scales $10^{-6},10^{-12},10^{-20}$ and detuning one fifth the scale squared. Each reduced from 24 rotations to 12. Across these graphs and Trial 527's two-node loops at the same scales, maximum absolute port, scaled field and relative Frobenius Gram errors against 120-digit solves were below 4.23e-16, 8.32e-16 and 7.97e-16 respectively. Seven batches of five gave median compilation times of 28.5–34.3 µs and total times of 1.54–2.38 ms on the larger graphs. Unfused closures with rounded angles rejected all three rings and loops.
+
+For prefix $(\operatorname{fl}(\pi/2),10^{-16})$ followed by its negative plus $10^{-20}$, omitting the prefix residual gave 12247.47 instead of $-7752.53$ on the second intermediate wire while relative Gram error was only 1.21e-16. Retaining it reduced scaled field error to 1.18e-16 or less. A first-wire phase of $0.8\times10^{-9}$ at $d=10^{-9}$ blocked fusion and the remaining closure failed the guard. Ignoring that phase gave port error two. The method accepts arbitrary wiring for inspection, but only these phase-free rotation pairs admit this reduction. It cannot restore discarded angle terms or resolve every feedback loop.
