@@ -480,6 +480,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How accurately can a sampled path preserve the front and tail? | [464](radiation.md#464-can-a-short-delay-line-retain-a-long-tail), [467](radiation.md#467-what-does-strict-fractional-delay-cost), [469](radiation.md#469-what-does-exact-packet-timing-cost), [470](radiation.md#470-how-much-gain-comes-from-the-physical-derivative) |
 | What does storing delayed waves cost in a lossless network? | [469](radiation.md#469-what-does-exact-packet-timing-cost), [471](radiation.md#471-what-does-bounded-delay-storage-dissipate), [473](radiation.md#473-what-drifts-on-a-common-delay-grid), [475](radiation.md#475-can-bounded-segments-avoid-extra-jumps) |
 | Can an exact front coexist with a dissipative projection? | [472](radiation.md#472-can-exact-fronts-and-projected-waves-gain-energy-together), [476](radiation.md#476-when-is-a-fixed-front-infeasible) |
+| Can a late packet or window be queried without replay? | [477](radiation.md#477-can-one-packet-be-recovered-in-isolation), [478](radiation.md#478-can-adjacent-packet-coefficients-share-work), [481](radiation.md#481-can-a-whole-window-share-the-packet-scan) |
+| How do spectral truncation and clustered modes affect a lossless network? | [479](radiation.md#479-what-does-a-finite-spectrum-preserve), [480](radiation.md#480-can-unitary-crossings-count-clustered-modes) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7843,3 +7845,95 @@ At $T=32$, $A=-2$ and rate 64, constant corrections with the minimum-energy fall
 All retries succeeded here. With 11 or 14 nodes the minimum normalized loss stayed above -6.35e-15 and the balance defect below 4.38e-14 in magnitude. Probes at offsets of $\pm10^{-12}$ reproduced the 2852 nonzero packet jumps within 8.58e-11. None coincided with a grid boundary. At rate 64 and $\beta=8$, using quadratics everywhere reduced error to 0.000190 and retained 0.999586 of launch energy. Feasibility alone permits substantial dissipation.
 
 The adaptive runs allocated full quadratic rings (1896 and 7464 bytes), recorded output and used packet and quadrature data prepared for the entire horizon. March times are medians of five warmed runs. These tests give neither a bounded online front representation nor a passivity guarantee for moving coupled feedback.
+
+#### 477. Can one packet be recovered in isolation?
+
+Let $Q$ be Trial 469's lossless scatterer and $(w,z)=(e^{-sD_1},e^{-sD_2})$. The Neumann expansion of $(I-Q\,\mathrm{diag}(w,z))^{-1}$ counts traversals as a formal series. Positive delays leave finitely many terms at any finite time. It also converges for $\Re s>0$. On the imaginary axis the step is unitary and its powers do not decay, even where the inverse exists.
+
+For the first column extract the coefficient at $(a,b)$ using $m=\min(a,b)$ and $d=|a-b|$.
+
+$$
+C_{ab}=[w^az^b]\frac{1}{1-0.6w+0.6z-wz}
+=(-1)^b0.6^d P_m^{(0,d)}(-0.28),\qquad
+F_{ab}=(C_{ab}+0.6C_{a,b-1},\ 0.8C_{a-1,b}).
+$$
+
+Set negative indices to zero. Run the Jacobi degree recurrence with the power folded into the seed and a shared binary exponent for consecutive terms. This needs constant scratch space per coefficient. Computing each packet separately still costs quadratic work in horizon $T$ for a fixed late window containing order $T$ packets.
+
+Launch only $A e^{-\beta(t-0.137)}$ on $[0.137,0.391)$ with $A=-2$ and $\beta=0,8$. Through 128 all 23200 overlapping packet vectors agreed with Trial 469's integer expansion within 9.72e-16 per component. Relative midpoint error at rate 256 stayed below 1.70e-15. At time 32 the maximum jump error over 2852 edges probed at offsets $\pm10^{-12}$ was 2.17e-11 or less.
+
+For $\beta=8$ the C++ query at 128 midpoints in $[T-0.5,T)$ took 0.653, 9.31 and 146 ms at $T=256,1024,4096$ (five warmed runs, medians). At 4096 the unscaled product gave 6591 nonfinite values among 8684 packets. The scaled vectors agreed within 8.55e-15 at 35 integer spot checks including component peaks. Separately sorting edges and integrating the summed exponential between them gave relative flight energy defects below 1.98e-12 for both launches there.
+
+#### 478. Can adjacent packet coefficients share work?
+
+For a point at $T$, each fixed first count $m$ admits at most one active second count $n$ because the drive lasts 0.4. Follow the largest $n$ with $mD_1+nD_2\le T$. Start at $m=0$, $n=\lfloor T/D_2\rfloor+1$ with $(u,p)=(C_{mn},C_{m-1,n})=((-0.6)^n,0)$, keeping a common binary scale. Lower $n$ until inside the time bound, emit if active, then increase $m$. Each update uses the old pair.
+
+$$
+v=\frac{5(m-n)u-3mp}{3n},\qquad
+n\mapsto n-1:\ (v,u+0.6(v-p)),\qquad
+m\mapsto m+1:\ \left(\frac{(34m+9-16n)u-15mp}{15(m+1)},u\right).
+$$
+
+Emit $(u+0.6v,0.8p)$ with $v=0$ for $n=0$. Stop at the diagonal, including $n=m$. Repeat with delays exchanged for $n>m$ only, emitting $(-1)^{m+n}(u-0.6p,-0.8v)$. A single sweep past the diagonal at $T=128$ gave -1.67e38 for $C_{254,0}$ instead of 4.47e-57. Two inward sweeps take linear work in $T$ and constant recurrence storage.
+
+With Trial 469's smooth launch plus unit box, relative midpoint error through 32 at rate 256 was 5.13e-16. At 8192 active coefficients agreed with independent scattering by total traversal count to 5.24e-13 relative. Adding the unit exponential pulse with $\beta=8$ to the smooth launch instead gave Python point times of 0.866, 14.7 and 237 ms at 512, 8192 and 131072 (seven warmed runs, medians). At the last point the relative coefficient error against the same recurrence at 50 decimal digits was 5.88e-13. Computing packet ages with 80 fractional bits reduced absolute output error from 3.84e-11 to 2.91e-13. This precision check shares the recurrence and cannot independently establish stability.
+
+#### 479. What does a finite spectrum preserve?
+
+After launch, measure the state by $\|y\|_T^2=\sum_j\int_{T-D_j}^T |y_j(t)|^2\,dt$. For $M=(D_1+D_2)/2$ and $d=(D_1-D_2)/2$, solve $\sin(M\omega)+0.6\sin(d\omega)=0$ by 18 iterations of $x\gets k\pi-(-1)^k\arcsin(0.6\sin(dx/M))$ from $k\pi$, taking $\omega=x/M$. Normalize $v=(1,(e^{-i\omega D_1}-0.6)/0.8)$ to $\sum_j D_j|v_j|^2=1$. For launch $u$ on channel one use
+
+$$
+a_k=\overline{v_{k1}}\int_0^{0.4}u(t)e^{-i\omega_k t}\,dt,\qquad
+y_N(t)=v_0a_0+2\Re\sum_{k=1}^N v_ka_ke^{i\omega_k t}.
+$$
+
+Compare with integer packets at $T=32,256$, splitting each flight at translated edges and a uniform subdivision of the longest flight into $N$ pieces. With 11 Gauss nodes per piece and a 14-node recheck at 512, relative state errors at 256 were
+
+| Pairs | Smooth | Unit box | Sum | Omitted box energy fraction |
+|---|---|---|---|---|
+| 32 | 5.31e-6 | 0.120 | 0.0770 | 0.0144 |
+| 128 | 2.64e-9 | 0.0613 | 0.0393 | 0.00375 |
+| 512 | 1.33e-12 | 0.0307 | 0.0197 | 0.000941 |
+
+The squared state error measures energy omitted by orthogonal projection. The retained energy $|a_0|^2+2\sum_{k=1}^N|a_k|^2$ agreed with integrated spectral energy within 5.40e-14 of launch energy. Yet at 512 pairs the second channel for the box read 0.40081 on both sides of $0.640\pm10^{-12}$ instead of 0 and 0.8. Its minimum over 1001 probes from 0.625 to 0.640 was -0.0724.
+
+At 512 pairs, frequencies and two complex output coefficients per line occupied 20520 bytes for one launch, excluding synthesis workspace. Building all three launches took 0.335 ms and synthesizing one at 256 points starting at 256 took 3.54 ms (seven warmed runs, medians). Against 55-digit roots the maximum frequency error was 5.84e-13. For the combined launch the relative norm of retained coefficient phase errors grew from 1.52e-12 at 256 to 0.00628 at $10^{12}$. Rounding refined turns per time unit to 128 fractional bits and reducing integer-time products modulo one kept tested phase chord errors below 9.56e-16 through $10^{14}$. This corrects phase evaluation only.
+
+#### 480. Can unitary crossings count clustered modes?
+
+For positive delays let $U(\omega)=Q\,\mathrm{diag}(e^{-i\omega D_j})$ with fixed unitary $Q$. A simple eigenphase has slope $-\sum_jD_j|h_j|^2$ for a Euclidean unit eigenvector $h$. Thus the sum $\Phi$ of phases wrapped into $(0,2\pi]$ has downward drift and upward jumps at crossings of one. Away from endpoints the positive root count with multiplicity is
+
+$$
+N(\omega)=\frac{\Phi(\omega)-\Phi(0)+\omega\sum_jD_j}{2\pi}.
+$$
+
+Round the count and bisect each target index 57 times. Include the zero eigenspace of $I-Q$ separately. For multiplicity $r$ take the last $r$ right singular vectors of $(I-U)\,\mathrm{diag}(D_j^{-1/2})$ and multiply each by the same diagonal factor to normalize in flight.
+
+Test $D=(0.503,\sqrt{0.5},\sqrt{3}/2)$ and $Q=I-2pp^T/9$ for $p=(1,2,2)^T$. Two modes have zero frequency. Positive counts 32, 132 and 528 through angular frequencies 100, 400 and 1600 agreed with interlacing of the zeros and poles of $\sum_j p_j^2\cot(\omega D_j/2)$. At 1600 the frequency and coefficient arrays for one real launch used 29680 bytes. Building Trial 479's three launches took 52.9 ms and synthesizing one at 256 points starting at 32 took 3.46 ms (five warmed runs, medians).
+
+For independent packet checks at 8 and 16, scatter integer numerators with $9Q$ and divide by nine per traversal. Split flights at packet edges and subdivide the longest flight into 534 pieces at cutoff 1600. With 11 Gauss nodes and a 14-node recheck at 16, relative smooth, box and combined errors were 2.01e-11, 0.0395 and 0.0253. Squared relative errors matched omitted energy fractions within 1.34e-15. The second channel still gave -0.22229 on both sides of the first box return instead of 0 and $-4/9$.
+
+For $D=(1,1,1+\delta)$ the double root at $2\pi$ splits. At $\delta=10^{-14}$ the computed gap was 3.55e-14. Despite boundary residuals below 5.84e-16, the absolute flight inner product of the two modes was 0.00813. Refining the secular root and singular vectors at 60 decimal digits for the same rounded delays gave gap 3.49e-14 and overlap below 2.20e-48. A small residual alone cannot certify an orthogonal basis near a cluster.
+
+#### 481. Can a whole window share the packet scan?
+
+For $N$ ordered samples in $[L,T)$ extend Trial 478's two scans at $T$ by copying each row state and lowering $n$ while packet time $s$ satisfies $s+0.4>L$ on that side of the diagonal. Center the block at $c=(L+T)/2$. Each packet contributes two ranges, both multiplied by its signed vector.
+
+| Sample interval | Basis and coefficient |
+|---|---|
+| $[s,s+0.4)$ | Expand $[1-(5(c-s-0.2)+x)^2]^5$ in $x=5(t-c)$ |
+| $[s+0.137,s+0.391)$ | Multiply $e^{-\beta(t-c)}$ by $A e^{-\beta(c-s-0.137)}$ |
+
+Add coefficients at the first sample in each range and subtract at the first sample past it. Prefix sum once and evaluate by Horner's rule plus the exponential. The difference array needs $192(N+1)$ bytes for two channels of twelve doubles, plus $16N$ output bytes. Uniform midpoint indexing gives $O(T+H+N)$ work for $H$ packet visits. Arbitrary sorted probes use binary search for each endpoint.
+
+For $(A,\beta)=(1,8),(-2,0)$ the half-unit blocks at rate 256 through times 32 and 128 agreed with integer packets within 1.94e-12 relative. The largest jump discrepancy across 2852 edges through 32 was 2.67e-11 at offsets $\pm10^{-12}$. Integrating on edge-split flights with 15 Gauss nodes per piece gave relative energy defects below 3.61e-13.
+
+For $(1,8)$ compare the last 128 midpoints against independent scattering by traversal count. Splitting the half-unit window into two quarters reduces polynomial cancellation but repeats the scan. Times include the Python call to C++ and joining the two outputs for split windows (nine warmed runs, medians).
+
+| End time | Visits in one window | Relative error, whole / split | Time in ms, whole / split |
+|---|---|---|---|
+| 512 | 1296 | 8.12e-12 / 6.85e-14 | 0.0865 / 0.113 |
+| 8192 | 20723 | 9.02e-12 / 9.57e-13 | 1.60 / 2.26 |
+| 131072 | 331680 | Finiteness only | 25.6 / 35.4 |
+
+At 512 increasing the whole window to 131072 samples kept 1296 visits and took 9.53 ms. The scan avoids storing past packets. Repeating it for every consecutive fixed window still costs quadratic work over the full history. These trials assume stationary delays and known compact launches. They leave moving boundaries and coupled feedback open.
