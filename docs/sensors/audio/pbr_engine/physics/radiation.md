@@ -507,6 +507,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do first arrivals and later echoes differ? | [558](radiation.md#558-can-geometry-recover-the-first-moving-echo), [559](radiation.md#559-should-adaptive-intervals-follow-known-fronts), [560](radiation.md#560-how-long-does-an-exact-start-protect-branching-echoes), [561](radiation.md#561-how-much-does-physical-rise-time-matter) |
 | How do timing and storage affect branching echoes? | [562](radiation.md#562-can-merging-jumps-preserve-arrival-times-and-work), [563](radiation.md#563-does-a-passive-fractional-delay-respect-the-front), [564](radiation.md#564-how-much-drift-does-a-shared-clock-introduce), [565](radiation.md#565-when-does-sparse-storage-fill-up), [566](radiation.md#566-what-do-cubic-cells-buy-for-real-ramps) |
 | Can fractional transfers preserve energy and arrival times? | [567](radiation.md#567-can-orthogonal-projection-balance-fractional-delays), [568](radiation.md#568-can-hermite-samples-preserve-the-front), [569](radiation.md#569-what-if-each-line-has-its-own-clock), [570](radiation.md#570-how-far-do-scheduled-fronts-protect-echoes) |
+| Can causal delay corrections use the available damping? | [571](radiation.md#571-can-past-cells-correct-a-rounded-delay), [572](radiation.md#572-can-a-polynomial-travel-with-the-wave), [573](radiation.md#573-how-much-damping-can-pay-for-extrapolation), [574](radiation.md#574-can-one-clock-serve-many-delays), [575](radiation.md#575-can-a-cap-smooth-the-clock-crossing) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9748,3 +9749,78 @@ Split Trial 567's base mesh at $jP+a+b\sqrt2$ and at each such time plus the ris
 The maximum absolute $W-S-D$ defect stayed below 2.8e-12. At $T=128$, $F=2378$ scheduling reduced step error by about 6% at 15 times the march cost.
 
 Perturb the second source level by 0.001 and divide the difference of two full marches by 0.001. It vanished before the scheduled direct onset $P$ and first return $P+\sqrt2$. On the isolated sequence long, short, short, short, long, long, both this perturbation and the original first onset had zero early peaks through five flights. At 2378 the sixth step peaks were 0.0580 and 0.00100 respectively. For width 1/32 they were 2.57e-7 and 3.61e-14. These checks concern scheduled times and selected contributions. A finite schedule leaves later arrivals exposed.
+
+#### 571. Can past cells correct a rounded delay?
+
+Repeat Trial 567's two-line test from rest with its continuous error and storage metrics, and Trial 568's signed residual $R=(W_y-S)/E$. Unless specified, use $T=128$, $g=0.999$, rise width $1/32$ and five warmed march timings (median, excluding audit). Set $p=\lceil F\tau\rceil$, $x=p-F\tau$ for long delay $\tau=\sqrt2$. On cell $n$ use the drive's right Taylor polynomial at $n/F$ through degree three in local coordinate $Ft-n$, continuing it to the cell end even across a breakpoint. Scatter the short cell at lag $F$ and the weighted long cells at lags $p+k$, coefficient by coefficient. For largest offset $K$ this takes $4(F+p+K)$ history doubles plus four source levels, excluding workspace.
+
+Choose Lagrange weights $h_k$ evaluating at $-x$ on offsets $0,\ldots,K$. For fixed taps, $g\sum|h_k|<1$ suffices for contraction of the feedback on square-summable cells by the triangle inequality and orthogonal scattering. For linear and cubic extrapolation the sums are $1+2x$ and $1+x(20+18x+4x^2)/3$ respectively, attained in magnitude at Nyquist.
+
+| $F,K$ | Damped maximum gain | Continuous error | Storage error | $R$ | ms |
+|---|---|---|---|---|---|
+| 512, 1 | 2.84247 | 7.14e29 | 6.76e61 | -6.76e61 | 7.25 |
+| 512, 3 | 13.2928 | 9.80e84 | 1.54e172 | -1.54e172 | 8.11 |
+| 2378, 0 | 0.999 | 2.04e-5 | -5.00e-6 | -4.20e-7 | 11.9 |
+| 2378, 1 | 0.999297 | 4.24e-6 | 5.72e-7 | -7.41e-7 | 12.7 |
+| 2378, 3 | 0.999990 | 4.24e-6 | 2.65e-7 | -4.23e-7 | 14.7 |
+
+At 2378 all three step errors rounded to 0.0222. At 408 moving the second linear tap from offset 1 to 4 reduced damped gain from 1.00073 to 0.999433 but raised ramp error from 0.000406 to 0.000464. The first return, Trial 570's second-level perturbation and both isolated six-flight sequences had zero early coefficients for steps and both ramp widths. Each long flight waits at least $p$ ticks.
+
+#### 572. Can a polynomial travel with the wave?
+
+Instead of filtering successive cells, shift the returning polynomial $b(u)$ to $b(u+x)$ before scattering. Keep $d$ coefficients per cell for $d(F+p)+4$ history scalars. The translation composes exactly on a single polynomial. After $m$ long flights it evaluates that same piece at $u+mx$, potentially far beyond its interval of validity.
+
+| $F,d$ | Continuous error | Storage error | $R$ | ms |
+|---|---|---|---|---|
+| 408, 4 | 0.000408 | 2.08e-5 | -5.08e-5 | 5.85 |
+| 512, 4 | 8.26 | 849 | -864 | 4.75 |
+| 2378, 2 | 4.01e-5 | 1.67e-5 | -1.02e-6 | 11.9 |
+| 2378, 4 | 4.24e-6 | 2.68e-7 | -4.28e-7 | 10.9 |
+
+At $T=192$ the cubic error reached 34.6 at 512 versus 6.01e-6 at 2378. Through $T=8$ the line 1 tick equation using physically delayed reconstructions agreed within 3.8e-14 for held steps and cubic ramps. The second-level perturbation stayed zero before its onset and first return. After 40 isolated long and short pairs its lag was $(\lceil FP\rceil-FP+40x)/F$, or 0.0732 at 512 and 0.000251 at 2378. Translation preserves the support of the rounded cells.
+
+#### 573. How much damping can pay for extrapolation?
+
+Use held steps or Trial 566's onset-safe Hermite drive. Compare plain rounding with a nine-tap linear program. Match $\sum_{k=0}^8 k^j h_k=(-x)^j$ for $j=0,1,2$ and minimize the largest absolute real or imaginary component of $\sum h_k e^{-ik\omega}-e^{ix\omega}$ at 801 equally spaced frequencies on $[0,0.35]$. Limit $\sum|h_k|$ to $1+0.99999(1/g-1)$. The filter adds eight cells to the long history.
+
+For unfiltered rounded returns $a,b$, filtered long return $v$ and represented drive $d$, integrate over the march. The rounded rings store $\int d(2y_2-d)\,dt-L+C$, with $L=(1-g^2)\int(a^2+b^2)\,dt$ and $C=g^2\int(v^2-b^2)\,dt$. The absolute defect stayed below 2.1e-12. Physical storage cuts the oldest long cell at $x$.
+
+| $F$, width | Continuous error, plain / fitted | Fitted storage error | $C/L$ fitted | ms, plain / fitted |
+|---|---|---|---|---|
+| 408, 1/32 | 0.000996 / 0.000692 | 1.45e-4 | 1.18e-4 | 5.61 / 6.03 |
+| 2378, 0 | 0.02223 / 0.02223 | -8.54e-5 | 5.00e-5 | 5.44 / 8.84 |
+| 2378, 1/32 | 2.11e-5 / 6.78e-6 | 6.78e-7 | 1.05e-8 | 13.1 / 16.2 |
+| 2378, 1/4 | 6.21e-6 / 1.11e-7 | 7.17e-9 | 1.40e-8 | 15.1 / 17.5 |
+
+Isolated onsets at zero and $P$ had no early cells after 1, 2, 3 or 40 long flights. Keeping the 408 fit and raising $g$ to 0.9999 produced a growing mode. For $y_n\propto e^{sn}$, $A=ge^{-Fs}$ and $B=ge^{-ps}\sum h_k e^{-ks}$, the determinant $1+(B-A)/\sqrt2-AB$ had residual below 1.5e-13 at the computed root near $s=1.30959\,10^{-6}+5.31961i$.
+
+At $g=1$ a causal scalar FIR $H(z)=\sum_{k\ge0}h_k z^k$ with unit DC and exact first moment has $H(1)=1$, $H'(1)=-x$. For $x>0$, $H(1-\epsilon)=1+x\epsilon+O(\epsilon^2)$ exceeds unit magnitude for small positive $\epsilon$. By the maximum modulus principle its unit-circle gain must exceed one. This rules out uniform nonexpansion under these assumptions alone. Closed-loop instability requires separate evidence.
+
+#### 574. Can one clock serve many delays?
+
+For static delays in intervals $[l_i,u_i]$ minimize $\max_i(\lceil Fu_i\rceil-Fl_i)$ over $1\le F\le B$. This fixes a safe rounded lag for each interval. Between ceiling jumps the objective decreases, so test $B$ and all admissible $k/u_i$ (subtract 1e-10 inside the numerical ceiling). Compare all integer clocks. For each dimension $d$ draw 128 sets with first delay 1 and others independent uniform on $[1,2)$ using NumPy default generator seed $574+d$. Trial 571's linear and cubic sufficient thresholds are 0.000500501 and 0.000150130 ticks.
+
+| $d$, $B=2378$ | Median worst lag, real / integer | Real passes, linear / cubic | Mean real search ms per set |
+|---|---|---|---|
+| 2 | 0.000153 / 0.000324 | 128 / 63 | 0.030 |
+| 3 | 0.00814 / 0.0185 | 0 / 0 | 0.060 |
+| 8 | 0.218 / 0.313 | 0 / 0 | 1.35 |
+| 32 | 0.679 / 0.768 | 0 / 0 | 17.9 |
+
+Even at $B=10000$ only one triple passed the linear test. For $(1,\sqrt2\pm7\,10^{-8})$ at budget 2378 the best interval result was 0.000303 ticks at $F=984.999697$ versus 0.000605 at integer 1393.
+
+For a **known fixed** offset $+7\,10^{-8}$ from $\sqrt2$, recompute path times and physical windows while keeping scattering unchanged. At 2378 the ceiling jumped by one and $x$ reached 0.999982. Trial 571's linear and cubic errors grew from 125 and 2.03e16 at $T=32$ to 1.60e30 and 1.32e88 at 128. At 1393 the corresponding final errors were 1.64e-5 and 1.63e-5 (9.92 and 10.4 ms), even though cubic damped gain was 1.00173. Missing a sufficient bound alone does not predict failure.
+
+#### 575. Can a cap smooth the clock crossing?
+
+Keep $F=2378$ and let $z$ denote one tick of delay. With $c=0.0005$ compare a short correction $H_x=1+a-az$, $a=\min(c,x)$, with a spread correction $H_x=1+c-cz^j(1-t+tz)$, $j+t=x/c$, $j$ integral and $0\le t<1$. The latter matches the first moment but can reach 2000 ticks back. Both have unit DC and $g\sum|h_k|\le0.999999$.
+
+To join the two sides of a ceiling jump use $(1-u)H_x+uzH_{1+x}$ with $r=\max(0,1-x/10^{-4})$, $u=r^2(3-2r)$. At $x=0$ this gives exactly the next lag's limiting response. The convex blend preserves the bound and uses only lags at least $p$. Including the integer delay, the short filter's Nyquist jump fell from 2.001 to numerical zero. At offset $+6\,10^{-8}$ this continuity raised short-filter error from 4.02e-6 to 0.0269 at $T=32$ as the blend shifted weight to the later cell.
+
+| Offset $+7\,10^{-8}$, outside blend | Continuous error | Storage error | $R$ | Ring bytes | ms |
+|---|---|---|---|---|---|
+| Plain | 0.12239 | -0.03636 | 5.30e-5 | 183744 | 12.0 |
+| Short | 0.12234 | -0.03634 | 5.19e-5 | 183776 | 11.0 |
+| Spread | 0.12337 | 0.07726 | -0.158 | 247744 | 12.0 |
+
+Ring bytes count four doubles per cell. Matching the first moment gave little waveform benefit here and increased the physical energy discrepancy. These bounds apply to fixed filters. Continuity across static configurations supplies no stability guarantee for time-varying delays.
