@@ -511,6 +511,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do moving paths affect arrival, norm and physical work? | [576](radiation.md#576-can-a-moving-delay-preserve-wave-norm-and-fronts), [577](radiation.md#577-which-motion-changes-the-sound), [578](radiation.md#578-can-three-ducts-exchange-physical-work-through-moving-pistons), [579](radiation.md#579-do-more-modes-resolve-the-moving-tail), [580](radiation.md#580-when-does-the-smooth-duct-model-fail) |
 | When can compressed waves preserve interference across moving paths? | [581](radiation.md#581-when-can-gaussian-packets-share-a-basis), [582](radiation.md#582-does-moving-the-time-knots-save-memory), [583](radiation.md#583-how-much-branching-survives-a-cap-on-fronts), [584](radiation.md#584-can-packet-groups-choose-their-own-order), [585](radiation.md#585-when-do-fourier-modes-in-log-time-preserve-branches), [586](radiation.md#586-can-analytic-differences-recover-a-cancelling-pair) |
 | How do moving delays and packet edges affect waveform accuracy? | [587](radiation.md#587-how-does-the-order-of-delay-and-dilation-affect-fronts), [588](radiation.md#588-which-time-cells-preserve-a-sum-of-compact-packets), [589](radiation.md#589-how-accurately-must-a-moving-link-track-launch-time), [590](radiation.md#590-can-explicit-fronts-recover-the-missing-box-energy) |
+| Which fronts can we detect, pair or discard? | [591](radiation.md#591-can-samples-reveal-hidden-fronts), [592](radiation.md#592-can-we-pair-packets-with-unequal-scales), [593](radiation.md#593-which-jumps-should-survive-repeated-mixing), [594](radiation.md#594-can-residual-energy-reveal-balanced-jumps) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -10102,3 +10103,62 @@ For 256 pairs the direct timing grid estimated energy at 3.63e-7 versus 5.0724e-
 | Projected | 8600 | 0.000930 | -4.23e-6 | 19.1 / 0.201 |
 
 Reading all 512 original packets took 9.62 ms on the same grid (medians of five). Using 16 integration points reproduced the projected error to the digits shown. Both errors persisted under the shared map $\sqrt{1.17}f(1.17(t-0.37))$. This requires known opposite pairs with a common gap. Explicit front storage still grows with pair count.
+
+#### 591. Can samples reveal hidden fronts?
+
+Trials 350 and 559 used known fronts. Hide Trial 590's 1024 edges from the refinement rule and optionally add Trial 588's 512 smooth packets, restarting seed 588 for each family with $B=0.2$. On $[0,8]$ start at width $H=1/1024$. For endpoint, midpoint and quarter values $a,b,m,c,d$, bisect when the magnitude of $(a+b+6m-4c-4d)/12$ exceeds $10^{-5}$. Alternatively test the exact cell mean minus $(a+b+4m)/6$. This oracle integrates each exponential on its clipped support, expanding the cosine into sidebands.
+
+After 30 rounds report surviving midpoints with $|a-b|>0.1$. Match within half a final cell. Add these cuts to a grid of width $1/256$, interpolate cubics at the odd eighths and audit relative $L^2$ with 12 Gauss points per piece split at all cuts and true packet edges.
+
+| Probe | Points / means | Missed | Boxes alone | With smooth packets | Discovery seconds with smooth packets |
+|---|---|---|---|---|---|
+| Points | 33795 / 0 | 1020 | 0.9978 | 0.001651 | 0.713 |
+| Mean | 65657 / 57464 | 0 | 0.000675 | 1.1224e-6 | 2.934 |
+
+Neither added false fronts. Background power hid almost unchanged squared point-rule error of 0.000505. Doubling audit order reproduced the mixed mean result to five significant figures. Starting points at $H/4$ with 28 rounds still missed 1010. With gap $10^{-9}$ and background, means missed all 1024 at the original settings and eight even at tolerance $10^{-7}$ and depth 36.
+
+#### 592. Can we pair packets with unequal scales?
+
+Continue Trial 591's box generator with three rows of 256 independent uniforms $r,s,q$ on $[-1,1]$. Replace each partner by
+
+$$
+b=a+10^{-6}(1+0.9r),\qquad k=j+3\cdot10^{-6}s,\qquad v=-z e^{2\cdot10^{-6}iq}.
+$$
+
+Shuffle packets and greedily take unused pairs in ascending Euclidean distance between $(a,j,\Re z,\Im z)$ and $(b,k,-\Re v,-\Im v)$ within $5\cdot10^{-6}$ on the same route. Store four doubles and single-precision angles $\arg z,\theta=\arg(-v/z)$. Keep both exposed strips with their own carriers. In 95 pairs the later start ended first. On the intersection use Trial 590's $u$ times
+
+$$
+-\mathrm{expm1}\left(\tfrac12\log(k/j)+i[32((k-j)(t-a)-k(b-a))+\theta]\right).
+$$
+
+All 256 matches agreed with hidden identities. Compare direct overlaps with their sum projected as in Trial 588 onto 27 equal cells spanning all paired supports. Audit the complete wave including Trial 472's interference terms on combined edges with 24 Gauss points. Order 16 agreed to the digits shown. Read at $n/1024$ for $0\le n<8192$, taking warmed medians of five and counting retained array bytes.
+
+| Representation | Bytes | Build / read ms | Relative $L^2$ | Relative energy change |
+|---|---|---|---|---|
+| Original | 16384 | — / 9.52 | 0 | 0 |
+| Direct | 10240 | 1.16 / 10.54 | 4.26e-8 | -2.62e-11 |
+| Projected | 13712 | 11.55 / 0.370 | 0.001450 | -1.23e-5 |
+
+The offline fit leaked up to 3.10e-5 error before the first overlap on 129 probes. Append 32 fresh boxes before shuffling and delay every fourth partner by two on a separate route. Keeping 192 matches and all unmatched packets gave projected error 2.66e-6 in 16272 bytes. Ignoring routes gave 0.871 even without compression. Greedy search can also miss pairs. At equal scales with positive starts $(0,4)$ and negative starts $(1,-4)$ in microseconds, taking $(0,1)$ blocks both feasible alternatives.
+
+#### 593. Which jumps should survive repeated mixing?
+
+Apply Trial 583's cap to Trial 587's signed pulse and affine maps. Before each mix compare dropping the cheapest boundaries in one pass with repeatedly merging disjoint local minima of the same cost, preferring the left on ties and protecting the first and last internal cuts. Take the cheapest minima needed in the final pass. Both use joint interval means. A third rule keeps the latest internal cut per equal bin across the current span ($M-1$ bins) and holds the value at each retained left edge.
+
+At depth 20 compare both channels on the union of edges against the uncapped march (50331632 array bytes, 414 ms). Times are warmed medians of five for the march. Loss is one minus final power.
+
+| Rule at $M=4096$ | Bytes | ms | $L^2$ | Loss | Trial 583 bound |
+|---|---|---|---|---|---|
+| Latest | 109328 | 4.59 | 0.07008 | 0.000385 | — |
+| One pass | 131088 | 8.36 | 0.02586 | 0.000870 | 0.08782 |
+| Repeated | 131088 | 9.96 | 0.01965 | 0.000486 | 0.06608 |
+
+At depth 256 the same rules differed by 138.5, 0.202 and 0.112 respectively from repeated merging at 16384 cells. That comparison run itself lost 0.00944 power and had bound 1.44. Latest grew to power 19189.5 despite its signed loss ledger closing within 1.46e-11. Repeated merging at 4096 preserved the leading values of the finer run but lost 0.0556 power. Protecting outer cuts still permits filling gaps. Reducing four unit cells $(1,0,0.25,2)$ to three gives $(1,0.125,2)$ with the other channel silent. These whole-stage decisions use future values.
+
+#### 594. Can residual energy reveal balanced jumps?
+
+On Trial 591's initial grid use NumPy default_rng seed 594 to choose 256 distinct cells without replacement, then draw uniform fractional starts in $[0.06,0.43]$. Add jumps $(1,-1,-1,1)$ spaced by $G=2^{-48}\mathrm{round}(10^{-9}2^{48})$ to $t^2$ in each selected cell. Subtract the line through each cell's endpoint samples. Exact integration split at the hidden jumps gives signed mean $-H^2/6$ in every initial cell within 3.71e-22. Mean square rises from $H^4/30=3.03\cdot10^{-14}$ to about $2.0480002\cdot10^{-6}$ in occupied cells.
+
+Bisect on absolute signed mean or mean square for 36 rounds with Trial 591's final jump and matching tests. Signed thresholds $10^{-6}$ and $10^{-7}$ missed all 1024 edges. So did squared threshold $2.05\cdot10^{-6}$. At $2.04\cdot10^{-6}$ all matched within 7.11e-15 with no extras. Sorting and detection took 6.47 ms total (median of eleven), using 30479 point samples and 50716 interval queries covering 87532 exact pieces.
+
+The oracle already knows the discontinuities. Neither this offline sweep nor Trial 591 certifies an empty interval from samples. For a smooth event function with $|e''|\le A$, the chord error bound $Ah^2/8$ can exclude zeros when the chord stays farther from zero throughout a width $h$. Applying that argument across unknown jumps would assume the very regularity under test.
