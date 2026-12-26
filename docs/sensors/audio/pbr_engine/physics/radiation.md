@@ -486,6 +486,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What information survives folding a flight into a standing wave? | [485](radiation.md#485-what-must-a-standing-wave-retain) |
 | When can local corrections share work? | [486](radiation.md#486-can-nearby-returns-share-a-contour), [487](radiation.md#487-can-moments-replace-edge-and-sample-pairs) |
 | What can local and global eigenspaces compress? | [488](radiation.md#488-can-scattering-eigenchannels-keep-fixed-delays), [489](radiation.md#489-can-a-small-solve-retain-the-physical-delays), [490](radiation.md#490-how-many-global-modes-connect-two-junctions) |
+| What must a reduced junction model retain? | [491](radiation.md#491-can-local-corrections-restore-sharp-fronts), [492](radiation.md#492-can-a-dark-state-be-released), [493](radiation.md#493-can-one-probe-avoid-enumerating-returns) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8171,3 +8172,86 @@ Both horizons agreed to the figures shown. Fourteen nodes confirmed the last row
 Synthesis times cover both pulses on flight 4 at 256 midpoints over the last unit with coefficients ready (five warmed runs, medians). Building the full basis took 366 ms and projecting both pulses took 0.127 ms. Packet construction grew from 2920 entries in 14.6 ms at 6 to 31075 in 156 ms at 10. Evaluating the same windows from those lists took 2.75 and 21.9 ms. Reusing the basis amortizes its cost. The pair selection test measured error only.
 
 Finally set $d_2=d_1+\delta$. At equality the antisymmetric mode on flights 1 and 2 at $\pi/d_1$ is dark at the second junction. Its remote energy $\sum_{j=4}^6 d_j|v_j|^2$ was 3.11e-32 despite $|v_1|=0.997$. For $\delta=10^{-2},10^{-3},10^{-4}$ the nearest mode gave 8.25e-4, 7.52e-6 and 7.45e-8. A remote observation alone can miss a strongly excited part of the global state.
+
+#### 491. Can local corrections restore sharp fronts?
+
+Keep Trial 490's dense eigenphase count. For mode recovery rotate only flights 3 and 6 by the normalized Hadamard matrix, with sum first and difference last. This transform $H$ commutes with $D$ because the connector delays agree. Let $B$ contain the two junction indicator columns in this basis and set $a_j=1+e^{-i\omega d_j}$ except $a_6=1-e^{-i\omega d_6}$. The rotated mode satisfies $\operatorname{diag}(a)y=Bt$ and $B^Ty=3t/2$. Keep $y_k$ for the smallest $|a_k|$. With $J$ the remaining rows and $b_k$ row $k$ of $B$, take the smallest right singular vector of
+
+$$
+\begin{pmatrix}
+3I_2/2-B_J^T\operatorname{diag}(a_J)^{-1}B_J&-b_k^T\\
+-b_k&a_k
+\end{pmatrix}.
+$$
+
+Recover $y_J$ by division and normalize $Hy$ in the flight norm. This assumes no second zero denominator. Over 970 roots including zero, the maximum Euclidean mode residual was 6.82e-13 or less and the maximum flight distance to the corresponding dense eigenspace was 1.06e-12 or less. Vector recovery fell from 5.20 to 1.71 ms with roots ready. The dense search including dense vectors took 384 ms.
+
+Filter only the box coefficients by $[\sin u/u]^{16}$ with $u=\omega r/16$, $r=0.032$, taking unity at zero. For each packet of amplitude $p$ starting at $s$, add the following term at edge $e=s+0.137$ with $w=p$ and at $e=s+0.391$ with $w=-p$.
+
+$$
+w\left[\mathbf1_{t\ge e}-C\left(8+8(t-e)/r\right)\right].
+$$
+
+Here $C$ is the CDF of the sum of 16 independent unit uniforms, the integral of the degree-15 cardinal spline. The correction vanishes outside $|t-e|<r$. Compare relative box errors on all flights using Trial 490's quadrature at 6 and 10. Leakage is the maximum absolute corrected value at 1001 points from 0.015 to $10^{-12}$ before flight 4's first arrival.
+
+| Cutoff | Raw | Filtered | Corrected | Corrected relative energy change | Leakage |
+|---|---|---|---|---|---|
+| 400 | 0.0795 | 0.0945 | 0.00463 | −3.67e-4 | 0.00484 |
+| 800 | 0.0561 | 0.0925 | 5.48e-6 | −1.89e-7 | 4.23e-6 |
+| 1600 | 0.0395 | 0.0925 | ≤2.97e-13 | magnitude below 1e-14 | 4.85e-13 |
+
+At 1600 the smooth error stayed below 2.13e-11. Fourteen nodes confirmed the final row at 10. Filtering alone lost 2.06% of box energy and left about 0.222 just before the jump. The correction restored the jump to $4/9$ within 9e-15 at $10^{-12}$ after arrival. Finite cutoff still permits leakage.
+
+Building 5510 / 60280 signed edges across all flights at 6 / 10 took 1.26 / 11.1 ms. With inputs ready, Trial 490's two-pulse window at 1600 took 12.8 / 55.4 ms corrected, 5.81 / 6.19 ms for synthesis alone and 2.71 / 20.0 ms from packets (five warmed runs, medians). Visiting individual edges dominated the later window.
+
+#### 492. Can a dark state be released?
+
+Set $d_2=d_1=L$. At time zero switch $Q$ to $AQA$ with $A=\operatorname{diag}(1,-1,1,1,1,1)$ while preserving the incoming state $(e_1-e_2)\sin(\pi t/L)/\sqrt L$ for $0\le t<L$. The original junction would reflect this unit-energy state locally. The switched junction couples the difference to the connector and isolates the sum. Equal delays preserve that separation. Project onto $(e_1-e_2)/\sqrt2$ and flights 3 through 6, propagate packets and lift back to six flights.
+
+At times 1, 1.5, 6 and 10, flights 4 through 6 held 87.8%, 89.6%, 28.7% and 82.8% of launch energy. Across these times and 1.1, 2 and 4, splitting at packet ends with 10 or 14 Gauss nodes gave total energy defects below 4.3e-15 and flight errors below 8.8e-16 against six-flight propagation. Discarding the originally dark component before switching would predict silence.
+
+Separately use the original $Q$ and solve $(I-QZ)x=e_1$ at $s=\sigma+i\pi/L$, $d_2=L+\delta$, $z_j=Z_{jj}=e^{-sd_j}$. Compute $a_{1,2}=1+z_{1,2}$ by negating expm1 at $-\sigma L$ and $-\sigma L-s\delta$. After eliminating the connector and remote loops, the junction amplitudes $t$ obey
+
+$$
+Ct=\binom{z_1x_1+z_2x_2}{0},\quad
+C=\begin{pmatrix}
+g&-z_6/r\\
+-z_3/r&g-\sum_{j=4}^5 z_j/(1+z_j)
+\end{pmatrix},\quad r=1-z_3z_6,\quad g=3/2+z_3z_6/r.
+$$
+
+The two-variable solve substitutes $x_1=(1+t_1)/a_1$ and $x_2=t_1/a_2$. To avoid cancellation in $1+t_1$, write $a_{1,2}=m\pm h$ and $x_{1,2}=p\pm q$. Keep $q$ alongside $t$, substitute $p=((Ct)_1-2hq)/(2(m-1))$ and solve $(Ct)_2=0$, $mp+hq-t_1=hp+mq=1/2$.
+
+Against 65-digit dense solutions at $\delta=10^{-4}$, the two-variable relative state error rose from 3.14e-8 to 7.16e-5 as $\sigma$ fell from $10^{-12}$ to $10^{-15}$. Remote errors stayed below 4e-16 in both cases. The three-variable state error stayed below 5e-16 across $\delta=0,10^{-4},10^{-8},10^{-12}$ and $\sigma=10^{-5},10^{-9},10^{-12},10^{-15}$. At equality and $\sigma=10^{-15}$ both reductions worked despite a state norm of 1.41e15 and a double precision dense error of 0.0939.
+
+At the midpoint frequency $\pi/(L+\delta/2)$ evaluate both small denominators relative to phase $\pi$. For $\sigma=10^{-12}$ and $\delta=10^{-4}$ the two errors were 6.84e-13 and 4.82e-13. At $\sigma=10^{-25}$ and $\delta=10^{-12}$ both were below 1.2e-15 despite a state norm above 2e23. Retaining the difference addresses asymmetric cancellation. The midpoint tests show no uniform advantage or guarantee against errors in the supplied frequency.
+
+#### 493. Can one probe avoid enumerating returns?
+
+Return to Trial 490's original delays. At either junction let $x,y$ mark traversals of its first and second loops. Eliminating the two loops gives transmission between the first loop and connector and reflection back to the connector,
+
+$$
+B=\frac{2(1+y)}{3+x+y-xy},\qquad
+R=\frac{-1+x+y+3xy}{3+x+y-xy}.
+$$
+
+Let $X_j$ shift by $d_j$ and evaluate left and right factors at $(X_1,X_2)$ and $(X_4,X_5)$. The flight 1 to flight 4 response factors by connector round trips,
+
+$$
+X_1X_3\sum_{k\ge0} X_3^{2k}(B_LR_L^k)(B_RR_R^k).
+$$
+
+Generate each side by scattering a unit connector input in order of total loop count. Record the first loop output and feed the connector output into the next layer. Keep side delays through $T-0.137+0.032-d_1-(2k+1)d_3$. Include the fixed shifts in left times $a$. For each left weight $p$ multiply by the right weight sum in $(t-a-0.391,t-a-0.137]$ using sorted prefix sums. This directly evaluates the box, including the right-continuous first jump.
+
+For the Trial 491 correction subtract the smoothed box from that prefix result. Bin signed left targets $t-a-0.137,t-a-0.391$ and right delays separately at width $r/4$. Sum source bins at least five bins earlier by prefix. For offsets −4 through 4 interpolate $C(8+8(u-v)/r)$ on 16 Chebyshev roots per coordinate within each target and source bin. Contract these nine coefficient matrices with weighted Chebyshev moments. This avoids forming every nearby edge pair.
+
+| Probe time | Side entries | Nearby edge pairs | Direct box ms | Explicit correction ms | Moment correction ms |
+|---|---|---|---|---|---|
+| 16 | 2890 | 1892 | 1.62 | 2.63 | 9.60 |
+| 32 | 23045 | 28425 | 6.42 | 15.2 | 52.1 |
+| 64 | 183971 | 439638 | 27.2 | 148 | 222 |
+| 128 | 1470164 | 6911344 | 130 | 2088 | 1909 |
+
+Counts sum over layers and grew roughly eightfold and sixteenfold per doubling respectively. Times include layer generation (five warmed runs, medians), excluding 0.620 ms for interpolation setup and any modal synthesis. At 128 traced peak allocations were 4.90, 18.6 and 13.8 MiB in timing column order. Moments first beat explicit correction at 128 among these probes. Direct box evaluation remained cheaper.
+
+At 6, 10, 16, 24, 32, 64 and 128 the two corrections differed by less than 1.7e-14 absolute. Adding the moment correction to filtered modes through 1600 agreed with the prefix box within 3.61e-13. Only the shorter windows had independent packet checks. At 6, 10 and 16 both prefix evaluation and sorting pairs that intersect the 256-sample window matched packets within 3.8e-15 relative. At 32 sorting 262125 window pairs took 15.2 ms versus 144 ms for repeated prefix queries. The cheapest method depends on how many samples share the work.
