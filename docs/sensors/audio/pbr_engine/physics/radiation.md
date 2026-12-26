@@ -501,6 +501,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How do nonlinear phases and weak coupling affect field accuracy and cost? | [535](radiation.md#535-can-polynomial-division-preserve-a-nonlinear-phase), [536](radiation.md#536-when-is-checking-the-phase-worth-its-cost), [537](radiation.md#537-what-does-a-known-ring-add-to-phase-correction) |
 | How do cycles and exact constraints affect weak fields? | [538](radiation.md#538-can-wiring-reveal-the-cycles-to-scale), [539](radiation.md#539-when-can-a-detected-null-space-be-treated-as-exact), [540](radiation.md#540-can-a-weak-field-leak-between-drives), [541](radiation.md#541-which-cycles-need-a-coupled-solve) |
 | How do pivot choices and precision affect cancellation? | [542](radiation.md#542-which-zeros-survive-a-change-of-basis), [543](radiation.md#543-can-a-singleton-cycle-prevent-cancellation), [544](radiation.md#544-can-wiring-alone-choose-the-pivots), [545](radiation.md#545-how-much-does-fixed-point-recovery-cost) |
+| Can precision and solver reuse keep up with changing inputs? | [546](radiation.md#546-can-one-moving-angle-anchor-all-six-rotations), [547](radiation.md#547-can-the-solve-choose-its-own-precision), [548](radiation.md#548-when-does-motion-invalidate-inverse-reuse), [549](radiation.md#549-can-a-real-solve-handle-motion-of-every-body) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9273,3 +9274,82 @@ Truncate angles to the fixed grid. Accumulate cosine and sine Taylor terms throu
 | Trial 544's 42 cases with perturbations before scaling or equality | 15 | 6.22e-31 | 2.22e-16 |
 
 Use $k=3,6,11$ for the first two rows. Across all rows fixed-point port and Gram differences stayed below 4.21e-47 and 1.60e-37 after conversion. Equal angles at $k=3$ on wirings 43, 73 and 116 took 154–187 µs versus 47–53 µs for cached static FP64 (medians of five batches of 30). These small-angle tests establish neither a minimum precision nor a bound for larger angles.
+
+#### 546. Can one moving angle anchor all six rotations?
+
+For fixed wiring and phases in Trial 545, tabulate the determinant and 24 Cramer numerators at all $3^6$ combinations of zero and signed quarter turns using 384 fractional bits. Multiply $1-\prod_{\rm cycle} w_j$ over cycles of signed phase weights $w_j$ for the determinant. Multiply by each drive path product for its numerator, using zero where no path exists. Each site contributes only constant, cosine and sine terms because the two-row rotation has unit determinant. For samples $a,b,c$ at $0,+\pi/2,-\pi/2$, the coefficients after clearing $1+u^2$ for $u=\tan(\theta/2)$ are $(a,b-c,b+c-a)$.
+
+Choose site zero as anchor, $h=\tan(\theta_0/2)$. Substitute $u_j=(h+z_j)/(1-hz_j)$ with $z_j=\tan((\theta_j-\theta_0)/2)$ for the other sites and clear squared denominators. Contract the resulting $3^5\times13\times25$ coefficients in complex binary64 and divide by the common determinant. Use Trial 538's scores against the rounded 120-digit solution here and in Trial 547.
+
+On seed 5411's 128 linked wirings use $d=10^{-k}$ for $k=3,6,11$, adding $9,12,16,20$ on wirings 43, 73 and 116. Equal angles and one step toward $rd$ after scaling ($r$ the original multipliers) gave peak field error 7.11e-16 in 792 cases. On those three wirings also step before scaling or replace only the first post-scaling angle by $d+2^p\operatorname{ulp}(d)$ for $p=16,24,32,40,48$. The latter broke the anchor in 30 of 105 cases, reaching 1449.3 field error and 0.98 power defect.
+
+Switching to site one kept field error below 2.20e-12 across 609 cases on the three wirings. Include the above controls plus signed offsets toward $rd$, independent uniform offsets within the same radius (NumPy default seed 546 plus wiring index), and a common positive offset followed by one step toward $rd$. Use the seven scales in increasing $k$ and offset exponents $1,8,16,24,32,40,48$. This gives no general anchor selection rule.
+
+At $k=3$ setup cost 78.6–88.1 ms. Median evaluation took 25.8–28.4 µs versus 164–216 µs for Trial 545 over five batches of 100 uniform perturbations at $p=32$. Setup needs roughly 420–623 calls to pay back while wiring and phases stay fixed.
+
+#### 547. Can the solve choose its own precision?
+
+After Trial 545's forward elimination, estimate amplification backwards from the upper triangle $U$ in unscaled units. Set drive bounds to zero and use real and imaginary component norms for complex entries.
+
+$$
+g_j=\frac{1+\sum_{\ell>j}\|U_{j\ell}\|_1g_\ell}{\|U_{jj}\|_\infty},\qquad
+b=44+\lceil\log_2\max_j g_j\rceil+\lceil\log_2\max(1,\max|Y|)\rceil.
+$$
+
+Start at 128 fractional bits. If $b$ exceeds precision, retry at $b$ rounded up to a multiple of 32 with minimum 192. Request 256 for division by zero and restart at 320 if the retry falls short. Also carry the selected precision forward within each sequence.
+
+Draw 32 linked wirings each with seeds 547 and 1547 as in Trial 541. For $k=3,6,11,20$ use equal angles, one and two successive steps toward $rd$, then $rd$. Add seed 5411 wirings 43, 73 and 116. Repeat the latter and seed 1547 with every $x$ one step above $2^{-9}$. In 1632 solves, fixed 128, 192 and 256 bits missed 1e-10 field accuracy 141, 18 and zero times. Both adaptive runs kept field error below 6.76e-14 and power defect below 2.23e-16. On seed 1547 the respective fixed costs were 142, 169 and 190 µs versus 227 µs restarting and 183 µs carrying precision (medians of seven full passes per solve).
+
+For the first two one-step changes in each sequence, flag a possible field change above 1e-10 when $2^{b-44}\max_j\operatorname{ulp}(\theta_j)\ge2^{-34}$. This caught all 34 such changes among 816 reference pairs and raised 542 false alarms. More arithmetic precision cannot remove sensitivity to changes in the physical inputs.
+
+#### 548. When does motion invalidate inverse reuse?
+
+Give each of $n=64,256,512$ synthetic bodies one unknown. For distance $r_{ij}$ and graph degree $D$ set
+
+$$
+K_{ij}=\frac{\cos(9r_{ij})}{(1+r_{ij})\sqrt D}\ \text{on edges, zero elsewhere},\qquad
+(I+iK)Y=B=(e_1,e_2),\qquad P=2Y-B.
+$$
+
+Compare the complete graph and a separate sparse model joining circular offsets $\pm1,\pm2$. Real symmetry makes $P^*P=I$ in exact arithmetic. This checks power at each frozen configuration. It says nothing about work during motion or whether either graph represents acoustic radiation.
+
+Reset NumPy's default generator to seed 548 per sequence. Start uniformly in the unit cube. For 12 frames sample $m=0,1,n/8,n$ distinct movers per frame at a fixed count and add independent uniform displacements in $[-0.05,0.05]$ per coordinate. With mover columns $E$ of the identity and changed matrix rows $H$ halved in mover columns, update the dense inverse by Woodbury for $\Delta A=EH+H^TE^T$. Reuse unchanged frames and rebuild the inverse when all move.
+
+| 512 bodies, ms per frame | Initial inverse | One mover | 64 movers | All move |
+|---|---|---|---|---|
+| Complete, fresh / cached | 45.4–46.4 | 25.99 / 2.97 | 26.37 / 16.88 | 26.13 / 46.31 |
+| Sparse, fresh / cached | 28.9–30.9 | 0.51 / 2.82 | 0.65 / 12.67 | 0.58 / 30.45 |
+
+Medians of five sequence means include assembly or update and port recovery. Fresh solves use NumPy dense or SciPy sparse direct solves for two drives. All four Trial 538 scores stayed below 1.56e-15 against each graph's own fresh solve. Cheap sparse solves offer no accuracy evidence for dropping edges from the complete graph.
+
+#### 549. Can a real solve handle motion of every body?
+
+Use Trial 548's complete graph with $K$ multiplied by gain $s$. Assemble pair distances once per unordered pair when all move, or refresh mover rows and columns. For each drive use real conjugate gradients starting from the previous $Z$ (initially zero).
+
+$$
+(I+K^2)Z=B,\qquad Y=Z-iKZ.
+$$
+
+Apply $K$ twice per iteration. Stop at recursive residual norm below 1e-13 or 32 iterations per drive. With $s=1$ compare against SciPy's complex symmetric direct solve **using the same assembly**. Times in ms are sums of component medians over five 12-frame runs, excluding reference checks and port conversion.
+
+| Bodies / movers | Assembly | Assembly + CG | Assembly + direct |
+|---|---|---|---|
+| 256 / 256 | 0.48 | 1.25 | 2.45 |
+| 512 / 1 | 0.06 | 2.65 | 9.46 |
+| 512 / 64 | 0.54 | 3.20 | 9.79 |
+| 512 / 512 | 2.43 | 5.13 | 11.66 |
+
+With all bodies moving for 128 frames at unit gain, the largest residual stayed below 1.01e-13 at both sizes. At 512 bodies and $s=10$ the 32-step cap gave residual 0.0713 and power defect 0.00416 over 12 frames. Even $s=2$ reached 8.33e-8 residual.
+
+Raise the cap to 256 and require recomputed column residual norms below 1e-12. The following single-run means include assembly and this check. Move every body for 48 frames at unit gain through 512 bodies and 12 frames otherwise. Cold starts reset $Z$ every frame.
+
+| Bodies / gain | Warm / cold ms | Peak warm / cold iterations |
+|---|---|---|
+| 256 / 1 | 1.48 / 1.49 | 25 / 26 |
+| 512 / 1 | 5.25 / 5.38 | 31 / 33 |
+| 512 / 2 | 7.31 / 7.48 | 56 / 57 |
+| 512 / 4 | 11.12 / 11.84 | 99 / 100 |
+| 512 / 10 | 19.82 / 19.89 | 194 / 194 |
+| 1024 / 1 | 40.49 / 39.27 | 41 / 43 |
+
+Checked warm results against Trial 548's dense solve kept port, field, Gram and power scores below 3.79e-14. Warm starts saved few iterations and sometimes cost more. These synthetic timings depend on coupling strength and the real symmetric kernel. They establish no production runtime or moving-boundary energy guarantee.
