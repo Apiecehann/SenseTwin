@@ -482,6 +482,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can an exact front coexist with a dissipative projection? | [472](radiation.md#472-can-exact-fronts-and-projected-waves-gain-energy-together), [476](radiation.md#476-when-is-a-fixed-front-infeasible) |
 | Can a late packet or window be queried without replay? | [477](radiation.md#477-can-one-packet-be-recovered-in-isolation), [478](radiation.md#478-can-adjacent-packet-coefficients-share-work), [481](radiation.md#481-can-a-whole-window-share-the-packet-scan) |
 | How do spectral truncation and clustered modes affect a lossless network? | [479](radiation.md#479-what-does-a-finite-spectrum-preserve), [480](radiation.md#480-can-unitary-crossings-count-clustered-modes) |
+| Can local corrections restore sharp returns to a finite spectrum? | [482](radiation.md#482-can-local-jumps-repair-a-gaussian-filter), [483](radiation.md#483-can-a-late-point-skip-distant-edges), [484](radiation.md#484-does-compact-support-help-with-three-delays) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7937,3 +7938,85 @@ For $(1,8)$ compare the last 128 midpoints against independent scattering by tra
 | 131072 | 331680 | Finiteness only | 25.6 / 35.4 |
 
 At 512 increasing the whole window to 131072 samples kept 1296 visits and took 9.53 ms. The scan avoids storing past packets. Repeating it for every consecutive fixed window still costs quadratic work over the full history. These trials assume stationary delays and known compact launches. They leave moving boundaries and coupled feedback open.
+
+#### 482. Can local jumps repair a Gaussian filter?
+
+Multiply only Trial 479's box coefficients by $\exp[-(\sigma\omega)^2/2]$. For each packet at $s$ take edges $e=s+0.137,s+0.391$ with jumps $J=F_{ab},-F_{ab}$ respectively. Add the difference between a right-continuous step and its Gaussian average, using the standard normal CDF $\Phi$.
+
+$$
+\Delta y_e(t)=J\left(\mathbf 1_{t\ge e}-\Phi((t-e)/\sigma)\right),\qquad |t-e|\le R.
+$$
+
+Use $\sigma=8/\omega_N$ and $R=8\sigma$. Compare against integer packets on Trial 479's flight grid with 128 subdivisions and 11 Gauss nodes per piece. At $T=256$ the box and combined reference energies were 0.254 and 0.61734207446. The combined launch retains the unfiltered finite smooth series. Energy defects below are signed ratios to the respective reference minus one.
+
+| Positive modes | Relative state error, box / combined | Energy defect, box / combined |
+|---|---|---|
+| 32 | 1.71e-13 / 2.22e-6 | 2.95e-14 / -6.90e-8 |
+| 64 | 2.74e-13 / 4.40e-8 | 4.51e-14 / 7.64e-10 |
+| 128 | 4.03e-13 / 1.10e-9 | 6.35e-14 / -7.36e-12 |
+
+At 64 modes the 14-node recheck gave 2.74e-13 and 4.40e-8 relative errors. Halving $\sigma$ at fixed $R/\sigma$ raised box error to 5.47e-6. Halving only $R$ gave 6.62e-6 after splitting also at correction endpoints. Both truncations matter.
+
+At 128 modes the largest box jump error across 2852 edges through 32 was 4.21e-14 at offsets $\pm10^{-12}$. In channel two the sampled precursor on $[0.625,0.640)$ stayed below 1.01e-15 before the 0.8 return. Startup needs a separate check. The modal extension includes backward flights. With only forward packets the peak over 1001 points on $[0,0.136]$ was 0.00622 at 32 modes and 9.48e-7 at 64. Add the same corrections at $0.137-D_j,0.391-D_j$ with jumps $\pm Q_{jj}$ times the first coordinate vector. Both peaks fell below 9.34e-16. Here $R<2\min D_j-0.391$ excludes longer backward paths.
+
+At 128 modes building both outputs took 0.237 ms. Evaluating 128 midpoints in the last half unit at 256 took 9.82 ms including Trial 478 scans and 35541 edge and sample pairs, versus 1.67 ms at 32 (medians of seven warmed runs). Narrowing the correction still leaves a scan over traversal counts.
+
+#### 483. Can a late point skip distant edges?
+
+For one box query at $T$ take $\sigma=1/(32\sqrt T)$ and $R=8.5\sigma$. Keep $\lfloor 8.5(D_1+D_2)/(2\pi\sigma)\rfloor+1$ positive modes. Use integer ticks of $10^{-30}$ with $D_2$ rounded down. For elapsed time $u$ from the box center reduce $ku$ modulo $D_1+D_2$ in ticks before evaluating the phase $2(\pi k+x)u/(D_1+D_2)$ with root shift $x$. For each launch edge $e$ search
+
+$$
+a,b\ge0,\qquad |T-e-aD_1-bD_2|\le R.
+$$
+
+Start with the two unit count vectors ordered by decreasing delay. Apply Euclidean division to their delays, carrying the same integer row operations on the vectors until the smaller remainder is at most $R$. In this unimodular basis enumerate rows crossing the strip with $0\le a\le (T-e+R)/D_1$, intersect integer column bounds and discard $b<0$. All seven benchmark searches through 131072 and 52 extra searches at offsets $i/13$ for $i=0,\ldots,12$ from 32, 128, 512 and 8192 matched brute enumeration at tick precision.
+
+Evaluate each surviving packet independently. Set $n=a+b+1$, $d=|a-b|$, $s=1$ for $a\ge b$ and $-1$ otherwise, $\theta=\arcsin(0.6\sin z)$. For Trial 477's vector use
+
+$$
+F_{ab}=s^d\Re\int_0^\pi
+\frac{e^{i(n\theta-dz)}}{\pi\cos\theta}
+\begin{pmatrix}1+0.6s e^{-i(\theta+sz)}\\0.8s e^{-i(\theta-sz)}\end{pmatrix}dz.
+$$
+
+Below $n=256$ use 512 real Gauss nodes. Otherwise put $h=0.6n$, $v=d/n$ and drop $d\ge h+18h^{1/3}$. Center the contour $z=y-i(y-p)/2$ at
+
+$$
+p=\arccos\min\left(1,\frac{0.8v}{0.6\sqrt{1-v^2}}\right)-\min\left(0.8,\sqrt{2\max(0,v/0.6-1)}\right).
+$$
+
+Clip $p\pm r$ to $[0,\pi]$. For $hp^2\sin p>512$ use $r=\sqrt{128/(h\sin p)}$ and 64 nodes. Otherwise use $r=\sqrt{450/[h\max(p,(450/h)^{1/3})]}$ and 112 nodes. These empirical cuts need independent checks. Through 8192 direct traversal scattering gave maximum component discrepancies of 2.07e-13 at the benchmark points and 3.80e-14 for individual selected packets. At both edges of one large packet per horizon, checks at the edge and $\pm10^{-12}$ gave jump and right-limit errors below 4.17e-13.
+
+| $T$ | Edges / positive modes | Full point in ms | Trial 481 call in ms | Absolute component discrepancy |
+|---|---|---|---|---|
+| 8192 | 264 / 4742 | 5.11 | 0.674 | 2.57e-13 |
+| 32768 | 581 / 9483 | 12.1 | 2.79 | 3.49e-12 |
+| 131072 | 1119 / 18966 | 24.0 | 10.8 | 9.33e-12 |
+| 524288 | 2143 / 37932 | 47.8 | 43.0 | 8.86e-11 |
+| 2097152 | 4369 / 75863 | 102 | 173 | 5.71e-11 |
+
+Seven warmed runs give median times. The Python point rebuilds modes and reuses Gauss nodes. The C++ comparison times one combined midpoint in $[T-0.001,T+0.001)$ while the box reference subtracts a second smooth call. At the last horizon, search, packet integration and modal construction with synthesis separately took 2.24, 37.0 and 62.3 ms. Adding 48 contour nodes changed late packet components by at most 4.27e-13. This tests quadrature on the retained intervals only. Counts grew roughly as $\sqrt T$ for these delays. The observed crossover concerns isolated points and gives no uniform bound for other delay ratios or whole windows.
+
+#### 484. Does compact support help with three delays?
+
+For Trial 480's box convolve 16 centered unit-area rectangles of half-width $R/16$. Multiply the modal coefficients through angular frequency $\Omega$ by $[\sin x/x]^{16}$ with $x=\omega R/16$ and value one at zero. For $u=t-e$ inside $|u|\le R$ restore each jump with
+
+$$
+\Delta y_e=J\,\frac{\operatorname{sgn}_+(u)}{16!}
+\sum_{k=0}^7(-1)^k\binom{16}{k}
+\left[8(1-|u|/R)-k\right]_+^{16},
+$$
+
+where the sign at zero is positive. All tested radii are smaller than the launch offset and the gap from the box end to the shortest delay. No backward edge reaches startup. The compact spline needs corrections only within $R$ of each edge, but a finite spectrum still gives a precursor.
+
+| $\Omega$ | $R$ | Relative flight error at 16 | Relative energy defect | Peak sampled before the first return |
+|---|---|---|---|---|
+| 400 | 0.032 | 4.34e-3 | -3.40e-4 | 4.84e-3 |
+| 800 | 0.032 | 4.36e-6 | -1.46e-7 | 3.99e-6 |
+| 1600 | 0.016 | 3.20e-6 | -7.66e-8 | 3.53e-6 |
+| 1600 | 0.032 | 3.76e-13 | -5.66e-15 | 4.86e-13 |
+| 1600 | 0.048 | 2.76e-13 | -4.44e-16 | 5.07e-14 |
+
+Use Trial 480's integer reference with energy 0.254 and 14 Gauss nodes per piece after 11-node checks at 8 and 16. At $(400,0.032)$ channel two gave -0.000130 and -0.444575 at $0.640\pm10^{-12}$. The jump is already close to $-4/9$ despite the earlier leakage over 1001 probes starting at 0.625. At $(1600,0.032)$ the largest channel sum of absolute filtered coefficients above cutoff through 6400 was 1.36e-12 or less.
+
+For 256 midpoints over the last unit at $(1600,0.032)$, doubling $T$ from 64 to 128 raised the number of local edges from 14045 to 56388 and edge and sample pairs from 216315 to 868368. Generating sorted edges by scattering successive triangular count layers costs cubic work through $T$. At 128 generation took 108 ms and playback took 167 ms including 160 ms for corrections. These five-run warmed medians exclude the spectral build. Generating paired edges for a direct prefix sum took 106 ms and playback took 1.59 ms with relative disagreement 2.23e-12. Direct accumulation was faster for this box window. These checks measure reconstruction in fixed discrete delay networks. They leave the physical accuracy of a radiation model, moving geometry and coupled feedback untested.
