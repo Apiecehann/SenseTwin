@@ -487,6 +487,8 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | When can local corrections share work? | [486](radiation.md#486-can-nearby-returns-share-a-contour), [487](radiation.md#487-can-moments-replace-edge-and-sample-pairs) |
 | What can local and global eigenspaces compress? | [488](radiation.md#488-can-scattering-eigenchannels-keep-fixed-delays), [489](radiation.md#489-can-a-small-solve-retain-the-physical-delays), [490](radiation.md#490-how-many-global-modes-connect-two-junctions) |
 | What must a reduced junction model retain? | [491](radiation.md#491-can-local-corrections-restore-sharp-fronts), [492](radiation.md#492-can-a-dark-state-be-released), [493](radiation.md#493-can-one-probe-avoid-enumerating-returns) |
+| Which fronts survive finite storage? | [494](radiation.md#494-how-many-fronts-remain-in-flight), [495](radiation.md#495-can-fixed-storage-preserve-later-jumps) |
+| How does switching redistribute stored energy? | [496](radiation.md#496-what-does-switching-cost-in-a-finite-basis), [497](radiation.md#497-can-a-packet-carry-the-switch-mismatch) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8255,3 +8257,104 @@ For the Trial 491 correction subtract the smoothed box from that prefix result. 
 Counts sum over layers and grew roughly eightfold and sixteenfold per doubling respectively. Times include layer generation (five warmed runs, medians), excluding 0.620 ms for interpolation setup and any modal synthesis. At 128 traced peak allocations were 4.90, 18.6 and 13.8 MiB in timing column order. Moments first beat explicit correction at 128 among these probes. Direct box evaluation remained cheaper.
 
 At 6, 10, 16, 24, 32, 64 and 128 the two corrections differed by less than 1.7e-14 absolute. Adding the moment correction to filtered modes through 1600 agreed with the prefix box within 3.61e-13. Only the shorter windows had independent packet checks. At 6, 10 and 16 both prefix evaluation and sorting pairs that intersect the 256-sample window matched packets within 3.8e-15 relative. At 32 sorting 262125 window pairs took 15.2 ms versus 144 ms for repeated prefix queries. The cheapest method depends on how many samples share the work.
+
+#### 494. How many fronts remain in flight?
+
+Use Trial 490's box. After launch keep the value at the exit of each flight and a priority queue of future arrivals. For each arriving jump $x$, add $x$ to the exit values and schedule $(Qx)_j$ one delay $d_j$ later. To recover the field on $[T-d_j,T]$, start at the exit value and add the queued jumps in arrival order, shifting their times back by $d_j$.
+
+Merge arrivals by launch edge and five traversal counts. At total count $n$ store integer numerators over $3^n$, starting with $\pm3$ after the first traversal. Multiply by $3Q$ at each scatter. This keeps jump arithmetic exact. Queue times and reconstructed fields use floating point. For a control change the delays to $(10,14,11,12,17,11)/20$. Merge by launch edge and elapsed ticks $k$ instead, using denominator $3^{\lfloor k/10\rfloor}$ and rescaling numerators on insertion.
+
+| Delays | $T$ | Processed keys | Queued keys | Live jumps | Traced live MiB | March ms |
+|---|---|---|---|---|---|---|
+| Original | 4 | 254 | 257 | 385 | 0.0555 | 1.66 |
+| Original | 8 | 6079 | 3197 | 5931 | 1.19 | 30.3 |
+| Original | 16 | 180014 | 46009 | 97560 | 22.2 | 1237 |
+| Original | 20 | 541214 | 109772 | 239085 | 51.8 | 4872 |
+| Common tick | 20 | 733 | 34 | 150 | 0.0104 | 3.12 |
+| Common tick | 128 | 5053 | 34 | 150 | 0.0171 | 27.7 |
+
+Count nonzero flight components separately. Times here and below are medians of five warmed runs. March times include initialization and exclude field recovery and memory tracing. The common tick bounded the number of arrival slots while integer widths grew. Dropping completed events still left rapid growth for the original delays.
+
+At 6, 10 and 16 relative flight errors against packets stayed below 9.8e-15. Flight 4 rose from zero to $4/9$ at $t_*=0.137+d_1+d_3$ with edge time error 2.22e-16. At 20 the original relative energy defect was 4.00e-15.
+
+#### 495. Can fixed storage preserve later jumps?
+
+For both Trial 490 pulses store $p$ orthonormal shifted Legendre coefficients per cell of width $h=0.254/n$. Offset the left and right junction grids by $0.137+d_1$ and $t_*$ modulo $h$ respectively. For a flight from grid $b$ to grid $b'$ write $(d_j+b-b')/h=m+r$ with $0\le r<1$. At destination cell $i$ project the following function of local coordinate $u$ onto the same basis,
+
+$$
+\begin{cases}
+y_{i-m-1}(u+1-r),&0\le u<r,\\
+y_{i-m}(u-r),&r\le u<1.
+\end{cases}
+$$
+
+Integrate each piece with $p$ Gauss nodes. Add the delayed launch on flight 1 before scattering by $Q$ coefficient by coefficient. Retain $\max_j m_j+4$ cells per flight in a FIFO and advance $\min_j m_j$ cells per batch. The prescribed launch permits completing cells beyond the observation time.
+
+At 10 compare all flights directly with packets, splitting at cell and pulse edges. At 1024 compare the smooth field with Trial 490's modes through 1600. For the box let $a,c$ be the exact launch and computed field projections onto those modes including conjugates. With energies $E=0.254$ and $E_c$, set $R=\sqrt{E-\|a\|^2}$ and $S=\sqrt{E_c-\|c\|^2}$. Orthogonality and the triangle inequality bound relative error below and above by
+
+$$
+\sqrt{(\|a-c\|^2+(R\mp S)^2)/E}.
+$$
+
+| $n,p$ | FIFO scalars per pulse | Packet error at 10, smooth / box | Smooth discrepancy at 1024 | Box bounds at 1024 | March to 1024 ms |
+|---|---|---|---|---|---|
+| 8, 1 | 186 | 0.217 / 0.298 | 0.930 | 0.91219–0.91229 | 39.4 |
+| 8, 8 | 1488 | 2.68e-8 / 0.0730 | 1.81e-7 | 0.08923–0.08943 | 61.7 |
+| 8, 12 | 2232 | 1.87e-9 / 0.0587 | 8.80e-9 | 0.06809–0.06830 | 75.2 |
+| 32, 8 | 5424 | 1.18e-11 / 0.0361 | 8.15e-11 | 0.04407–0.04465 | 141 |
+
+Times cover both pulses together, excluding setup (3.84–23.8 ms) and checks. Bounds assume accurate modes and integration. For the last row at 10 they gave 0.0266–0.0525, enclosing the packet result. At 1024 adding ten Gauss nodes per cell changed both endpoints by less than 7e-11. The smooth comparison near the modal error floor cannot resolve the true error.
+
+At $(8,8)$ flight 4 gave zero within 5.1e-14 and then $4/9$ at $t_*\pm10^{-12}$. With both offsets zero it gave 0.211 on both sides. Even aligned grids gave about -0.0695 on both sides of $t_*+d_1$ where one extra reflection on flight 1 changes zero to $-4/27$. Alignment protected the first jump only.
+
+#### 496. What does switching cost in a finite basis?
+
+Repeat Trial 492 with incoming field $b\sin(kt+\phi)$, $b=(e_1-e_2)/\sqrt L$, $k=\pi/L$, and $\phi=0,\pi/2$ (node and antinode at switching). The outgoing history at age $x$ is $b\sin(kx-\phi)$ on $[0,L]$. Alternate $Q$ and $Q'=AQA$ starting with a switch at zero. The modes change from $v_j$ to $Av_j$ at unchanged frequencies $\omega_j$. Include both frequency signs and zero once. Integrating the overlap on flight 2 gives the coefficient update after elapsed time $\Delta$ in either direction,
+
+$$
+a'_i=\sum_j B_{ij}e^{i\omega_j\Delta}a_j,\qquad
+B_{ij}=\delta_{ij}-2L\bar z_i z_j\operatorname{sinc}((\omega_i-\omega_j)L/2),
+\quad z_j=v_{j,2}e^{-i\omega_jL/2},
+$$
+
+where $\operatorname{sinc}(u)=\sin(u)/u$. Start with the exact dark pair. Compare at time 6 against packets split at each switch, either once or at $0.73j$ for $j=0,\ldots,7$.
+
+| Cutoff | Single switch energy loss | Single switch flight error | Eight switches energy loss | Eight switches flight error |
+|---|---|---|---|---|
+| 100 | 4.36e-5 / 0.0337 | 0.00661 / 0.184 | 0.0336 / 0.0888 | 0.182 / 0.290 |
+| 400 | 6.79e-7 / 0.00841 | 0.000824 / 0.0917 | 0.00801 / 0.0221 | 0.0891 / 0.152 |
+| 1600 | 1.07e-8 / 0.00211 | 0.000103 / 0.0459 | 0.00195 / 0.00577 | 0.0442 / 0.0765 |
+
+Entries give node / antinode. At the node the outgoing value matches and its derivative jumps. At the antinode the value jumps by $J=b+Q'b$, with $\|J\|^2=10.6030$. Single switch losses tracked $k^2\|J\|^2/(3\pi\Omega^3)$ and $\|J\|^2/(\pi\Omega)$ within 1% at the tested cutoffs $\Omega$. The first loss equals squared flight error for one projection. With repeated switches the sum of square roots of individual losses bounds the error by unitarity between switches. At 1600 this gave 0.105 / 0.190. Raising packet quadrature from 11 to 14 nodes confirmed the repeated errors.
+
+At 1600 the basis took 326 ms to build. The dense overlap for 1835 signed modes including zero occupied 51.4 MiB and took 88.0 ms to build. One phase advance and multiplication took 2.04 ms.
+
+#### 497. Can a packet carry the switch mismatch?
+
+For Trial 496's single switch remove a tapered packet from the outgoing history before projecting onto the switched modes. Let $C_{12}$ be the cumulative distribution of the sum of twelve independent uniform variables on $[0,1]$. For $0\le x<h<L$ use
+
+$$
+P(x)=J\sin(kx-\phi)C_{12}(12(1-x/h))
+$$
+
+and zero elsewhere. At zero age the residual matches the switched outgoing value and its first eleven derivatives. Propagate the packet separately with $Q'$, starting with amplitude $J$ on $[-h,0)$. A path of delay $s$ evaluates the taper and carrier at age $s-t$. Generate paths through $T+h$.
+
+For a switched mode $v$ at $\omega$ project the history and packet by combining the two exponentials of the sine. At $\nu=\omega\pm k$ the respective factors are
+
+$$
+(v^*b)L e^{i\nu L/2}\operatorname{sinc}(\nu L/2),\qquad
+(v^*J)\frac{e^{i\nu h/2}\operatorname{sinc}^{12}(\nu h/24)-1}{i\nu}.
+$$
+
+The quotient tends to $h/2$ at zero. Subtract packet coefficients $p$ from history coefficients to obtain $c$. Synthesize $c$ and add the propagated packet. Compare with direct packets at 6, splitting integration at packet edges and taper knots.
+
+| Width | Cutoff | Node flight error | Antinode flight error |
+|---|---|---|---|
+| 0.064 | 400 | 5.26e-4 | 0.00233 |
+| 0.064 | 1600 | 3.09e-11 | 1.50e-10 |
+| 0.256 | 400 | 2.17e-10 | 2.11e-10 |
+| 0.256 | 1600 | 1.30e-13 | 9.26e-14 |
+
+Fourteen Gauss nodes confirmed the 11-node results at 1600. At width 0.256 and cutoff 400 the antinode packet alone held 1.025835 energy and its cross term with the modes was -0.963637. Including both in $\|P\|^2+\sum_j(|c_j|^2+2\Re(\bar c_j p_j))$ over signed modes matched integrated energy within 3.1e-14.
+
+The wider taper reduced the required cutoff but increased evaluation work. With inputs ready at cutoff 400, both phases on 256 flight 4 midpoints over the last unit at 10 took 11.1 / 19.6 ms for widths 0.064 / 0.256 versus 5.24 ms for direct packets. Packet construction took 29.6 / 30.9 ms versus 27.7 ms direct. At width 0.256 the maximum sample discrepancy was below 2.68e-10. This test covers one switch only. It leaves the growing path count and the treatment of earlier packets at later switches unresolved.
