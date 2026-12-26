@@ -493,6 +493,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can fronts survive repeated switching? | [500](radiation.md#500-can-envelope-jumps-handle-repeated-switches) |
 | What limits late queries on the two-junction control? | [501](radiation.md#501-can-contour-inversion-recover-a-late-probe), [502](radiation.md#502-can-a-scalar-phase-give-the-residues), [503](radiation.md#503-can-squaring-skip-the-projected-march) |
 | Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling), [507](radiation.md#507-can-pressure-elimination-recover-invisible-cycles), [508](radiation.md#508-can-real-nodal-inertia-count-every-mode), [509](radiation.md#509-do-mixed-junction-ranks-still-permit-sparse-elimination), [510](radiation.md#510-can-a-directed-cut-preserve-the-full-phase-count) |
+| When does graph preprocessing pay off? | [511](radiation.md#511-can-a-feedback-cut-handle-interior-forcing), [512](radiation.md#512-does-recursive-separation-beat-cached-sparse-orderings), [513](radiation.md#513-what-can-a-recursive-scattering-cache-reuse), [514](radiation.md#514-can-spectral-partitioning-recover-locality-after-relabeling) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8625,3 +8626,80 @@ Through 100 Trial 504's network retained seven of 14 flights and gave 162 modes.
 | Dense 36-port mixer | 36 | 53 | 680 / 774 |
 
 The routing frequencies agreed with integer multiples of $2\pi$ divided by each cycle delay sum within 1.78e-15. Across all tests maximum absolute frequency and full residue entry differences against directed calculations were below 2.85e-14 and 4.58e-15. The greedy cut depends on ordering and need not be minimal. Dense self-coupling forced every flight onto the cut and erased the speed advantage.
+
+#### 511. Can a feedback cut handle interior forcing?
+
+Solve $(I-U)x=b$ with $U=Qe^{-sD}$. Process strongly connected components of Trial 510's graph in topological order. Within each component add incoming contributions from solved predecessors to $b$ to obtain $f$. With the local cut and interior blocks of Trial 510, triangular substitution gives
+
+$$
+g=(I-U_{ii})^{-1}f_i,\qquad
+(I-K)x_c=f_c+U_{ci}g,\qquad x_i=Hx_c+g.
+$$
+
+Omitting $g$ loses sources inside the eliminated region. For closed orthogonal $Q$, the first diagonal block in component order has orthonormal rows, so its columns have no norm left to feed successors. Repeating this argument leaves independent blocks. A contractive open network can have genuine one-way coupling.
+
+Compare the index cut with the smaller of that cut and a second greedy cut. Reserve self-loops, then recursively remove the vertex maximizing in-degree times out-degree in each nontrivial component. Try the survivors first, followed by removals in reverse order and self-loops last. Use NumPy seed 511 per case for uniform delays on $[0.5,1]$, two complex Gaussian drives, a third drive of ones on the selected interior only (first flight if empty) and five complex Gaussian observations. Trials 511 and 512 report median times over five warm sweeps divided by nine points $s=0.01+200ik$ for $k=0,\ldots,8$. Setup is timed separately.
+
+| Network | Index / selected cut | Setup, index / selected (ms) | Dense / sparse / index / selected (ms per point) |
+|---|---:|---:|---:|
+| Symmetric star, hub first, 72 spokes of weight $0.9/\sqrt{72}$ | 72 / 1 | 0.72 / 16.47 | 0.082 / 0.200 / 0.120 / 0.058 |
+| Eight closed 36-flight mixer rings | 3 / 3 each | 30.96 / 64.95 | 2.568 / 0.362 / 0.327 / 0.348 |
+| Eight open rings in series | 3 / 3 each | 31.59 / 63.21 | 2.546 / 0.670 / 0.307 / 0.347 |
+
+Generate successive rings as in Trial 510 with seed 511. Scale the open rings by 0.8, add 0.15 times the preceding ring's corresponding flights and randomly relabel. Maximum relative column errors against dense solves stayed below 1.28e-14 for states and selected observations, including Trial 504, a dense 72-port mixer, a 36-flight chain and five random wirings of 24 three-port mixers. Smaller cuts did not consistently shorten solves. The acyclic chain needed no cut but processing 36 singleton blocks took 0.143 ms against 0.018 ms dense.
+
+#### 512. Does recursive separation beat cached sparse orderings?
+
+On the symmetrized sparsity graph, start a breadth-first search at a vertex farthest from the first vertex. Choose the smallest layer leaving at most two thirds of the vertices on either side. Order the remaining components recursively before that layer, using reverse Cuthill–McKee at 48 vertices or fewer. Compare against caching the column order from SuperLU's COLAMD or minimum degree on $A^T+A$ (MMD), and against cached reverse Cuthill–McKee. Apply each permutation to both axes, reuse the verified fixed sparse storage pattern and refactor numerically at every point. Count entries of $L$ and $U$ at $k=3$.
+
+| System | Variables / first separator | Best cached control | Setup, control / recursive (ms) | Control / recursive (ms per point) | Factor entries, control / recursive |
+|---|---:|---|---:|---:|---:|
+| Directed square grid | 3968 / 102 | COLAMD | 6.90 / 40.65 | 5.97 / 11.16 | 167562 / 281261 |
+| Trial 509 local, 4096 vertices | 6144 / 6 | COLAMD | 8.09 / 77.48 | 8.67 / 8.90 | 127570 / 154213 |
+| Trial 509 local, 512 vertices | 768 / 6 | COLAMD | 1.20 / 7.99 | 0.827 / 1.009 | 15287 / 17173 |
+| Trial 509 uniform, 512 vertices | 768 / 218 | MMD | 7.19 / 5.51 | 6.23 / 10.03 | 118607 / 206791 |
+
+Use a 32 by 32 nearest-neighbor grid with both directions, Gaussian QR mixers, uniform delays on $[0.5,1]$ and a complex Gaussian drive from seed 512. The other rows use reduced systems with full recovery. Maximum relative state error against fresh directed COLAMD solves was below 5.38e-13. On the largest local case fresh COLAMD took 10.17 ms, so caching alone explained the apparent advantage of recursive ordering. A narrow first separator did not guarantee low total fill.
+
+#### 513. What can a recursive scattering cache reuse?
+
+At angular frequency 7.3 give each mixer $M$ the outgoing delay matrix $D$, scattering map $T=e^{-i\omega D}M$ and energy form $G=T^*DT$. Stack two children diagonally and align matched internal outputs with their inputs. In external then internal order, the lift $P$ maps external drives to both children's inputs.
+
+$$
+P=\binom{I}{(I-T_{ii})^{-1}T_{ie}},\qquad
+S=[T_{ee}\ T_{ei}]P,\qquad G_{\rm parent}=P^*GP.
+$$
+
+Join equal halves recursively across 64 copies of Trial 504's four mixers. In zero-based flight order take inputs numbered 0–3 from the previous cell and 4–7 from the next, keeping other connections local. This leaves eight inputs and eight outputs. For the rewired control permute the internal source labels in the first eight positions across cells with seed 513. Scale mixer 128 (zero-based) by $\rho=0.8$ in amplitude and $\rho^2$ in energy.
+
+```mermaid
+flowchart BT
+    A[Changed mixer] --> C[Recompute parent]
+    B[Cached sibling] --> C
+    C -->|Scattering and energy| R[Repeat to root]
+    R --> E[Port responses and energy]
+    R -->|Apply stored lifts down tree| F[All flight amplitudes]
+```
+
+Times in ms are medians of five batches. Queries cover 128 real Gaussian drives from seed 513. The flat cache stores all flight responses to eight basis drives from sparse LU.
+
+| Wiring | Peak eliminated | Tree build / update | LU setup / setup with flat cache | Ports / energy | All fields, tree / LU / flat |
+|---|---:|---:|---:|---:|---:|
+| Chain | 8 | 19.18 / 0.711 | 1.89 / 2.64 | 0.0034 / 0.0070 | 3.96 / 3.91 / 0.692 |
+| Rewired | 254 | 44.22 / 15.00 | 5.71 / 6.47 | 0.0033 / 0.0072 | 6.30 / 9.75 / 0.695 |
+
+For basis responses $Y$ from sparse LU and inputs $B$ at the changed mixer, check $G_{\rm root}=Y^*DY$ and $I-S^*S=(1-\rho^2)B^*B$ with global delays and $\rho=1$ before the edit. Maximum absolute field, port and loss discrepancies were below 4.36e-14, 1.83e-14 and 7.31e-14 respectively. Relative Frobenius energy error stayed below 2.66e-14. The flat cache won repeated full-field queries. The tree saved update work only on the narrow chain.
+
+A unit-delay two-port rotation by $\theta$ at zero frequency with its second port fed back gives $S=-1$ and $G=\csc^2(\theta/2)$ for small nonzero angles. At $10^{-5}$ radians the energy reached $4\times10^{10}$ while the computed port amplitude was $-0.99999983$. Rejecting internal solves with smallest singular value below $10^{-12}$ caught $10^{-6}$ radians and zero. At zero the closed flight can sustain an arbitrary amplitude invisible to the external port. The guard detects singularity risk without recovering hidden modes.
+
+#### 514. Can spectral partitioning recover locality after relabeling?
+
+Weight each pair of distinct mixers by the number of connecting flights in both directions. Recursively sort by the second eigenvector of each induced graph's unnormalized Laplacian and bisect at the median until at most two mixers remain. Compare this ordering with the supplied order, shuffling mixer labels with seed 514 independently of Trial 513's rewiring. Map the same physical edit through the inverse permutation and recompute the ancestor path. Restore original input, output and field order for comparison. Times are medians of seven runs.
+
+| Wiring | Peak eliminated, supplied / spectral | Spectral ordering / tree build (ms) | Update, supplied / spectral (ms) | Rebuild LU, flat fields and energy (ms) |
+|---|---:|---:|---:|---:|
+| Relabeled chain | 444 / 8 | 6.51 / 21.14 | 58.45 / 0.773 | 2.19 |
+| Rewired | 254 / 244 | 6.81 / 41.77 | 14.08 / 14.47 | 6.95 |
+| Rewired and relabeled | 462 / 244 | 6.71 / 42.19 | 67.51 / 13.56 | 6.35 |
+
+Spectral ordering recovered a cheap update on the relabeled chain after setup. Random wiring kept the interfaces wide enough that rebuilding the flat cache won. Before and after the edit, maximum absolute field and port errors against fresh sparse solves stayed below 2.71e-14 and 9.35e-15, with relative Frobenius energy error below 1.81e-14. The largest port change was 0.370 on the chain and 0.173 after rewiring. These fixed-frequency tests leave frequency changes and moving geometry untested.
