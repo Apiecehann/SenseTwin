@@ -495,6 +495,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling), [507](radiation.md#507-can-pressure-elimination-recover-invisible-cycles), [508](radiation.md#508-can-real-nodal-inertia-count-every-mode), [509](radiation.md#509-do-mixed-junction-ranks-still-permit-sparse-elimination), [510](radiation.md#510-can-a-directed-cut-preserve-the-full-phase-count) |
 | When does graph preprocessing pay off? | [511](radiation.md#511-can-a-feedback-cut-handle-interior-forcing), [512](radiation.md#512-does-recursive-separation-beat-cached-sparse-orderings), [513](radiation.md#513-what-can-a-recursive-scattering-cache-reuse), [514](radiation.md#514-can-spectral-partitioning-recover-locality-after-relabeling) |
 | How can a graph solver detect hidden modes and unreliable edits? | [515](radiation.md#515-can-a-scattering-tree-recover-modal-residues), [516](radiation.md#516-which-solver-should-handle-local-edits), [517](radiation.md#517-can-elimination-retain-hidden-modes), [518](radiation.md#518-can-cayley-inertia-count-arbitrary-unitary-networks), [519](radiation.md#519-does-successful-fallback-guarantee-accurate-ports), [520](radiation.md#520-what-does-guarded-modal-recovery-cost-end-to-end) |
+| How do loss, dispersion and weak rotations affect graph solvers? | [521](radiation.md#521-where-does-a-passive-dispersive-leaf-store-energy), [522](radiation.md#522-can-contours-count-damped-poles), [523](radiation.md#523-can-paired-ports-preserve-weak-rotations), [524](radiation.md#524-does-passive-time-stepping-preserve-fronts), [525](radiation.md#525-do-residues-predict-passive-modal-decay) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8840,3 +8841,113 @@ Require $\|(I-U)R\|_F<10^{-10}$ and nullity at $10^{-10}$ equal to the counted m
 Times in ms are separate three-run medians through full residue storage. The final column is a single Trial 504 run with serial phase search and first-column recovery. All listed tree recoveries passed without retry. Against Trial 504 frequencies and directed SVD there, maximum frequency and residue entry differences stayed below 1.14e-13 and 1.88e-14. The two pulses at 256 midpoints over $[2,3]$ differed by less than 9.45e-15 across all flights. Packet errors at 3 remained below 4.31e-8 and 0.0796 at cutoff 400 but reached 0.4905 and 0.4129 on the copies at cutoff 15. Agreement between solvers leaves truncation error intact.
 
 Full inertia followed by direct weighted SVD was fastest here. Trial 516's fixed-frequency edit thresholds do not select a modal recovery method. Arbitrary wiring permits independent positive delays and fixed unitary mixers in the count. Loss, dispersive junctions and moving geometry fall outside that argument. The real pulse reconstruction also uses conjugate symmetry. Closely spaced roots within the grouping tolerance still need independent resolution.
+
+#### 521. Where does a passive dispersive leaf store energy?
+
+On both Trial 513 wirings keep the mixers orthogonal. For mixed input $u$, state $x$, launch $y$ and arrival $z$, use $\dot x=2u-(2+\gamma)x$, $y=u-2x$ and $z_j=e^{-sd_j}y_j$ in the Laplace domain. Set $\gamma=0.2$ and change only the first mixer's damping to 0.9. For the eight basis drives form state, loss and flight Gramians
+
+$$
+H=X^*X,\quad L=2X^*\operatorname{diag}(\gamma)X,\quad
+G=Y^*\operatorname{diag}\left(\int_0^{d_j}e^{-rt}\,dt\right)Y,\qquad r=2\Re s.
+$$
+
+Apply Trial 513's lift to each form. Internal powers cancel, leaving $I-S^*S=L+r(G+H)$ at the ports. At $s=0,7.3i,0.08+7.3i,0.1+0.8i$ the largest entry defect before or after editing was 2.23e-15 or less. Omitting $H$ went undetected on the imaginary axis but gave 0.2624 on the rewired case at the last point. Against sparse LU solving jointly for arrivals and states, ports and fields agreed within 1.97e-15 and all three forms within 2.40e-14 per entry. Negative damping and a singular undamped unit loop with mixer $-1$ at zero were rejected.
+
+| Wiring | Tree build | Tree edit | Fresh LU after edit including fields and forms |
+|---|---:|---:|---:|
+| Chain | 35.97–40.74 | 1.04–2.10 | 3.68–4.16 |
+| Rewired | 68.79–72.92 | 20.20–23.44 | 7.24–9.00 |
+
+Ranges span four five-run medians in ms. Tree times exclude downward field recovery. Even with this advantage the edit saved time only on the chain.
+
+#### 522. Can contours count damped poles?
+
+For a separate low-pass test use $A=\operatorname{diag}(g_j e^{-sd_j})$, $B=I+s\operatorname{diag}(\tau)$ and analytic $F=B-AQ$. Count zeros of $\det F$ to avoid counting filter singularities in a rational determinant. For right and left null bases $X,Y^*$ at a semisimple zero, the residue of $(I-QB^{-1}A)^{-1}=I+QF^{-1}A$ is
+
+$$
+QX(Y^*F'X)^{-1}Y^*A,\qquad F'=\operatorname{diag}(\tau)+DA Q.
+$$
+
+Search $[-1.5,0.3]+i[-0.2,15]$ in strips ending at 2.37, 5.47, 8.83, 11.88 and 15. Sample winding at spacing at most 0.012, requiring phase steps below $0.85\pi$ in magnitude. Recount the whole box at 0.003. For each strip center $c$ integrate $(s-c)^k F^{-1}ds/(2\pi i)$ for $k=0,1$ using panels of length at most 0.55, bisecting until 8 and 16 Gauss points agree within $10^{-10}$ per entry.
+
+```mermaid
+flowchart LR
+    A[Strip winding] --> B{Matches zeroth moment rank?}
+    B -->|Yes| C[Project first moment and polish roots]
+    C --> D{Local count and nullity match group?}
+    D -->|Yes| E[Check derivative pairing and recover residue]
+    B -->|No| F[Reject]
+    D -->|No| F
+```
+
+For moments $U\Sigma V^*,M_1$ retain singular values above $10^{-8}$ and seed with $c$ plus the eigenvalues of $U^*M_1 V\Sigma^{-1}$. Take three Newton steps using the weakest singular pair. Group within $10^{-10}$ and check winding on squares of half-width $10^{-8}$ at spacing $10^{-9}$. Require nullity at $10^{-11}$ equal to multiplicity and minimum pairing singular value above $10^{-9}$.
+
+| Case | Count / distinct | Search / residues, ms | Peak contour difference |
+|---|---:|---:|---:|
+| Trial 504 | 25 / 25 | 61.3 / 1.86 | 2.45e-15 |
+| Two copies | 50 / 25 | 243 / 2.79 | 2.51e-15 |
+| Second delays scaled by 1.000001 | 50 / 50 | 293 / 5.63 | 4.94e-11 |
+| Dense 14 | 27 / 27 | 66.7 / 1.69 | 1.96e-15 |
+| Dense 36 | 70 / 70 | 617 / 15.4 | 5.99e-14 |
+
+Use $(g,\tau)=(0.8,0.01)$ for Trial 504 and copies. For the dense cases draw successive Gaussian QR mixers then uniform delays, gains and time constants on $[0.5,1],[0.6,0.95],[0.01,0.08]$ with seed 522. Times are three-run medians. Compare full matrices on Trial 504's circles with 48 points. The scaled copies had minimum gap 2.94e-7. Sampled winding can miss turns. A single strip containing 38 roots of order-14 matrices exceeded moment rank capacity. A triangular mixer with diagonal 0.7 and upper entry 0.1 gave count two but failed recovery in $[-1,0.3]+i[-0.2,0.4]$ with the equal delays below.
+
+For Trial 504 with unit delays, $(g,\tau)=(0.8,0.5)$ and left edge $-3.6$, raising the top from 15 to 60 in additional strips of height three increased the count from 38 to 135. Matched roots agreed with $W_k(1.6e^2\lambda(Q))-2$ within 7.12e-15 for branches $-10$ through 10. Omitting the filter derivative changed residues by up to 0.0955. Sum conjugate pairs at 256 midpoints per unit interval against the causal impulse terms $(1.6Q)^k(t-k)^{k-1}e^{-2(t-k)}/(k-1)!$ for integers $1\le k<t$. Relative norm errors on intervals starting at 1, 2 and 5 fell from 0.186, 0.0201 and 2.26e-5 to 0.0979, 0.00280 and 5.59e-8. Accurate poles still leave substantial error near first arrival.
+
+#### 523. Can paired ports preserve weak rotations?
+
+For Trial 519's loop keep $S=I+\Delta$ in paired input and output order. Form rotation diagonals as $-2\sin^2(\theta/2)$ in $\Delta$ and off-diagonals as $\mp\sin\theta$. Follow each paired path, summing phases with compensated precision. Change coordinates by the accumulated phases, conjugate each rotation by its input phase factors and leave only the total phase on one edge per cycle. Apply remaining phase increments with $\operatorname{expm1}(-i\phi)$ and restore physical phases on recovered fields.
+
+Close output $p$ onto input $q$ using denominator $\mathbf1_{p\ne q}-\Delta_{pq}$. Join the surviving paths and update $\Delta$ by left path summation and right input lift. Propagate a magnitude estimate from $|\Delta|$ using absolute factors on both sides. For propagated estimate $M$, reject if the denominator magnitude is at most $10^{-6}(\mathbf1_{p\ne q}+M_{pq})$.
+
+For a six-cell ring feed the first rotation from the previous cell's second rotation and a permuted first rotation's second output. Feed its first output and an external drive into the second rotation. Draw successive angles uniformly on $[0.8a,1.2a]$ and $[0.4,1.3]$, with output phases $(0,a^2/5)$ and $(0.13,0.2)$. Use the previous cell for both feeds at seed 523 and draw the permutation first for seeds 524–526. Compare to 80-digit assembly from the binary input angles. Measure peak absolute port error, peak field error divided entrywise by $\max(1,|y|)$ and relative Frobenius error of $Y^*Y$.
+
+| Case | Ports | Fields | Gramian | Solve, ms |
+|---|---:|---:|---:|---:|
+| Trial 519, $0.2,10^{-5},1.3\times10^{-6},10^{-9},10^{-12}$ | 5.33e-15 | 5.33e-15 | 6.40e-15 | 0.182–0.234 |
+| Rings at $1.3\times10^{-6},10^{-10}$ | 5.80e-16 | 2.95e-15 | 6.85e-16 | 1.38–1.54 |
+| Four connected permutations | 3.38e-16 | 4.97e-16 | 4.44e-16 | 1.45–1.62 |
+
+Times are medians of seven batches of five including the phase transformation. For the permutations use seeds 523, 527–529, $a=0.3$, first rotation phases $(0,0.1)$ and shuffle internal inputs with seed offset 100. The dense binary64 solve reached 3.77 port error on the weak rings. Three singular zero-angle controls were rejected.
+
+Opposite phases $0.25,-0.25$ on successive second outputs of the first rotations, otherwise zero on that cycle, exposed cancellation at seed 523. Without the phase transformation a looser $10^{-12}$ guard accepted 7.29e-7 port error at $a=1.3\times10^{-6}$. The final guard rejected that solve and the transformed solve achieved 2.79e-16. For cascaded rotations $0.4,-0.4+a$ with second output fed back, even the transformed method with loose guard reached 9.75e-5 error at $10^{-6}$. The final guard rejected $a=0,10^{-6},10^{-5},10^{-4}$ and accepted $10^{-3}$ with 1.53e-10 error or less. This empirical guard depends on the original rotation parameters and pairing.
+
+#### 524. Does passive time stepping preserve fronts?
+
+Use Trial 521's state equation from rest with $\gamma=0.2$, $Q_{ij}=2/3-\delta_{ij}$ and delays $\sqrt{(2,3,5)}/3$. Read the last arrival and replace it before mixing with either $(4z(1-z))^3$ or a unit box for $z=4t\in[0,1]$, zero otherwise. On steps $h=1/(4n)\le\min d_j$ use eight-stage Gauss–Legendre collocation. Split delayed degree-seven polynomials at fractional cell boundaries and project by eight-point Gauss integration on each piece.
+
+The quadratic state balance and orthogonal projection give
+
+$$
+E_{\rm in}=\|x(T)\|^2+E_{\rm flight}+2\gamma\int_0^T\|x\|^2dt+
+E_{\rm out}+\sum_{\rm steps}\|(I-\Pi)y_{\rm delayed}\|_{L^2}^2,
+$$
+
+where the state integral uses stage quadrature and flight energy includes partial cells. Through $T=4$ the relative defect stayed below 2.56e-15 for powers of two through 32. Compare with 26 delayed path terms using cascaded filters integrated by DOP853 split at pulse end. Raising comparison quadrature from 14 to 21 points per piece split at steps and fronts changed relative errors by less than 8e-16.
+
+| $n$ | Relative $L^2$ error, smooth / box | Projection loss, smooth / box | March, ms |
+|---|---:|---:|---:|
+| 1 | 0.00863 / 0.188 | 1.13e-5 / 0.00764 | 0.410 |
+| 8 | 8.18e-6 / 0.0719 | 1.15e-11 / 0.00116 | 2.98 |
+| 32 | 7.00e-8 / 0.0376 | 6.40e-16 / 0.000309 | 12.07 |
+
+Five warmed runs gave median setup times of 0.24–0.30 ms. At $n=8$ zero damping left 0.00116 box projection loss. At 32 the box output was about $-0.1671$ on both sides of $d_3$ at offsets $\pm10^{-12}$ instead of jumping from zero to $-1/3$. Projection spreads a front within its cell. With seed 524, six Gaussian QR blocks of order three, randomly permuted inputs and uniform delays on $[0.5,1]$, the same march at $n=8$ through 64 took 82.2 ms and balanced within 6.44e-15 relatively. This checks energy only.
+
+#### 525. Do residues predict passive modal decay?
+
+Close Trial 521's leaves on Trial 504 with $\gamma=0.2$. Keep arrivals and states together so with $E=e^{-sD}$ the analytic system is
+
+$$
+F=\begin{pmatrix}I-EQ&2E\\-2Q&(s+2+\gamma)I\end{pmatrix},\qquad
+F'=\begin{pmatrix}DEQ&-2DE\\0&I\end{pmatrix}.
+$$
+
+At the isolated filter pole $-2.2$ the minimum singular value of $F$ was 1.685. Use Trial 522's strips and search checks. For the Schur solve keep the first two arrivals and eliminate only trailing singular directions above $10^{-4}$. Lift left and right null bases and compute $R=X(Y^*F'X)^{-1}Y^*$ for $F^{-1}$. Check nullity at $10^{-10}$ and both $FR,RF$ in Frobenius norm. Independently orthonormalize the right basis and reconstruct launch, state and loss forms from Trial 521. A freely decaying mode requires $r(G+H)+L=0$.
+
+| Box and wiring | Count / distinct | Search / full / Schur, ms | Peak Schur difference from full / contour |
+|---|---:|---:|---:|
+| $[-2.5,0.3]+i[-0.2,15]$, single | 32 / 32 | 291 / 6.58 / 9.00 | 7.84e-14 / 3.26e-15 |
+| $[-0.5,0.3]+i[-0.2,5.47]$, twins | 32 / 16 | 460 / 10.25 / 12.48 | 2.26e-14 / 2.23e-14 |
+| Same, second delays scaled by 1.000001 | 32 / 32 | 542 / 19.27 / 22.42 | 1.24e-9 / 3.26e-10 |
+
+Three-run medians favored full recovery despite Schur orders of two or three. The scaled pair reached a minimum gap of 4.87e-8. Scaling instead by 1.00000001 triggered cluster rejection below imaginary part 2.37. Both residuals stayed below 5.06e-14 on accepted cases, yet dropping the state derivative still passed the residual tests while changing residue entries by up to 0.268. Decay imbalance relative to loss stayed below 5.82e-14 with storage and reached 0.585 without it. The decay check tests modal fields, while contours check residue normalization. Arbitrary connectivity here allows fixed wiring of these linear elements. These finite searches establish neither spectral completeness nor accuracy for moving boundaries or general dispersive media.
