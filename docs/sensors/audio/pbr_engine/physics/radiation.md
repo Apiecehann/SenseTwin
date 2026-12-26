@@ -476,8 +476,9 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can passive loads retain repeated returns and long tails? | [455](radiation.md#455-can-two-spherical-dipoles-retain-every-delayed-return), [456](radiation.md#456-can-a-positive-mixture-retain-the-cylindrical-tail) |
 | How do angular delays and sphere pair propagation affect feedback? | [458](radiation.md#458-can-three-axial-modes-exchange-energy-passively), [459](radiation.md#459-what-changes-with-the-sphere-pair-green-function), [461](radiation.md#461-where-does-energy-go-under-angular-projection) |
 | How can broadband returns between rigid walls be computed faster? | [460](radiation.md#460-how-important-are-broadband-returns-between-lobed-walls), [462](radiation.md#462-can-fixed-distance-nodes-predict-new-cross-matrices) |
-| How does motion affect arrivals and work? | [463](radiation.md#463-can-moving-patches-reuse-retarded-times), [465](radiation.md#465-can-a-moving-wall-preserve-sharp-returns-and-work), [466](radiation.md#466-does-guarding-retarded-time-make-a-block-causal) |
-| How accurately can a sampled path preserve the front and tail? | [464](radiation.md#464-can-a-short-delay-line-retain-a-long-tail), [467](radiation.md#467-what-does-strict-fractional-delay-cost) |
+| How does motion affect arrivals and work? | [463](radiation.md#463-can-moving-patches-reuse-retarded-times), [465](radiation.md#465-can-a-moving-wall-preserve-sharp-returns-and-work), [466](radiation.md#466-does-guarding-retarded-time-make-a-block-causal), [468](radiation.md#468-does-a-characteristic-mesh-preserve-moving-wall-work) |
+| How accurately can a sampled path preserve the front and tail? | [464](radiation.md#464-can-a-short-delay-line-retain-a-long-tail), [467](radiation.md#467-what-does-strict-fractional-delay-cost), [469](radiation.md#469-what-does-exact-packet-timing-cost), [470](radiation.md#470-how-much-gain-comes-from-the-physical-derivative) |
+| What does storing delayed waves cost in a lossless network? | [469](radiation.md#469-what-does-exact-packet-timing-cost), [471](radiation.md#471-what-does-bounded-delay-storage-dissipate) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -7682,3 +7683,78 @@ At rate 256 compare the first 32 time units with shifted Laplace inversion at ra
 The geometric cascade delay is 1325.056 samples. Centering admits early arrivals. Strict extrapolation amplifies high frequencies despite small smooth pulse error. Factoring out both travel times and testing strict quintics on local clocks gave 2.70e-7 against the delay-free reference and peak gain 26245. Both local onsets are zero. Physical transport must still restore the delays. All three quintic variants matched order-32 discrete noise convolution within 2.97e-15.
 
 Subtract a second cascade with radii 0.50205 and 4.67395. The exact traces differ by only 8.35e-4 relative despite equal total travel time. Rounding each leg independently gave totals of 1325 and 1326 samples and relative error 95.8 in the difference. Strict fractional reconstruction gave 5.43e-4. Cancellation tests expose timing errors that individual traces can hide. These measurements establish no passivity guarantee.
+
+#### 468. Does a characteristic mesh preserve moving wall work?
+
+Repeat Trial 465 with a polygonal wall. Grid the interval from zero up to the first return of zero at spacing $1/F$, inserting both box edges. Map all $m$ knots forward by the return map repeatedly, so launch interval $j$ returns on interval $j+m$. Join the resulting wall hits by straight segments. In characteristic coordinates $(t-x,t+x)$ store field values at $(t_j,t_k)$ for $j\le k\le j+m$. Split each rectangle along the diagonal parallel in index space to the boundaries. For consecutive values $A,B,C$ along a horizontal then vertical leg, or in reverse axis order, add $(B-A)(C-B)/2$ to the action.
+
+Fix zero field at the wall and the integrated drive at the source. Stationarity inside gives additive separation along characteristics. With interval widths $h_j$, the reduced march carries the outgoing integral forward unchanged.
+
+$$
+h_j f_j=h_j i_j+\int_{t_j}^{t_{j+1}}\mathrm{drive}(t)\,dt,\qquad
+i_{j+m}=(h_j/h_{j+m})f_j.
+$$
+
+Use eight Gauss nodes for the drive. At rate 32 the incoming trace from explicit field differences agreed within 8.66e-15. At rate 64 the largest of 374588 interior action derivatives was 1.39e-16, rising to 0.02 after perturbing one value by 0.01.
+
+Through time 32 compare at 2048 midpoints per unit with Trial 465's backtracking. Rates 64 and 1024 gave relative errors 0.0385 and 0.00242. Median mesh and reduced solve times over seven warmed runs were 3.18 and 24.2 ms. At 1024 source work 0.821347 and wall work -0.056058 gave stored energy 0.765289. Use the interval width ratio for $g$ in Trial 465 and integrate squared amplitudes still in flight in both directions. The peak balance defect at half-unit checks was 6.11e-14.
+
+All tracked edges matched within 1.07e-14 and the isolated box gave zero in the 0.1 before its second return. An untracked step at 0.2 at rate 64 returned amplitude 0.172 at 2.48146 instead of starting at 2.49320. Cell means require completed intervals and this mesh assumes prescribed future motion.
+
+#### 469. What does exact packet timing cost?
+
+Use two lossless delays $D=(0.503,\sqrt{0.5})$ with zero history. For $x=t/0.4$ launch $B(x)$ from Trial 464, optionally adding a unit box on $[0.137,0.391)$. Denote the launch by $u$ and the outgoing waves by $y$.
+
+$$
+y(t)=\binom{u(t)}{0}+\rho
+\begin{pmatrix}0.6&0.8\\0.8&-0.6\end{pmatrix}
+\binom{y_1(t-D_1)}{y_2(t-D_2)}.
+$$
+
+Set $\rho=1$. Process packets by increasing $aD_1+bD_2$, merging coefficients with equal integer counts $(a,b)$ before scattering. Check against integer coefficients obtained by expanding $(1+3z,4w)^T/(1-3w+3z-25wz)$ in $w,z$ and dividing each coefficient by $5^{a+b}$. Through time 32 the relative midpoint errors at rates 64, 256 and 1024 stayed below 1.19e-15. Splitting at all translated edges and integrating with 11 and 14 Gauss nodes gave $\sum_k\int_{T-D_k}^T y_k^2\,dt$ equal to launch energy within 6.5e-15 relative. Launch ends before any return.
+
+At $0.640\pm10^{-12}$ the second channel's box contribution went from zero to 0.8. Holding cell means and averaging the two overlapping delayed cells at rate 256 gave 0.172 on both sides and retained 97.7% of energy with the box. At horizons 32 and 128 the packet queue processed 1494 and 23251 entries with 65 and 256 pending at peak. Five warmed runs gave median scheduling times of 5.19 and 83.6 ms excluding waveform evaluation. At horizon 64 truncation after 48 traversals gave relative error 0.747 at rate 256 with the box, falling to 1.78e-5 with $\rho=0.8$.
+
+For Trial 467's two Bessel cascades, sample the delay-free inverse transforms at rate 256 and restore the common total delay once or interpolate each leg successively. Use centered Lagrange stencils shifted inward at the start and zero through onset. Against the delayed inversion, linear interpolation gave relative difference-signal errors 0.000193 once and 0.498 twice. Quintics gave 8.94e-10 and 2.92e-6. Doubling reference rate and period to 4096 and 256 changed the difference by 7.23e-11 or less. This offline check isolates timing error. Centered interpolation needs later local samples.
+
+#### 470. How much gain comes from the physical derivative?
+
+For radii $a,b$ in Trial 467 remove the common delay. Write $K^*(x)=e^x K_1(x)$, $I^*(x)=e^{-x}I_1(x)$ and $J(x,y)=xyI^*(x)K^*(y)e^{-2y}$. Use the composite branch integral
+
+$$
+H(s)=s^2abK^*(as)K^*(bs)
+=Cs+D-\int_0^\infty
+\frac{J(a\lambda,b\lambda)+J(b\lambda,a\lambda)}{s+\lambda}\,d\lambda,
+\quad C=\frac{\pi\sqrt{ab}}2,\quad D=\frac{3C}8(1/a+1/b).
+$$
+
+Use 18 Gauss nodes per width-four interval of $\log\lambda$ from -20 to 8. For the first pair $C=2.40825$. The 126 exponential states plus derivative and direct terms matched the Bessel formula within 1.10e-11 relative over 4096 logarithmic angular frequencies from 1e-6 to 2000. Integrate each completed cell using linear or quintic interpolation through its right endpoint and preceding samples, 24 Gauss nodes for the exponential contributions and endpoint differences for the derivative. For a delay of $m+r$ cells, send the first fraction $1-r$ of the integral to the cell $m$ steps later and the rest to the following cell. Divide by cell width to report means.
+
+At rate 256 the physical peak over 8193 frequencies through Nyquist was 1937 for points and 1233 for means after multiplying by $|\sin(\theta/2)/(\theta/2)|$ at digital frequency $\theta$. Local linear and quintic peaks were 1233 and 1230. Their median costs over seven 8192-sample runs were 2.32 and 2.70 µs per sample. Both agreed with order-32 discrete noise convolution within 1.09e-14.
+
+Compare delayed means through time 32 with endpoint differences from shifted inversion of $H(s)/s$ including the delay, treating $C$ directly at rate 8192, period 128 and shift $24/128$. Use Trial 464's drive and the tent $[1-|t-0.264|/0.127]_+$. The last column compares gains frequency by frequency with the physical mean response.
+
+| Rate | Degree | Smooth relative error | Tent relative error | Peak gain ratio |
+|---|---|---|---|---|
+| 128 | 1 | 0.00361 | 0.0743 | 1.00032 |
+| 128 | 5 | 1.17e-6 | 0.191 | 2.488 |
+| 256 | 1 | 0.000194 | 0.0117 | 1.000034 |
+| 256 | 5 | 7.91e-9 | 0.0331 | 1.14043 |
+
+At rate 256 cell 1325 contains the front at 1325.056. Its mean becomes available at cell end. Reading it at the left edge would advance the signal. A growing peak with bandwidth follows from $Cs$, while the excess ratio depends on reconstruction and delay fraction. These scalar gains alone cannot establish feedback passivity.
+
+#### 471. What does bounded delay storage dissipate?
+
+Repeat Trial 469 at $\rho=1$. On every cell use $p$ orthonormal modes $\sqrt{2j+1}P_j(2v-1)$ for $0\le j<p$ and local coordinate $v\in[0,1]$. For a delay of $m+r$ cells keep $m+1$ coefficient vectors. On $[0,r)$ read lag $m+1$ at $v+1-r$, then lag $m$ at $v-r$. Project onto the receiving modes with $p$ Gauss nodes on each piece before orthogonal scattering. Sum squared projection residuals at launch and every transfer. Include the oldest partial cell in final storage.
+
+At rate 256 through time 32 integrate relative $L^2$ errors with 11 Gauss nodes per interval split at cell boundaries and exact packet edges. Loss is a fraction of launch energy.
+
+| Degree | Smooth error | Error with box | Loss with box | Ring bytes |
+|---|---|---|---|---|
+| 0 | 0.0155 | 0.0731 | 0.0230 | 2488 |
+| 2 | 1.43e-6 | 0.0297 | 0.00130 | 7464 |
+| 5 | 2.66e-12 | 0.0195 | 0.000469 | 14928 |
+
+Across rates 64, 256 and 1024 the normalized sum of stored energy and numerical loss differed from one by at most 1.45e-14. Degree five at rate 256 started the box contribution in the cell beginning at 0.63671875 and gave 0.369 just before 0.640. At 1024 the error with the box fell to 0.00998 but the value just before the edge was 0.411. Reading completed history permits scheduling these delays while projection still spreads a front within cells.
+
+At rate 256 with degree five and the box, median times over five warmed runs without trace recording or transfer loss audits were 10.5, 40.5 and 161 ms through times 8, 32 and 128. Ring storage stayed fixed. These checks isolate projection loss in a stationary network with a single launch. They leave moving, coupled acoustic feedback open.
