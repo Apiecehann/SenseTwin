@@ -494,6 +494,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | What limits late queries on the two-junction control? | [501](radiation.md#501-can-contour-inversion-recover-a-late-probe), [502](radiation.md#502-can-a-scalar-phase-give-the-residues), [503](radiation.md#503-can-squaring-skip-the-projected-march) |
 | Which methods allow arbitrary graph wiring? | [504](radiation.md#504-can-arbitrary-wiring-preserve-repeated-modes), [505](radiation.md#505-can-arbitrary-wiring-share-a-powered-update), [506](radiation.md#506-when-can-a-nodal-solve-replace-path-doubling), [507](radiation.md#507-can-pressure-elimination-recover-invisible-cycles), [508](radiation.md#508-can-real-nodal-inertia-count-every-mode), [509](radiation.md#509-do-mixed-junction-ranks-still-permit-sparse-elimination), [510](radiation.md#510-can-a-directed-cut-preserve-the-full-phase-count) |
 | When does graph preprocessing pay off? | [511](radiation.md#511-can-a-feedback-cut-handle-interior-forcing), [512](radiation.md#512-does-recursive-separation-beat-cached-sparse-orderings), [513](radiation.md#513-what-can-a-recursive-scattering-cache-reuse), [514](radiation.md#514-can-spectral-partitioning-recover-locality-after-relabeling) |
+| How can a graph solver detect hidden modes and unreliable edits? | [515](radiation.md#515-can-a-scattering-tree-recover-modal-residues), [516](radiation.md#516-which-solver-should-handle-local-edits), [517](radiation.md#517-can-elimination-retain-hidden-modes), [518](radiation.md#518-can-cayley-inertia-count-arbitrary-unitary-networks), [519](radiation.md#519-does-successful-fallback-guarantee-accurate-ports), [520](radiation.md#520-what-does-guarded-modal-recovery-cost-end-to-end) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -8703,3 +8704,139 @@ Weight each pair of distinct mixers by the number of connecting flights in both 
 | Rewired and relabeled | 462 / 244 | 6.71 / 42.19 | 67.51 / 13.56 | 6.35 |
 
 Spectral ordering recovered a cheap update on the relabeled chain after setup. Random wiring kept the interfaces wide enough that rebuilding the flat cache won. Before and after the edit, maximum absolute field and port errors against fresh sparse solves stayed below 2.71e-14 and 9.54e-15, with relative Frobenius energy error below 1.81e-14. The largest port change was 0.370 on the chain and 0.173 after rewiring. These fixed-frequency tests leave frequency changes and moving geometry untested.
+
+#### 515. Can a scattering tree recover modal residues?
+
+Open flights 0 and 1 in Trial 504 and build Trial 513's tree at each independently counted frequency. Match the root outputs to input order. For a basis $Y$ of $\ker(I-S)$ lift the drives down the tree and undo the outgoing delay phases to get $X$. Then
+
+$$
+B=Y^*G_{\rm root}Y=X^*DX,\qquad R=XB^{-1}X^*.
+$$
+
+Use full directed SVD if an internal solve has smallest singular value below $10^{-7}$, the nullity at $10^{-10}$ disagrees with the count, or the relative Gram discrepancy or $\|(I-U)X\|_F/\|X\|_F$ exceeds $10^{-9}$. On Trial 504 at 3.13633 (rounded), the open field matched a direct solve within 8.01e-16 per entry and the port unitarity defect stayed below 2.00e-15.
+
+For an unpaired control use seed 515 to draw six Gaussian QR mixers of order three, permute their input labels and draw independent uniform delays on $[0.5,1]$. Times in ms cover a single phase search and median recovery over five runs, including rebuilding each tree.
+
+| Network and cutoff | Modes / frequencies | Full fallbacks | Search | Full / tree recovery |
+|---|---:|---:|---:|---:|
+| Trial 504, 400 | 645 / 645 | 0 | 1475 | 25.9 / 264 |
+| Unpaired, 400 | 921 / 921 | 0 | 3213 | 52.6 / 730 |
+| Two copies of Trial 504, 15 | 48 / 24 | 24 | 210 | 1.95 / 16.2 |
+
+On the first two networks the largest absolute residue discrepancy was below 4.10e-13, relative Gram discrepancy below 6.64e-16 and normalized residual below 1.10e-12. Trial 504's packet check at 3 and cutoff 400 gave relative smooth and box errors below 4.31e-8 and 0.0796. Both open ports were in the first copy in the last test. The second copy had zero response to the first drive but a peak first diagonal residue of 0.258. An independent count exposes modes the ports cannot see.
+
+#### 516. Which solver should handle local edits?
+
+At Trial 513's fixed frequency try a dense flat cache through 96 flights. Above that use sparse LU with a flat cache unless there are at least 1200 flights, at least 192 edits and no full-field queries. In that case order mixers by reverse Cuthill–McKee and use the tree if at most 24 flights cross any prefix cut. These thresholds are empirical. On a failed dense or tree solve retry sparse LU, rejecting pivots below $10^{-12}$.
+
+For $m=5,12,48,120$ cells shuffle mixers with seed $10516+m$, optionally permuting all internal input labels first. Use seed $10616+m$ for 32 complex Gaussian drives and five distinct mixer edits with amplitude factors uniform on $[0.7,0.95]$ and squared energy factors. Estimate time from setup, median edit and query costs, charging ordering to the tree and selection to the policy. Test 64 port and energy batches without edits or one batch per state across 256 edits with and without a field batch per state.
+
+The policy picked the lowest estimated method in 23 of 24 cases. The exception cost 14.2% extra in the model. For the two unrewired chains below, also time the complete 256-edit sequence without fields, using seeds $20516+m$ for order and $30516+m$ for edits with replacement followed by drives. Entries are milliseconds, with actual times median over five runs.
+
+| Cells | Policy | Estimated LU / tree | Actual LU / tree | Actual policy |
+|---|---|---:|---:|---:|
+| 48 | LU | 270.6 / 236.9 | 165.2 / 205.4 | 174.0 |
+| 120 | Tree | 563.1 / 309.3 | 351.8 / 266.8 | 266.1 |
+
+The estimated winner reversed at 48 cells. Against LU the complete sequences differed by at most 1.04e-13 in absolute port amplitude and 4.50e-14 in relative energy. This selector assumes reuse at one frequency. It supplies neither a modal count nor a precision check on a successful solve.
+
+#### 517. Can elimination retain hidden modes?
+
+Bisect the ordered flights of $A=I-U$ to leaves of at most four. At each nonroot node keep coordinates coupled to the outside in either direction. For the remaining internal block take $A_{ii}=L\Sigma V^*$, separating strong singular values above $10^{-4}$ from weak ones. With external coordinates $y$ and weak coordinates $z$ lift by
+
+$$
+x_i=-V_s\Sigma_s^{-1}L_s^*A_{ie}y+V_wz.
+$$
+
+Substitute into the external equations and carry $L_w^*A_{ie}y+\Sigma_wz=0$ to the parent. This preserves the weak equations even at zero singular value. Lift the root nullspace at tolerance $10^{-10}$ and use Trial 507's weighted QR.
+
+| Network and cutoff | Modes / frequencies | Largest root order | Full / tree recovery (ms) |
+|---|---:|---:|---:|
+| Two copies, 15 | 48 / 24 | 2 | 1.84 / 39.0 |
+| Second delays scaled by 1.000001, 15 | 48 / 47 | 2 | 3.98 / 78.6 |
+| Permuted columns, 12 | 49 / 49 | 32 | 9.48 / 141.6 |
+
+The last control used seed 517, twelve order-three Gaussian QR blocks, a column permutation and independent uniform delays on $[0.5,1]$. Five-run medians exclude forming $A$. Maximum absolute entry errors were below 1.12e-15 against direct recovery and 6.32e-11 against Trial 504's contour with radius limited by the nearest distinct neighbor. Wide cuts left 32 of 36 coordinates at the root.
+
+For unit delays take $Qx=(cx_1-sx_2,-x_5,sx_1+cx_2,x_3,x_4)$ with $c=\cos\theta$, $s=\sin\theta$ and leaf limit three. At zero frequency and angles $10^{-4}$ and $10^{-5}$, eliminating $1-c$ with a $10^{-12}$ guard lost the only mode. The zero residue passes a residual test. Checking multiplicity forced direct recovery in both cases. Retaining the weak direction at $10^{-4}$ recovered both without fallback.
+
+#### 518. Can Cayley inertia count arbitrary unitary networks?
+
+For fixed unitary $Q$ of order $n$ and positive directed delays choose a phase $\alpha\in(-\pi,\pi)$ and form
+
+$$
+C=i[2(I+e^{i\alpha}Q)^{-1}-I],\quad
+x_j=\omega d_j+\alpha,\quad H(\omega)=\operatorname{diag}(\tan(x_j/2))-C.
+$$
+
+The two Cayley transforms have a singular difference exactly when $Q-e^{i\omega D}$ is singular, by factoring the difference of inverses. Between tangent poles $H$ increases strictly. Each tangent wrap removes one positive direction per wrapping coordinate. Away from poles and roots the positive frequency count is
+
+$$
+N(\omega)=n_+(H(\omega))-n_{\ge0}(H(0))
++\sum_j\left\lfloor\frac{x_j+\pi}{2\pi}\right\rfloor .
+$$
+
+Count the nullity at zero separately at tolerance $10^{-11}$. Try $\alpha=\pi(2\operatorname{frac}(0.75+0.618033988749895k)-1)$ for integers $0\le k<8n+8$. Skip shifts with smallest singular value of $I+e^{i\alpha}Q$ below $0.1/n$. Switch shifts and use the matching baseline when any $|\cos(x_j/2)|\le0.001$. A finite shift pool can run out.
+
+Compare full Hermitian inertia with recursive elimination of the leading half down to order eight. Add the leading positive count to that of the symmetrized Schur complement, using full inertia locally if any pivot block eigenvalue has magnitude at most $10^{-4}$. A forced tangent pole on a 16-cycle switched shifts and returned count ten. Swapping two eight-coordinate blocks forced the pivot fallback and gave eight positive directions.
+
+| Network and cutoff | Modes / frequencies | Recursive / full inertia / eigenphase search (ms) |
+|---|---:|---:|
+| Trial 504, 400 | 645 / 645 | 297.8 / 241.2 / 1137.1 |
+| Two copies, 15 | 48 / 24 | 81.9 / 46.9 / 177.2 |
+| Scaled copy as in Trial 517, 15 | 48 / 47 | 82.5 / 46.5 / 178.1 |
+| Dense complex unitary, 12 | 53 / 53 | 133.7 / 139.9 / 635.5 |
+| $-I_{16}$ with unit delays, 10 | 32 / 2 | 5.95 / 4.43 / 6.20 |
+
+Use seed 510 for successive uniform delay vectors of lengths 14 and 36 on $[0.5,1]$, then twelve real order-three QR mixers, a real order-36 mixer and a complex order-36 mixer with interleaved Gaussian parts. Test the first delays on Trial 504 and the second on three 12-cycles, the twelve mixers shifted by three columns and both dense mixers. Across all nine cases the recursive count matched eigenphases at 257 equally spaced points from 0.000013 to each cutoff. After 53 batched bisections the recursive roots agreed within 1.14e-13 and grouped multiplicities matched directed nullities at $10^{-11}$. Times are three-run medians. The Cayley matrix can be dense even for sparse wiring.
+
+#### 519. Does successful fallback guarantee accurate ports?
+
+At zero frequency and unit delays solve for four fields with one unit drive,
+
+$$
+(y_1,y_2)=(cy_3-sy_2,sy_3+cy_2),\qquad
+(y_3,y_4)=(0.4-0.9y_1,0.9+0.4y_1).
+$$
+
+At $\theta=1.3\times10^{-6}$ Trial 516's tree switched to LU. Against an 80-digit solve with the stored binary64 coefficients the absolute port error was below 4.05e-15 and relative energy error below 4.67e-15. Regenerating only the sine and cosine at 80 digits changed $y_4$ from $-0.7003505944$ to $-0.7000000000$ and energy from $3.78855905\times10^{13}$ to $3.78698225\times10^{13}$. A cosine error of 9.26e-18 matters because the loop divides by $1-c$.
+
+For a diagnostic write $A=I-T$, $AY=B$ for the basis drives and compute a dense approximate inverse $Z$ by sparse LU. With entrywise absolute values, $F=I+|T|$, maximum row or column nonzero count $k$ of $T$ and $\gamma=(8+16(k+2))2^{-53}$, estimate
+
+$$
+r=|B-AY|+\gamma(|B|+F|Y|),\quad
+h=(|I-ZA|+\gamma|Z|F)\mathbf1,\quad M=|Z|r.
+$$
+
+Reject $\max h\ge1$. Otherwise use $E_{ij}=M_{ij}+h_i\max_l M_{lj}/(1-\max h)$ as a field error estimate. Check port rows including cache mismatch, $E/\max(1,|Y|)$ entrywise and relative Frobenius energy error. For energy include the mismatch with $Y^*DY$, both cross terms between $|Y|$ and $E$, the quadratic error and $(16n+8)2^{-53}|Y|^TD|Y|$ for $n$ flights.
+
+A $10^{-9}$ budget accepted 0.2 radians and all eight initial Trial 516 networks with LU and tree. It rejected $10^{-5}$ and $1.3\times10^{-6}$ radians including the refreshed fallback, a singular zero angle and a field corrupted by $10^{-5}$. The 120-cell chain audit took 220–224 ms over three runs. Dense inverse storage and empirical rounding margins make this a diagnostic. Recovering lost input precision requires the original parameters.
+
+#### 520. What does guarded modal recovery cost end to end?
+
+Use Trial 518's full inertia search, grouping adjacent roots within $10^{-10}$ and taking each group mean. For a connected unit-delay test let $a=(x_1-x_2)/2$, $b=x_3/\sqrt2$ and $Qx=(a+b,-a+b,-x_7,(x_1+x_2)/\sqrt2,x_4,x_5,x_6)$. The antisymmetric first pair supports a zero mode invisible to the remaining coordinates.
+
+```mermaid
+flowchart TD
+    A[Count crossings and group frequencies] --> B[Retain weak directions as in Trial 517]
+    B --> C{Lift condition below 10000?}
+    C -->|Yes| D{Correct rank and small residual?}
+    C -->|No| E[Full weighted SVD]
+    D -->|No| E
+    D -->|Yes| F[Store full residue]
+    E --> G{Correct rank and small residual?}
+    G -->|Yes| F
+    G -->|No| H[Reject recovery]
+```
+
+Require $\|(I-U)R\|_F<10^{-10}$ and nullity at $10^{-10}$ equal to the counted multiplicity. Also fall back on a failed tree factorization. Injecting a missing mode and a wrong residue with correct rank triggered separate fallbacks. For Trial 517's two weak rotations the lift condition triggered fallback with the lower $10^{-12}$ retention threshold. Keeping directions through $10^{-4}$ avoided both retries. All four residues matched contours within 9.24e-16 per entry.
+
+| Network and cutoff | Modes / frequencies | Search / guarded recovery | Guarded total / direct total | Trial 504 |
+|---|---:|---:|---:|---:|
+| Trial 504, 400 | 645 / 645 | 247 / 529 | 771 / 272 | 1549 |
+| Two copies, 15 | 48 / 24 | 47.2 / 43.8 | 91.0 / 48.8 | 216 |
+| Connected, 400 | 446 / 446 | 50.6 / 152.7 | 203 / 60.4 | 519 |
+
+Times in ms are separate three-run medians through full residue storage. The final column is a single Trial 504 run with serial phase search and first-column recovery. All listed tree recoveries passed without retry. Against Trial 504 frequencies and directed SVD there, maximum frequency and residue entry differences stayed below 1.14e-13 and 1.88e-14. The two pulses at 256 midpoints over $[2,3]$ differed by less than 9.45e-15 across all flights. Packet errors at 3 remained below 4.31e-8 and 0.0796 at cutoff 400 but reached 0.4905 and 0.4129 on the copies at cutoff 15. Agreement between solvers leaves truncation error intact.
+
+Full inertia followed by direct weighted SVD was fastest here. Trial 516's fixed-frequency edit thresholds do not select a modal recovery method. Arbitrary wiring permits independent positive delays and fixed unitary mixers in the count. Loss, dispersive junctions and moving geometry fall outside that argument. The real pulse reconstruction also uses conjugate symmetry. Closely spaced roots within the grouping tolerance still need independent resolution.
