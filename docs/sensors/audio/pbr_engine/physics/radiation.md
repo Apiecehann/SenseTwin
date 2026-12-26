@@ -510,6 +510,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can causal delay corrections use the available damping? | [571](radiation.md#571-can-past-cells-correct-a-rounded-delay), [572](radiation.md#572-can-a-polynomial-travel-with-the-wave), [573](radiation.md#573-how-much-damping-can-pay-for-extrapolation), [574](radiation.md#574-can-one-clock-serve-many-delays), [575](radiation.md#575-can-a-cap-smooth-the-clock-crossing) |
 | How do moving paths affect arrival, norm and physical work? | [576](radiation.md#576-can-a-moving-delay-preserve-wave-norm-and-fronts), [577](radiation.md#577-which-motion-changes-the-sound), [578](radiation.md#578-can-three-ducts-exchange-physical-work-through-moving-pistons), [579](radiation.md#579-do-more-modes-resolve-the-moving-tail), [580](radiation.md#580-when-does-the-smooth-duct-model-fail) |
 | When can compressed waves preserve interference across moving paths? | [581](radiation.md#581-when-can-gaussian-packets-share-a-basis), [582](radiation.md#582-does-moving-the-time-knots-save-memory), [583](radiation.md#583-how-much-branching-survives-a-cap-on-fronts), [584](radiation.md#584-can-packet-groups-choose-their-own-order), [585](radiation.md#585-when-do-fourier-modes-in-log-time-preserve-branches), [586](radiation.md#586-can-analytic-differences-recover-a-cancelling-pair) |
+| How do moving delays and packet edges affect waveform accuracy? | [587](radiation.md#587-how-does-the-order-of-delay-and-dilation-affect-fronts), [588](radiation.md#588-which-time-cells-preserve-a-sum-of-compact-packets), [589](radiation.md#589-how-accurately-must-a-moving-link-track-launch-time), [590](radiation.md#590-can-explicit-fronts-recover-the-missing-box-energy) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -10032,3 +10033,72 @@ $$
 $$
 
 With $k=j+10^{-13},b=a,r=-z$, direct summation and ordinary 96-term merging gave errors 7.36e-4 and 2.94e-4. Analytic differences gave 4.32e-15 before trimming and 7.62e-6 with six terms at relative tail tolerance 1e-4. Also setting $b=a-10^{-13}$ and $r=-z+(1.7-2.3i)10^{-12}\bar z$ gave six-term error 6.63e-6. Building and reading took 0.755 and 0.704 ms versus 0.360 ms for ordinary construction and 2.48 ms for direct sampling under Trial 581's timing protocol. This assumes known pairs and a shared subsequent map. It does not discover pairs or recover differences already rounded away.
+
+#### 587. How does the order of delay and dilation affect fronts?
+
+Use Trial 583's mixing in physical time. Start channel zero at $1/\sqrt W$ on $[0,W/2)$ and $-1/\sqrt W$ on $[W/2,W)$ with $W=0.2$. Set all other values to zero. For successive primes $p$ and output signs $\sigma=+1,-1$, apply $\sqrt a\,f(a(t-b))$ after mixing, where
+
+$$
+a=\exp[-0.005\sqrt p(1+\sigma/2)],\qquad b=0.01+0.005\sigma.
+$$
+
+Starting from unit scale and zero onset, update $(j,T)\gets(aj,b+T/a)$ and carry the signed mixing weight separately. Compare with composing the input times backwards along each path. Integrate squared differences on the union of starts, sign changes and ends in each channel.
+
+At depth 20 the largest front discrepancy was 8.88e-16 and combined $L^2$ error was 4.29e-8. Powers were 0.706493 and 0.293507. Adding delays as $b+T$ advanced the two onsets from 0.131971 and 0.117146 to 0.11 and 0.10. Total power still looked close at 1.00463 despite waveform error 1.405. The forward march took 83.1 ms and the power sweep 223 ms versus 1363 ms to construct the backwards reference alone (medians of five). The three arrays use $24\cdot2^n$ bytes at depth $n$, reaching 24 MiB before sorting.
+
+#### 588. Which time cells preserve a sum of compact packets?
+
+With NumPy default_rng seed 588 per case, draw uniform unit phases $z$, offsets $a$ uniform on $[0,B]$ and scales $j$ uniform on $[0.8,1.2]$ in that order. Sum $z\sqrt j\,e^{32iy}w(y)$ for $y=j(t-a)\in[0,1)$. Use $w=\sqrt{2/3}(1-\cos(2\pi y))$ for 512 smooth packets. For 256 box pairs use $w=1$ and append a copy with opposite amplitude delayed by $10^{-6}$.
+
+Project onto eight orthonormal Legendre modes per cell. Split integration at every packet and cell edge, using 16 Gauss points to build and 24 to measure relative $L^2$ error. For adaptive cells start with 1024 equal cells on $[0,8]$. Combine siblings by orthogonal projection, adding discarded detail power to their summed residual powers. From the root split the eligible leaf with largest residual until there are $N$ leaves. Within $136N$ bytes including left edges, compare $17N/16$ uniform cells on the full interval and one fewer fitted uniformly between the earliest start and latest end.
+
+| Input | $B$ | $N$ | Adaptive | Uniform | Fitted |
+|---|---|---|---|---|---|
+| Smooth | 0.2 | 32 | 7.12e-6 | 0.00874 | 5.25e-6 |
+| Smooth | 0.2 | 64 | 5.70e-7 | 0.000134 | 1.08e-6 |
+| Smooth | 6 | 64 | 0.000155 | 0.000134 | 7.88e-5 |
+| Box pairs | 0.2 | 64 | 0.99920 | 0.99958 | 0.99942 |
+
+For the first row, adaptive and fitted builds took 104 and 84.1 ms. Reading at $t=k/1024$, $0\le k<8192$, took 1.10 and 0.123 ms versus 14.3 ms directly (medians of five). With only 16 smooth inputs direct reading took 0.374 ms and the 4352-byte adaptive result exceeded the 512 input bytes. The storage budget excludes construction workspace. Fractional power loss agreed with squared relative error within 3e-15 even when almost all the box signal disappeared.
+
+#### 589. How accurately must a moving link track launch time?
+
+Join all four corners of a unit square numbered in binary order, with perpendicular displacements $x_i(t)=X_i+0.05\sin(\sqrt{p_i}t+i)$ for $i=0,\ldots,3$, $X=(0,0.55,-0.25,0.37)$ and the first four primes. For planar separation $d$ and $\Delta=x_j(t)-x_i(s)$ solve at unit wave speed using four Newton steps starting with the source at rest at $X_i$.
+
+$$
+r=\sqrt{d^2+\Delta^2},\qquad s=t-r,\qquad
+s'=\frac{1-(\Delta/r)x'_j(t)}{1-(\Delta/r)x'_i(s)}.
+$$
+
+Interpolate $s$ by cubic Hermite on each cell or by secants spanning several cells. Project $\sqrt{s'}f(s)$ onto eight Legendre modes with 12 Gauss points per piece split at source cell boundaries. At each corner return twice the mean of the three arrivals minus the corresponding arrival on each link. Start at rest and add the projected $\sin^6(2\pi t)$ on link $0\to1$ for $0\le t<0.5$. March in unit blocks with a two-unit ring of $12\cdot2F\cdot8$ doubles at $F$ cells per unit.
+
+Compare all outgoing waves against Hermite at $F=256$ using 16 Gauss points per reference cell. Report relative $L^2$ over 512 units and the last eight, cumulative projection loss divided by injected work, peak live coefficient bytes at block ends and march time excluding the storage audit.
+
+| $F$ | Map | Full | Last eight | Loss fraction | Live bytes | Seconds |
+|---|---|---|---|---|---|---|
+| 64 | Hermite | 0.00422 | 0.0126 | 2.65e-4 | 61888 | 1.40 |
+| 128 | Hermite | 0.000944 | 0.00311 | 1.87e-5 | 123328 | 3.47 |
+| 128 | Secant over 1 | 0.00139 | 0.00339 | 2.12e-5 | 123328 | 3.23 |
+| 128 | Secant over 16 | 0.0557 | 0.0977 | 5.99e-5 | 123328 | 3.16 |
+
+Work minus in-flight energy and loss stayed within 2.53e-13 of injected work in relative magnitude. For ten circuits $0\to1\to2\to3\to0$ from time zero, Hermite at 128 missed arrival and accumulated square-root gain by 3.08e-12 and 4.13e-9 against Hermite at 4096. Single-cell secants missed by 1.93e-6 and 0.000643. Quarter-cell probes at 128 for both maps found delays between 1.003 and 1.677 and slopes between zero and two. These checks support the block length, ring size and three source pieces here. They give no general bound on history for other motions or geometries.
+
+#### 590. Can explicit fronts recover the missing box energy?
+
+For Trial 588's box pairs write $g=10^{-6}$, $e=a+1/j$, $u=z\sqrt j\,e^{32ij(t-a)}$ and $h=e^{-32ijg}$. With $I$ denoting an interval indicator, evaluate each pair as
+
+$$
+u\left[-\mathrm{expm1}(-32ijg)I_{[a,e)}
++h\left(I_{[a,a+g)}-I_{[e,e+g)}\right)\right].
+$$
+
+Store two doubles and a single-precision phase angle per pair plus one shared double for $g$. Add the two narrow strips only at affected samples. Evaluate the first term directly or project its sum onto 27 fitted cells as in Trial 588. Compare with a double-precision reference using the stored offset difference and expm1 on the overlap. Integrate on the combined edges with 24 Gauss points per piece.
+
+For 256 pairs the direct timing grid estimated energy at 3.63e-7 versus 5.0724e-4 by integration. It missed 99.93% of the energy. Direct summation at the integration nodes agreed with the reference within 1.4e-12 relative $L^2$.
+
+| Residual | Bytes | Relative $L^2$ | Relative energy change | Build / read ms |
+|---|---|---|---|---|
+| Direct | 5128 | 4.25e-8 | +8.76e-11 | 0.0041 / 4.77 |
+| Projected | 8600 | 0.000930 | -4.23e-6 | 19.1 / 0.201 |
+
+Reading all 512 original packets took 9.62 ms on the same grid (medians of five). Using 16 integration points reproduced the projected error to the digits shown. Both errors persisted under the shared map $\sqrt{1.17}f(1.17(t-0.37))$. This requires known opposite pairs with a common gap. Explicit front storage still grows with pair count.
