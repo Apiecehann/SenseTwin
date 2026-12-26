@@ -497,6 +497,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | How can a graph solver detect hidden modes and unreliable edits? | [515](radiation.md#515-can-a-scattering-tree-recover-modal-residues), [516](radiation.md#516-which-solver-should-handle-local-edits), [517](radiation.md#517-can-elimination-retain-hidden-modes), [518](radiation.md#518-can-cayley-inertia-count-arbitrary-unitary-networks), [519](radiation.md#519-does-successful-fallback-guarantee-accurate-ports), [520](radiation.md#520-what-does-guarded-modal-recovery-cost-end-to-end) |
 | How do loss, dispersion and weak rotations affect graph solvers? | [521](radiation.md#521-where-does-a-passive-dispersive-leaf-store-energy), [522](radiation.md#522-can-contours-count-damped-poles), [523](radiation.md#523-can-paired-ports-preserve-weak-rotations), [524](radiation.md#524-does-passive-time-stepping-preserve-fronts), [525](radiation.md#525-do-residues-predict-passive-modal-decay) |
 | Which pole and rotation data survive parameter changes and graph reduction? | [526](radiation.md#526-can-simple-poles-follow-changing-loss), [527](radiation.md#527-which-angle-should-be-stored), [528](radiation.md#528-what-if-the-two-paths-differ), [529](radiation.md#529-which-rotation-chains-can-be-fused) |
+| How can a solver preserve small phase differences and check the resulting fields? | [530](radiation.md#530-can-symbolic-paths-preserve-phase-cancellation), [531](radiation.md#531-which-phases-can-a-spanning-forest-remove), [532](radiation.md#532-can-a-precision-selector-check-every-field), [533](radiation.md#533-can-the-compiler-discover-a-shared-phase-difference), [534](radiation.md#534-which-input-should-the-phase-difference-replace) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9012,3 +9013,73 @@ Match wire labels in arbitrary node order with one driver and one consumer per i
 Split each rotation of angle $d$ into $0.4$ followed by the separate terms $(-0.4,d)$, reverse alternate pairs with sign correction and shuffle with seed 529. Use Trial 523's connected random cases with seeds 523, 527, 528 and 529 and its six-site ring with seed 523, weak scales $10^{-6},10^{-12},10^{-20}$ and detuning one fifth the scale squared. Each reduced from 24 rotations to 12. Across these graphs and Trial 527's two-node loops at the same scales, maximum absolute port, scaled field and relative Frobenius Gram errors against 120-digit solves were below 4.23e-16, 8.32e-16 and 7.97e-16 respectively. Seven batches of five gave median compilation times of 28.5–34.3 µs and total times of 1.54–2.38 ms on the larger graphs. Unfused closures with rounded angles rejected all three rings and loops.
 
 For prefix $(\operatorname{fl}(\pi/2),10^{-16})$ followed by its negative plus $10^{-20}$, omitting the prefix residual gave 12247.47 instead of $-7752.53$ on the second intermediate wire while relative Gram error was only 1.21e-16. Retaining it reduced scaled field error to 1.18e-16 or less. A first-wire phase of $0.8\times10^{-9}$ at $d=10^{-9}$ blocked fusion and the remaining closure failed the guard. Ignoring that phase gave port error two. The method accepts arbitrary wiring for inspection, but only these phase-free rotation pairs admit this reduction. It cannot restore discarded angle terms or resolve every feedback loop.
+
+#### 530. Can symbolic paths preserve phase cancellation?
+
+In Trial 528 add a common phase $b$ to the two middle paths and set $q=x-2y$, $t=h-(1-r)s^2q-b$. After cancelling the fixed quarter-radian shifts, represent each layer as a sum of matrices times exponentials. Split $R(d)$ into its $e^{\pm id}$ terms, add exponents along each path, merge equal exponents and reduce coefficients using $c^2=1-s^2$. For each of eight remaining paths approximate $e^u\approx 1+u+\sum_{k=2}^7u^k/k!$ to degree seven, rejecting $|u|>0.01$. Collect constant and linear terms symbolically before evaluating the tails. For total map $M$ the resulting closure is
+
+$$
+D=1-M_{22}=\ell s^2+i(h+rs^2q)+\text{tail terms},\qquad
+z=M_{21}/D,\quad p=M_{11}+M_{12}z.
+$$
+
+Repeat Trial 528's 24 cases with $b=y=0,r=1-\lambda$. At each scale $m=|d|$ also draw 24 cases with Python seed 530. Draw $a/1.5,x/m,y/m,b/m,h/m^2$ independently uniform on $[-1,1]$, choose $r$ uniformly from $(0,mU,V)$ with fresh draws from the same interval, choose either sign of $d$ and set $\ell=m^2|W|$ with another draw. Against 120-digit six-field solves, absolute port and scaled field errors stayed below 1.12e-15, relative squared norm error below 1.26e-15 and balance defect below 2.14e-15. Direct multiplication rejected ten random cases and reached 1.97 port error on the remaining random cases. For the last standard triple at $d=10^{-9}$ the general kernel, hand expansion and direct solve took 5.72, 2.62 and 8.81 µs including field recovery over seven batches of 500. The general kernel took 121 ms to compile initially and 55–61 ms on repeat.
+
+With $(x,y)=(0.002,0.001)$, $b=r=0$, $a=0.4$, $h=0.2d^2$ and $\ell=0.3d^2$, the expanded expressions lost the exact cancellation $q=0$. At $d=10^{-20}$ port error reached 3.12. Supplying the shared zero directly reduced it to 3.68e-16. Small exponents alone cannot protect a much smaller difference.
+
+#### 531. Which phases can a spanning forest remove?
+
+For an internal edge $u\to v$ sum the stored binary products in $\phi_{uv}=\sum_j w_jt_j$ exactly as integers in units of $2^{-2148}$. Build an undirected spanning forest preferring repeated identical directed edges with equal phase. Set one potential per root to zero and enforce $H_v-H_u=\phi_{uv}$ on tree edges. Replace each phase by $\phi_{uv}+H_u-H_v$, using zero for an external sink. Restore each output at its sink with $e^{-iH_v}$ and each input column at its entry node with $e^{iH_v}$. Evaluate large phases as products of exponentials of successive binary64 parts. This preserves cycle differences and can expose phase-free pairs for Trial 529.
+
+Add $1.3T_v-1.3T_u$ as separate terms to each original phase, with $T$ drawn uniformly from $[0.1,1]\times10^{30}$ by NumPy seed 531 and zero outside. Use Trial 529's four random graphs and three split rings with rotation fusion. Separately use dense solves for five three-channel orthogonal mixers per graph, seeds 531–534. Shuffle twelve internal and three external inputs, draw each mixer by QR of a standard normal matrix and use uniform phases on $[0,1)$. Against 150-digit solves the maximum absolute port, scaled field and relative Gram errors were below 6.14e-16, 9.03e-16 and 9.11e-16. Summing phases directly gave port errors 1.07–1.82 despite maximum entrywise unitarity defect below 8e-15. Median total times over seven batches of five were 2.36–2.86 ms for rotations and 0.289–0.472 ms for mixers.
+
+The large signed shifts test changes of phase reference. For strictly positive phases, join the seed 531 and 532 mixer sets as disconnected components, add 1.1 to each original phase and use unit reference scale. This includes self-loops and parallel edges. Maximum field error under a complex Gaussian drive was 6.87e-16, with total time 593 µs versus 123 µs direct. The forest accepts arbitrary single-driver, single-consumer wiring. It left Trial 529's unequal paths unfused and the closure rejected both that case and the singular loop. Dropping the difference still cost two in port error.
+
+#### 532. Can a precision selector check every field?
+
+For $AY=B$ on the original graph, compute a separate audit solution with approximate inverse $Z$. Try binary64 then 40 and 80 decimal digits, rebuilding from the stored terms and refining once at each higher precision. For $n$ outputs use $g=(16n+32)\epsilon$ with $\epsilon=2^{-53}$ or the working multiprecision spacing. With matrix infinity norm for the inverse check and maximum entry magnitude for the residual, estimate
+
+$$
+h=\|I-ZA\|_\infty+4g\|Z\|_\infty,\qquad
+e=\frac{\|Z\|_\infty}{1-h}
+\left[\max|B-AY|+g(1+4\max|Y|)\right].
+$$
+
+Reject $h\ge1$. Allow $e+3\times10^{-16}|Y|$ per field for comparison and conversion. With $f=e\sqrt{\#Y}$ for the number of entries in $Y$, allow $(2\|Y\|_F+f)f+g_{64}\|Y\|_F^2$ for the Gram matrix. Add margins to differences and subtract them from reference magnitudes before scaling, retaining the unit floor for fields and requiring a positive Gram denominator. Require the audit's own maximum score below one quarter of budget. Try dense FP32, dense FP64 and Trial 529 in order, returning the first within budget on ports, fields and Gram matrix, otherwise the audit.
+
+Use split permutations with seeds 532–547, three-site rings with seed 543 at Trial 529's scales, shuffle seed 532 and the difficult prefix from Trial 529. For $d=10^{-k}$ with $k=2,4,6,8,10,12,16,20$ also test Trial 527's loop, then add first-path phase $0.8d$, then additionally set the return phase to the stored binary64 value of $-0.8d\sin^2(0.4)+0.2d^2$.
+
+| Budget | FP32 / FP64 / fused / audit selections | Peak port / field / Gram errors against 120 digits |
+|---|---|---|
+| 1e-6 | 16 / 9 / 10 / 9 | 3.65e-7 / 7.42e-7 / 5.49e-7 |
+| 1e-9 | 0 / 22 / 11 / 11 | 7.14e-10 / 7.14e-10 / 7.14e-10 |
+
+A port-only check at 1e-6 would have missed six FP32 and three FP64 failures. Corrupting only the prefix field to 12247.47 scored 2.58. The selector rejected $d=0$ and could not resolve $10^{-50}$. At 1e-6 the $10^{-20}$ ring took a median 164 ms over seven runs versus 0.781 ms for fusion alone. The rounding allowances are empirical. This is an offline diagnostic with a full solve of its own.
+
+#### 533. Can the compiler discover a shared phase difference?
+
+Before multiplying Trial 530's layers, group inputs whose exponent derivative columns are rational multiples across all layer terms. Exclude matrix parameters and inputs with nonlinear self-dependence. Normalize each group to relatively prime integer weights and evaluate the weighted sum exactly on the binary inputs before rounding once. Substitute this single variable throughout the layers. After multiplication extract the additive exponent terms common to all paths in the port row and restore their exponential after evaluating the kernel.
+
+| Differential phase $q$ | Initial $(x,y,b)$ | Common phase |
+|---|---|---|
+| $x-2y$ | $(0.002,0.001,0)$ | $b$ |
+| $3x-5y$ | $(5/4096,3/4096,0.0001)$ | $b$ |
+| $2x+3y-7b$ | $(2,1,1)/4096$ | Zero |
+
+At each of Trial 530's six scales $m$ use $(a,d,r)=(0.4,m,0)$, $h=0.2m^2$ and $\ell=0.3m^2$. Test the initial point and move $x$ by 1, 5 and 100 representable steps in either direction. Repeat the six perturbations with $(a,d,r)=(-0.73,-m,m)$. Across 234 cases against 120 digits, port and scaled field errors stayed below 8.56e-16, relative squared norm error below 1.10e-15 and balance defect below 1.56e-15. For the last perturbation per family, computing $(p,z)$ took 6.97–7.25 µs versus 5.39–5.65 µs before factoring over seven batches of 500. Median compilation over seven runs for the first family rose from 47.0 to 63.7 ms.
+
+Without extracting the port phase, the second family's initial point at $m=10^{-20}$ gave port error 3.90e-5. Setting the common phase to $x$ in the first family broke column proportionality and gave port error 1.71. Reject nonfinite inputs, exponent or extracted phase magnitudes above 0.01 and $|D|<2^{-1022}$. These checks do not detect the shared-input failure.
+
+#### 534. Which input should the phase difference replace?
+
+After multiplying the layers, subtract the simplest contributing exponent by symbolic operation count from the port row alone. Restore its exponential using the original inputs. Leave the feedback row intact. Factor the imaginary exponent derivatives with respect to matrix parameters. From their factors retain homogeneous linear forms in at least two nonmatrix inputs. For each form $q$ try replacing each participating input $v$ in turn by solving
+
+$$
+v=\frac{q-q|_{v=0}}{\partial q/\partial v}.
+$$
+
+Verify the inverse substitution symbolically. Choose the lowest total exponent operation count including the unchanged option. Evaluate the chosen integer form as in Trial 533.
+
+Repeat Trial 533's first two families with common phase $x$, first retaining $r$ and then setting $r=x$. The compiler replaced $x$ in the first sweep and $y$ in the second, preserving the separate multiplier $x$ in $xq$. Across 312 cases against 120 digits, maximum port and scaled field errors stayed below 1.38e-15, relative squared norm error below 1.17e-15 and balance defect below 2.61e-15. Trial 533 reached 1.71 port error. With the same timing method the new solves took 7.68–8.35 µs and the final family compiled in 83.7 ms.
+
+For $q=x^2-2y$ starting at $(x,y,b)=(1/512,1/524288,0)$ with independent $r$, no eligible form was found. The 78 cases reached 0.0488 port error and 0.0937 balance defect. The operation count selects among algebraically equivalent expressions without estimating their accuracy. Trials 530, 533 and 534 cover this two-rotation feedback model. Trial 531's freedom to change the wiring does not extend these symbolic reductions to arbitrary scattering laws.
