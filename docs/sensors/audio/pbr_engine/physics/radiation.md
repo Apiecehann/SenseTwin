@@ -499,6 +499,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Which pole and rotation data survive parameter changes and graph reduction? | [526](radiation.md#526-can-simple-poles-follow-changing-loss), [527](radiation.md#527-which-angle-should-be-stored), [528](radiation.md#528-what-if-the-two-paths-differ), [529](radiation.md#529-which-rotation-chains-can-be-fused) |
 | How can a solver preserve small phase differences and check the resulting fields? | [530](radiation.md#530-can-symbolic-paths-preserve-phase-cancellation), [531](radiation.md#531-which-phases-can-a-spanning-forest-remove), [532](radiation.md#532-can-a-precision-selector-check-every-field), [533](radiation.md#533-can-the-compiler-discover-a-shared-phase-difference), [534](radiation.md#534-which-input-should-the-phase-difference-replace) |
 | How do nonlinear phases and weak coupling affect field accuracy and cost? | [535](radiation.md#535-can-polynomial-division-preserve-a-nonlinear-phase), [536](radiation.md#536-when-is-checking-the-phase-worth-its-cost), [537](radiation.md#537-what-does-a-known-ring-add-to-phase-correction) |
+| How do cycles and exact constraints affect weak fields? | [538](radiation.md#538-can-wiring-reveal-the-cycles-to-scale), [539](radiation.md#539-when-can-a-detected-null-space-be-treated-as-exact), [540](radiation.md#540-can-a-weak-field-leak-between-drives), [541](radiation.md#541-which-cycles-need-a-coupled-solve) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9146,3 +9147,75 @@ Replace the first ring row and column by their respective ring sums divided by $
 Times include phase evaluation for seed 544 over seven batches of 100 with one OpenBLAS thread. Across all 56 rings the combined method kept port, field and Gram errors below 7.43e-16, 6.90e-16 and 1.01e-15 respectively, with unitarity defect below 1.45e-15. Either correction alone could leave large field errors despite accurate port balance.
 
 As a control at $d=0.4$ shuffle the twelve outputs and two drives until the sites are connected and both drives feed sites. Both dense methods kept port, field and Gram errors below 6.15e-16 across eight seeds. The reduction assumes a known ring and coupling scale. The shuffled control tests dense solves only and gives no procedure for finding weak modes on arbitrary wiring.
+
+#### 538. Can wiring reveal the cycles to scale?
+
+Use Trial 537's six sites with adjacent channel pairs. With NumPy default generator seed 538 permute twelve outputs and two drives as sources for twelve inputs and two exits. Keep connected sites with both exits fed by sites. Trace each exit back to its drive and trace the remaining cycles starting at the smallest unused channel. Keep the first eight wirings per class in draw order. The classes are zero cycles, one, several disjoint in sites and several with at least two sharing a site.
+
+For each accepted wiring draw twelve $x$, six $b$ and six $\theta/d$ in that order from Trial 537's distributions using a separate generator seeded 1538. Reuse its seven $d$ values. Round $x^2-\operatorname{fl}(x^2)$ once from exact rationals on all channels, then repeat with $b$ on each second channel. For Trials 538-541 compare against 120 digits using peak absolute port error, peak field error divided entrywise by $\max(1,|Y_{\rm ref}|)$, relative Frobenius Gram error and largest entry of $|P^*P-I|$ for port response $P$.
+
+Apply Trial 537's row and column sums to each cycle with divisor $\max\theta$. Separate the pure sine term from its phase correction. In the cycle block accumulate positive sine contributions as $K$ and use $K-K^T$ for the signed sum. On the 224 mixed cases all four errors stayed below 2.11e-15. With small phases throughout, dense solves exceeded 1e-10 field error in 128 of 224 cases and cycle sums in nine. Three of the nine had site-disjoint cycles and six had linked cycles.
+
+| Small phases throughout | Peak port / field / Gram error | Peak power defect | Median µs |
+|---|---|---|---|
+| Cycle sums | 1.60e-7 / 1.35e-6 / 1.60e-7 | 3.21e-7 | 116 |
+| Solve rounded system at 50 digits | 1.14e-9 / 2.46e-7 / 2.29e-9 | 2.29e-9 | 11973 |
+| Also assemble at 50 digits from binary64 sine, cosine deficit and phase increment | 1.87e-10 / 1.01e-7 / 3.74e-10 | 3.75e-10 | 21655 |
+
+Time zero-based wiring 22 with equally spaced $x$ including both endpoints and all angles 1e-11 over seven batches of 100 binary64 or five extended solves. Dense took 54.8 µs. Even the last row missed the field target on wiring 25 at $d=10^{-3},10^{-6}$. Keeping the same phase increments but deriving both $\sin\theta=2h/(1+h^2)$ and $1-\cos\theta=2h^2/(1+h^2)$ at 50 digits from one binary64 $h=\tan(\theta/2)$ held all four errors below 2.30e-15 across the 224 small-phase cases. Independent rounding of rotation coefficients matters even before the solve.
+
+#### 539. When can a detected null space be treated as exact?
+
+For NumPy seeds 539-546 start with the identity rows in zero-based order $(0,1,3,2,5,4,8,9,6,7)$ and negate rows 2 and 4. Conjugate by $Q$ built from identity by applying $\mathbf1\mathbf1^T/2-I_4$ eight times to the first four rows selected by fresh permutations of the eight internal indices. Call the result $B$. Rotate output pairs $(0,8),(1,9)$ then multiply internal rows by $e^{-iq}$. Draw the two angles divided by $d$ then eight phases divided by $d^2$ uniformly on $[0.5,1.5)$, reusing draws over Trial 538's scales. Close the eight internal channels on themselves and drive the other two.
+
+Use left and right singular bases of $I-B_{ii}$ with cutoff $8\cdot2^{-52}\sigma_{\max}$. For this orthogonal base the two fixed directions have zero port coupling by norm conservation. Zero the corresponding rows and columns of the transformed base residual and divide those rows and columns of the perturbed system by the largest angle. For the perturbation apply the rotation and phase increments to $BV$ after replacing its fixed columns by $V_0$, the right null vectors padded with port zeros. Forming the increment before projection lets roundoff in the nominally zero port coupling enter twice-scaled entries.
+
+Across 56 cases dense and ordinary projected solves reached 0.544 and 0.570 port error. Enforcing $BV_0=V_0$ kept port, field, Gram and power errors below 5.73e-16, 6.79e-14, 4.33e-15 and 8.89e-16. Median times for seed 546 at $d=10^{-20}$ over seven batches of 100 were 25.1, 64.6 and 62.5 µs respectively, with detection alone at 15.5 µs.
+
+For a control use one reflection on the first four rows and attenuate the two fixed directions by $1-\ell$ before conjugation, with $\ell=2^{-k}$ for $k=46,48,49,50,51$. Use seed 546's angles and phases at $d=10^{-10}$. At $k=49$ the cutoff erased real loss. Port error reached 0.604 and field error 1.36e5 despite 2.22e-16 unitarity defect. With internal field $U$ and $H=Q_{i,0:2}^TU$, the defect in $P^*P+\ell(2-\ell)H^*H=I$ reached 1.65e5. Detecting on the ideal base and carrying the loss separately through rotation and phase held field error below 6.64e-12 and power defect below 2.23e-16 across all five controls. A small singular value alone cannot establish an exact identity.
+
+#### 540. Can a weak field leak between drives?
+
+Draw a standard normal $4\times4$ matrix $X$ with NumPy seeds 540-547. At Trial 538's scales set $D=\operatorname{diag}(\sqrt d,d,d,d^2)$, $F=XD$, $G=\operatorname{diag}(1,1,0,1)$ and
+
+$$
+W=\begin{pmatrix}0&0\\1&0\\0&0.7\\1&-1.7\end{pmatrix},\qquad
+K=\begin{pmatrix}FGF^T&FW\\W^TF^T&0\end{pmatrix}.
+$$
+
+Close the first four channels of $(I+iK)^{-1}(I-iK)$ on themselves. With internal fields $U$ put $Z=F^TU$. Then
+
+$$
+(iG+WW^T)Z=-iW,\qquad P=I-2iW^TZ,\qquad X^TU=D^{-1}Z.
+$$
+
+Row three forces the second row of $W^TZ$ to be $(0,-i)$. Thus the second drive has exactly zero response on rows one, two and four of $Z$. Solve on these rows for drive one using only column one of $W$, keep the zeros and recover row three from the constraint. A spurious fourth-row coefficient for drive two grows as $d^{-2}$ against a field of order $d^{-1}$.
+
+| At $d=10^{-20}$ | Peak port / field / Gram error | Peak power defect | Median µs |
+|---|---|---|---|
+| Dense feedback | 7.39 / 4.47 / 1 | 39.8 | 38.1 |
+| QR of $F$ in descending column norm order, retain triangular factor and normalize its rows | 6.89e-16 / 5.52e5 / 5.12e-15 | 8.88e-16 | 37.3 |
+| Solve directly for $Z$ | 4.44e-16 / 3.94e5 / 2.47e-15 | 8.88e-16 | 19.3 |
+| Enforce the drive constraint | 2.00e-16 / 1.02e-14 / 2.26e-15 | 2.22e-16 | 45.9 |
+
+Time seed 547 as in Trial 539. Across all 56 cases the constrained solve kept field error below 1.40e-14. The full Gram norm weights the larger drive heavily. The elimination depends on the exact missing diagonal term and the single nonzero coupling in that row.
+
+#### 541. Which cycles need a coupled solve?
+
+Use only Trial 538's small phases. In binary64 split $x$ with $h=(2^{27}+1)x$, $a=h-(h-x)$ and $b=x-a$. The residual $((a^2-\operatorname{fl}(x^2))+2ab)+b^2$ matched the once-rounded rational difference on all 2688 inputs below. Without shared sites use cycle sums and two binary64 residual corrections. Otherwise order each cycle and exit path backwards, with phase then rotation at each channel. Let $B$ mark path membership including cycles and set $T_{ij}=\operatorname{sign}(j-i)/2$ within each ordered path and zero across paths.
+
+Use rotation blocks $2\tan(\theta/2)R(\pi/2)$ and phase entries $-2i\tan(q/2)$ in $K$. Compute
+
+$$
+F=(I-KT)^{-1}KB,\qquad M=B^TF,\qquad L=(B+TF+F/2)_{\rm phase}.
+$$
+
+Replace $M$ by $(M-M^*)/2$ initially and after each elimination. While the largest cycle-block magnitude exceeds one quarter of the largest cycle-to-path magnitude, eliminate the one or two cycle indices of that maximum by a Schur complement, updating $L$ by the same substitution. For remaining amplitudes $z$ solve $(Mz)_c=0$ and $z_p-(Mz)_p/2=D$ with $D$ routing drives to exit paths. Divide each row and matching column by the larger of its row maximum magnitude and the square root of its diagonal magnitude, scaling the right side and recovery $Y=Lz$ accordingly.
+
+| Wiring sample over seven scales | Peak port / field / Gram error | Peak power defect |
+|---|---|---|
+| Trial 538, 224 cases | 1.12e-13 / 1.12e-13 / 1.13e-13 | 2.24e-13 |
+| Seed 541, 64 connected wirings | 4.49e-14 / 2.83e-13 / 4.35e-14 | 8.97e-14 |
+| Seed 5411, 128 connected wirings with linked cycles | 1.78e-15 / 4.06e-10 / 7.06e-15 | 3.44e-15 |
+
+For each fresh sample use one generator, drawing Trial 538's parameters after each accepted permutation. Always eliminating every cycle on the original sample gave 0.996 peak port error. Stopping at the ratio threshold but using the coupled solve everywhere still missed 1e-10 field error three times. With the two branches only linked stress wiring 71 at $d=10^{-6}$ missed that target, despite 3.33e-16 power defect. The threshold is empirical. At $d=10^{-11}$ median times over five batches of 100 were 99-111 µs on original wirings 2, 5 and 23 and 251-331 µs on 22 and 25. Dense solves with rational phase evaluation took 52-61 µs on those five wirings.
