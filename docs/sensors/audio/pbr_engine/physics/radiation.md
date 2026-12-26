@@ -504,6 +504,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can precision and solver reuse keep up with changing inputs? | [546](radiation.md#546-can-one-moving-angle-anchor-all-six-rotations), [547](radiation.md#547-can-the-solve-choose-its-own-precision), [548](radiation.md#548-when-does-motion-invalidate-inverse-reuse), [549](radiation.md#549-can-a-real-solve-handle-motion-of-every-body) |
 | How do moving lines, solver precision and wall work affect accuracy? | [550](radiation.md#550-how-much-does-relative-geometry-save-for-moving-lines), [551](radiation.md#551-when-does-mixed-precision-need-a-complex-residual), [552](radiation.md#552-does-causal-propagation-recover-moving-wall-work), [553](radiation.md#553-can-a-smooth-cutoff-preserve-complex-feedback) |
 | How accurate are moving echoes and coupled wall work? | [554](radiation.md#554-how-accurately-do-moving-lines-exchange-delayed-signals), [555](radiation.md#555-does-a-free-piston-balance-work-across-two-ducts), [556](radiation.md#556-how-does-wall-motion-affect-radial-echo-work), [557](radiation.md#557-can-positive-quadrature-preserve-delayed-feedback) |
+| How do first arrivals and later echoes differ? | [558](radiation.md#558-can-geometry-recover-the-first-moving-echo), [559](radiation.md#559-should-adaptive-intervals-follow-known-fronts), [560](radiation.md#560-how-long-does-an-exact-start-protect-branching-echoes), [561](radiation.md#561-how-much-does-physical-rise-time-matter) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9541,3 +9542,74 @@ For orders 6, 8, 10, 12, 14, 18 and 22 both adapted rules kept positive weights.
 | Full 24 | 0.955 | 0 | 1.71e-7 | 0 |
 
 Lobatto preserved the geometric arrival at line 2 at every tested order. At 14 its signal still reached 3.45e-12 before the full geometric fronts across lines. Positive weights and endpoints do not guarantee strict fronts. Trials 554 and 557 test prescribed motion with scalar feedback in three dimensions. Neither the duct nor the radial work check establishes coupled dynamics for arbitrary three-dimensional bodies.
+
+#### 558. Can geometry recover the first moving echo?
+
+Use Trial 554 at $F=64$. Evaluate the drive analytically and store only scattered signals. Silence each history through its geometric onset. For each directed link, propagate the source onset (zero for the driven line) across all 24 by 24 pairs and take the earliest reception. Skip the link before then. At lag $l$ after that arrival, blend the full sum into Trial 557's adapted Gauss sum with weight $u^2(3-2u)$, $u=\operatorname{clip}(8l-1,0,1)$.
+
+For each directly excited line with onset $a$, let $\tau$ be the reception time of pair $(h,c)$ for emission at zero. At that event use $D$ from Trial 554 and $A=1-R\cdot\partial_t X_i/r$. The emission time has slope $A/D$. Sum the leading drive terms over pairs with $\tau<a+1/8$.
+
+$$
+S(t)=\sum_{\tau<a+1/8}\frac{1.5w_{i h}w_{0c}}{rD}
+\left[\frac{\pi A}{3D}\max(t-\tau,0)\right]^4.
+$$
+
+For history queries in $(a,a+1/16)$ multiply $S$ by the linearly interpolated ratio of signal to $S$ at the first five grid points after onset, holding the first ratio to the left. Elsewhere use gated cubic interpolation.
+
+All three orders gave zero measured signal before each line's first scattered arrival across gains. At gain 0.65 the first direct samples matched full pair sums of 3.58034e-14 and 3.66689e-12. Independently nesting two full flights through line 1 without history interpolation gave a first return of 4.21363e-16 at 6.28125. The first four computed returns divided by their nested sums were 1.000557, 1.000157, 0.999950 and 0.999832. Gating alone with cubic history at order 14 gave -99.59 for the first ratio.
+
+| Order | Seconds for three gains | Relative error vs full cubic 256 at gain 0.65 |
+|---|---|---|
+| 14 | 0.316 | 7.70e-7 |
+| 18 | 0.501 | 1.07e-7 |
+| Full 24 | 0.865 | 4.94e-9 |
+
+Times are medians of three warmed runs. The original full cubic march at 64 took 0.950 s. The finer march checks the waveform. Only the nested sums independently check the early return, and the gates do not track every later path.
+
+#### 559. Should adaptive intervals follow known fronts?
+
+On $[0,21)$ sum eight echoes with $Q_k=(51/49)^k$, $f_k=50(Q_k-1)$ and $x_k=(t-f_k)/Q_k$ for $k=1,\ldots,8$. Each contributes $0.8^k e^{-2x_k}\cos(7x_k)$ for $x_k\ge0$ and zero earlier. Optionally subtract and later restore a causal approximation of degree $p$ on the same support.
+
+$$
+B_k=0.8^k e^{-6x_k}\Re\sum_{j=0}^{p}\frac{[(4+7i)x_k]^j}{j!}.
+$$
+
+Start with one interval or split at all fronts using right values at starts and left limits at ends. Fit degree 11 on 12 Chebyshev extrema. Bisect the interval with largest peak residual on 23 nested extrema times the square root of interval length. Charge 13 scalars per interval including its start and $p+3$ per approximation including onset and decay rate. Compare with the analytic sum at 65536 uniform midpoints. Refit each echo alone on the resulting partition to measure leakage at 4096 points before its own front and the preceding floating point number.
+
+| Partition and subtraction | Scalars | Build / read ms | Relative norm error | Peak isolated leakage |
+|---|---|---|---|---|
+| Free, none | 312 | 3.16 / 7.01 | 0.279 | 0.457 |
+| Free, degree 3 | 308 | 5.49 / 20.1 | 4.45e-4 | 2.37e-4 |
+| Free, degree 7 | 301 | 6.79 / 21.5 | 4.38e-5 | 3.41e-5 |
+| Aligned, none | 312 | 2.53 / 7.19 | 2.06e-7 | 0 |
+| Aligned, degree 3 | 308 | 4.51 / 18.2 | 7.35e-6 | 0 |
+
+Times here and below are medians of five warmed runs. At 624 scalars alignment alone reached 2.23e-10 relative error. At 301 scalars the free fit leaked only 1.04e-7 before the first front, hiding larger errors before individual later arrivals. Alignment benefits from knowing every front in advance. These counts cover the stored fit only.
+
+#### 560. How long does an exact start protect branching echoes?
+
+From rest drive two delay lines with $\tau=(1,\sqrt2)$ and $y(t)=d(t)+gH(y_1(t-1),y_2(t-\sqrt2))^T$, where $H=\left(\begin{smallmatrix}1&1\\1&-1\end{smallmatrix}\right)/\sqrt2$. Set $d=(0,b)^T$ with successive standard normal draws from NumPy `default_rng(560)` held for $P=\sqrt3/2$ starting at zero.
+
+For an independent reference, propagate each input jump by path order $n$, grouping paths with $k$ long legs at delay $n+k(\sqrt2-1)$. Start with $(0,1)^T$. Send the first component to group $k$ and the second to $k+1$, applying the respective columns of $gH$. Sort and accumulate the delayed jumps. At horizons $T=8,32,128$ and gains 0.8 and 0.999, integrating outgoing minus delayed squared norms agreed within 1e-9 with terminal storage $\sum_i\int_{T-\tau_i}^T y_i^2\,dt$. Nonzero component jumps still in transit grew from 53 to 956 to 15932. At 128, 2819 and 14244 respectively exceeded 1e-6 in magnitude.
+
+March in half-unit blocks. Evaluate orders below $m$ directly and inject order $m$ into a recursive delay ring. Round the long delay up or interpolate it cubically on offsets $-1,0,1,2$ from $\lfloor F\sqrt2\rfloor$. The ring and input history require $2(\lfloor F\sqrt2\rfloor+3)+\lceil(m\sqrt2+0.5)/P\rceil+2$ scalars, independent of horizon for fixed rate and order. This excludes path coefficients, block workspace, recorded output and the reference.
+
+| Method at $T=128$, $F=512$ | History scalars | Relative error at 0.8 | Relative error at 0.999 | ms at 0.999 |
+|---|---|---|---|---|
+| Round up, $m=0$ | 1457 | 0.0700 | 0.353 | 9.00 |
+| Cubic, $m=0$ | 1457 | 0.0155 | 0.0320 | 11.2 |
+| Cubic, $m=4$ | 1464 | 0.00692 | 0.0309 | 15.2 |
+
+Errors use both lines on the march grid. At gain 0.999 ordinary cubic leaked 0.748 on line 1 before $\sqrt2$. With $m=4$ both lines matched to roundoff before $4+\sqrt2$, but sending the second component of the first jump's order-four group at $3+\sqrt2$ through the long leg alone leaked 0.00457 before $3+2\sqrt2$. At rate 64 this isolated peak was 0.0977. Exact early orders leave later interpolation errors, especially under weak attenuation.
+
+#### 561. How much does physical rise time matter?
+
+Repeat Trial 560 with each input jump multiplied at age $s$ by $u^2(3-2u)$ for $u=\operatorname{clip}(s/w,0,1)$. Width zero retains the step. For each width sum completed jumps and use local moments through degree three for active ramps. Direct sums at 11 grid samples agreed within 1e-10. Integrate terminal storage by four-point Gauss quadrature between all ramp endpoints and delay window boundaries, exact for the piecewise degree-six density.
+
+| Width at $T=128$, $g=0.999$, $F=512$ | Cubic relative error $m=0$ / $4$ | ms $m=0$ / $4$ | Isolated fifth arrival leakage | Relative storage error $m=4$ / reference grid bias |
+|---|---|---|---|---|
+| Step | 0.0320 / 0.0309 | 14.3 / 23.9 | 0.00457 | 1.17e-4 / -7.58e-4 |
+| 1/32 | 2.29e-4 / 2.12e-4 | 14.8 / 23.3 | 4.38e-5 | 3.23e-4 / 3.41e-4 |
+| 1/4 | 3.66e-6 / 3.41e-6 | 14.7 / 28.0 | 7.08e-7 | 2.76e-4 / 2.76e-4 |
+
+Storage uses left rectangles clipped to each delay window. Applying the same rule to exact samples isolates its bias. For width 1/4 and $m=4$, raising $F$ from 64 to 512 reduced waveform error from 0.00169 to 3.41e-6 while the storage estimate remained limited by integration. A finite rise time changes the physical input. Its improvement applies when that rise is part of the source model, and even then the isolated fifth arrival still leaks.
