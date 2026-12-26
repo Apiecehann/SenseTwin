@@ -509,6 +509,7 @@ Trial numbers are stable across the physics topics. The [shared wave domain](#sh
 | Can fractional transfers preserve energy and arrival times? | [567](radiation.md#567-can-orthogonal-projection-balance-fractional-delays), [568](radiation.md#568-can-hermite-samples-preserve-the-front), [569](radiation.md#569-what-if-each-line-has-its-own-clock), [570](radiation.md#570-how-far-do-scheduled-fronts-protect-echoes) |
 | Can causal delay corrections use the available damping? | [571](radiation.md#571-can-past-cells-correct-a-rounded-delay), [572](radiation.md#572-can-a-polynomial-travel-with-the-wave), [573](radiation.md#573-how-much-damping-can-pay-for-extrapolation), [574](radiation.md#574-can-one-clock-serve-many-delays), [575](radiation.md#575-can-a-cap-smooth-the-clock-crossing) |
 | How do moving paths affect arrival, norm and physical work? | [576](radiation.md#576-can-a-moving-delay-preserve-wave-norm-and-fronts), [577](radiation.md#577-which-motion-changes-the-sound), [578](radiation.md#578-can-three-ducts-exchange-physical-work-through-moving-pistons), [579](radiation.md#579-do-more-modes-resolve-the-moving-tail), [580](radiation.md#580-when-does-the-smooth-duct-model-fail) |
+| When can compressed waves preserve interference across moving paths? | [581](radiation.md#581-when-can-gaussian-packets-share-a-basis), [582](radiation.md#582-does-moving-the-time-knots-save-memory), [583](radiation.md#583-how-much-branching-survives-a-cap-on-fronts), [584](radiation.md#584-can-packet-groups-choose-their-own-order), [585](radiation.md#585-when-do-fourier-modes-in-log-time-preserve-branches), [586](radiation.md#586-can-analytic-differences-recover-a-cancelling-pair) |
 
 For the spherical shell, the lossless chain in [Trial 187](radiation.md#187-can-a-passive-two-port-model-enforce-the-first-arrival) returns the wave. Truncation in [Trial 190](radiation.md#190-can-a-finite-impulse-response-remove-the-chains-return-passively) removes the recurrence but also cuts the tail. [Trial 193](radiation.md#193-can-outgoing-sphere-poles-continue-the-two-port-tail) tests a decaying continuation. The separate local march in [Trial 194](radiation.md#194-does-the-local-shell-still-work-with-the-higher-degree-outlet) combines the outlet from [191](radiation.md#191-can-a-real-outgoing-boundary-store-energy-at-higher-degrees) with the travel time of [192](radiation.md#192-can-a-local-action-enforce-the-shell-travel-time). Weak high-degree signals still require refinement.
 
@@ -9925,3 +9926,109 @@ Inside a duct the characteristic map folds when $G=0$. For $q_d'>0$ search launc
 | 8192 | 21.257462 | 0.0136 | 3.13e-15 |
 
 For the audit integrate each direction from the launch reaching the opposite wall to the current time with seven Gauss points per spline piece. Weight $q_d^2(3+q_d)/12$ and $(1+q_d)/2$ by $G$ for energy and mass. At 8192 stored energy was 0.00152615 at 21.25. The estimated first fold came from a rightward launch at 20.692299 in the third duct, at position 2.59888 with the far wall at 2.99818. Beyond this event a single smooth trace no longer defines the interior field. The test stops before assigning any post-shock energy loss.
+
+#### 581. When can Gaussian packets share a basis?
+
+Use $g_{j,a}(t)=\sqrt j\,\pi^{-1/4}\exp(-y^2/2+iwy)$ with $y=j(t-a)$, $j>0$ and $w=32$. Compare $\sum z g_{j,a}$ on 8192 uniform samples of $[-24,24)$ by relative $L^2$. Sum all ordered overlaps at 50 decimal digits for the continuous squared norm. For $p=j^2+k^2$ and $d=a-b$ each term is
+
+$$
+\langle z g_{j,a},r g_{k,b}\rangle
+=\bar z r\sqrt{2jk/p}\exp\left(\frac{-(jkd)^2-w^2(j-k)^2+2iwjk(j+k)d}{2p}\right).
+$$
+
+Opposite unit amplitudes at $a=b=0$, $j,k=1\mp10^{-6}$ leave $2.05\,10^{-9}$ after interference. Adding individual powers gives two. A common linear transport can act on the sum. Applying $t+2$ to both when the second path requires $t-2$ gives relative error 1.00 even before compression.
+
+Expand in $g_{C,A}$ times normalized physicists' Hermite polynomials $H_n(C(t-A))/\sqrt{2^n n!}$. Set $s=j/C$, $u=j(a-A)$, $P=1+s^2$, $h=su+iw(s-1)$, $\ell=\sqrt2 h/P$, $q=2/P-1$. Sum like coefficients across packets using
+
+$$
+c_{-1}=0,\quad c_0=z\sqrt{2s/P}\exp(-u^2/2-iwu+h^2/(2P)),\qquad
+\sqrt{n+1}c_{n+1}=\ell c_n+\sqrt n\,q c_{n-1}.
+$$
+
+For $j,k=1\mp0.1$ with the same signs as above, 16 and 32 terms at $(C,A)=(1,0)$ gave errors 0.0149 and 2.21e-6. Reconstructing the two unit packets separately on 1025 points of $[-1,1]$ gave peak wrapped errors 0.0148 and 1.33e-6 rad against beat phase $w(k-j)t$.
+
+For $m=0,\ldots,127$ use $j=C+0.004\sin(m\bmod64)$ with $C=0.8,1.2$ in successive halves, $a=0.12\sin(1.7m)$ and $z=e^{2im}$. At zero origin two eight-term expansions gave 5.20e-9 error versus 0.939 for sixteen terms at unit scale. Building and reading the pair took 0.094 and 1.29 ms versus 20.8 ms direct (median of five ten-call batches, per call). The pair uses 288 bytes for coefficients and centers. Overlapping bases still require cross terms between groups.
+
+#### 582. Does moving the time knots save memory?
+
+Repeat Trial 576 with $K=8,Q=9$. After the initial block, project once on uniform cells. At each node sum the three incoming squared residuals per cell into $D$. Redistribute knots to equalize cumulative mass $(D+10^{-10}\bar D+10^{-100})^{1/17}$ by linear interpolation and project again from the original history. The exponent assumes local squared error scales as width to power $2K+1$.
+
+Compare with Trial 579's finite reference at 16 Gauss points per reference cell. These points need not resolve every displaced knot. The two-block float64 ring stores $2F$ rows of 96 coefficients plus four knot positions for adaptive spacing. Uniform spacing can omit the positions. The table counts persistent arrays only and times the march without the storage audit.
+
+| Spacing and $F$ at 512 | Bytes | Relative $L^2$ full / last eight | $L/W$ | Seconds |
+|---|---|---|---|---|
+| Uniform 50 | 76800 | 0.00697 / 0.0198 | 0.000616 | 1.14 |
+| Adaptive 48 | 76800 | 0.00742 / 0.0209 | 0.000685 | 1.84 |
+| Uniform 100 | 153600 | 0.00167 / 0.00532 | 0.0000494 | 1.79 |
+| Adaptive 96 | 153600 | 0.00179 / 0.00569 | 0.0000567 | 3.89 |
+
+At 48 cells with explicit knots, uniform spacing gave 0.00756 full error. The small improvement from moving knots disappeared at equal memory. Peak normalized balance defects below 4.0e-13 in the table did not distinguish waveform quality.
+
+#### 583. How much branching survives a cap on fronts?
+
+For positive time use $x=\log t$ and $v(x)=e^{x/2}f(e^x)$ so translations in $x$ implement norm-preserving dilations. Start two channels with $(1,0)/\sqrt W$ on $[0,W)$, $W=0.2$, zero elsewhere. At stage $j$ form $(v+u,v-u)/\sqrt2$ on the union of breakpoints, then shift the outputs by $\pm0.005\sqrt{p_j}$ for successive primes $p_j$. Channel powers contain opposite cross terms $\pm\int vu\,dx$. At depth 20 sorting the endpoints of all $2^{20}$ paths gave powers 0.710044 and 0.289956 in 367 ms. Each path changes sign for each consecutive pair of second-channel choices.
+
+Before shifting, retain at most $M-1$ internal boundaries ranked by $h_Lh_R\|\Delta(v,u)\|^2/(h_L+h_R)$ for adjacent widths $h_L,h_R$. Replace each merged interval by its mean. If $\delta_j$ is the squared residual, orthogonal projection loses $\sum\delta_j$ in power while unitarity and the triangle inequality bound waveform error by $\sum\sqrt{\delta_j}$.
+
+| $M$ | $L^2$ on combined breakpoints | Power lost | Error bound | March ms |
+|---|---|---|---|---|
+| 256 | 0.1073 | 0.01717 | 0.450 | 1.28 |
+| 4096 | 0.02482 | 0.000803 | 0.0784 | 12.2 |
+| 16384 | 0.01192 | 0.000172 | 0.0314 | 38.1 |
+
+Final grids and values occupy $32M+16$ bytes when full, excluding union and sorting workspace. Timings are medians of five marches or three direct enumerations. The power ledger closed within 4e-15 even at the smallest listed cap.
+
+#### 584. Can packet groups choose their own order?
+
+Recursively bisect the longer range of $(w\log j,Ca)$ at its midpoint until both spans are at most six. Recompute $C=\sqrt{j_{\min}j_{\max}}$ per group and center $A$ midway between extreme offsets. Form 96 coefficients from Trial 581 and retain at least one, dropping a tail of norm at most $\epsilon S/G$ per group for $G$ groups and full waveform norm $S$. Compute $S$ from the Gram sum, switching to 50 digits below $10^{-5}\sum|z|$. The triangle inequality covers the tails inside these 96 terms. It excludes arithmetic error and higher orders.
+
+Use NumPy default_rng seeds 584 and 7851 for 128 and 1024 packets respectively. Draw uniform unit phases, choose scales from 0.8 and 1.2 with equal probability, then draw offsets and scale perturbations uniformly as bounded in Trial 581. Reuse phases for new uniform draws of $j,a$ on $[0.8,1.2]\times[-1,1]$, then log-uniform scales on $[0.55,1.85]$ and uniform offsets on $[-4,4]$. Shift the sampling grid by 0.0023. At $\epsilon=10^{-4}$ count 24 bytes per group plus 16 per coefficient versus 32 per input. Times are medians of five runs.
+
+| Distribution | Packets | Groups | Bytes | Relative $L^2$ vs direct | Build / read / direct ms |
+|---|---|---|---|---|---|
+| Two clusters | 128 | 2 | 176 | 1.48e-5 | 2.14 / 1.40 / 20.0 |
+| Wide | 128 | 14 | 4832 | 1.87e-5 | 6.62 / 17.9 / 20.4 |
+| Uniform | 1024 | 4 | 960 | 3.71e-5 | 95.4 / 3.99 / 163 |
+| Wide | 1024 | 16 | 6032 | 1.69e-5 | 102 / 21.7 / 167 |
+
+The smaller wide case expanded beyond its 4096 input bytes. The dense Gram calculation also uses quadratic temporary storage. Direct double precision becomes an unreliable reference for near cancellation, tested in Trial 586.
+
+#### 585. When do Fourier modes in log time preserve branches?
+
+Repeat Trial 583 with period $B=W+2\sum_j0.005\sqrt{p_j}$ to contain the translated support. For frequencies $\nu=m/B$, $0\le m<M$, multiply the mixed channels by $\exp(\mp2\pi i\nu\,0.005\sqrt{p_j})$. Initialize from the analytic integral against $e^{-2\pi i\nu x}/\sqrt B$, multiplying positive modes by $\sqrt2$ for real inputs. Test the box and a pulse $\sqrt{2/(3W)}(1-\cos(2\pi x/W))$ on the same interval. With normalized sinc and $r=\nu W$, their integrals before positive-mode scaling are
+
+$$
+e^{-i\pi r}\sqrt{W/B}\,\mathrm{sinc}(r)
+\quad\text{and}\quad
+e^{-i\pi r}\sqrt{2W/(3B)}\,\mathrm{sinc}(r)/(1-r^2)
+$$
+
+with removable limits. Each frequency evolves unitarily, so the omitted input norm gives the truncation error over the guarded period. Use Parseval for the box and sum omitted smooth modes through 999999. Compare the capped fronts using exact interval means initially and analytic integration against translated pulses at output.
+
+At depth 20 and $M=256$, the two complex arrays used 8192 bytes. Box error was 0.0497 in 0.191 ms. Smooth error was 1.08e-5 in 0.293 ms versus 0.0449 in 1.82 ms for capped fronts. Sampling the box on 511 points for an FFT raised error to 0.0896. These median march times exclude reconstruction and workspace is extra.
+
+A period of $W$ preserved total box power but put all of it in channel zero. Repeating the shifts to depth 160 requires 1755 modes to retain the original maximum frequency. A physical delay of one narrows the log interval to $\log((e^W+1)/2)=0.105$. Even the best single log shift of the normalized box then misses by 0.742 in $L^2$. General path delays need a different mapping.
+
+#### 586. Can analytic differences recover a cancelling pair?
+
+Draw eight unit phases, offsets in $[-0.2,0.2]$ and scales in $[0.995,1.005]$ uniformly with NumPy default_rng seed 520. Pair each $(j,a,z)$ with $(k,b,r)$ near $(j,a,-z)$. For $y=j(t-a)$ and $\Delta y=(k-j)(t-a)-k(b-a)$ evaluate the reference as
+
+$$
+g_{j,a}\left[z+r+r\,\mathrm{expm1}\left(\tfrac12\mathrm{log1p}((k-j)/j)+\Delta y(iw-y-\Delta y/2)\right)\right].
+$$
+
+On Trial 584's grid this agreed within 3.5e-15 relative $L^2$ with 50-digit sums at every seventeenth sample from index 3200 through 4999. For one shared basis define $\Delta$ as right minus left, $v=h/P$, $U=c_0$ for unit amplitude. Compute $\Delta P=\Delta s(2s+\Delta s)$, $\Delta u=(k-j)(a-A)+k(b-a)$, $\Delta h=\Delta s(u+iw)+(s+\Delta s)\Delta u$ and $\Delta v=(\Delta h-v\Delta P)/(P+\Delta P)$. Then
+
+$$
+\Delta\log U=\tfrac12[\mathrm{log1p}(\Delta s/s)-\mathrm{log1p}(\Delta P/P)]
+-\Delta u(u+\Delta u/2+iw)+[\Delta v(h+\Delta h)+v\Delta h]/2.
+$$
+
+Start the pair sum with $f_{-1}=0$, $f_0=U[z+r+r\,\mathrm{expm1}(\Delta\log U)]$. Advance alongside the left coefficients using $\Delta\ell=\sqrt2\Delta v$, $\Delta q=-2\Delta P/[P(P+\Delta P)]$ and
+
+$$
+\sqrt{n+1}f_{n+1}=(\ell+\Delta\ell)f_n-\Delta\ell c_n+
+\sqrt n[(q+\Delta q)f_{n-1}-\Delta q c_{n-1}].
+$$
+
+With $k=j+10^{-13},b=a,r=-z$, direct summation and ordinary 96-term merging gave errors 7.36e-4 and 2.94e-4. Analytic differences gave 4.32e-15 before trimming and 7.62e-6 with six terms at relative tail tolerance 1e-4. Also setting $b=a-10^{-13}$ and $r=-z+(1.7-2.3i)10^{-12}\bar z$ gave six-term error 6.63e-6. Building and reading took 0.755 and 0.704 ms versus 0.360 ms for ordinary construction and 2.48 ms for direct sampling under Trial 581's timing protocol. This assumes known pairs and a shared subsequent map. It does not discover pairs or recover differences already rounded away.
